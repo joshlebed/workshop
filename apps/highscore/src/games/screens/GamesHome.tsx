@@ -65,6 +65,7 @@ import {
   HomeActionBar,
   homeActionBarListInset,
 } from "../components/HomeActionBar";
+import { FriendsTogetherPanel } from "../components/FriendsTogetherPanel";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
@@ -175,7 +176,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   // empty — the Add-game screen fetches its own.
   const friendsQuery = useQuery({
     queryKey: queryKeys.friends.all,
-    queryFn: () => fetchFriends(token),
+    // Same key as the friends panel and the Friends screen, so the same `today`.
+    queryFn: () => fetchFriends(token, todayKey),
     enabled: !!token && isEmpty,
     refetchInterval: livePoll,
   });
@@ -576,6 +578,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             refreshing={gamesQuery.isRefetching && !gamesQuery.isPending}
             onRefresh={() => gamesQuery.refetch()}
             bottomInset={listInset}
+            header={<FriendsTogetherPanel />}
           />
         )}
       </View>
