@@ -496,6 +496,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   is: a user who later switches notifications off in iOS Settings keeps their row and silently
   receives nothing. Like every push path it goes through `sendExpoPushMessages`, which keeps
   local-stage delivery on loopback and omits device tokens. `game_nudges` is in `actionRows`.
+  The same table also holds the one-tap "they haven't played yet" nudges sent after posting
+  (`surface = 'post_notice'`, same allowance; rules in `lib/stalledNudges.ts`, see
+  `apps/backend/CLAUDE.md`).
 
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,

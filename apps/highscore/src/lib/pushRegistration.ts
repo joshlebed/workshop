@@ -87,7 +87,9 @@ export async function unregisterPushToken(authToken: string | null): Promise<voi
 async function requestAndReport(authToken: string, trigger: PushPromptTrigger) {
   const before = await getPermissionStatus().catch(() => "unsupported" as const);
   const asking = before === "undetermined";
-  if (asking && trigger !== "post_score") void reportPushPrompt(authToken, "accepted", trigger);
+  // Triggers with a pre-prompt sheet report their own answer.
+  if (asking && trigger !== "post_score" && trigger !== "nudge")
+    void reportPushPrompt(authToken, "accepted", trigger);
   const result = await requestPermissionAndToken();
   if (asking && result.status === "granted")
     void reportPushPrompt(authToken, "os_granted", trigger);

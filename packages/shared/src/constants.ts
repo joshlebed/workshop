@@ -56,8 +56,12 @@ export const PUSH_PROMPT_STAGES = [
   "os_denied",
 ] as const;
 export type PushPromptStage = (typeof PUSH_PROMPT_STAGES)[number];
-/** What asked: the post-score pre-prompt, a poke tap, or the Notifications screen. */
-export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings"] as const;
+/**
+ * What asked: the post-score pre-prompt, a poke tap, the Notifications screen,
+ * or the "want to know when they post back?" pre-prompt after a one-tap
+ * nudge (spike 4; its own answer flag, `games.nudge-push-prompted`).
+ */
+export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "nudge"] as const;
 export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
 
 // Which surface a game-score write arrived from at PUT /v1/games/:id/scores
@@ -66,6 +70,12 @@ export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
 // (`parsed` | `picked`), which is how the stored value was derived.
 export const GAME_SCORE_ENTRY_SOURCES = ["share_extension", "paste"] as const;
 export type GameScoreEntrySource = (typeof GAME_SCORE_ENTRY_SOURCES)[number];
+
+// Where a nudge was sent from (`game_nudges.surface`): `board` = the poke hand
+// on a friend's row of a board (friend already played); `post_notice` = the
+// one-tap "Nudge Sam, Riley — they haven't played yet" row after posting.
+export const GAME_NUDGE_SURFACES = ["board", "post_notice"] as const;
+export type GameNudgeSurface = (typeof GAME_NUDGE_SURFACES)[number];
 
 // `users.signup_source` — how a new account found the app, recorded once at
 // signup (apps/backend/src/lib/signupAttribution.ts). `none` = the client sent
@@ -94,6 +104,12 @@ export const USER_FLAG_KEYS = {
   appUpdateDismissed: "app.update-banner-dismissed",
   /** HighScore's one-time "daily nudge?" pre-prompt was answered (`{ choice, at }`). */
   playReminderPrompted: "games.play-reminder-prompted",
+  /**
+   * HighScore's one-time "want to know when they post back?" push pre-prompt,
+   * shown after the first one-tap nudge (spike 4), was answered (`{ choice, at }`).
+   * Separate from `playReminderPrompted` so each trigger's opt-in is measured alone.
+   */
+  nudgePushPrompted: "games.nudge-push-prompted",
   // One-time share-sheet announcement on HighScore's Games home. Client-
   // authored: `{ dismissedAt }` when X'd away, `{ completedAt }` when the
   // walkthrough finished. Server-side so a reinstall/second device never

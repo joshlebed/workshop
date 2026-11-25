@@ -193,7 +193,7 @@ describe("admin activation cohorts from real rows", () => {
     });
     expect(bad.status).toBe(400);
     const funnel = await loadPushFunnel(testDb as never, new Date(now.getTime() - 86_400_000));
-    expect(funnel.rows.map((r) => r.trigger)).toEqual(["post_score", "poke", "settings"]);
+    expect(funnel.rows.map((r) => r.trigger)).toEqual(["post_score", "poke", "settings", "nudge"]);
     expect(funnel.rows[0]?.stages).toEqual({ shown: 1, accepted: 1, os_granted: 1 });
     expect(pushPromptSchema.safeParse({ stage: "os_denied", trigger: "poke" }).success).toBe(true);
   });

@@ -13,7 +13,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { pushTokens } from "../db/schema.js";
 import { getConfig } from "./config.js";
-import { localPushEndpoint, postLocalPush } from "./localPush.js";
+import { localPushEndpoint, type PushCategory, postLocalPush } from "./localPush.js";
 import { logger } from "./logger.js";
 import type { DbClient } from "./sql.js";
 
@@ -78,7 +78,7 @@ function chunksOf<T>(values: T[], size: number): T[][] {
 export async function sendExpoPushMessages(
   messages: (ExpoPushMessage & { recipientId: string })[],
   opts: {
-    category: "play_reminder" | "friend_request" | "poke" | "admin_message";
+    category: PushCategory;
     db?: DbClient | undefined;
     fetchFn?: typeof fetch | undefined;
     timeoutMs?: number;

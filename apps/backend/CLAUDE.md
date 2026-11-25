@@ -786,6 +786,34 @@ tokens and posts copy plus recipient ID to the loopback recorder. Only HTTP on `
 allowed and redirects fail. Niteshift starts the recorder without a preview port. See
 `docs/push-runbook.md` for the private capture file and local startup command.
 
+**The job's first pass is the automatic nudge (spike 4).** Among the users due this hour (reminders
+on, a push token, reminder hour = now in their zone, not reminded in 20h, no score today), anyone
+whose friends posted a game they have on their local date — **≥2 friends**, blocks excluded, no
+`auto_nudges` row for that day — gets one push in place of "Time to play": "You're the only one
+who hasn't played MapTap today / Sam and Riley are waiting" when every friend with the game has
+posted, else "Sam and Riley played MapTap today / Your turn — post your score";
+`data: { kind: "auto_nudge", gameId, url }` opens that day's board. The game is the one most
+friends posted (then "only one left", then home order). It rides the reminder's own hour on
+purpose: same quiet rule, still one push a day, and no extra Neon wake (the hourly tick still
+skips the DB through `reminderSlots`). `auto_nudges` (PK user + local day) is claimed before
+sending and released for a user Expo never answered; `last_reminded_at` advances as for a
+reminder. Pure pieces: `pickAutoNudge` / `autoNudgeMessage`.
+
+**"They haven't played yet" nudges** (`lib/stalledNudges.ts`) are the other direction from the
+board poke: the score post (both write paths, via `afterScorePosted`) returns `stalledFriends` —
+friends who have the game in `user_games`, no score for the day, a push token, not nudged by the
+poster on it today — and `POST /v1/games/:id/nudges/stalled { periodKey, userIds }` nudges each
+(200 with `nudged` + per-friend `refused` reasons). Same `game_nudges` key and the same
+`NUDGE_DAILY_LIMIT` as pokes, stored with `surface = 'post_notice'` (pokes are `board`); the
+sender needs no push token. Push: "<name> is waiting for your <game> score",
+`data: { kind: "nudge_waiting", userId, gameId, url }`. Push categories (the
+`highscore_push_outcome` log, the local recorder): `auto_nudge`, `stalled_nudge`,
+`nudge_answered` (`PUSH_CATEGORIES` in `lib/localPush.ts`). When a nudged friend posts that game
+within 24h, `recordNudgeAnswers` stamps `answered_at` once and pushes the sender "<name> posted
+<game>" (`kind: "nudge_answered"`, best-effort, 3s cap, never fails the post). The daily digest's
+**Nudges** line counts pokes / after-posting / auto, and how many of the day before's were
+answered within 24h.
+
 ## Activation milestones (`user_milestones`, `lib/milestones.ts`)
 
 One row per (user, key) for the first time a user reached a day-1 milestone; the admin "2-3-1"
@@ -813,7 +841,7 @@ undercounts silently. A new key goes in `MILESTONE_KEYS`, a writer, and a backfi
 that still exist, `push_granted` from unpruned tokens, `reminders_enabled` from the pre-prompt's
 `turn_on` time else the first token. `push_prompt_events` (same migration) is the HighScore
 push-permission funnel: `POST /v1/telemetry/push-prompt` (`{ stage, trigger }`,
-`PUSH_PROMPT_STAGES` / `PUSH_PROMPT_TRIGGERS`) logs `client_push_prompt` and inserts a row
+`PUSH_PROMPT_STAGES` / `PUSH_PROMPT_TRIGGERS`; trigger `nudge` is spike 4's post-nudge pre-prompt) logs `client_push_prompt` and inserts a row
 (not while impersonating).
 
 ## Lists and items are soft-deleted via `archived_at`

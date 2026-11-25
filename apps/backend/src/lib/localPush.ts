@@ -6,10 +6,26 @@ export const LOCAL_PUSH_PORT = 9911;
 export const LOCAL_PUSH_PATH = "/push";
 export const LOCAL_PUSH_URL = `http://${LOCAL_PUSH_HOST}:${LOCAL_PUSH_PORT}${LOCAL_PUSH_PATH}`;
 
+/**
+ * Every kind of push the backend sends, for the `highscore_push_outcome` log
+ * and the local recorder. `stalled_nudge` / `nudge_answered` / `auto_nudge`
+ * are spike 4's (`lib/stalledNudges.ts`, the reminders job's first pass).
+ */
+export const PUSH_CATEGORIES = [
+  "play_reminder",
+  "friend_request",
+  "poke",
+  "admin_message",
+  "stalled_nudge",
+  "nudge_answered",
+  "auto_nudge",
+] as const;
+export type PushCategory = (typeof PUSH_CATEGORIES)[number];
+
 export const localPushBatchSchema = z
   .array(
     z.object({
-      category: z.enum(["play_reminder", "friend_request", "poke", "admin_message"]),
+      category: z.enum(PUSH_CATEGORIES),
       recipientId: z.string(),
       title: z.string(),
       body: z.string(),
