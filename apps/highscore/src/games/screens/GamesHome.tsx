@@ -60,6 +60,7 @@ import {
 } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
+import { FriendRequestCard } from "../components/FriendRequestCard";
 import {
   HOME_ACTION_DISC_CENTER,
   HomeActionBar,
@@ -536,6 +537,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       />
 
       <AppUpdateBanner />
+      <FriendRequestCard />
       <ShareAnnouncementCard hasGames={gamesQuery.data ? myGames.length > 0 : undefined} />
 
       <View style={styles.body}>
