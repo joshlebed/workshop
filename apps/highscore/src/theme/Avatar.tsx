@@ -79,7 +79,19 @@ export function Avatar({ name, imageUrl, size = "md", style, testID }: AvatarPro
 
   return (
     <View testID={testID} style={[styles.base, box, style]}>
-      <Text style={[styles.label, { fontSize: FONT_SIZE[size], color: colorFor(name) }]}>
+      <Text
+        style={[
+          styles.label,
+          // The line box must follow the font size: `Text` defaults to the body
+          // variant's 22px line, and iOS clips glyphs taller than the line box
+          // (the xl avatar's 32px initials lost their top half).
+          {
+            fontSize: FONT_SIZE[size],
+            lineHeight: Math.round(FONT_SIZE[size] * 1.25),
+            color: colorFor(name),
+          },
+        ]}
+      >
         {initialsFor(name)}
       </Text>
     </View>
