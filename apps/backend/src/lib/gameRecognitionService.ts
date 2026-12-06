@@ -237,12 +237,18 @@ export async function loadGameRecognizers(
   userId: string,
   db: DbClient = getDb(),
 ): Promise<GameRecognizer[]> {
-  const mine = await db
-    .select({ game: games })
+  // Only the columns a recognizer is built from: what a query reads out of
+  // the database is metered, and a whole `games` row carries its code.
+  const myGames = await db
+    .select({
+      id: games.id,
+      title: games.title,
+      url: games.url,
+      normalizedUrl: games.normalizedUrl,
+    })
     .from(userGames)
     .innerJoin(games, eq(games.id, userGames.gameId))
     .where(eq(userGames.userId, userId));
-  const myGames = mine.map((row) => row.game);
   const stored = await storedScoreLoader(db)(myGames.map((game) => game.id));
   // An example that names another of these games was filed under the wrong
   // one; the matcher drops it, as it does when the server recognizes.
