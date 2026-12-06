@@ -1,8 +1,9 @@
 // The in-app Feedback sheet, mounted once at the root. Any screen opens it
 // with `useOpenFeedback()`; the floating `FeedbackButton` and the You page's
 // "Send feedback" row are the two entry points. One text box, keyboard up on
-// open, Send. The words go to `POST /v1/feedback` with where the person was
-// (rules and copy: `src/lib/feedback.ts`).
+// open, Send. The words go to `POST /v1/feedback` with where the person was,
+// which the sheet does not spell out (the privacy page does). Rules and copy:
+// `src/lib/feedback.ts`.
 //
 // The draft lives here, not in the sheet, so a stray backdrop tap or Cancel
 // never loses what someone typed: reopening shows it again. It is cleared on
@@ -10,9 +11,16 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
-import Constants from "expo-constants";
 import { useSegments } from "expo-router";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Platform, StyleSheet, TextInput, type TextInputKeyPressEvent, View } from "react-native";
 import { sendFeedback } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
@@ -22,7 +30,6 @@ import {
   FEEDBACK_SENT_MESSAGE,
   type FeedbackContext,
   type FeedbackScreenContext,
-  feedbackContextLine,
   feedbackCounter,
   feedbackScreen,
   feedbackSendErrorMessage,
@@ -30,9 +37,6 @@ import {
 import { Button, bodyType, Sheet, Text, tokens, useToast } from "../theme";
 
 const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) | null>(null);
-
-/** The same version the request's `X-Workshop-App-Version` header carries, so the line shows what is stored. */
-const APP_VERSION = Constants.expoConfig?.version ?? null;
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
@@ -42,6 +46,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<FeedbackContext | null>(null);
   const [snapshot, setSnapshot] = useState<FeedbackContext | null>(null);
   const [draft, setDraft] = useState("");
+  // Whether the caret was moved to the end of a restored draft for this open.
+  const caretPlaced = useRef(false);
 
   const userId = user?.id ?? null;
   // A draft belongs to the account that typed it.
@@ -52,6 +58,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const openFeedback = useCallback((context: FeedbackContext) => {
+    caretPlaced.current = false;
     setSnapshot(context);
     setOpen(context);
   }, []);
@@ -120,6 +127,19 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               // characters vanished. The box mounts with each open, so
               // `defaultValue` is what restores a kept draft.
               defaultValue={draft}
+              // A restored draft continues where it left off: caret at the end.
+              ref={(input) => {
+                if (input && draft.length > 0 && !caretPlaced.current) {
+                  caretPlaced.current = true;
+                  // Native has `setSelection`; on web the ref is the textarea.
+                  const node = input as unknown as {
+                    setSelection?: (start: number, end: number) => void;
+                    setSelectionRange?: (start: number, end: number) => void;
+                  };
+                  if (node.setSelection) node.setSelection(draft.length, draft.length);
+                  else node.setSelectionRange?.(draft.length, draft.length);
+                }
+              }}
               onChangeText={setDraft}
               onKeyPress={onKeyPress}
               placeholder={FEEDBACK_PLACEHOLDER}
@@ -131,21 +151,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               style={styles.input}
               testID="feedback-input"
             />
-            <View style={styles.meta}>
-              <Text
-                variant="caption"
-                tone="muted"
-                style={styles.metaText}
-                testID="feedback-context"
-              >
-                {feedbackContextLine({ context: snapshot, version: APP_VERSION, os: Platform.OS })}
+            {counter ? (
+              <Text variant="caption" tone="muted" style={styles.counter} testID="feedback-counter">
+                {counter}
               </Text>
-              {counter ? (
-                <Text variant="caption" tone="muted" testID="feedback-counter">
-                  {counter}
-                </Text>
-              ) : null}
-            </View>
+            ) : null}
             <View style={styles.actions}>
               <Button
                 label="Cancel"
@@ -201,7 +211,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.surface,
     textAlignVertical: "top",
   },
-  meta: { flexDirection: "row", alignItems: "flex-start", gap: tokens.space.md },
-  metaText: { flex: 1, minWidth: 0 },
+  counter: { alignSelf: "flex-end" },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: tokens.space.sm },
 });

@@ -1,9 +1,8 @@
 // Rules and copy for the in-app Feedback sheet (`src/feedback/`), kept out of
 // the components so they are testable without a renderer. Keep the copy short:
-// a label, not a sentence. The sheet shows the person exactly what is sent
-// along with their words (the "Includes" line, `feedbackContextLine`);
-// if you attach something new, name it there and on the privacy page
-// (`src/lib/legal.ts`).
+// a label, not a sentence. The sheet does not list what is sent with the text
+// (the screen, the game and day, the app version and platform); the privacy
+// page (`src/lib/legal.ts`) does, so a new attached field goes there.
 
 import { ApiError } from "@workshop/api-client/apiError";
 import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
@@ -11,7 +10,6 @@ import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 /** What a screen knows about itself when it opens the sheet. */
 export interface FeedbackScreenContext {
   gameId?: string;
-  gameTitle?: string;
   /** The day being viewed, `YYYY-MM-DD`. */
   periodKey?: string;
 }
@@ -23,7 +21,7 @@ export interface FeedbackContext extends FeedbackScreenContext {
 }
 
 export const FEEDBACK_SENT_MESSAGE = "Feedback sent";
-export const FEEDBACK_PLACEHOLDER = "Idea, bug, anything";
+export const FEEDBACK_PLACEHOLDER = "Your bug report or feature idea";
 
 /** Show the character count once the text is this close to the limit. */
 const COUNTER_FROM = FEEDBACK_MAX_LENGTH - 200;
@@ -52,28 +50,6 @@ export function feedbackScreenLabel(screen: string, gameTitle?: string): string 
     default:
       return null;
   }
-}
-
-function platformLabel(os: string): string {
-  if (os === "ios") return "iOS";
-  if (os === "android") return "Android";
-  return "Web";
-}
-
-/**
- * The one line under the text box naming everything sent with the feedback
- * besides the account: where the person was, the app version, the platform.
- */
-export function feedbackContextLine(input: {
-  context: FeedbackContext;
-  version: string | null;
-  os: string;
-}): string {
-  const { context } = input;
-  const label = feedbackScreenLabel(context.screen, context.gameTitle);
-  const where = label && context.periodKey ? `${label}, ${context.periodKey}` : label;
-  const parts = [where, input.version ? `v${input.version}` : null, platformLabel(input.os)];
-  return `Includes: ${parts.filter((part) => part !== null).join(" · ")}`;
 }
 
 /** Send is open exactly when there is something to send and nothing in flight. */

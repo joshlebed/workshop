@@ -77,7 +77,7 @@ describe("privacy page copy", () => {
   });
 
   it("says what is stored with feedback, and that it is deleted with the account", () => {
-    // Must match the `feedback` table and the sheet's "Includes" line.
+    // Must match the `feedback` table: the sheet itself does not list these.
     expect(privacyText).toContain(
       "the screen you sent it from (and the game and day on a game board), and your app version and platform",
     );

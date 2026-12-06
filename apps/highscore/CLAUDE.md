@@ -372,7 +372,7 @@ response's `standings` block, when present, replaces the card's block in the cac
 `FeedbackProvider` (mounted in `app/_layout.tsx`, inside auth and toasts) owns the one Feedback
 `Sheet` and the draft. A screen opens it with `useOpenFeedback()`, which reads the route itself
 (`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
-only what the screen alone knows (`{ gameId, gameTitle, periodKey }` on a board). Entry points:
+only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
 `FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
 `FriendsHome` — and the "Send feedback" row on the You page. Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
@@ -395,9 +395,9 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
-- **Copy is a label, not a sentence.** Title "Feedback", one placeholder, Send; no caption. Keep toasts and errors to a few words.
-- **The "Includes" line must list everything stored with the text.** It shows the same
-  version the `X-Workshop-App-Version` header carries (`Constants.expoConfig.version`).
+- **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
+- **No line listing what is sent.** The context (screen, game and day, version, platform) is
+  attached silently; the privacy page lists it. The operator asked for a bare box.
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
 written by app users: render it as text only. The admin tab row now scrolls sideways on a

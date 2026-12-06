@@ -3,7 +3,6 @@ import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 import { describe, expect, it } from "vitest";
 import {
   canSendFeedback,
-  feedbackContextLine,
   feedbackCounter,
   feedbackScreen,
   feedbackScreenLabel,
@@ -27,27 +26,6 @@ describe("feedbackScreenLabel", () => {
     expect(feedbackScreenLabel("/friends")).toBe("Friends");
     expect(feedbackScreenLabel("/profile")).toBe("You page");
     expect(feedbackScreenLabel("/admin")).toBeNull();
-  });
-});
-
-describe("feedbackContextLine", () => {
-  it("names the screen, the day, the version and the platform", () => {
-    expect(
-      feedbackContextLine({
-        context: { screen: "/games/[id]", gameTitle: "Wordle", periodKey: "2026-12-06" },
-        version: "1.3.0",
-        os: "ios",
-      }),
-    ).toBe("Includes: Wordle board, 2026-12-06 · v1.3.0 · iOS");
-    expect(feedbackContextLine({ context: { screen: "/" }, version: "1.3.0", os: "web" })).toBe(
-      "Includes: Games home · v1.3.0 · Web",
-    );
-  });
-
-  it("leaves out what it does not know", () => {
-    expect(
-      feedbackContextLine({ context: { screen: "/admin" }, version: null, os: "android" }),
-    ).toBe("Includes: Android");
   });
 });
 

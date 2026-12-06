@@ -693,7 +693,7 @@ export default function GameBoard() {
           )}
         </ScrollView>
 
-        <FeedbackButton context={{ gameId: game.id, gameTitle: game.title, periodKey: date }} />
+        <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
 
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
       </Screen>
