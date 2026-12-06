@@ -34,6 +34,12 @@ import {
   containsObjectionableContent,
   OBJECTIONABLE_CONTENT_MESSAGE,
 } from "../../lib/contentFilter.js";
+import {
+  adminFeedbackQuerySchema,
+  listAdminFeedback,
+  updateAdminFeedback,
+  updateFeedbackSchema,
+} from "../../lib/feedback.js";
 import { logger } from "../../lib/logger.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { getRequestClientContext } from "../../lib/requestContext.js";
@@ -251,4 +257,37 @@ adminRoutes.post("/push/send", async (c) => {
   });
   c.header("Cache-Control", "no-store");
   return ok(c, result);
+});
+
+/**
+ * In-app feedback for triage: one page of rows (optionally one status), in the
+ * asked order, plus the count per status. Real-admin only.
+ */
+adminRoutes.get("/feedback", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  const parsed = adminFeedbackQuerySchema.safeParse(c.req.query());
+  if (!parsed.success) return err(c, "VALIDATION", "invalid query", parsed.error.flatten());
+  c.header("Cache-Control", "no-store");
+  return ok(c, await listAdminFeedback(getDb(), parsed.data));
+});
+
+/** Triage one feedback row: set its status and / or the private note. */
+adminRoutes.patch("/feedback/:id", async (c) => {
+  const { denied, adminUserId } = await realAdmin(c);
+  if (denied) return denied;
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "feedback not found");
+  const parsed = await parseJsonBody(c, updateFeedbackSchema);
+  if (!parsed.ok) return parsed.response;
+  const updated = await updateAdminFeedback(getDb(), id, parsed.data);
+  if (!updated) return err(c, "NOT_FOUND", "feedback not found");
+  logger.info("feedback triaged", {
+    feedbackId: id,
+    status: updated.status,
+    noteChanged: parsed.data.adminNote !== undefined,
+    adminUserId,
+  });
+  c.header("Cache-Control", "no-store");
+  return ok(c, updated);
 });

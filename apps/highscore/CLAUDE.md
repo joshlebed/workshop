@@ -367,6 +367,48 @@ plain "Score posted", or the advice with its action — **Move** (upsert to the 
 `src/games/lib/postedCheck.ts`. A post that carried `previewSeen: true` has no `check`; the
 response's `standings` block, when present, replaces the card's block in the cache outright.
 
+## Feedback (`src/feedback/`) — one sheet, opened from anywhere
+
+`FeedbackProvider` (mounted in `app/_layout.tsx`, inside auth and toasts) owns the one Feedback
+`Sheet` and the draft. A screen opens it with `useOpenFeedback()`, which reads the route itself
+(`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
+only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
+`FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
+`FriendsHome` — and the "Send feedback" row on the You page. Rules and copy are in the pure,
+tested `src/lib/feedback.ts`. Things that are deliberate:
+
+- **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
+  sheet is, so it re-focuses on every open). Don't put anything before the text box that needs a
+  tap first: no category, no rating.
+- **The text box is uncontrolled** (`defaultValue`, no `value`): the platform owns the text and
+  the provider only listens. **A successful send clears the draft outright and ignores text
+  changes until the next open.** iOS commits a pending autocorrection when Send is tapped and
+  again as the keyboard goes away; each arrives as an `onChangeText` and used to come back as a
+  stray draft on the next open. So that clearing is safe, the box and Cancel are locked and the
+  sheet cannot be dismissed while a send is out, and the request gives up after 15 seconds.
+  (Testing note: `lim ios type` on a just-installed app races iOS autocorrect on the first
+  keyboard use and "drops" words; it types exactly from the second open on. That is the tool,
+  not the box.)
+- **The draft lives in the provider, not the sheet**, so Cancel or a stray backdrop tap never
+  loses typed text; it clears on a successful send and when the signed-in account changes. A
+  failed send keeps the sheet open with the text in place.
+- **The pill hides while the keyboard is open** (it would ride up over a paste box inside a
+  `KeyboardAvoidingView`), sits opposite the home "+" and is centred on its disc
+  (`HOME_ACTION_DISC_CENTER`). A screen that shows it pads its scroll content by
+  `feedbackButtonInset(insets.bottom)` so the last row scrolls clear, and the pill registers a
+  toast inset so toasts land above it.
+- **Adding it to another screen** is `<FeedbackButton />` as the last child of `Screen` plus that
+  scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
+  `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
+  open from its `onClosed`.
+- **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
+- **No line listing what is sent.** The context (screen, game and day, version, platform) is
+  attached silently; the privacy page lists it. The operator asked for a bare box.
+
+The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
+written by app users: render it as text only. The admin tab row now scrolls sideways on a
+phone, because six tabs do not fit.
+
 ## App Store update nudge — operator only
 
 `src/lib/appRelease.ts` (pure, tested) compares the installed binary version

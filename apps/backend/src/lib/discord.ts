@@ -95,7 +95,10 @@ export async function notifyDiscord(content: string, opts: NotifyOptions = {}): 
       const res = await fetcher(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: message }),
+        // Pings quote names and text app users wrote. Nothing here is meant
+        // to mention anyone, so Discord is told to ping no one, whatever the
+        // text contains.
+        body: JSON.stringify({ content: message, allowed_mentions: { parse: [] } }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (res.ok) {

@@ -38,6 +38,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
+import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
 import {
   Button,
   EmptyState,
@@ -59,7 +60,11 @@ import {
 } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
-import { HomeActionBar, homeActionBarListInset } from "../components/HomeActionBar";
+import {
+  HOME_ACTION_DISC_CENTER,
+  HomeActionBar,
+  homeActionBarListInset,
+} from "../components/HomeActionBar";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
@@ -566,6 +571,9 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           onPress={() => router.push(routes.share as Href)}
         />
       ) : null}
+
+      {/* Opposite corner from the "+", centred on its disc. */}
+      <FeedbackButton lift={HOME_ACTION_DISC_CENTER - FEEDBACK_BUTTON_HEIGHT / 2} />
 
       <GameScorePasteSheet
         item={pasteTarget}

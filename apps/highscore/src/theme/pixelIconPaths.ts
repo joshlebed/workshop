@@ -111,4 +111,6 @@ export const PIXEL_ICON_PATHS = {
     "M10 4h12v2H10zM8 6h2v2H8zM22 6h2v2H22zM2 8h2v2H2zM6 8h2v2H6zM16 8h6v2H16zM2 10h2v2H2zM6 10h2v2H6zM16 10h2v2H16zM2 12h2v2H2zM6 12h2v2H6zM16 12h2v2H16zM2 14h2v2H2zM6 14h2v2H6zM14 14h2v2H14zM2 16h2v2H2zM6 16h2v2H6zM14 16h2v2H14zM2 18h2v2H2zM8 18h6v2H8z",
   ],
   pause: ["M10 20H4V4h6v16Zm8-16v16h-6V4h6Zm-4 2v12h2V6h-2ZM6 18h2V6H6v12Z"],
+  // pixelarticons `message`: the speech bubble on the Feedback button.
+  message: ["M20 2H4v2h16zm0 14H6v2h14zm2-12h-2v12h2zM4 4H2v18h2zm2 14H4v2h2z"],
 } as const;

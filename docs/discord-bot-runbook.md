@@ -44,9 +44,11 @@ commands are also limited to server admins and to the configured channel.
 
 Instant: safety and abuse reports, blocks, vendor alarms, refresh-token replay, account
 deletions, impersonation, sign-outs of every device, ownership transfers, signups, parser and
-direction changes. Routine activity is one message a day, `{ "job": "daily-digest" }`, at 12:02
+direction changes, and in-app feedback (the sender, where they were, the text quoted on one
+line, and a link to the admin dashboard's Feedback tab). Routine activity is one message a day, `{ "job": "daily-digest" }`, at 12:02
 UTC (07:02 Eastern in winter) for the previous Eastern day: the signup funnel, HighScore active users, game adds,
-friendships, first scores and list activity. Re-post it by hand with
+friendships, first scores, list activity, and feedback received plus feedback still waiting
+for triage. Re-post it by hand with
 `aws lambda invoke --function-name workshop-prod-api --payload '{"job":"daily-digest"}' --cli-binary-format raw-in-base64-out /dev/stdout`.
 
 A TestFlight or Verify Pages Deploy workflow pings on the first failure of a run of failures. A

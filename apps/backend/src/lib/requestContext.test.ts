@@ -32,6 +32,32 @@ describe("requestClientContextFromHeaders", () => {
   });
 });
 
+describe("client header values", () => {
+  it("keeps only what a platform name or version can contain", () => {
+    // These values end up in operator pings, logs and rows.
+    expect(
+      requestClientContextFromHeaders(
+        headers({
+          "x-workshop-platform": "@everyone <@&123> ios\n",
+          "x-workshop-app-version": "1.3.0 [click](https://evil.example)",
+        }),
+      ),
+    ).toEqual({
+      client: null,
+      platform: "everyone123ios",
+      appVersion: "1.3.0clickhttpsevil.example",
+    });
+    expect(
+      requestClientContextFromHeaders(
+        headers({ "x-workshop-platform": "@@@", "x-workshop-app-version": "9".repeat(80) }),
+      ),
+    ).toEqual({ client: null, platform: null, appVersion: "9".repeat(32) });
+    expect(
+      requestClientContextFromHeaders(headers({ "x-workshop-app-version": "1.4.0-beta+5_a" })),
+    ).toMatchObject({ appVersion: "1.4.0-beta+5_a" });
+  });
+});
+
 describe("describeRequestClient", () => {
   it("formats app · platform version", () => {
     expect(

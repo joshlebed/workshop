@@ -289,7 +289,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   (`routes/v1/admin.ts`, gated on the real admin via `isAdminUser`, impersonation-aware).
   **"Active" means the user took an action that day, not that the app made a request**
   (`actionRows` in `lib/adminAnalytics.ts`): HighScore = posted a score, added a game,
-  reacted, or made a friend; Workshop = added an item, created a list, any
+  reacted, poked, sent feedback, or made a friend; Workshop = added an item, created a list, any
   `activity_events` row, or made a friend (friendships carry no client, so they count in both
   apps). One user is one user per day however many devices — DAU/MAU/new/ever stats have no
   platform stack on purpose; an earlier per-platform "overlap" stack double-counted
@@ -400,6 +400,30 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   omits device tokens.
   Agents never send (see Prohibited); runbook: `docs/push-runbook.md`.
 
+- **In-app feedback is a table, not an email: one rule set, in `apps/backend/src/lib/feedback.ts`.**
+  HighScore's Feedback button (`apps/highscore/src/feedback/`: a floating pill bottom-left on the
+  Games home, every game board and Friends, plus the You page's "Send feedback" row) opens one
+  sheet, mounted once at the root by `FeedbackProvider`: a text box with the keyboard already up,
+  and Send. `POST /v1/feedback` stores a `feedback` row (text 1–2,000 characters, `status`
+  `new`, the route template in `screen`, the game and day on a board, and `client` / `platform` /
+  `app_version` from `requestOriginColumns()`), pings `#workshop-admin` (`kind: "feedback"`, the
+  text quoted through `quoteUserText`: hidden characters removed with `withoutHidden` from
+  `lib/untrustedText.ts`, because agents read that channel, and `@` broken; `notifyDiscord` also
+  sends `allowed_mentions: { parse: [] }`, and the client header values in the ping's suffix are
+  cut to version-safe characters in `lib/requestContext.ts`, so no user text can mention anyone) and is
+  capped at `FEEDBACK_DAILY_LIMIT` (10) per writer per UTC day. The writer is the real admin
+  while impersonating, never the account being viewed. Context is best effort: a bad or stale
+  `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The sheet does not list what is stored with the text (the operator chose a bare box); the privacy page does, so a new attached field goes there.** Triage is
+  the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
+  `GET /v1/admin/feedback?status=&sort=&offset=` and `PATCH /v1/admin/feedback/:id` (real-admin
+  gate): four statuses (`FEEDBACK_STATUSES`: new, planned, done, won't do), a private note, sort
+  by newest / oldest / status / sender, 50 rows a page. It is one-way: the sender never sees a
+  status or the note, and a reply is an email the operator writes by hand. There is no category,
+  no screenshot and no prompt that asks for feedback, on purpose (the operator chose "button
+  only"). Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
+  digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
+  Shared constants and types: `@workshop/shared/feedback`.
+
 - **Nudges (shown to players as a "poke"; code, table and route keep `nudge`): one rule set, in
   `apps/backend/src/lib/nudges.ts`.** The point is to pull early players back to see the board
   once later players have posted. After posting a score a player can poke a friend who has also
@@ -451,7 +475,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   settings: `docs/vendor-credits-runbook.md`.
 
 - **Discord admin channel: agents can read and post `#workshop-admin`.** User feedback and
-  ops pings land there. Only events a human may act on ping instantly; routine activity is
+  ops pings land there. Only events a human may act on ping instantly (in-app feedback
+  is one: a person wrote to the operator); routine activity is
   counted in one morning message (`{ "job": "daily-digest" }`, `jobs/dailyDigest.ts`; see
   `apps/backend/CLAUDE.md`). CI failure pings collapse a run of failures into one through
   `.github/actions/repeat-failure`. `node scripts/discord.mjs read --limit 30` (oldest first, with message

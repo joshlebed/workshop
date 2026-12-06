@@ -35,6 +35,7 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import {
   activityEvents,
+  feedback,
   friendships,
   gameNudges,
   gameScoreReactions,
@@ -188,8 +189,8 @@ interface ActionRow {
  * an action; `user_activity_days` records that and is only used for the
  * version-adoption chart.
  *
- * HighScore: posted a score, added a game, reacted to a score, or made a
- * friend. Workshop: added an item, created a list, any activity-feed event
+ * HighScore: posted a score, added a game, reacted to a score, poked a
+ * friend, sent feedback, or made a friend. Workshop: added an item, created a list, any activity-feed event
  * (edits, checks, joins, …), or made a friend. Friendships are app-agnostic
  * (both apps have the surface and the row carries no client), so a new
  * friendship counts both users as active in both apps that day.
@@ -241,6 +242,13 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
         .select({ userId: gameNudges.senderId, day: utcDayOf(gameNudges.createdAt) })
         .from(gameNudges)
         .groupBy(gameNudges.senderId, utcDayOf(gameNudges.createdAt)),
+    );
+    push(
+      await db
+        .select({ userId: feedback.userId, day: utcDayOf(feedback.createdAt) })
+        .from(feedback)
+        .where(eq(feedback.client, "highscore"))
+        .groupBy(feedback.userId, utcDayOf(feedback.createdAt)),
     );
   } else {
     push(
@@ -630,7 +638,7 @@ export async function buildAdminAnalytics(
 
   const actionsNoun =
     client === "highscore"
-      ? "posted a score, added a game, reacted, or made a friend"
+      ? "posted a score, added a game, reacted, poked, sent feedback, or made a friend"
       : "added an item, created a list, edited a list, or made a friend";
   const stats: AdminAnalyticsStat[] = [
     { key: "active_today", label: "Active today", value: active.activeToday },

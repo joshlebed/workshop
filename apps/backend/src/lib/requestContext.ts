@@ -15,19 +15,23 @@ import { WORKSHOP_CLIENTS, type WorkshopClient } from "@workshop/shared/constant
 interface RequestClientContext {
   /** Validated `X-Workshop-Client`; null for pre-header clients, curl, bots. */
   client: WorkshopClient | null;
-  /** Raw `X-Workshop-Platform` ("ios" | "web" | …); null when absent. */
+  /** `X-Workshop-Platform` ("ios" | "web" | …), safe characters only; null when absent. */
   platform: string | null;
-  /** Raw `X-Workshop-App-Version` (the app.json `version`); null when absent. */
+  /** `X-Workshop-App-Version` (the app.json `version`), safe characters only; null when absent. */
   appVersion: string | null;
 }
 
 const MAX_HEADER = 32;
 const storage = new AsyncLocalStorage<RequestClientContext>();
 
+/**
+ * A client-chosen header value, kept to what a platform name or a version can
+ * contain. These land in operator pings, logs and rows, so nothing else gets
+ * through: no `@`, markup, whitespace runs or control characters.
+ */
 function clean(value: string | undefined): string | null {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  return trimmed.length > MAX_HEADER ? trimmed.slice(0, MAX_HEADER) : trimmed;
+  const safe = value?.replace(/[^A-Za-z0-9._+-]/g, "").slice(0, MAX_HEADER);
+  return safe ? safe : null;
 }
 
 function parseClient(value: string | undefined): WorkshopClient | null {

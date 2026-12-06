@@ -43,6 +43,10 @@ export interface DailyDigest {
   listsArchived: number;
   listsJoined: number;
   letterboxdConnected: number;
+  /** Feedback messages sent in the window. */
+  feedbackReceived: number;
+  /** Feedback still at status `new`, whenever it was sent. */
+  feedbackUntriaged: number;
 }
 
 type DigestRow = Record<
@@ -83,6 +87,9 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       UNION ALL
       SELECT user_high, created_at FROM friendships, bounds
         WHERE created_at >= week_start_at AND created_at < end_at
+      UNION ALL
+      SELECT user_id, created_at FROM feedback, bounds
+        WHERE client = 'highscore' AND created_at >= week_start_at AND created_at < end_at
     ),
     active AS (
       SELECT
@@ -141,7 +148,10 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       (SELECT count(*)::int FROM list_members
         WHERE role <> 'owner' AND joined_at >= b.start_at AND joined_at < b.end_at) AS "listsJoined",
       (SELECT count(*)::int FROM users
-        WHERE letterboxd_connected_at >= b.start_at AND letterboxd_connected_at < b.end_at) AS "letterboxdConnected"
+        WHERE letterboxd_connected_at >= b.start_at AND letterboxd_connected_at < b.end_at) AS "letterboxdConnected",
+      (SELECT count(*)::int FROM feedback
+        WHERE created_at >= b.start_at AND created_at < b.end_at) AS "feedbackReceived",
+      (SELECT count(*)::int FROM feedback WHERE status = 'new') AS "feedbackUntriaged"
     FROM bounds b, funnel f
   `,
   );
@@ -165,6 +175,8 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
     listsArchived: n(row.listsArchived),
     listsJoined: n(row.listsJoined),
     letterboxdConnected: n(row.letterboxdConnected),
+    feedbackReceived: n(row.feedbackReceived),
+    feedbackUntriaged: n(row.feedbackUntriaged),
   };
 }
 
@@ -202,6 +214,10 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     [d.listsJoined, `${d.listsJoined} joined`],
     [d.letterboxdConnected, `${d.letterboxdConnected} Letterboxd connected`],
   ]);
+  const feedbackLine = nonZero([
+    [d.feedbackReceived, `${d.feedbackReceived} received`],
+    [d.feedbackUntriaged, `${d.feedbackUntriaged} waiting for triage`],
+  ]);
   return [
     `📊 **Daily digest** · ${day}`,
     `**Signups:** ${d.signups} → ${d.signupsScored} posted a score`,
@@ -209,6 +225,7 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     `**HighScore:** ${d.activeUsers} active (7-day avg ${d.activeUsersWeekAvg.toFixed(1)}) · ${plural(d.scores, "score")}`,
     social ? `**Activity:** ${social}` : null,
     listActivity ? `**Lists:** ${listActivity}` : null,
+    feedbackLine ? `**Feedback:** ${feedbackLine}` : null,
   ]
     .filter((line) => line !== null)
     .join("\n");
