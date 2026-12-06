@@ -924,7 +924,8 @@ Lambda env refresh — not a code or Terraform change.
 `#workshop-admin` is for things a human may need to act on. **Instant pings:** `content_report`,
 `user_blocked`, `vendor-alarm`, `refresh_replay_revoked`, `account_deleted`, `impersonation`,
 `sessions_revoked`, `ownership_transferred`, `signup`, `parser_taught`, `score_spec_taught`,
-`direction_changed`, `source_webhook`, `discord_bot_health`, `feedback` (in-app feedback: the
+`direction_changed`, `source_webhook`, `discord_bot_health`, `feedback_build` (the admin sent
+feedback to a Niteshift task), `feedback` (in-app feedback: the
 text is quoted with `quoteUserText`, which breaks `@` so user text cannot mention the channel;
 use it for any new ping that quotes what a user typed). **Everything routine is counted once
 a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, riding the 12:01 rollup wake,

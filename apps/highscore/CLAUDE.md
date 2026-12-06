@@ -449,6 +449,12 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
 - **No line listing what is sent.** The context (screen, game and day, version, platform) is
   attached silently; the privacy page lists it. The operator asked for a bare box.
 
+`src/admin/FeedbackBuildCard.tsx` is "send to build": ticked rows plus the operator's
+instruction become a Niteshift task. **Operator only, by hand; agents never start one.** Send
+is locked until the server's preview on screen matches the current selection and instruction
+(`buildRequestKey`) and `BUILD` is typed; keep that lock if you change the card. Security model:
+`docs/feedback-build-runbook.md`.
+
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
 written by app users: render it as text only. The admin tab row now scrolls sideways on a
 phone, because six tabs do not fit.

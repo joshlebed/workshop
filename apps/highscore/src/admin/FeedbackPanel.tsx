@@ -1,7 +1,8 @@
 // The admin dashboard's Feedback tab (`/admin?tab=feedback`): everything
 // people send from the in-app Feedback sheet, for triage. Filter by status,
 // sort, set a status (the row then leaves a filtered list, with Undo), keep a
-// private note, and reply by email by hand. Backed by `GET` / `PATCH
+// private note, reply by email by hand, and tick rows to send to a build
+// (`FeedbackBuildCard`). Backed by `GET` / `PATCH
 // /v1/admin/feedback` (real-admin gate). The text is what app users wrote:
 // it is only ever rendered as text.
 
@@ -19,6 +20,7 @@ import type {
   FeedbackStatus,
 } from "@workshop/shared/feedback";
 import {
+  FEEDBACK_BUILD_MAX_ITEMS,
   FEEDBACK_NOTE_MAX_LENGTH,
   FEEDBACK_SORTS,
   FEEDBACK_STATUS_LABELS,
@@ -35,7 +37,8 @@ import {
 } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
-import { Button, bodyType, Card, Chip, Text, tokens, useToast } from "../theme";
+import { Button, bodyType, Card, Checkbox, Chip, Text, tokens, useToast } from "../theme";
+import { FeedbackBuildCard } from "./FeedbackBuildCard";
 
 const SORT_LABELS: Record<FeedbackSort, string> = {
   newest: "Newest",
@@ -71,6 +74,20 @@ export function FeedbackPanel() {
   const { showToast } = useToast();
   const [status, setStatus] = useState<FeedbackStatus | null>("new");
   const [sort, setSort] = useState<FeedbackSort>("newest");
+  // Rows picked for "send to build". Kept as whole rows so the selection
+  // survives a filter or sort change that hides them.
+  const [selected, setSelected] = useState<Map<string, AdminFeedbackItem>>(new Map());
+  const toggleSelected = (item: AdminFeedbackItem) => {
+    if (!selected.has(item.id) && selected.size >= FEEDBACK_BUILD_MAX_ITEMS) {
+      showToast({ message: `${FEEDBACK_BUILD_MAX_ITEMS} rows max per task.` });
+      return;
+    }
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(item.id)) next.set(item.id, item);
+      return next;
+    });
+  };
   const filter: AdminFeedbackQuery = { status, sort };
   const queryKey = [...adminFeedbackQueryKey, status ?? "all", sort] as const;
 
@@ -136,6 +153,7 @@ export function FeedbackPanel() {
   const counts = pages[pages.length - 1]?.counts;
   const total = counts ? FEEDBACK_STATUSES.reduce((sum, s) => sum + counts[s], 0) : null;
   const savingId = update.isPending ? update.variables.item.id : null;
+  const buildAvailable = pages[pages.length - 1]?.buildAvailable ?? false;
 
   return (
     <View style={styles.panel} testID="admin-feedback">
@@ -175,6 +193,19 @@ export function FeedbackPanel() {
         </View>
       </Card>
 
+      <FeedbackBuildCard
+        selected={[...selected.values()]}
+        available={buildAvailable}
+        onRemove={(id) =>
+          setSelected((prev) => {
+            const next = new Map(prev);
+            next.delete(id);
+            return next;
+          })
+        }
+        onClear={() => setSelected(new Map())}
+      />
+
       {query.isPending ? (
         <View style={styles.center}>
           <ActivityIndicator color={tokens.accent.default} />
@@ -201,6 +232,8 @@ export function FeedbackPanel() {
               key={item.id}
               item={item}
               saving={savingId === item.id}
+              selected={selected.has(item.id)}
+              onSelect={() => toggleSelected(item)}
               onStatus={(next, note) =>
                 update.mutate({
                   item,
@@ -230,11 +263,15 @@ export function FeedbackPanel() {
 function FeedbackRow({
   item,
   saving,
+  selected,
+  onSelect,
   onStatus,
   onNote,
 }: {
   item: AdminFeedbackItem;
   saving: boolean;
+  selected: boolean;
+  onSelect: () => void;
   /** `note` is the row's unsaved note, when there is one, to save with the status. */
   onStatus: (status: FeedbackStatus, note?: string | null) => void;
   onNote: (note: string | null) => void;
@@ -256,6 +293,12 @@ function FeedbackRow({
   return (
     <View style={styles.row} testID={`admin-feedback-row-${item.id}`}>
       <View style={styles.rowHead}>
+        <Checkbox
+          checked={selected}
+          onChange={onSelect}
+          accessibilityLabel="Select for a build"
+          testID="admin-feedback-select"
+        />
         <Text variant="label" numberOfLines={1} style={styles.sender}>
           {senderName(item)}
         </Text>
@@ -278,6 +321,24 @@ function FeedbackRow({
           {where}
         </Text>
       ) : null}
+      {(item.builds ?? []).map((build) => (
+        <View key={build.id} style={styles.buildRef} testID="admin-feedback-build-ref">
+          <Text variant="caption" tone="muted">
+            Sent to build {formatRelative(build.createdAt)}
+          </Text>
+          {build.taskUrl ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => openExternalUrl(build.taskUrl)}
+              hitSlop={8}
+            >
+              <Text variant="caption" tone="link">
+                Open the task
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
       <View style={styles.controls}>
         {FEEDBACK_STATUSES.map((s) => (
           <Chip
@@ -354,7 +415,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.border.subtle,
   },
-  rowHead: { flexDirection: "row", alignItems: "baseline", gap: tokens.space.md },
+  rowHead: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
+  buildRef: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
   sender: { flexShrink: 1 },
   reply: { marginLeft: "auto" },
   flex: { flex: 1, minWidth: 0 },

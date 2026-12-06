@@ -71,3 +71,12 @@ export function feedbackSendErrorMessage(error: unknown): string {
   }
   return "Couldn't send. Check your connection.";
 }
+
+/**
+ * Identifies one "send to build" request: the selected rows, in order, and the
+ * instruction. The admin card unlocks Send only while the preview on screen
+ * was made from the same key.
+ */
+export function buildRequestKey(feedbackIds: readonly string[], comment: string): string {
+  return JSON.stringify([feedbackIds, comment.trim()]);
+}

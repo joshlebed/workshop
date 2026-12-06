@@ -213,6 +213,22 @@ export function buildFeedbackNotification(
   };
 }
 
+/**
+ * The admin sent feedback to a Niteshift task ("send to build"). It starts a
+ * privileged agent on user-written text, so it always pings, like impersonation.
+ */
+export function buildFeedbackBuildNotification(
+  admin: string,
+  opts: { count: number; taskUrl: string | null },
+): Notification {
+  const items = `${opts.count} feedback ${opts.count === 1 ? "item" : "items"}`;
+  const link = opts.taskUrl ? `: <${opts.taskUrl}>` : "";
+  return {
+    content: `🛠️ feedback build — ${quoteUserText(admin, 80)} sent ${items} to a Niteshift task${link}`,
+    kind: "feedback_build",
+  };
+}
+
 // --- DB label helpers -------------------------------------------------------
 
 /** Resolve a friendly display label for a user id (display name → email → id). */
@@ -356,5 +372,14 @@ export async function notifyFeedback(
       ...feedback,
       adminUrl: `${getConfig().isLocal ? "http://localhost:8081" : "https://highscore.live"}/admin?tab=feedback`,
     }),
+  );
+}
+
+export async function notifyFeedbackBuild(
+  adminUserId: string,
+  opts: { count: number; taskUrl: string | null },
+): Promise<void> {
+  await safeNotify(async () =>
+    buildFeedbackBuildNotification(await loadUserLabel(adminUserId), opts),
   );
 }
