@@ -3,10 +3,13 @@
 // (`GET` / `PATCH /v1/admin/feedback`). Real SQL against PGlite with the
 // actual drizzle/ migrations.
 
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import type { AdminFeedbackItem, AdminFeedbackListResponse } from "@workshop/shared/feedback";
 import {
   FEEDBACK_DAILY_LIMIT,
+  FEEDBACK_IMAGE_MAX_BYTES,
   FEEDBACK_MAX_LENGTH,
   FEEDBACK_PAGE_SIZE,
 } from "@workshop/shared/feedback";
@@ -220,6 +223,118 @@ describe("POST /v1/feedback", () => {
     expect(await rows(`SELECT game_id FROM feedback`)).toEqual([{ game_id: null }]);
     await rows(`DELETE FROM users WHERE id = $1`, [tempUser?.id]);
     expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+  });
+});
+
+// A PNG the upload accepts: signature, header, one text chunk to be stripped,
+// data, end. (Chunk checksums are not verified.)
+function pngChunk(type: string, data: Buffer): Buffer {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length, 0);
+  head.write(type, 4, "latin1");
+  return Buffer.concat([head, data, Buffer.alloc(4)]);
+}
+function png(seed: string, width = 100, height = 200): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("tEXt", Buffer.from("Location\0my home address")),
+    pngChunk("IDAT", Buffer.from(seed)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+const dataUrl = (bytes: Buffer, type = "png") =>
+  `data:image/${type};base64,${bytes.toString("base64")}`;
+const onDisk = (key: string) => join(process.env.IMAGE_STORAGE_DIR ?? "", key);
+
+function upload(image: unknown, token: string | null = signSession(playerId)) {
+  return app.request("/v1/feedback/images", {
+    method: "POST",
+    headers: headers(token, HIGHSCORE_IOS),
+    body: JSON.stringify({ image }),
+  });
+}
+
+describe("feedback images", () => {
+  it("stores an uploaded image without its metadata and serves it by key", async () => {
+    const res = await upload(dataUrl(png("first")));
+    expect(res.status).toBe(201);
+    const { key, url } = (await res.json()) as { key: string; url: string };
+    expect(key).toMatch(new RegExp(`^feedback/${playerId}/[0-9a-f]{16}\\.png$`));
+    expect(url.endsWith(`/v1/images/${key}`)).toBe(true);
+
+    const stored = readFileSync(onDisk(key));
+    expect(stored.toString("latin1")).not.toContain("my home address");
+    expect(stored.toString("latin1")).toContain("first");
+
+    const served = await app.request(`/v1/images/${key}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("Content-Type")).toBe("image/png");
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(stored);
+  });
+
+  it("refuses what is not a PNG or JPEG, what is too large, and the signed-out", async () => {
+    expect((await upload(dataUrl(png("x")), null)).status).toBe(401);
+    for (const bad of [
+      "not a data url",
+      "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      dataUrl(Buffer.from("GIF89a not accepted"), "gif"),
+      dataUrl(Buffer.from("plain text labelled as a png")),
+      dataUrl(png("x"), "jpeg"), // a PNG labelled as a JPEG
+      dataUrl(png("x", 20_000, 10)), // declares an enormous picture
+      42,
+    ]) {
+      const res = await upload(bad);
+      expect(res.status).toBe(400);
+    }
+    const big = await upload(dataUrl(png("y".repeat(FEEDBACK_IMAGE_MAX_BYTES))));
+    expect(big.status).toBe(400);
+    expect(((await big.json()) as { details?: { code?: string } }).details?.code).toBe(
+      "IMAGE_TOO_LARGE",
+    );
+  });
+
+  it("attaches the writer's own images to feedback and drops anyone else's", async () => {
+    const mine = (await (await upload(dataUrl(png("mine")))).json()) as { key: string };
+    const theirs = (await (await upload(dataUrl(png("theirs")), signSession(otherId))).json()) as {
+      key: string;
+    };
+
+    const res = await send({
+      body: "see the screenshot",
+      imageKeys: [mine.key, theirs.key, "feedback/../../etc/passwd", mine.key],
+    });
+    expect(res.status).toBe(201);
+    expect(await rows(`SELECT image_keys FROM feedback`)).toEqual([{ image_keys: [mine.key] }]);
+
+    // A malformed list never refuses the message.
+    expect((await send({ body: "no images after all", imageKeys: "nope" })).status).toBe(201);
+
+    const page = await list();
+    const withImage = page.items.find((item) => item.body === "see the screenshot");
+    expect(withImage?.images).toHaveLength(1);
+    expect(withImage?.images?.[0]?.endsWith(`/v1/images/${mine.key}`)).toBe(true);
+    expect(page.items.find((item) => item.body === "no images after all")?.images).toEqual([]);
+  });
+
+  it("deletes the image files with the account", async () => {
+    const [temp] = await rows<{ id: string }>(
+      `INSERT INTO users (email, display_name) VALUES ('img@example.com', 'Img') RETURNING id`,
+    );
+    const token = signSession(temp?.id ?? "");
+    const { key } = (await (await upload(dataUrl(png("to be deleted")), token)).json()) as {
+      key: string;
+    };
+    expect((await send({ body: "with image", imageKeys: [key] }, token)).status).toBe(201);
+    expect(existsSync(onDisk(key))).toBe(true);
+
+    const gone = await app.request("/v1/users/me", { method: "DELETE", headers: headers(token) });
+    expect(gone.status).toBe(200);
+    expect(existsSync(onDisk(key))).toBe(false);
+    expect(await rows(`SELECT 1 FROM feedback WHERE user_id = $1`, [temp?.id])).toHaveLength(0);
   });
 });
 

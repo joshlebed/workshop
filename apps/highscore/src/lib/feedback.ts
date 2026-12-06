@@ -2,9 +2,11 @@
 // the components so they are testable without a renderer. Keep the copy short:
 // a label, not a sentence. The sheet does not list what is sent with the text
 // (the screen, the game and day, the app version and platform); the privacy
-// page (`src/lib/legal.ts`) does, so a new attached field goes there.
+// page (`src/lib/legal.ts`) does, so a new attached field goes there. Images
+// are picked by `feedbackImagePicker` (a platform pair) and uploaded one by
+// one before the message that names them.
 
-import { ApiError } from "@workshop/api-client/apiError";
+import { ApiError, apiErrorCode } from "@workshop/api-client/apiError";
 import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 
 /** What a screen knows about itself when it opens the sheet. */
@@ -52,9 +54,23 @@ export function feedbackScreenLabel(screen: string, gameTitle?: string): string 
   }
 }
 
-/** Send is open exactly when there is something to send and nothing in flight. */
-export function canSendFeedback(draft: string, pending: boolean): boolean {
-  return !pending && draft.trim().length > 0;
+/**
+ * Send is open exactly when there is text to send and nothing in flight: no
+ * send, and no image still uploading (it would be left off the message).
+ */
+export function canSendFeedback(draft: string, pending: boolean, uploading = false): boolean {
+  return !pending && !uploading && draft.trim().length > 0;
+}
+
+export const FEEDBACK_IMAGE_TOO_LARGE_MESSAGE = "Image too large (max 3 MB)";
+
+/** What to tell the person when an image could not be added. */
+export function feedbackImageErrorMessage(error: unknown): string {
+  const code = apiErrorCode(error);
+  if (code === "IMAGE_TOO_LARGE") return FEEDBACK_IMAGE_TOO_LARGE_MESSAGE;
+  if (code === "IMAGE_INVALID") return "Use a PNG or JPEG";
+  if (error instanceof ApiError && error.status === 429) return "Image limit reached for today";
+  return "Couldn't add image";
 }
 
 /** "1,950 / 2,000" near the limit, otherwise null. */

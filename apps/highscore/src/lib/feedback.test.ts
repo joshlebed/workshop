@@ -5,6 +5,7 @@ import {
   buildRequestKey,
   canSendFeedback,
   feedbackCounter,
+  feedbackImageErrorMessage,
   feedbackScreen,
   feedbackScreenLabel,
   feedbackSendErrorMessage,
@@ -36,6 +37,11 @@ describe("canSendFeedback", () => {
     expect(canSendFeedback("  \n ", false)).toBe(false);
     expect(canSendFeedback("", false)).toBe(false);
     expect(canSendFeedback("hi", true)).toBe(false);
+  });
+
+  it("waits for an image that is still uploading", () => {
+    expect(canSendFeedback("hi", false, true)).toBe(false);
+    expect(canSendFeedback("hi", false, false)).toBe(true);
   });
 });
 
@@ -74,5 +80,19 @@ describe("buildRequestKey", () => {
     expect(buildRequestKey(["a", "b"], "Do it now")).not.toBe(key);
     // An id cannot be mistaken for part of the comment.
     expect(buildRequestKey(["a"], "b")).not.toBe(buildRequestKey(["a", "b"], ""));
+  });
+});
+
+describe("feedbackImageErrorMessage", () => {
+  it("names the reason in a few words", () => {
+    const refused = (code: string) => new ApiError("VALIDATION", "x", 400, { code });
+    expect(feedbackImageErrorMessage(refused("IMAGE_TOO_LARGE"))).toBe(
+      "Image too large (max 3 MB)",
+    );
+    expect(feedbackImageErrorMessage(refused("IMAGE_INVALID"))).toBe("Use a PNG or JPEG");
+    expect(feedbackImageErrorMessage(new ApiError("RATE_LIMITED", "x", 429))).toBe(
+      "Image limit reached for today",
+    );
+    expect(feedbackImageErrorMessage(new TypeError("Failed to fetch"))).toBe("Couldn't add image");
   });
 });

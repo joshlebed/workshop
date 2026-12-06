@@ -12,7 +12,8 @@ import {
 import { logger } from "./logger.js";
 
 /**
- * User-uploaded images (profile pictures, list cover photos): one module owns
+ * User-uploaded images (profile pictures, list cover photos, feedback
+ * screenshots): one module owns
  * how they are named, stored, and handed to clients.
  *
  * A picture is an object in image storage (`lib/imageStorage.ts`) under
@@ -25,12 +26,12 @@ import { logger } from "./logger.js";
  * route in that same field.
  */
 
-const IMAGE_KINDS = ["avatars", "list-covers"] as const;
+const IMAGE_KINDS = ["avatars", "list-covers", "feedback"] as const;
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 
 const DATA_URL_RE = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/;
 const KEY_RE =
-  /^(avatars|list-covers)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{16}\.(png|jpg|webp|gif)$/;
+  /^(avatars|list-covers|feedback)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{16}\.(png|jpg|webp|gif)$/;
 
 export interface Image {
   contentType: string;
@@ -65,10 +66,25 @@ export async function storeImage(
 ): Promise<string | null> {
   const image = decodeImageDataUrl(dataUrl);
   if (!image) return null;
-  const hash = createHash("sha256").update(image.body).digest("hex").slice(0, 16);
-  const key = `${kind}/${ownerId}/${hash}.${image.ext}`;
-  await putImageObject(key, image.body, image.contentType);
+  return storeImageBytes(kind, ownerId, image.body, image.ext);
+}
+
+/** Writes picture bytes the caller has already checked, and returns their key. */
+export async function storeImageBytes(
+  kind: ImageKind,
+  ownerId: string,
+  body: Buffer,
+  ext: "png" | "jpg" | "webp" | "gif" | (string & {}),
+): Promise<string> {
+  const hash = createHash("sha256").update(body).digest("hex").slice(0, 16);
+  const key = `${kind}/${ownerId}/${hash}.${ext}`;
+  await putImageObject(key, body, contentTypeOfExt(ext));
   return key;
+}
+
+/** Whether `key` is a stored image of this kind belonging to this owner. */
+export function isImageKeyOf(key: string, kind: ImageKind, ownerId: string): boolean {
+  return isImageKey(key) && key.startsWith(`${kind}/${ownerId}/`);
 }
 
 /** The stored picture for a key, or null when the object is missing. */
@@ -127,6 +143,12 @@ function publicApiBase(c: Context): string {
  */
 export function imageUrlForClient(c: Context, key: string | null): string | null {
   return key ? `${publicApiBase(c)}/v1/images/${key}` : null;
+}
+
+/** A function from stored key to its URL for this request, for code with no `Context`. */
+export function imageUrlMaker(c: Context): (key: string) => string {
+  const base = publicApiBase(c);
+  return (key) => `${base}/v1/images/${key}`;
 }
 
 /**

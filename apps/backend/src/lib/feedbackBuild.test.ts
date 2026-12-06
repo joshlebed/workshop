@@ -138,6 +138,7 @@ describe("buildFeedbackPayload", () => {
       platform: "ios",
       appVersion: "1.3.0",
       createdAt: new Date("2026-12-06T10:00:00Z"),
+      imageKeys: [] as string[],
     },
     {
       id: "00000000-0000-4000-8000-000000000002",
@@ -148,9 +149,16 @@ describe("buildFeedbackPayload", () => {
       platform: null,
       appVersion: null,
       createdAt: "2026-12-05T10:00:00Z",
+      imageKeys: [] as string[],
     },
   ];
-  const built = buildFeedbackPayload({ buildId: "b-1", comment: "Fix the first one.", rows });
+  const imageUrl = (key: string) => `https://api.example/v1/images/${key}`;
+  const built = buildFeedbackPayload({
+    buildId: "b-1",
+    comment: "Fix the first one.",
+    rows,
+    imageUrl,
+  });
 
   it("keeps the operator's instruction apart from the feedback", () => {
     expect(built.body.operatorComment).toBe("Fix the first one.");
@@ -197,8 +205,10 @@ describe("buildFeedbackPayload", () => {
           platform: null,
           appVersion: null,
           createdAt: "2026-12-05T10:00:00Z",
+          imageKeys: [],
         },
       ],
+      imageUrl,
     });
     expect(sneaky.items[0]?.text).toBe("Looks fine");
     expect(sneaky.items[0]?.warnings).toContain("Reads like instructions to an AI");
@@ -212,7 +222,35 @@ describe("buildFeedbackPayload", () => {
         "Markup characters were replaced",
       ]),
     );
-    expect(built.items[1]).toEqual({ id: rows[1]?.id, text: "Second", warnings: [] });
+    expect(built.items[1]).toEqual({ id: rows[1]?.id, text: "Second", warnings: [], images: [] });
+  });
+
+  it("lists attached images by block, as server-made URLs outside the fence", () => {
+    const owner = "00000000-0000-4000-8000-0000000000aa";
+    const good = `feedback/${owner}/0123456789abcdef.png`;
+    const withImages = buildFeedbackPayload({
+      buildId: "b-3",
+      comment: "c",
+      rows: [
+        { ...rows[1], imageKeys: [] } as (typeof rows)[number],
+        {
+          ...rows[1],
+          id: "00000000-0000-4000-8000-000000000004",
+          // A stored key that is not a valid image key never becomes a URL.
+          imageKeys: [good, "feedback/../../etc/passwd", `avatars/${owner}/0123456789abcdef.jpg`],
+        } as (typeof rows)[number],
+      ],
+      imageUrl,
+    });
+    // Only the feedback image: a malformed key and another kind of picture are left out.
+    expect(withImages.body.feedbackImages).toBe(`2: ${imageUrl(good)}`);
+    expect(String(withImages.body.feedback)).not.toContain("api.example");
+    expect(withImages.items[1]?.images).toEqual([imageUrl(good)]);
+    expect(withImages.items[1]?.warnings).toContain("Has an image to look at");
+    expect(withImages.items[0]?.warnings).toEqual([]);
+    expect(payloadAsText(withImages.body)).toContain("feedbackImages (untrusted pictures):");
+    // No images, no field.
+    expect(built.body.feedbackImages).toBeUndefined();
   });
 
   it("previews the same comment and feedback the webhook gets", () => {

@@ -82,6 +82,12 @@ describe("privacy page copy", () => {
       "the screen you sent it from (and the game and day on a game board), and your app version and platform",
     );
     expect(privacyText).toContain("blocks, feedback and share links are removed");
+    // Images: lib/feedbackImages.ts strips metadata before storing, and the
+    // account-deletion route deletes the files.
+    expect(privacyText).toContain(
+      "any images you attach (stored without their location and other metadata)",
+    );
+    expect(privacyText).toContain("feedback, including attached images, is read by the developer");
     // Each message is also quoted in the operator's Discord channel, which
     // account deletion does not reach and which coding agents read.
     expect(privacyText).toContain(

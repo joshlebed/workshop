@@ -46,6 +46,7 @@ import {
   previewFeedbackBuild,
   startFeedbackBuild,
 } from "../../lib/feedbackBuild.js";
+import { imageUrlMaker } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
 import { notifyFeedbackBuild } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
@@ -277,7 +278,7 @@ adminRoutes.get("/feedback", async (c) => {
   const parsed = adminFeedbackQuerySchema.safeParse(c.req.query());
   if (!parsed.success) return err(c, "VALIDATION", "invalid query", parsed.error.flatten());
   c.header("Cache-Control", "no-store");
-  return ok(c, await listAdminFeedback(getDb(), parsed.data));
+  return ok(c, await listAdminFeedback(getDb(), parsed.data, imageUrlMaker(c)));
 });
 
 /** Triage one feedback row: set its status and / or the private note. */
@@ -288,7 +289,7 @@ adminRoutes.patch("/feedback/:id", async (c) => {
   if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "feedback not found");
   const parsed = await parseJsonBody(c, updateFeedbackSchema);
   if (!parsed.ok) return parsed.response;
-  const updated = await updateAdminFeedback(getDb(), id, parsed.data);
+  const updated = await updateAdminFeedback(getDb(), id, parsed.data, imageUrlMaker(c));
   if (!updated) return err(c, "NOT_FOUND", "feedback not found");
   logger.info("feedback triaged", {
     feedbackId: id,
@@ -310,7 +311,7 @@ adminRoutes.post("/feedback/builds/preview", async (c) => {
   if (denied) return denied;
   const parsed = await parseJsonBody(c, feedbackBuildPreviewSchema);
   if (!parsed.ok) return parsed.response;
-  const preview = await previewFeedbackBuild(getDb(), parsed.data);
+  const preview = await previewFeedbackBuild(getDb(), parsed.data, imageUrlMaker(c));
   if (!preview) return err(c, "VALIDATION", "some of that feedback no longer exists");
   c.header("Cache-Control", "no-store");
   return ok(c, preview);
@@ -339,7 +340,9 @@ adminRoutes.post(
     const parsed = await parseJsonBody(c, feedbackBuildStartSchema);
     if (!parsed.ok) return parsed.response;
 
-    const result = await startFeedbackBuild(getDb(), adminUserId, parsed.data);
+    const result = await startFeedbackBuild(getDb(), adminUserId, parsed.data, {
+      imageUrl: imageUrlMaker(c),
+    });
     c.header("Cache-Control", "no-store");
     if (!result.ok) {
       if (result.reason === "missing_feedback") {

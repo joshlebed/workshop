@@ -64,7 +64,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Friend relationships and invites — who you're connected to, plus pending requests and the invite links you create.",
       "Reactions, pokes and share links — the reactions you leave on scores, the pokes you send friends (who, which game, which day), and the short links minted when you share.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
-      "Feedback — what you write in the Feedback box, with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform.",
+      "Feedback — what you write in the Feedback box and any images you attach (stored without their location and other metadata), with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform.",
       "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs.",
       "Reminder settings — only if you allow notifications: your device's push token and time zone, and whether and at what hour you want the daily play reminder. Signing out removes that device's token.",
     ],
@@ -72,7 +72,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "How it's used",
     body: [
-      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback is read by the developer and may be passed to the AI coding tools used to build HighScore.",
+      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback, including attached images, is read by the developer and may be passed to the AI coding tools used to build HighScore.",
       "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. Removing or blocking a friend stops them seeing your scores immediately.",
       "There is no other use. Your data isn't mined for profiling or shared to make a product better for someone else.",
     ],

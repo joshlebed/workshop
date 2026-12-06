@@ -1289,6 +1289,8 @@ export const feedback = pgTable(
     screen: text("screen"),
     gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
     periodKey: text("period_key"),
+    /** Storage keys of attached images (`lib/feedbackImages.ts`), in the order added. */
+    imageKeys: text("image_keys").array().notNull().default(sql`'{}'::text[]`),
     client: text("client"),
     platform: text("platform"),
     appVersion: text("app_version"),

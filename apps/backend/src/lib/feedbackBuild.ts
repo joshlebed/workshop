@@ -41,6 +41,7 @@ import { feedback, feedbackBuildItems, feedbackBuilds, games } from "../db/schem
 import { getConfig } from "./config.js";
 import { toIsoString } from "./dates.js";
 import { readSsmParameter } from "./discordBot.js";
+import { isFeedbackImageKey } from "./feedbackImages.js";
 import { logger } from "./logger.js";
 import type { DbClient } from "./sql.js";
 import { withoutHidden } from "./untrustedText.js";
@@ -247,6 +248,7 @@ interface BuildRow {
   platform: string | null;
   appVersion: string | null;
   createdAt: Date | string;
+  imageKeys: string[];
 }
 
 export interface BuiltPayload {
@@ -283,16 +285,30 @@ export function buildFeedbackPayload(input: {
   buildId: string;
   comment: string;
   rows: BuildRow[];
+  /** Stored image key to the URL the task can fetch. */
+  imageUrl: (key: string) => string;
 }): BuiltPayload {
   const items: FeedbackBuildPreviewItem[] = [];
   const blocks: string[] = [];
+  // One line per image: which block it belongs to, then its URL. The URL is
+  // made here from a validated key, so it is safe outside the fence; what the
+  // image shows is user-supplied, and the automation prompt says so.
+  const imageLines: string[] = [];
   input.rows.forEach((row, i) => {
     const cleaned = cleanUntrusted(row.body, FEEDBACK_MAX_LENGTH);
     const where = whereLine(row);
     // The context line is attacker-writable too (the screen, the version
     // header), so the same checks read it.
     const warnings = injectionWarnings({ ...cleaned, text: `${cleaned.text}\n${where}` });
-    items.push({ id: row.id, text: cleaned.text, warnings });
+    const images = row.imageKeys.filter(isFeedbackImageKey).map(input.imageUrl);
+    for (const url of images) imageLines.push(`${i + 1}: ${url}`);
+    // No check here can read a picture, so the operator has to.
+    if (images.length > 0) {
+      warnings.push(
+        images.length === 1 ? "Has an image to look at" : `Has ${images.length} images to look at`,
+      );
+    }
+    items.push({ id: row.id, text: cleaned.text, warnings, images });
     blocks.push(block(i + 1, row, cleaned, where));
   });
   return {
@@ -304,6 +320,7 @@ export function buildFeedbackPayload(input: {
       feedbackCount: input.rows.length,
       feedbackIds: input.rows.map((row) => row.id),
       feedback: blocks.join("\n\n"),
+      ...(imageLines.length > 0 ? { feedbackImages: imageLines.join("\n") } : {}),
     },
   };
 }
@@ -313,7 +330,10 @@ export function payloadAsText(body: BuiltPayload["body"]): string {
   return [
     `operatorComment (your instruction, trusted):\n${body.operatorComment}`,
     `feedback (${body.feedbackCount}, untrusted data):\n${body.feedback}`,
-  ].join("\n\n");
+    body.feedbackImages ? `feedbackImages (untrusted pictures):\n${body.feedbackImages}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join("\n\n");
 }
 
 // --- Reads ---------------------------------------------------------------------
@@ -330,6 +350,7 @@ async function loadRows(db: DbClient, ids: string[]): Promise<BuildRow[] | null>
       platform: feedback.platform,
       appVersion: feedback.appVersion,
       createdAt: feedback.createdAt,
+      imageKeys: feedback.imageKeys,
     })
     .from(feedback)
     .leftJoin(games, eq(games.id, feedback.gameId))
@@ -345,6 +366,7 @@ const PREVIEW_BUILD_ID = "(assigned when sent)";
 export async function previewFeedbackBuild(
   db: DbClient,
   input: BuildInput,
+  imageUrl: (key: string) => string,
 ): Promise<FeedbackBuildPreviewResponse | null> {
   const rows = await loadRows(db, input.feedbackIds);
   if (!rows) return null;
@@ -352,6 +374,7 @@ export async function previewFeedbackBuild(
     buildId: PREVIEW_BUILD_ID,
     comment: input.comment,
     rows,
+    imageUrl,
   });
   return {
     configured: (await getFeedbackBuildConfig()) !== null,
@@ -418,7 +441,7 @@ export async function startFeedbackBuild(
   db: DbClient,
   adminUserId: string,
   input: BuildInput,
-  deps: { fetcher?: typeof fetch; timeoutMs?: number } = {},
+  deps: { imageUrl: (key: string) => string; fetcher?: typeof fetch; timeoutMs?: number },
 ): Promise<StartFeedbackBuildResult> {
   const config = await getFeedbackBuildConfig();
   if (!config) return { ok: false, reason: "not_configured" };
@@ -434,7 +457,12 @@ export async function startFeedbackBuild(
     .insert(feedbackBuildItems)
     .values(rows.map((row) => ({ buildId: build.id, feedbackId: row.id })));
 
-  const built = buildFeedbackPayload({ buildId: build.id, comment: input.comment, rows });
+  const built = buildFeedbackPayload({
+    buildId: build.id,
+    comment: input.comment,
+    rows,
+    imageUrl: deps.imageUrl,
+  });
   const result = await fireBuildWebhook(
     config,
     built.body,
