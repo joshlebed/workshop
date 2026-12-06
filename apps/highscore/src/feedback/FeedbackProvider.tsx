@@ -36,6 +36,9 @@ import {
 } from "../lib/feedback";
 import { Button, bodyType, Sheet, Text, tokens, useToast } from "../theme";
 
+/** Longest a send may take before it counts as failed and the box unlocks. */
+const SEND_TIMEOUT_MS = 15_000;
+
 const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) | null>(null);
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
@@ -49,8 +52,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   // Whether the caret was moved to the end of a restored draft for this open.
   const caretPlaced = useRef(false);
   // Set once a send succeeds, until the next open. iOS applies a pending
-  // autocorrection as the keyboard goes away, which arrives as one more text
-  // change after the draft was cleared and would come back as a stray draft.
+  // autocorrection when Send is tapped and again as the keyboard goes away;
+  // either can arrive as a text change after the draft was cleared, and
+  // would come back as a stray draft.
   const sent = useRef(false);
 
   const userId = user?.id ?? null;
@@ -67,23 +71,33 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     setSnapshot(context);
     setOpen(context);
   }, []);
-  const close = useCallback(() => setOpen(null), []);
 
   const mutation = useMutation({
-    mutationFn: (input: { body: string; context: FeedbackContext }) =>
-      sendFeedback(
-        {
-          body: input.body,
-          screen: input.context.screen,
-          ...(input.context.gameId ? { gameId: input.context.gameId } : {}),
-          ...(input.context.periodKey ? { periodKey: input.context.periodKey } : {}),
-        },
-        token,
-      ),
-    onSuccess: (_data, input) => {
-      // Keep anything typed after Send was pressed (the sheet may have been
-      // dismissed and reopened while the request was out).
-      setDraft((current) => (current.trim() === input.body ? "" : current));
+    mutationFn: async (input: { body: string; context: FeedbackContext }) => {
+      // The sheet stays put while a send is out (see `close`), so the request
+      // must end on its own.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+      try {
+        return await sendFeedback(
+          {
+            body: input.body,
+            screen: input.context.screen,
+            ...(input.context.gameId ? { gameId: input.context.gameId } : {}),
+            ...(input.context.periodKey ? { periodKey: input.context.periodKey } : {}),
+          },
+          token,
+          controller.signal,
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    onSuccess: () => {
+      // Nothing can be typed or dismissed while a send is out, so what was
+      // sent is the whole draft. Clearing it outright also drops the text
+      // change iOS makes when Send is tapped with an autocorrection pending.
+      setDraft("");
       sent.current = true;
       showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
       setOpen(null);
@@ -94,6 +108,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   });
 
   const pending = mutation.isPending;
+  // Not while a send is out: the box is locked then, and closing would leave
+  // the outcome to land on a sheet that is gone or reopened.
+  const close = () => {
+    if (!pending) setOpen(null);
+  };
   const canSend = canSendFeedback(draft, pending) && Boolean(token);
   const submit = () => {
     if (!snapshot || !canSend) return;
@@ -154,6 +173,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               accessibilityLabel="Your feedback"
               multiline
               autoFocus
+              editable={!pending}
               maxLength={FEEDBACK_MAX_LENGTH}
               style={styles.input}
               testID="feedback-input"

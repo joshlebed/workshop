@@ -381,9 +381,11 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   sheet is, so it re-focuses on every open). Don't put anything before the text box that needs a
   tap first: no category, no rating.
 - **The text box is uncontrolled** (`defaultValue`, no `value`): the platform owns the text and
-  the provider only listens. **Text changes after a successful send are ignored until the next
-  open:** iOS applies a pending autocorrection as the keyboard goes away, which arrives as one
-  more `onChangeText` after the draft was cleared and used to come back as a stray draft.
+  the provider only listens. **A successful send clears the draft outright and ignores text
+  changes until the next open.** iOS commits a pending autocorrection when Send is tapped and
+  again as the keyboard goes away; each arrives as an `onChangeText` and used to come back as a
+  stray draft on the next open. So that clearing is safe, the box and Cancel are locked and the
+  sheet cannot be dismissed while a send is out, and the request gives up after 15 seconds.
   (Testing note: `lim ios type` on a just-installed app races iOS autocorrect on the first
   keyboard use and "drops" words; it types exactly from the second open on. That is the tool,
   not the box.)

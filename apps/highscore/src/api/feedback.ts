@@ -15,8 +15,15 @@ import type {
 export function sendFeedback(
   body: CreateFeedbackRequest,
   token: string | null,
+  signal?: AbortSignal,
 ): Promise<CreateFeedbackResponse> {
-  return apiRequest<CreateFeedbackResponse>({ method: "POST", path: "/v1/feedback", token, body });
+  return apiRequest<CreateFeedbackResponse>({
+    method: "POST",
+    path: "/v1/feedback",
+    token,
+    body,
+    ...(signal ? { signal } : {}),
+  });
 }
 
 export interface AdminFeedbackQuery {
