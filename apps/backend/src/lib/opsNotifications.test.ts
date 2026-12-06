@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildContentReportNotification,
   buildDirectionChangedNotification,
+  buildFeedbackBuildNotification,
   buildFeedbackNotification,
   buildOwnershipTransferredNotification,
   buildParserTaughtNotification,
@@ -66,6 +67,22 @@ describe("ops notification builders", () => {
     // reach the channel, where agents read too.
     expect(quoteUserText(`dark${String.fromCodePoint(0x200b, 0xe0049, 0xe0067)} mode`, 50)).toBe(
       "dark mode",
+    );
+  });
+
+  it("feedback build names who sent how many, and links the task when there is one", () => {
+    expect(
+      buildFeedbackBuildNotification("Josh", {
+        count: 3,
+        taskUrl: "https://niteshift.dev/t/task_int_abc123",
+      }),
+    ).toEqual({
+      content:
+        "🛠️ feedback build — Josh sent 3 feedback items to a Niteshift task: <https://niteshift.dev/t/task_int_abc123>",
+      kind: "feedback_build",
+    });
+    expect(buildFeedbackBuildNotification("Josh", { count: 1, taskUrl: null }).content).toBe(
+      "🛠️ feedback build — Josh sent 1 feedback item to a Niteshift task",
     );
   });
 

@@ -2,6 +2,7 @@ import { ApiError } from "@workshop/api-client/apiError";
 import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 import { describe, expect, it } from "vitest";
 import {
+  buildRequestKey,
   canSendFeedback,
   feedbackCounter,
   feedbackScreen,
@@ -61,5 +62,17 @@ describe("feedbackSendErrorMessage", () => {
     expect(feedbackSendErrorMessage(new ApiError("INTERNAL", "boom", 500))).toBe(
       "Couldn't send. Check your connection.",
     );
+  });
+});
+
+describe("buildRequestKey", () => {
+  it("changes with the selection, its order and the instruction, not with edge whitespace", () => {
+    const key = buildRequestKey(["a", "b"], "Do it");
+    expect(buildRequestKey(["a", "b"], "  Do it \n")).toBe(key);
+    expect(buildRequestKey(["b", "a"], "Do it")).not.toBe(key);
+    expect(buildRequestKey(["a"], "Do it")).not.toBe(key);
+    expect(buildRequestKey(["a", "b"], "Do it now")).not.toBe(key);
+    // An id cannot be mistaken for part of the comment.
+    expect(buildRequestKey(["a"], "b")).not.toBe(buildRequestKey(["a", "b"], ""));
   });
 });

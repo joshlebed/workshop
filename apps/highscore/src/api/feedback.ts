@@ -7,8 +7,12 @@ import type {
   AdminFeedbackListResponse,
   CreateFeedbackRequest,
   CreateFeedbackResponse,
+  FeedbackBuildPreviewResponse,
+  FeedbackBuildRequest,
   FeedbackSort,
   FeedbackStatus,
+  StartFeedbackBuildRequest,
+  StartFeedbackBuildResponse,
   UpdateFeedbackRequest,
 } from "@workshop/shared/feedback";
 
@@ -61,3 +65,34 @@ export function updateAdminFeedback(
 
 /** Every admin feedback list query starts with this key. */
 export const adminFeedbackQueryKey = ["admin", "feedback"] as const;
+
+/** What a build of these rows would send. Nothing is sent or stored. */
+export function previewFeedbackBuild(
+  token: string | null,
+  body: FeedbackBuildRequest,
+): Promise<FeedbackBuildPreviewResponse> {
+  return apiRequest<FeedbackBuildPreviewResponse>({
+    method: "POST",
+    path: "/v1/admin/feedback/builds/preview",
+    token,
+    body,
+  });
+}
+
+/**
+ * Start a Niteshift task from selected feedback. Only the admin dashboard's
+ * Feedback tab calls this, after the operator has read the preview and typed
+ * the confirm word: never automation, never an agent
+ * (docs/feedback-build-runbook.md).
+ */
+export function startFeedbackBuild(
+  token: string | null,
+  body: StartFeedbackBuildRequest,
+): Promise<StartFeedbackBuildResponse> {
+  return apiRequest<StartFeedbackBuildResponse>({
+    method: "POST",
+    path: "/v1/admin/feedback/builds",
+    token,
+    body,
+  });
+}

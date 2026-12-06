@@ -1309,6 +1309,39 @@ export const feedback = pgTable(
   }),
 );
 
+/**
+ * A "send to build": the admin picked feedback rows, wrote an instruction, and
+ * the backend started a Niteshift task (`lib/feedbackBuild.ts`). One row per
+ * task Niteshift accepted; a refused or unanswered attempt leaves no row.
+ * The audit trail for what was sent to a privileged agent, by whom, and when.
+ */
+export const feedbackBuilds = pgTable("feedback_builds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  /** The operator's instruction, as sent. */
+  comment: text("comment").notNull(),
+  /** Niteshift's task id, when its answer carried one. */
+  taskId: text("task_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
+
+/** Which feedback rows a build carried. */
+export const feedbackBuildItems = pgTable(
+  "feedback_build_items",
+  {
+    buildId: uuid("build_id")
+      .notNull()
+      .references(() => feedbackBuilds.id, { onDelete: "cascade" }),
+    feedbackId: uuid("feedback_id")
+      .notNull()
+      .references(() => feedback.id, { onDelete: "cascade" }),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.buildId, t.feedbackId] }),
+    feedbackIdx: index("feedback_build_items_feedback_idx").on(t.feedbackId),
+  }),
+);
+
 export const rateLimits = pgTable(
   "rate_limits",
   {

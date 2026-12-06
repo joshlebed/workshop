@@ -26,6 +26,7 @@ import { asc, desc, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { feedback, games, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
+import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
 import type { DbClient } from "./sql.js";
@@ -218,8 +219,14 @@ export async function listAdminFeedback(
     if (isFeedbackStatus(row.status)) counts[row.status] = Number(row.count);
   }
 
+  const items = rows.slice(0, FEEDBACK_PAGE_SIZE).map(toItem);
+  const builds = await loadBuildRefs(
+    db,
+    items.map((item) => item.id),
+  );
   return {
-    items: rows.slice(0, FEEDBACK_PAGE_SIZE).map(toItem),
+    buildAvailable: (await getFeedbackBuildConfig()) !== null,
+    items: items.map((item) => ({ ...item, builds: builds.get(item.id) ?? [] })),
     counts,
     nextOffset: rows.length > FEEDBACK_PAGE_SIZE ? offset + FEEDBACK_PAGE_SIZE : null,
   };
@@ -242,5 +249,7 @@ export async function updateAdminFeedback(
     .returning({ id: feedback.id });
   if (updated.length === 0) return null;
   const [row] = await selectItems(db).where(eq(feedback.id, id)).limit(1);
-  return row ? toItem(row) : null;
+  if (!row) return null;
+  const builds = await loadBuildRefs(db, [id]);
+  return { ...toItem(row), builds: builds.get(id) ?? [] };
 }

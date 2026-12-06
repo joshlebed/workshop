@@ -40,11 +40,19 @@ import {
   updateAdminFeedback,
   updateFeedbackSchema,
 } from "../../lib/feedback.js";
+import {
+  feedbackBuildPreviewSchema,
+  feedbackBuildStartSchema,
+  previewFeedbackBuild,
+  startFeedbackBuild,
+} from "../../lib/feedbackBuild.js";
 import { logger } from "../../lib/logger.js";
+import { notifyFeedbackBuild } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { getRequestClientContext } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { requireAuth } from "../../middleware/auth.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
 
 export const adminRoutes = new Hono();
 adminRoutes.use("*", requireAuth);
@@ -291,3 +299,67 @@ adminRoutes.patch("/feedback/:id", async (c) => {
   c.header("Cache-Control", "no-store");
   return ok(c, updated);
 });
+
+/**
+ * What a "send to build" of these feedback rows would hand the Niteshift task:
+ * the cleaned text of each row, anything about a row worth a second look, and
+ * the exact payload. Sends and stores nothing. Real-admin only.
+ */
+adminRoutes.post("/feedback/builds/preview", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  const parsed = await parseJsonBody(c, feedbackBuildPreviewSchema);
+  if (!parsed.ok) return parsed.response;
+  const preview = await previewFeedbackBuild(getDb(), parsed.data);
+  if (!preview) return err(c, "VALIDATION", "some of that feedback no longer exists");
+  c.header("Cache-Control", "no-store");
+  return ok(c, preview);
+});
+
+/**
+ * Start a Niteshift task from selected feedback plus the operator's
+ * instruction. THE OPERATOR'S ALONE, BY HAND, from the dashboard's Feedback
+ * tab: real-admin gate, a typed confirm word, and the feedback text is read
+ * from the database, never from the request. The task runs with repo and cloud
+ * access and the feedback is user-written, so agents, CI, scripts and jobs must
+ * never call this. Security model: lib/feedbackBuild.ts,
+ * docs/feedback-build-runbook.md.
+ */
+adminRoutes.post(
+  "/feedback/builds",
+  rateLimit({
+    family: "v1.admin.feedback.build",
+    limit: 20,
+    windowSec: 3600,
+    key: (c) => c.get("impersonatorUserId") ?? c.get("userId") ?? null,
+  }),
+  async (c) => {
+    const { denied, adminUserId } = await realAdmin(c);
+    if (denied) return denied;
+    const parsed = await parseJsonBody(c, feedbackBuildStartSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const result = await startFeedbackBuild(getDb(), adminUserId, parsed.data);
+    c.header("Cache-Control", "no-store");
+    if (!result.ok) {
+      if (result.reason === "missing_feedback") {
+        return err(c, "VALIDATION", "some of that feedback no longer exists");
+      }
+      if (result.reason === "not_configured") {
+        // Not a server fault: 409, so it does not trip the 5xx alarm.
+        return err(c, "CONFLICT", "send to build is not set up on this server", {
+          code: "BUILD_NOT_CONFIGURED",
+        });
+      }
+      return err(
+        c,
+        "INTERNAL",
+        "Niteshift did not accept the task. Check niteshift.dev before trying again.",
+        { code: "NITESHIFT_NOT_ACCEPTED" },
+        502,
+      );
+    }
+    await notifyFeedbackBuild(adminUserId, { count: result.count, taskUrl: result.taskUrl });
+    return ok(c, { buildId: result.buildId, taskUrl: result.taskUrl }, 201);
+  },
+);

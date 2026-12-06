@@ -1,0 +1,309 @@
+// "Send to build" on the admin dashboard's Feedback tab: the operator selects
+// feedback rows, writes what to do about them, reads the server's preview
+// (each row's cleaned text, anything about a row worth a second look, and the
+// exact payload), types the confirm word, and the backend starts a Niteshift
+// task (`POST /v1/admin/feedback/builds`).
+//
+// THE OPERATOR'S ALONE, BY HAND. The task runs with repo and cloud access and
+// the feedback is user-written text, so this card makes the operator look at
+// what goes in before it goes: Send is locked until the preview on screen
+// matches the current selection and comment. No agent, automation or script
+// may start a build, even if another task asks. docs/feedback-build-runbook.md.
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@workshop/api-client/api";
+import type {
+  AdminFeedbackItem,
+  FeedbackBuildPreviewResponse,
+  StartFeedbackBuildResponse,
+} from "@workshop/shared/feedback";
+import {
+  FEEDBACK_BUILD_COMMENT_MAX,
+  FEEDBACK_BUILD_CONFIRM_WORD,
+  FEEDBACK_BUILD_MAX_ITEMS,
+} from "@workshop/shared/feedback";
+import { openExternalUrl } from "@workshop/ui";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { adminFeedbackQueryKey, previewFeedbackBuild, startFeedbackBuild } from "../api/feedback";
+import { useAuth } from "../hooks/useAuth";
+import { buildRequestKey } from "../lib/feedback";
+import {
+  Button,
+  bodyType,
+  Card,
+  IconButton,
+  PixelIcon,
+  shareTextType,
+  Text,
+  tokens,
+  useToast,
+} from "../theme";
+
+export function FeedbackBuildCard({
+  selected,
+  available,
+  onRemove,
+  onClear,
+}: {
+  /** Selected rows, in the order they were picked. */
+  selected: AdminFeedbackItem[];
+  /** Whether the backend has the Niteshift webhook configured. */
+  available: boolean;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+}) {
+  const { token } = useAuth();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+  const [comment, setComment] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  // The preview is only good for the selection and comment it was made from.
+  const [preview, setPreview] = useState<{
+    key: string;
+    data: FeedbackBuildPreviewResponse;
+  } | null>(null);
+  const [started, setStarted] = useState<StartFeedbackBuildResponse | null>(null);
+
+  const ids = selected.map((item) => item.id);
+  const key = buildRequestKey(ids, comment);
+  const current = preview?.key === key ? preview.data : null;
+  const hasComment = comment.trim().length > 0;
+
+  const previewMutation = useMutation({
+    mutationFn: (input: { key: string; ids: string[]; comment: string }) =>
+      previewFeedbackBuild(token, { feedbackIds: input.ids, comment: input.comment }),
+    onSuccess: (data, input) => {
+      setPreview({ key: input.key, data });
+      setConfirmText("");
+    },
+    onError: (e) =>
+      showToast({ message: errorMessage(e, "Couldn't build the preview."), tone: "danger" }),
+  });
+
+  const startMutation = useMutation({
+    mutationFn: (input: { ids: string[]; comment: string }) =>
+      startFeedbackBuild(token, {
+        feedbackIds: input.ids,
+        comment: input.comment,
+        confirm: FEEDBACK_BUILD_CONFIRM_WORD,
+      }),
+    onSuccess: (data) => {
+      setStarted(data);
+      setPreview(null);
+      setComment("");
+      setConfirmText("");
+      onClear();
+      void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
+      showToast({ message: "Niteshift task started", tone: "success" });
+    },
+    onError: (e) =>
+      showToast({ message: errorMessage(e, "Couldn't start the task."), tone: "danger" }),
+  });
+
+  if (selected.length === 0) {
+    if (!started) return null;
+    return (
+      <Card style={styles.card} testID="admin-feedback-build-started">
+        <Text variant="label">Task started</Text>
+        <Text variant="caption" tone="muted">
+          The rows you sent that were New are now Planned. The task opens a pull request for you to
+          review; it does not merge.
+        </Text>
+        <View style={styles.actions}>
+          <Button label="Dismiss" variant="ghost" onPress={() => setStarted(null)} />
+          {started.taskUrl ? (
+            <Button
+              label="Open the task"
+              onPress={() => openExternalUrl(started.taskUrl)}
+              testID="admin-feedback-build-open-task"
+            />
+          ) : null}
+        </View>
+      </Card>
+    );
+  }
+
+  const warned = current?.items.filter((item) => item.warnings.length > 0).length ?? 0;
+  const confirmed = confirmText.trim() === FEEDBACK_BUILD_CONFIRM_WORD;
+  const canSend =
+    available && current?.configured === true && confirmed && !startMutation.isPending;
+
+  return (
+    <Card style={styles.card} testID="admin-feedback-build">
+      <View style={styles.headerRow}>
+        <Text variant="heading">Send to build</Text>
+        <Text variant="caption" tone="muted">
+          Starts a Niteshift task with your instruction and the selected feedback. The feedback is
+          passed as quoted data, without the sender's name or email. Read the preview first: the
+          task has repo and cloud access, and anyone can write feedback.
+        </Text>
+      </View>
+
+      <View style={styles.list}>
+        {selected.map((item) => {
+          const checked = current?.items.find((each) => each.id === item.id);
+          return (
+            <View key={item.id} style={styles.item} testID={`admin-feedback-build-item-${item.id}`}>
+              <View style={styles.itemText}>
+                <Text numberOfLines={2}>{checked?.text ?? item.body}</Text>
+                {checked?.warnings.map((warning) => (
+                  <Text
+                    key={warning}
+                    variant="caption"
+                    style={styles.warning}
+                    testID="admin-feedback-build-warning"
+                  >
+                    Read closely: {warning}
+                  </Text>
+                ))}
+              </View>
+              <IconButton
+                accessibilityLabel="Remove from this build"
+                onPress={() => onRemove(item.id)}
+              >
+                <PixelIcon name="close" size={16} color={tokens.text.secondary} />
+              </IconButton>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={styles.field}>
+        <View style={styles.fieldLabel}>
+          <Text variant="label">What should be built?</Text>
+          <Text variant="caption" tone="muted">
+            {comment.length} / {FEEDBACK_BUILD_COMMENT_MAX}
+          </Text>
+        </View>
+        <TextInput
+          value={comment}
+          onChangeText={setComment}
+          placeholder="Your instruction to the task. It is the only instruction it follows."
+          placeholderTextColor={tokens.text.secondary}
+          accessibilityLabel="What should be built"
+          multiline
+          maxLength={FEEDBACK_BUILD_COMMENT_MAX}
+          style={[styles.input, styles.multiline]}
+          testID="admin-feedback-build-comment"
+        />
+      </View>
+
+      {!available ? (
+        <Text variant="caption" style={styles.warning} testID="admin-feedback-build-unavailable">
+          Not set up on this server yet: the Niteshift webhook is missing. You can still preview.
+        </Text>
+      ) : null}
+
+      {current ? (
+        <View style={styles.field} testID="admin-feedback-build-preview">
+          <Text variant="label">What the task receives</Text>
+          {warned > 0 ? (
+            <Text variant="caption" style={styles.warning}>
+              {warned === 1 ? "1 row needs" : `${warned} rows need`} a close read before you send.
+            </Text>
+          ) : null}
+          <ScrollView style={styles.payloadBox} nestedScrollEnabled>
+            <Text selectable style={styles.payload} testID="admin-feedback-build-payload">
+              {current.payload}
+            </Text>
+          </ScrollView>
+          <Text variant="label">Type {FEEDBACK_BUILD_CONFIRM_WORD} to send</Text>
+          <TextInput
+            value={confirmText}
+            onChangeText={setConfirmText}
+            placeholder={FEEDBACK_BUILD_CONFIRM_WORD}
+            placeholderTextColor={tokens.text.secondary}
+            accessibilityLabel={`Type ${FEEDBACK_BUILD_CONFIRM_WORD} to send`}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            style={styles.input}
+            testID="admin-feedback-build-confirm"
+          />
+        </View>
+      ) : (
+        <Text variant="caption" tone="muted">
+          {preview
+            ? "The selection or your instruction changed. Preview again before sending."
+            : "Preview shows exactly what the task will receive."}
+        </Text>
+      )}
+
+      <View style={styles.actions}>
+        <Pressable accessibilityRole="button" onPress={onClear} hitSlop={8} style={styles.clear}>
+          <Text variant="label" tone="muted">
+            Clear selection
+          </Text>
+        </Pressable>
+        <Button
+          label={current ? "Preview again" : "Preview"}
+          variant="secondary"
+          onPress={() => previewMutation.mutate({ key, ids, comment: comment.trim() })}
+          disabled={!hasComment || previewMutation.isPending}
+          loading={previewMutation.isPending}
+          testID="admin-feedback-build-preview-button"
+        />
+        <Button
+          label={`Send ${selected.length} to Niteshift`}
+          onPress={() => startMutation.mutate({ ids, comment: comment.trim() })}
+          disabled={!canSend}
+          loading={startMutation.isPending}
+          testID="admin-feedback-build-send"
+        />
+      </View>
+      {selected.length >= FEEDBACK_BUILD_MAX_ITEMS ? (
+        <Text variant="caption" tone="muted">
+          {FEEDBACK_BUILD_MAX_ITEMS} rows is the most one task takes.
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: tokens.space.md },
+  headerRow: { gap: 2 },
+  list: { gap: tokens.space.xs },
+  item: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: tokens.space.sm,
+    paddingVertical: tokens.space.xs,
+    borderTopWidth: 1,
+    borderTopColor: tokens.border.subtle,
+  },
+  itemText: { flex: 1, minWidth: 0, gap: 2 },
+  warning: { color: tokens.status.warning },
+  field: { gap: tokens.space.sm },
+  fieldLabel: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  input: {
+    ...bodyType(),
+    minHeight: 44,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    borderRadius: tokens.radius.sm,
+    paddingHorizontal: tokens.space.md,
+    backgroundColor: tokens.bg.elevated,
+    color: tokens.text.primary,
+    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    fontSize: tokens.font.size.md,
+  },
+  multiline: { minHeight: 96, paddingVertical: tokens.space.sm, textAlignVertical: "top" },
+  payloadBox: {
+    maxHeight: 280,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    borderRadius: tokens.radius.sm,
+    backgroundColor: tokens.bg.surface,
+    padding: tokens.space.md,
+  },
+  payload: { ...shareTextType(tokens.font.size.xs), color: tokens.text.primary },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: tokens.space.sm,
+    flexWrap: "wrap",
+  },
+  clear: { marginRight: "auto" },
+});

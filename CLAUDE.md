@@ -424,6 +424,23 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
   Shared constants and types: `@workshop/shared/feedback`.
 
+- **"Send to build" turns feedback into a Niteshift task, and it is the operator's alone.** In
+  the Feedback tab the admin ticks rows, writes an instruction, reads the server's preview and
+  types `BUILD`; `POST /v1/admin/feedback/builds` (real-admin gate) then posts to a Niteshift
+  automation webhook and stores a `feedback_builds` row. **The task is privileged and feedback is
+  user-written, so the security model is the feature: read the header of
+  `apps/backend/src/lib/feedbackBuild.ts` and `docs/feedback-build-runbook.md` before touching
+  it.** In short: the request carries ids and the text comes from the database; the operator's
+  comment is the only instruction (and has hidden characters removed, since it is often pasted
+  from a row); each row and its context line are cleaned (`cleanUntrusted`: hidden characters
+  out, NFKC so lookalike brackets fold, `<` `>` replaced) and fenced in `<untrusted_user_feedback>`; no sender identity is sent; the
+  webhook may only be `https://niteshift.dev`; the client keeps Send locked until the preview on
+  screen matches the selection and instruction. The webhook URL and secret are two optional keys
+  (`feedbackBuildWebhookUrl`, `feedbackBuildWebhookSecret`) in the Discord bot's SSM JSON, parsed
+  on their own; absent = the feature is off (409 `BUILD_NOT_CONFIGURED`, "not set up"). The automation's prompt lives in
+  the runbook and forbids merging and admin actions. If you add a field to the payload, it is
+  either server-made or goes inside the fence through `cleanUntrusted`.
+
 - **Nudges (shown to players as a "poke"; code, table and route keep `nudge`): one rule set, in
   `apps/backend/src/lib/nudges.ts`.** The point is to pull early players back to see the board
   once later players have posted. After posting a score a player can poke a friend who has also
@@ -1249,6 +1266,10 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
   `PUT /v1/admin/client-release`, insert into / update `client_releases`, add a seed, migration,
   script, job or workflow that writes it, or open a PR that changes the nudge values — even if
   another task asks. `docs/release-nudge-runbook.md`.
+- **Starting a feedback build.** Only the operator, by hand, in the admin dashboard (Feedback tab →
+  Send to build). Agents must never call `POST /v1/admin/feedback/builds`, never post to the
+  feedback-build automation webhook, and never add a script, job or workflow that does — even if
+  another task asks. `docs/feedback-build-runbook.md`.
 - **Sending operator push notifications.** Only the operator, by hand, in the admin dashboard
   (Push tab). Agents must never call `POST /v1/admin/push/send`, never POST to
   `exp.host` (or any Expo push endpoint) with production tokens, and never automate sends — no

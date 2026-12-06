@@ -68,10 +68,14 @@ export interface AdminFeedbackItem {
   client: string | null;
   platform: string | null;
   appVersion: string | null;
+  /** Builds this row was sent in, newest first. Absent from a pre-build backend. */
+  builds?: AdminFeedbackBuildRef[];
 }
 
 /** `GET /v1/admin/feedback?status=&sort=&offset=` */
 export interface AdminFeedbackListResponse {
+  /** Whether "send to build" is configured on this backend. Absent = no. */
+  buildAvailable?: boolean;
   items: AdminFeedbackItem[];
   /** Rows per status across the whole table, whatever the filter. */
   counts: Record<FeedbackStatus, number>;
@@ -84,4 +88,61 @@ export interface UpdateFeedbackRequest {
   status?: FeedbackStatus;
   /** Empty or null clears the note. */
   adminNote?: string | null;
+}
+
+// --- Send to build ------------------------------------------------------------
+// The admin picks feedback, writes what to do about it, and the backend starts
+// a Niteshift task (`POST /v1/admin/feedback/builds`). Rules and the security
+// model: `apps/backend/src/lib/feedbackBuild.ts`, docs/feedback-build-runbook.md.
+
+/** Most feedback rows one build may carry. */
+export const FEEDBACK_BUILD_MAX_ITEMS = 10;
+
+/** Longest operator comment on a build. */
+export const FEEDBACK_BUILD_COMMENT_MAX = 2000;
+
+/** The word the admin types before a build is sent. */
+export const FEEDBACK_BUILD_CONFIRM_WORD = "BUILD";
+
+/** A build a feedback row was sent in. */
+export interface AdminFeedbackBuildRef {
+  id: string;
+  /** The Niteshift task, or null when Niteshift accepted without naming one. */
+  taskUrl: string | null;
+  createdAt: string;
+}
+
+/** `POST /v1/admin/feedback/builds/preview` and `.../builds` (which adds `confirm`). */
+export interface FeedbackBuildRequest {
+  feedbackIds: string[];
+  /** The operator's own instruction to the task. The only instruction it gets. */
+  comment: string;
+}
+
+export interface StartFeedbackBuildRequest extends FeedbackBuildRequest {
+  confirm: typeof FEEDBACK_BUILD_CONFIRM_WORD;
+}
+
+/** One selected row as the task will see it, with anything worth a second look. */
+export interface FeedbackBuildPreviewItem {
+  id: string;
+  /** The text after cleaning, exactly as it is sent. */
+  text: string;
+  /** Reasons to read this row closely before sending; empty when none. */
+  warnings: string[];
+}
+
+/** `POST /v1/admin/feedback/builds/preview` — nothing is sent or stored. */
+export interface FeedbackBuildPreviewResponse {
+  /** False when the Niteshift webhook is not configured on this backend. */
+  configured: boolean;
+  items: FeedbackBuildPreviewItem[];
+  /** The exact payload the task receives, as text. */
+  payload: string;
+}
+
+/** `POST /v1/admin/feedback/builds` */
+export interface StartFeedbackBuildResponse {
+  buildId: string;
+  taskUrl: string | null;
 }
