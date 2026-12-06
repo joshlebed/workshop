@@ -114,7 +114,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               Feedback
             </Text>
             <TextInput
-              value={draft}
+              // Uncontrolled on purpose: the platform owns the text and this
+              // only listens. With `value`, a busy JS thread (a cold launch)
+              // wrote stale text back over newer keystrokes on iOS and typed
+              // characters vanished. The box mounts with each open, so
+              // `defaultValue` is what restores a kept draft.
+              defaultValue={draft}
               onChangeText={setDraft}
               onKeyPress={onKeyPress}
               placeholder={FEEDBACK_PLACEHOLDER}
