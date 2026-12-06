@@ -1,6 +1,7 @@
 // Rules and copy for the in-app Feedback sheet (`src/feedback/`), kept out of
-// the components so they are testable without a renderer. The sheet shows the
-// person exactly what is sent along with their words (`feedbackContextLine`);
+// the components so they are testable without a renderer. Keep the copy short:
+// a label, not a sentence. The sheet shows the person exactly what is sent
+// along with their words (the "Includes" line, `feedbackContextLine`);
 // if you attach something new, name it there and on the privacy page
 // (`src/lib/legal.ts`).
 
@@ -21,8 +22,8 @@ export interface FeedbackContext extends FeedbackScreenContext {
   screen: string;
 }
 
-export const FEEDBACK_SENT_MESSAGE = "Sent. Thanks, a human reads every one.";
-export const FEEDBACK_PLACEHOLDER = "An idea, a bug, anything.";
+export const FEEDBACK_SENT_MESSAGE = "Feedback sent";
+export const FEEDBACK_PLACEHOLDER = "Idea, bug, anything";
 
 /** Show the character count once the text is this close to the limit. */
 const COUNTER_FROM = FEEDBACK_MAX_LENGTH - 200;
@@ -72,7 +73,7 @@ export function feedbackContextLine(input: {
   const label = feedbackScreenLabel(context.screen, context.gameTitle);
   const where = label && context.periodKey ? `${label}, ${context.periodKey}` : label;
   const parts = [where, input.version ? `v${input.version}` : null, platformLabel(input.os)];
-  return `Sent with it: ${parts.filter((part) => part !== null).join(" · ")}`;
+  return `Includes: ${parts.filter((part) => part !== null).join(" · ")}`;
 }
 
 /** Send is open exactly when there is something to send and nothing in flight. */
@@ -89,8 +90,8 @@ export function feedbackCounter(draft: string): string | null {
 /** What to tell the person when a send fails. Their text is never cleared. */
 export function feedbackSendErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return "That's today's limit for feedback. Try again tomorrow.";
-    if (error.status === 400) return "That couldn't be sent. Shorten it and try again.";
+    if (error.status === 429) return "Daily limit reached. Try again tomorrow.";
+    if (error.status === 400) return "Couldn't send. Try shortening it.";
   }
-  return "Couldn't send. Check your connection and try again.";
+  return "Couldn't send. Check your connection.";
 }

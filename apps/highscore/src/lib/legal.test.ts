@@ -77,17 +77,17 @@ describe("privacy page copy", () => {
   });
 
   it("says what is stored with feedback, and that it is deleted with the account", () => {
-    // Must match the `feedback` table and the sheet's "Sent with it" line.
+    // Must match the `feedback` table and the sheet's "Includes" line.
     expect(privacyText).toContain(
-      "the screen you sent it from (plus the game and day, on a game board), and your app version and platform",
+      "the screen you sent it from (and the game and day on a game board), and your app version and platform",
     );
     expect(privacyText).toContain("blocks, feedback and share links are removed");
     // Each message is also quoted in the operator's Discord channel, which
     // account deletion does not reach and which coding agents read.
     expect(privacyText).toContain(
-      "a copy of feedback you already sent may remain in the developer's own messages",
+      "feedback you already sent may remain in the developer's messages",
     );
-    expect(privacyText).toContain("passing it to the ai coding tools used to build highscore");
+    expect(privacyText).toContain("may be passed to the ai coding tools used to build highscore");
   });
 
   it("states the authentication providers and the limits on use", () => {

@@ -392,7 +392,8 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
-- **The "Sent with it" line must list everything stored with the text.** It shows the same
+- **Copy is a label, not a sentence.** Title "Feedback", one placeholder, Send; no caption. Keep toasts and errors to a few words.
+- **The "Includes" line must list everything stored with the text.** It shows the same
   version the `X-Workshop-App-Version` header carries (`Constants.expoConfig.version`).
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is

@@ -140,13 +140,6 @@ export function FeedbackPanel() {
   return (
     <View style={styles.panel} testID="admin-feedback">
       <Card style={styles.card}>
-        <View style={styles.headerRow}>
-          <Text variant="heading">Feedback</Text>
-          <Text variant="caption" tone="muted">
-            Sent from the Feedback button in the app. Setting a status moves a row out of the list
-            you are filtering.
-          </Text>
-        </View>
         <View style={styles.controls} testID="admin-feedback-filters">
           {FEEDBACK_STATUSES.map((s) => (
             <Chip
@@ -195,7 +188,7 @@ export function FeedbackPanel() {
         <Card>
           <Text tone="secondary" testID="admin-feedback-empty">
             {status === "new"
-              ? "No new feedback. Everything has been triaged."
+              ? "No new feedback."
               : status
                 ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
                 : "No feedback yet."}
@@ -351,7 +344,6 @@ const styles = StyleSheet.create({
   panel: { gap: tokens.space.md },
   list: { gap: 0 },
   card: { gap: tokens.space.md },
-  headerRow: { gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm, flexWrap: "wrap" },
   center: { paddingVertical: tokens.space.xl, alignItems: "center" },
   // Ruled, not boxed: a stack of identical rows (see `Card`).

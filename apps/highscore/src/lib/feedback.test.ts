@@ -38,16 +38,16 @@ describe("feedbackContextLine", () => {
         version: "1.3.0",
         os: "ios",
       }),
-    ).toBe("Sent with it: Wordle board, 2026-12-06 · v1.3.0 · iOS");
+    ).toBe("Includes: Wordle board, 2026-12-06 · v1.3.0 · iOS");
     expect(feedbackContextLine({ context: { screen: "/" }, version: "1.3.0", os: "web" })).toBe(
-      "Sent with it: Games home · v1.3.0 · Web",
+      "Includes: Games home · v1.3.0 · Web",
     );
   });
 
   it("leaves out what it does not know", () => {
     expect(
       feedbackContextLine({ context: { screen: "/admin" }, version: null, os: "android" }),
-    ).toBe("Sent with it: Android");
+    ).toBe("Includes: Android");
   });
 });
 
@@ -72,16 +72,16 @@ describe("feedbackCounter", () => {
 describe("feedbackSendErrorMessage", () => {
   it("explains the daily limit and a refused text, and blames the connection otherwise", () => {
     expect(feedbackSendErrorMessage(new ApiError("RATE_LIMITED", "rate limit exceeded", 429))).toBe(
-      "That's today's limit for feedback. Try again tomorrow.",
+      "Daily limit reached. Try again tomorrow.",
     );
     expect(feedbackSendErrorMessage(new ApiError("VALIDATION", "invalid request", 400))).toBe(
-      "That couldn't be sent. Shorten it and try again.",
+      "Couldn't send. Try shortening it.",
     );
     expect(feedbackSendErrorMessage(new TypeError("Failed to fetch"))).toBe(
-      "Couldn't send. Check your connection and try again.",
+      "Couldn't send. Check your connection.",
     );
     expect(feedbackSendErrorMessage(new ApiError("INTERNAL", "boom", 500))).toBe(
-      "Couldn't send. Check your connection and try again.",
+      "Couldn't send. Check your connection.",
     );
   });
 });

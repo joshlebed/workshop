@@ -40,7 +40,7 @@ export const SUPPORT_SECTIONS: LegalSection[] = [
     heading: "Getting a faster answer",
     body: [
       "Include the game and date you were looking at, plus the display name on your account. Screenshots help — the paste box and the leaderboard row usually show what went wrong.",
-      "For an idea or a bug, the Feedback button in the app is quickest: it's on the Games home, every game board, Friends, and the You page. It sends what you write along with the screen you were on, your app version and your platform, so there is nothing to look up. A person reads every one. If you need an answer, email is the surer route.",
+      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the You page. It sends your text with the screen you were on, your app version and your platform. For a reply, email.",
     ],
   },
   {
@@ -64,7 +64,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Friend relationships and invites — who you're connected to, plus pending requests and the invite links you create.",
       "Reactions, pokes and share links — the reactions you leave on scores, the pokes you send friends (who, which game, which day), and the short links minted when you share.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
-      "Feedback — what you write in the in-app Feedback box, kept with your account, the screen you sent it from (plus the game and day, on a game board), and your app version and platform. The box lists these before you send.",
+      "Feedback — what you write in the Feedback box, with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform.",
       "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs.",
       "Reminder settings — only if you allow notifications: your device's push token and time zone, and whether and at what hour you want the daily play reminder. Signing out removes that device's token.",
     ],
@@ -72,7 +72,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "How it's used",
     body: [
-      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback you send is read by the person who runs HighScore and used to fix and improve the app. That includes passing it to the AI coding tools used to build HighScore.",
+      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback is read by the developer and may be passed to the AI coding tools used to build HighScore.",
       "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. Removing or blocking a friend stops them seeing your scores immediately.",
       "There is no other use. Your data isn't mined for profiling or shared to make a product better for someone else.",
     ],
@@ -95,7 +95,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, friend connections, invites, blocks, feedback and share links are removed, not deactivated, and it can't be undone. A copy of feedback you already sent may remain in the developer's own messages, as an email you had sent would.",
+      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, friend connections, invites, blocks, feedback and share links are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],

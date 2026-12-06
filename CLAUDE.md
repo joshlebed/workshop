@@ -414,7 +414,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   capped at `FEEDBACK_DAILY_LIMIT` (10) per writer per UTC day. The writer is the real admin
   while impersonating, never the account being viewed. Context is best effort: a bad or stale
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The
-  sheet's "Sent with it" line (`feedbackContextLine`, `src/lib/feedback.ts`) and the privacy page
+  sheet's "Includes" line (`feedbackContextLine`, `src/lib/feedback.ts`) and the privacy page
   both name everything stored with the text; a new attached field goes in all three.** Triage is
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
   `GET /v1/admin/feedback?status=&sort=&offset=` and `PATCH /v1/admin/feedback/:id` (real-admin

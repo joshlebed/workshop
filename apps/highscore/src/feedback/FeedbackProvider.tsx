@@ -110,14 +110,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       >
         {snapshot ? (
           <View style={styles.content}>
-            <View style={styles.header}>
-              <Text variant="heading" numberOfLines={1}>
-                Send feedback
-              </Text>
-              <Text variant="caption" tone="muted">
-                It goes straight to the person who makes HighScore.
-              </Text>
-            </View>
+            <Text variant="heading" numberOfLines={1}>
+              Feedback
+            </Text>
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -186,7 +181,6 @@ export function useOpenFeedback(): (context?: FeedbackScreenContext) => void {
 
 const styles = StyleSheet.create({
   content: { gap: tokens.space.md },
-  header: { gap: 4 },
   input: {
     ...bodyType(),
     minHeight: 112,
