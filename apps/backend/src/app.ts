@@ -13,6 +13,7 @@ import { activityRoutes } from "./routes/v1/activity.js";
 import { adminRoutes } from "./routes/v1/admin.js";
 import { authRoutes } from "./routes/v1/auth.js";
 import { clientRoutes } from "./routes/v1/client.js";
+import { feedbackRoutes } from "./routes/v1/feedback.js";
 import { friendRoutes } from "./routes/v1/friends.js";
 import { gameShareRoutes } from "./routes/v1/gameShare.js";
 import { gameRoutes } from "./routes/v1/games.js";
@@ -166,6 +167,7 @@ export function buildApp() {
   app.route("/v1/link-preview", linkPreviewRoutes);
   app.route("/v1/activity", activityRoutes);
   app.route("/v1/admin", adminRoutes);
+  app.route("/v1/feedback", feedbackRoutes);
   app.route("/v1/client", clientRoutes);
   app.route("/v1/sources", sourcePreviewRoutes);
   app.route("/v1/telemetry", telemetryRoutes);

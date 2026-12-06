@@ -37,6 +37,8 @@ const base: DailyDigest = {
   listsArchived: 0,
   listsJoined: 0,
   letterboxdConnected: 0,
+  feedbackReceived: 0,
+  feedbackUntriaged: 0,
 };
 
 describe("buildDailyDigestMessage", () => {
@@ -73,6 +75,16 @@ describe("buildDailyDigestMessage", () => {
     expect(quiet).not.toContain("NaN");
     expect(quiet).not.toContain("**Activity:**");
     expect(quiet).not.toContain("**Lists:**");
+    expect(quiet).not.toContain("**Feedback:**");
+  });
+
+  it("counts feedback received and still waiting, and never quotes it", () => {
+    expect(
+      buildDailyDigestMessage({ ...base, feedbackReceived: 2, feedbackUntriaged: 5 }),
+    ).toContain("**Feedback:** 2 received · 5 waiting for triage");
+    expect(buildDailyDigestMessage({ ...base, feedbackUntriaged: 1 })).toContain(
+      "**Feedback:** 1 waiting for triage",
+    );
   });
 });
 
@@ -144,6 +156,16 @@ describe("daily digest job", () => {
        ($1, $2, 'owner', $4), ($1, $3, 'member', $4)`,
       [listId, id(4), id(1), IN_WINDOW],
     );
+    // Feedback: one in the window from an otherwise idle user (3), one old and
+    // already triaged, one old and still new. A Workshop row is not HighScore activity.
+    await client.query(
+      `INSERT INTO feedback (user_id, body, status, client, created_at, updated_at) VALUES
+       ($1, 'in window', 'new', 'highscore', $4, $4),
+       ($2, 'old, done', 'done', 'highscore', '2026-10-01T12:00:00Z', '2026-10-01T12:00:00Z'),
+       ($2, 'old, new', 'new', 'highscore', '2026-10-02T12:00:00Z', '2026-10-02T12:00:00Z'),
+       ($3, 'workshop', 'planned', 'workshop', $4, $4)`,
+      [id(3), id(4), id(5), IN_WINDOW],
+    );
   }, 60_000);
 
   it("counts the previous Eastern day and nothing outside it", async () => {
@@ -154,7 +176,7 @@ describe("daily digest job", () => {
       signupsScored: 1,
       recentSignups: 4,
       recentNeverScored: 3, // users 2, 3 and 5
-      activeUsers: 2, // users 1 and 4
+      activeUsers: 3, // users 1 and 4, and user 3 who sent feedback
       scores: 2,
       gamesAdded: 1,
       friendships: 1,
@@ -164,13 +186,15 @@ describe("daily digest job", () => {
       listsArchived: 1,
       listsJoined: 1, // the owner row is not a join
       letterboxdConnected: 1,
+      feedbackReceived: 2,
+      feedbackUntriaged: 2,
     });
   });
 
   it("averages active user-days over the week", async () => {
-    // Monday: users 1 and 4. Sunday: user 4. Three user-days over seven days.
+    // Monday: users 1, 3 and 4. Sunday: user 4. Four user-days over seven days.
     const digest = await loadDailyDigest(db, NOW);
-    expect(digest.activeUsersWeekAvg).toBeCloseTo(3 / 7);
+    expect(digest.activeUsersWeekAvg).toBeCloseTo(4 / 7);
   });
 
   it("handles a 25-hour DST day with no gap", async () => {

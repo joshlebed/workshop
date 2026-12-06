@@ -6,6 +6,7 @@
 //   Play time → estimated time per player per day, from score timestamps
 //   Push      → hand-written push to selected users (operator only, by hand;
 //               docs/push-runbook.md)
+//   Feedback  → what people send from the in-app Feedback button, for triage
 // Tabs live in the URL (`/admin?tab=users`) so links and back/forward work.
 // The server gates every endpoint (403 for non-admins); `user.isAdmin` only
 // decides whether to render the dashboard or the "admins only" note. Not
@@ -30,6 +31,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnalyticsPanel } from "../admin/AnalyticsPanel";
+import { FeedbackPanel } from "../admin/FeedbackPanel";
 import { ClusterGraphView } from "../admin/graph/ClusterGraphView";
 import { ForceGraphView } from "../admin/graph/ForceGraphView";
 import { displayName, type GraphPalette, inferInviteTree } from "../admin/graph/model";
@@ -45,7 +47,7 @@ import { fetchAdminGraph } from "../api/admin";
 import { useAuth } from "../hooks/useAuth";
 import { Button, Card, IconButton, PixelIcon, Sheet, Text, tokens } from "../theme";
 
-type Tab = "overview" | "users" | "playtime" | "tools" | "push";
+type Tab = "overview" | "users" | "playtime" | "tools" | "push" | "feedback";
 type UsersView = "force" | "clusters" | "tree" | "list";
 
 const TABS: { key: Tab; label: string }[] = [
@@ -54,6 +56,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "playtime", label: "Play time" },
   { key: "tools", label: "Tools" },
   { key: "push", label: "Push" },
+  { key: "feedback", label: "Feedback" },
 ];
 
 // `nativeHint` describes the iOS canvases, which pan/pinch/tap instead of
@@ -107,7 +110,7 @@ const PANEL_WIDTH = 340;
 const MAX_WIDTH = 1440;
 
 function isTab(v: unknown): v is Tab {
-  return v === "overview" || v === "users" || v === "playtime" || v === "tools" || v === "push";
+  return TABS.some((t) => t.key === v);
 }
 function isUsersView(v: unknown): v is UsersView {
   return v === "force" || v === "clusters" || v === "tree" || v === "list";
@@ -287,7 +290,18 @@ export default function Admin() {
             <PixelIcon name="close" size={24} color={tokens.text.secondary} />
           </IconButton>
         </View>
-        {isAdmin && !wide ? <View style={styles.tabsRowNarrow}>{tabsRow}</View> : null}
+        {isAdmin && !wide ? (
+          // Six tabs don't fit a phone's width at a readable size: the row
+          // scrolls sideways instead of squeezing or wrapping its labels.
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tabsScroll}
+            contentContainerStyle={styles.tabsRowNarrow}
+          >
+            {tabsRow}
+          </ScrollView>
+        ) : null}
 
         {!isAdmin ? (
           <View style={styles.body}>
@@ -321,6 +335,8 @@ export default function Admin() {
             {tab === "playtime" ? <PlayTimePanel /> : null}
 
             {tab === "push" ? <PushPanel /> : null}
+
+            {tab === "feedback" ? <FeedbackPanel /> : null}
 
             {tab === "users" ? (
               <>
@@ -432,7 +448,13 @@ const styles = StyleSheet.create({
     gap: tokens.space.md,
   },
   headerText: { flex: 1, minWidth: 0, gap: 2 },
-  tabsRowNarrow: { paddingHorizontal: tokens.space.lg, paddingBottom: tokens.space.md },
+  // A horizontal ScrollView grows to fill a column parent unless told not to.
+  tabsScroll: { flexGrow: 0, flexShrink: 0 },
+  tabsRowNarrow: {
+    flexGrow: 1,
+    paddingHorizontal: tokens.space.lg,
+    paddingBottom: tokens.space.md,
+  },
   tabs: {
     flexDirection: "row",
     gap: tokens.space.xs,
@@ -444,9 +466,10 @@ const styles = StyleSheet.create({
     maxWidth: 540,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     paddingVertical: 7,
+    paddingHorizontal: 6,
     borderRadius: tokens.radius.sm,
     // Sits on the row's bezel so the active underline replaces it.
     marginBottom: -tokens.bezel,

@@ -1,0 +1,246 @@
+// In-app feedback: what a signed-in person writes in HighScore's Feedback
+// sheet, and the admin dashboard's triage list over it. One module owns the
+// validation, the write, and the admin read/update; the routes
+// (`routes/v1/feedback.ts`, `/v1/admin/feedback*` in `routes/v1/admin.ts`)
+// only gate and call in.
+//
+// The text is private to the operator, so it is not run through the content
+// filter. The context fields (`screen`, `gameId`, `periodKey`) are best
+// effort: a missing, malformed or stale one is stored as NULL and never
+// refuses the feedback.
+
+import type {
+  AdminFeedbackItem,
+  AdminFeedbackListResponse,
+  FeedbackSort,
+  FeedbackStatus,
+} from "@workshop/shared/feedback";
+import {
+  FEEDBACK_MAX_LENGTH,
+  FEEDBACK_NOTE_MAX_LENGTH,
+  FEEDBACK_PAGE_SIZE,
+  FEEDBACK_SORTS,
+  FEEDBACK_STATUSES,
+} from "@workshop/shared/feedback";
+import { asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import { z } from "zod";
+import { feedback, games, users } from "../db/schema.js";
+import { toIsoString } from "./dates.js";
+import { requestOriginColumns } from "./requestContext.js";
+import { periodKeySchema } from "./scoreSchemas.js";
+import type { DbClient } from "./sql.js";
+
+const SCREEN_MAX_LENGTH = 200;
+
+/** Postgres `text` refuses a NUL byte; drop it instead of failing the write. */
+function withoutNul(value: string): string {
+  return value.replaceAll("\u0000", "");
+}
+
+export const createFeedbackSchema = z.object({
+  body: z
+    .string()
+    .transform((s) => withoutNul(s).trim())
+    .pipe(z.string().min(1, "feedback is empty").max(FEEDBACK_MAX_LENGTH, "feedback is too long")),
+  // Context never fails the request: anything unusable becomes "unknown".
+  screen: z
+    .string()
+    .transform((s) => withoutNul(s).trim().slice(0, SCREEN_MAX_LENGTH) || undefined)
+    .optional()
+    .catch(undefined),
+  gameId: z.string().uuid().optional().catch(undefined),
+  periodKey: periodKeySchema.optional().catch(undefined),
+});
+
+export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
+
+export interface CreatedFeedback {
+  id: string;
+  body: string;
+  screen: string | null;
+  gameTitle: string | null;
+  periodKey: string | null;
+}
+
+/** Store one feedback message written by `authorId`. */
+export async function createFeedback(
+  db: DbClient,
+  authorId: string,
+  input: CreateFeedbackInput,
+): Promise<CreatedFeedback> {
+  // A game id the client had cached may be gone (merged or deleted); the
+  // foreign key would refuse the whole row, so resolve it first.
+  let game: { id: string; title: string } | null = null;
+  if (input.gameId) {
+    const [row] = await db
+      .select({ id: games.id, title: games.title })
+      .from(games)
+      .where(eq(games.id, input.gameId))
+      .limit(1);
+    game = row ?? null;
+  }
+  const [created] = await db
+    .insert(feedback)
+    .values({
+      userId: authorId,
+      body: input.body,
+      screen: input.screen ?? null,
+      gameId: game?.id ?? null,
+      periodKey: input.periodKey ?? null,
+      ...requestOriginColumns(),
+    })
+    .returning({ id: feedback.id });
+  if (!created) throw new Error("feedback insert returned no row");
+  return {
+    id: created.id,
+    body: input.body,
+    screen: input.screen ?? null,
+    gameTitle: game?.title ?? null,
+    periodKey: input.periodKey ?? null,
+  };
+}
+
+// --- Admin triage -----------------------------------------------------------
+
+export const adminFeedbackQuerySchema = z.object({
+  status: z.enum(FEEDBACK_STATUSES).optional(),
+  sort: z.enum(FEEDBACK_SORTS).optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).optional(),
+});
+
+export const updateFeedbackSchema = z
+  .object({
+    status: z.enum(FEEDBACK_STATUSES).optional(),
+    adminNote: z
+      .string()
+      .transform((s) => withoutNul(s).trim())
+      .pipe(z.string().max(FEEDBACK_NOTE_MAX_LENGTH, "note is too long"))
+      .nullable()
+      .optional(),
+  })
+  .refine((v) => v.status !== undefined || v.adminNote !== undefined, {
+    message: "nothing to update",
+  });
+
+const STATUS_RANK = sql`CASE ${feedback.status}
+  WHEN 'new' THEN 0 WHEN 'planned' THEN 1 WHEN 'done' THEN 2 ELSE 3 END`;
+
+/** Sort key for "by user": what the list shows as the sender, case-folded. */
+const USER_SORT_KEY = sql`lower(coalesce(nullif(btrim(${users.displayName}), ''), ${users.email}, ''))`;
+
+function orderFor(sort: FeedbackSort): SQL[] {
+  switch (sort) {
+    case "oldest":
+      return [asc(feedback.createdAt), asc(feedback.id)];
+    case "status":
+      return [asc(STATUS_RANK), desc(feedback.createdAt), desc(feedback.id)];
+    case "user":
+      return [asc(USER_SORT_KEY), desc(feedback.createdAt), desc(feedback.id)];
+    default:
+      return [desc(feedback.createdAt), desc(feedback.id)];
+  }
+}
+
+/** Only what the admin list shows; the game join carries the title alone. */
+const itemColumns = {
+  id: feedback.id,
+  body: feedback.body,
+  status: feedback.status,
+  adminNote: feedback.adminNote,
+  createdAt: feedback.createdAt,
+  updatedAt: feedback.updatedAt,
+  userId: feedback.userId,
+  userDisplayName: users.displayName,
+  userEmail: users.email,
+  screen: feedback.screen,
+  gameId: feedback.gameId,
+  gameTitle: games.title,
+  periodKey: feedback.periodKey,
+  client: feedback.client,
+  platform: feedback.platform,
+  appVersion: feedback.appVersion,
+};
+
+type ItemRow = {
+  [K in keyof typeof itemColumns]: (typeof itemColumns)[K]["_"]["data"] | null;
+};
+
+function isFeedbackStatus(value: string): value is FeedbackStatus {
+  return (FEEDBACK_STATUSES as readonly string[]).includes(value);
+}
+
+function toItem(row: ItemRow): AdminFeedbackItem {
+  const status = row.status ?? "new";
+  return {
+    id: row.id ?? "",
+    body: row.body ?? "",
+    status: isFeedbackStatus(status) ? status : "new",
+    adminNote: row.adminNote,
+    createdAt: toIsoString(row.createdAt ?? new Date(0)),
+    updatedAt: toIsoString(row.updatedAt ?? row.createdAt ?? new Date(0)),
+    user: { id: row.userId ?? "", displayName: row.userDisplayName, email: row.userEmail },
+    screen: row.screen,
+    game: row.gameId && row.gameTitle ? { id: row.gameId, title: row.gameTitle } : null,
+    periodKey: row.periodKey,
+    client: row.client,
+    platform: row.platform,
+    appVersion: row.appVersion,
+  };
+}
+
+function selectItems(db: DbClient) {
+  return db
+    .select(itemColumns)
+    .from(feedback)
+    .innerJoin(users, eq(users.id, feedback.userId))
+    .leftJoin(games, eq(games.id, feedback.gameId));
+}
+
+export async function listAdminFeedback(
+  db: DbClient,
+  query: z.infer<typeof adminFeedbackQuerySchema>,
+): Promise<AdminFeedbackListResponse> {
+  const offset = query.offset ?? 0;
+  const base = selectItems(db);
+  const filtered = query.status ? base.where(eq(feedback.status, query.status)) : base;
+  // One extra row says whether another page exists.
+  const rows = await filtered
+    .orderBy(...orderFor(query.sort ?? "newest"))
+    .limit(FEEDBACK_PAGE_SIZE + 1)
+    .offset(offset);
+
+  const countRows = await db
+    .select({ status: feedback.status, count: sql<number>`count(*)::int` })
+    .from(feedback)
+    .groupBy(feedback.status);
+  const counts: Record<FeedbackStatus, number> = { new: 0, planned: 0, done: 0, wont_do: 0 };
+  for (const row of countRows) {
+    if (isFeedbackStatus(row.status)) counts[row.status] = Number(row.count);
+  }
+
+  return {
+    items: rows.slice(0, FEEDBACK_PAGE_SIZE).map(toItem),
+    counts,
+    nextOffset: rows.length > FEEDBACK_PAGE_SIZE ? offset + FEEDBACK_PAGE_SIZE : null,
+  };
+}
+
+/** Apply a triage change; null when the row does not exist. */
+export async function updateAdminFeedback(
+  db: DbClient,
+  id: string,
+  patch: z.infer<typeof updateFeedbackSchema>,
+): Promise<AdminFeedbackItem | null> {
+  const updated = await db
+    .update(feedback)
+    .set({
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.adminNote !== undefined ? { adminNote: patch.adminNote || null } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(feedback.id, id))
+    .returning({ id: feedback.id });
+  if (updated.length === 0) return null;
+  const [row] = await selectItems(db).where(eq(feedback.id, id)).limit(1);
+  return row ? toItem(row) : null;
+}

@@ -367,6 +367,38 @@ plain "Score posted", or the advice with its action — **Move** (upsert to the 
 `src/games/lib/postedCheck.ts`. A post that carried `previewSeen: true` has no `check`; the
 response's `standings` block, when present, replaces the card's block in the cache outright.
 
+## Feedback (`src/feedback/`) — one sheet, opened from anywhere
+
+`FeedbackProvider` (mounted in `app/_layout.tsx`, inside auth and toasts) owns the one Feedback
+`Sheet` and the draft. A screen opens it with `useOpenFeedback()`, which reads the route itself
+(`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
+only what the screen alone knows (`{ gameId, gameTitle, periodKey }` on a board). Entry points:
+`FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
+`FriendsHome` — and the "Send feedback" row on the You page. Rules and copy are in the pure,
+tested `src/lib/feedback.ts`. Things that are deliberate:
+
+- **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
+  sheet is, so it re-focuses on every open). Don't put anything before the text box that needs a
+  tap first: no category, no rating.
+- **The draft lives in the provider, not the sheet**, so Cancel or a stray backdrop tap never
+  loses typed text; it clears on a successful send and when the signed-in account changes. A
+  failed send keeps the sheet open with the text in place.
+- **The pill hides while the keyboard is open** (it would ride up over a paste box inside a
+  `KeyboardAvoidingView`), sits opposite the home "+" and is centred on its disc
+  (`HOME_ACTION_DISC_CENTER`). A screen that shows it pads its scroll content by
+  `feedbackButtonInset(insets.bottom)` so the last row scrolls clear, and the pill registers a
+  toast inset so toasts land above it.
+- **Adding it to another screen** is `<FeedbackButton />` as the last child of `Screen` plus that
+  scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
+  `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
+  open from its `onClosed`.
+- **The "Sent with it" line must list everything stored with the text.** It shows the same
+  version the `X-Workshop-App-Version` header carries (`Constants.expoConfig.version`).
+
+The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
+written by app users: render it as text only. The admin tab row now scrolls sideways on a
+phone, because six tabs do not fit.
+
 ## App Store update nudge — operator only
 
 `src/lib/appRelease.ts` (pure, tested) compares the installed binary version

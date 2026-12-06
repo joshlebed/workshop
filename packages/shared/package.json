@@ -22,6 +22,7 @@
     "./modules": "./src/modules.ts",
     "./templates": "./src/templates.ts",
     "./moderation": "./src/moderation.ts",
+    "./feedback": "./src/feedback.ts",
     "./listKinds": "./src/listKinds.ts"
   },
   "scripts": {

@@ -1,0 +1,357 @@
+// In-app feedback: the write (`POST /v1/feedback`) through the real app so the
+// request headers reach the row, and the admin triage list
+// (`GET` / `PATCH /v1/admin/feedback`). Real SQL against PGlite with the
+// actual drizzle/ migrations.
+
+import { PGlite } from "@electric-sql/pglite";
+import type { AdminFeedbackItem, AdminFeedbackListResponse } from "@workshop/shared/feedback";
+import {
+  FEEDBACK_DAILY_LIMIT,
+  FEEDBACK_MAX_LENGTH,
+  FEEDBACK_PAGE_SIZE,
+} from "@workshop/shared/feedback";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetConfigForTesting } from "../../lib/config.js";
+import { signSession } from "../../lib/session.js";
+
+let testDb: ReturnType<typeof drizzle>;
+
+vi.mock("../../db/client.js", () => ({
+  getDb: () => testDb,
+}));
+
+import { buildApp } from "../../app.js";
+
+const adminId = "00000000-0000-4000-8000-000000000801";
+const playerId = "00000000-0000-4000-8000-000000000802";
+const otherId = "00000000-0000-4000-8000-000000000803";
+
+const app = buildApp();
+
+function headers(token: string | null, extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
+const HIGHSCORE_IOS = {
+  "X-Workshop-Client": "highscore",
+  "X-Workshop-Platform": "ios",
+  "X-Workshop-App-Version": "1.3.0",
+};
+
+async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
+  const client = (testDb as unknown as { $client: PGlite }).$client;
+  return (await client.query<T>(query, params)).rows;
+}
+
+function send(
+  body: unknown,
+  token: string | null = signSession(playerId),
+  extra: Record<string, string> = HIGHSCORE_IOS,
+) {
+  return app.request("/v1/feedback", {
+    method: "POST",
+    headers: headers(token, extra),
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+async function list(query = "", token = signSession(adminId)): Promise<AdminFeedbackListResponse> {
+  const res = await app.request(`/v1/admin/feedback${query}`, { headers: headers(token) });
+  expect(res.status).toBe(200);
+  return (await res.json()) as AdminFeedbackListResponse;
+}
+
+function patch(id: string, body: unknown, token = signSession(adminId)) {
+  return app.request(`/v1/admin/feedback/${id}`, {
+    method: "PATCH",
+    headers: headers(token),
+    body: JSON.stringify(body),
+  });
+}
+
+let gameId: string;
+
+beforeAll(async () => {
+  process.env.STAGE = "local";
+  process.env.DATABASE_URL = "postgres://test";
+  process.env.SESSION_SECRET = "x".repeat(32);
+  process.env.LOG_LEVEL = "error";
+  resetConfigForTesting();
+  testDb = drizzle(new PGlite());
+  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  await rows(
+    `INSERT INTO users (id, email, display_name) VALUES
+       ($1, 'joshlebed@gmail.com', 'Josh'),
+       ($2, 'player@example.com', 'Player'),
+       ($3, 'other@example.com', 'aaron')`,
+    [adminId, playerId, otherId],
+  );
+  const [game] = await rows<{ id: string }>(
+    `INSERT INTO games (title, url, normalized_url)
+     VALUES ('Wordle', 'https://w.example', 'w.example') RETURNING id`,
+  );
+  gameId = game?.id ?? "";
+}, 60_000);
+
+beforeEach(async () => {
+  await rows(`DELETE FROM feedback`);
+  await rows(`DELETE FROM rate_limits`);
+});
+
+describe("POST /v1/feedback", () => {
+  it("stores the text with its context and the request's client", async () => {
+    const res = await send({
+      body: "  The board is great.\nMore games please.  ",
+      screen: "/games/[id]",
+      gameId,
+      periodKey: "2026-12-06",
+    });
+    expect(res.status).toBe(201);
+    const { feedbackId } = (await res.json()) as { feedbackId: string };
+    expect(await rows(`SELECT * FROM feedback`)).toMatchObject([
+      {
+        id: feedbackId,
+        user_id: playerId,
+        body: "The board is great.\nMore games please.",
+        status: "new",
+        admin_note: null,
+        screen: "/games/[id]",
+        game_id: gameId,
+        period_key: "2026-12-06",
+        client: "highscore",
+        platform: "ios",
+        app_version: "1.3.0",
+      },
+    ]);
+  });
+
+  it("needs a session", async () => {
+    expect((await send({ body: "hello" }, null)).status).toBe(401);
+    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+  });
+
+  it("refuses empty, whitespace-only, over-long and non-JSON bodies", async () => {
+    for (const body of [
+      { body: "" },
+      { body: "   \n\t " },
+      { body: "x".repeat(FEEDBACK_MAX_LENGTH + 1) },
+      { body: 42 },
+      {},
+      "not json",
+    ]) {
+      expect((await send(body)).status).toBe(400);
+    }
+    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+  });
+
+  it("accepts exactly the longest text and strips NUL bytes", async () => {
+    expect((await send({ body: "x".repeat(FEEDBACK_MAX_LENGTH) })).status).toBe(201);
+    expect((await send({ body: "a\u0000b" })).status).toBe(201);
+    const stored = await rows<{ body: string }>(`SELECT body FROM feedback ORDER BY length(body)`);
+    expect(stored[0]?.body).toBe("ab");
+    expect(stored[1]?.body).toHaveLength(FEEDBACK_MAX_LENGTH);
+  });
+
+  it("never refuses feedback over bad context", async () => {
+    const res = await send({
+      body: "still counts",
+      screen: "s".repeat(500),
+      gameId: "not-a-uuid",
+      periodKey: "has spaces!",
+    });
+    expect(res.status).toBe(201);
+    const gone = await send({
+      body: "game was deleted",
+      gameId: "00000000-0000-4000-8000-00000000dead",
+      screen: 12,
+    });
+    expect(gone.status).toBe(201);
+    const stored = await rows<{ body: string; screen: string | null }>(
+      `SELECT body, screen, game_id, period_key FROM feedback ORDER BY created_at, body`,
+    );
+    expect(stored).toHaveLength(2);
+    for (const row of stored) expect(row).toMatchObject({ game_id: null, period_key: null });
+    const screens = stored.map((row) => row.screen);
+    expect(screens).toContain(null);
+    expect(screens.find((s) => s !== null)).toHaveLength(200);
+  });
+
+  it("works with no client headers at all", async () => {
+    expect((await send({ body: "from curl" }, signSession(playerId), {})).status).toBe(201);
+    expect(await rows(`SELECT client, platform, app_version FROM feedback`)).toEqual([
+      { client: null, platform: null, app_version: null },
+    ]);
+  });
+
+  it("records the admin as the writer while impersonating", async () => {
+    const token = signSession(playerId, { impersonatorUserId: adminId });
+    expect((await send({ body: "testing as a player" }, token)).status).toBe(201);
+    expect(await rows(`SELECT user_id FROM feedback`)).toEqual([{ user_id: adminId }]);
+  });
+
+  it(`stops one account at ${FEEDBACK_DAILY_LIMIT} a day and leaves others alone`, async () => {
+    for (let i = 0; i < FEEDBACK_DAILY_LIMIT; i++) {
+      expect((await send({ body: `note ${i}` })).status).toBe(201);
+    }
+    const over = await send({ body: "one too many" });
+    expect(over.status).toBe(429);
+    expect(((await over.json()) as { code: string }).code).toBe("RATE_LIMITED");
+    expect((await send({ body: "someone else" }, signSession(otherId))).status).toBe(201);
+    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(FEEDBACK_DAILY_LIMIT + 1);
+  });
+
+  it("is deleted with the account, and survives its game being deleted", async () => {
+    const [tempUser] = await rows<{ id: string }>(
+      `INSERT INTO users (email, display_name) VALUES ('temp@example.com', 'Temp') RETURNING id`,
+    );
+    const [tempGame] = await rows<{ id: string }>(
+      `INSERT INTO games (title, url, normalized_url)
+       VALUES ('Temp', 'https://t.example', 't.example') RETURNING id`,
+    );
+    const token = signSession(tempUser?.id ?? "");
+    expect((await send({ body: "about temp", gameId: tempGame?.id }, token)).status).toBe(201);
+    await rows(`DELETE FROM games WHERE id = $1`, [tempGame?.id]);
+    expect(await rows(`SELECT game_id FROM feedback`)).toEqual([{ game_id: null }]);
+    await rows(`DELETE FROM users WHERE id = $1`, [tempUser?.id]);
+    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+  });
+});
+
+describe("admin triage", () => {
+  async function seed(body: string, userId: string, createdAt: string, status = "new") {
+    const [row] = await rows<{ id: string }>(
+      `INSERT INTO feedback (user_id, body, status, created_at, updated_at, game_id, screen, client)
+       VALUES ($1, $2, $3, $4, $4, $5, '/', 'highscore') RETURNING id`,
+      [userId, body, status, createdAt, gameId],
+    );
+    return row?.id ?? "";
+  }
+
+  it("is for the real admin only", async () => {
+    const player = signSession(playerId);
+    const id = await seed("x", playerId, "2026-12-01T10:00:00Z");
+    expect((await app.request("/v1/admin/feedback", { headers: headers(player) })).status).toBe(
+      403,
+    );
+    expect((await patch(id, { status: "done" }, player)).status).toBe(403);
+    expect((await app.request("/v1/admin/feedback", { headers: headers(null) })).status).toBe(401);
+    // An admin impersonating a player still gets in.
+    const impersonating = signSession(playerId, { impersonatorUserId: adminId });
+    expect((await list("", impersonating)).items).toHaveLength(1);
+    expect(await rows(`SELECT status FROM feedback`)).toEqual([{ status: "new" }]);
+  });
+
+  it("lists newest first with the sender, context and counts", async () => {
+    await seed("older", otherId, "2026-12-01T10:00:00Z", "done");
+    const newer = await seed("newer", playerId, "2026-12-02T10:00:00Z");
+    const page = await list();
+    expect(page.items.map((item) => item.body)).toEqual(["newer", "older"]);
+    expect(page.items[0]).toMatchObject({
+      id: newer,
+      status: "new",
+      adminNote: null,
+      createdAt: "2026-12-02T10:00:00.000Z",
+      user: { id: playerId, displayName: "Player", email: "player@example.com" },
+      screen: "/",
+      game: { id: gameId, title: "Wordle" },
+      client: "highscore",
+    });
+    expect(page.counts).toEqual({ new: 1, planned: 0, done: 1, wont_do: 0 });
+    expect(page.nextOffset).toBeNull();
+  });
+
+  it("filters by status and sorts by oldest, status and user", async () => {
+    await seed("a", playerId, "2026-12-01T10:00:00Z", "done");
+    await seed("b", otherId, "2026-12-02T10:00:00Z", "new");
+    await seed("c", adminId, "2026-12-03T10:00:00Z", "planned");
+    await seed("d", playerId, "2026-12-04T10:00:00Z", "wont_do");
+    const bodies = async (query: string) => (await list(query)).items.map((item) => item.body);
+
+    expect(await bodies("?status=planned")).toEqual(["c"]);
+    expect(await bodies("?sort=oldest")).toEqual(["a", "b", "c", "d"]);
+    expect(await bodies("?sort=status")).toEqual(["b", "c", "a", "d"]);
+    // aaron, Josh, Player (case-folded); Player's two newest first.
+    expect(await bodies("?sort=user")).toEqual(["b", "c", "d", "a"]);
+    // Counts ignore the filter.
+    expect((await list("?status=planned")).counts).toEqual({
+      new: 1,
+      planned: 1,
+      done: 1,
+      wont_do: 1,
+    });
+  });
+
+  it("rejects an unknown status, sort or offset", async () => {
+    for (const query of ["?status=open", "?sort=random", "?offset=-1", "?offset=abc"]) {
+      const res = await app.request(`/v1/admin/feedback${query}`, {
+        headers: headers(signSession(adminId)),
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("pages without repeating or dropping a row", async () => {
+    const total = FEEDBACK_PAGE_SIZE + 3;
+    await rows(
+      `INSERT INTO feedback (user_id, body, created_at, updated_at)
+       SELECT $1, 'n' || g, timestamptz '2026-12-01T00:00:00Z' + g * interval '1 minute',
+              timestamptz '2026-12-01T00:00:00Z'
+       FROM generate_series(1, $2::int) g`,
+      [playerId, total],
+    );
+    const first = await list();
+    expect(first.items).toHaveLength(FEEDBACK_PAGE_SIZE);
+    expect(first.nextOffset).toBe(FEEDBACK_PAGE_SIZE);
+    const second = await list(`?offset=${first.nextOffset}`);
+    expect(second.items).toHaveLength(3);
+    expect(second.nextOffset).toBeNull();
+    const ids = new Set([...first.items, ...second.items].map((item) => item.id));
+    expect(ids.size).toBe(total);
+    expect(first.items[0]?.body).toBe(`n${total}`);
+  });
+
+  it("sets a status and a note, and clears the note", async () => {
+    const id = await seed("fix the thing", playerId, "2026-12-01T10:00:00Z");
+    const planned = await patch(id, { status: "planned", adminNote: "  after the SDK bump  " });
+    expect(planned.status).toBe(200);
+    const item = (await planned.json()) as AdminFeedbackItem;
+    expect(item).toMatchObject({
+      id,
+      status: "planned",
+      adminNote: "after the SDK bump",
+      body: "fix the thing",
+      user: { id: playerId },
+    });
+    expect(Date.parse(item.updatedAt)).toBeGreaterThan(Date.parse(item.createdAt));
+
+    // A note-only change keeps the status; an empty note clears it.
+    const cleared = (await (await patch(id, { adminNote: "" })).json()) as AdminFeedbackItem;
+    expect(cleared).toMatchObject({ status: "planned", adminNote: null });
+    const nulled = (await (await patch(id, { adminNote: null })).json()) as AdminFeedbackItem;
+    expect(nulled.adminNote).toBeNull();
+    // A status-only change keeps the note.
+    await patch(id, { adminNote: "keep me" });
+    const done = (await (await patch(id, { status: "done" })).json()) as AdminFeedbackItem;
+    expect(done).toMatchObject({ status: "done", adminNote: "keep me" });
+  });
+
+  it("rejects bad triage input and unknown rows", async () => {
+    const id = await seed("x", playerId, "2026-12-01T10:00:00Z");
+    expect((await patch(id, {})).status).toBe(400);
+    expect((await patch(id, { status: "archived" })).status).toBe(400);
+    expect((await patch(id, { adminNote: "n".repeat(2001) })).status).toBe(400);
+    expect((await patch("not-a-uuid", { status: "done" })).status).toBe(404);
+    expect((await patch("00000000-0000-4000-8000-00000000dead", { status: "done" })).status).toBe(
+      404,
+    );
+    expect(await rows(`SELECT status, admin_note FROM feedback`)).toEqual([
+      { status: "new", admin_note: null },
+    ]);
+  });
+});

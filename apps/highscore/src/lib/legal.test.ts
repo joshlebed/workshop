@@ -36,6 +36,16 @@ describe("support page copy", () => {
     }
   });
 
+  it("describes the in-app Feedback button as it ships", () => {
+    // In-app form, not a mail link: where it is and what goes with the text.
+    expect(supportText).toContain("feedback button in the app");
+    for (const place of ["games home", "game board", "friends", "you page"]) {
+      expect(supportText).toContain(place);
+    }
+    expect(supportText).toContain("the screen you were on, your app version and your platform");
+    expect(supportText).not.toContain("pre-fills");
+  });
+
   it("sends account deletion to the in-app control, not to email", () => {
     expect(supportText).toContain("danger zone → delete account");
     expect(supportText).not.toMatch(/deleting your account isn't in the app/i);
@@ -60,9 +70,18 @@ describe("privacy page copy", () => {
       "reactions",
       "share links",
       "session",
+      "feedback",
     ]) {
       expect(privacyText).toContain(category);
     }
+  });
+
+  it("says what is stored with feedback, and that it is deleted with the account", () => {
+    // Must match the `feedback` table and the sheet's "Sent with it" line.
+    expect(privacyText).toContain(
+      "the screen you sent it from (plus the game and day, on a game board), and your app version and platform",
+    );
+    expect(privacyText).toContain("blocks, feedback and share links are removed");
   });
 
   it("states the authentication providers and the limits on use", () => {

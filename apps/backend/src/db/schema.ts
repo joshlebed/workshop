@@ -1268,6 +1268,47 @@ export const contentReports = pgTable(
   }),
 );
 
+/**
+ * In-app feedback (`POST /v1/feedback`, HighScore's Feedback button). One row
+ * per message; the admin dashboard's Feedback tab reads and triages it
+ * (`status`, `admin_note`). `user_id` is who wrote it — the real admin when
+ * sent while impersonating. `screen` / `game_id` / `period_key` say where the
+ * person was; `client` / `platform` / `app_version` come from the request
+ * headers (`requestOriginColumns`). Rows are deleted with the account.
+ */
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    status: text("status").notNull().default("new"),
+    adminNote: text("admin_note"),
+    screen: text("screen"),
+    gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
+    periodKey: text("period_key"),
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    statusCreatedIdx: index("feedback_status_created_idx").on(t.status, t.createdAt),
+    userCreatedIdx: index("feedback_user_created_idx").on(t.userId, t.createdAt),
+    statusCheck: check(
+      "feedback_status_check",
+      sql`${t.status} IN ('new', 'planned', 'done', 'wont_do')`,
+    ),
+    bodyCheck: check(
+      "feedback_body_check",
+      sql`btrim(${t.body}) <> '' AND char_length(${t.body}) <= 2000`,
+    ),
+  }),
+);
+
 export const rateLimits = pgTable(
   "rate_limits",
   {

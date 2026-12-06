@@ -6,21 +6,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { goBack } from "@workshop/ui/navigation";
-import Constants from "expo-constants";
 import { type Href, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import {
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  type TextStyle,
-  View,
-} from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, type TextStyle, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { ImpersonationStatus } from "../admin/ImpersonationPanel";
 import { blockedUsersQueryKey, fetchBlockedUsers, unblockUser } from "../api/moderation";
+import { useOpenFeedback } from "../feedback/FeedbackProvider";
 import { useAuth } from "../hooks/useAuth";
 import { SHARE_SETUP_SUPPORTED } from "../hooks/useShareAnnouncement";
 import {
@@ -240,15 +232,7 @@ function SettingsGroups() {
   const { user, impersonation, signOut } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-
-  const onSendFeedback = () => {
-    const subject = encodeURIComponent("HighScore feedback");
-    const version = Constants.expoConfig?.version ?? "0.0.0";
-    const body = encodeURIComponent(
-      `\n\nFeedback context\nHighScore v${version} · ${Platform.OS}${user?.id ? ` · ${user.id.slice(0, 8)}` : ""}`,
-    );
-    Linking.openURL(`mailto:joshlebed@gmail.com?subject=${subject}&body=${body}`).catch(() => {});
-  };
+  const openFeedback = useOpenFeedback();
 
   // Impersonation swaps the whole session — drop every cached query so no
   // other user's data leaks across accounts, then land on home.
@@ -260,7 +244,7 @@ function SettingsGroups() {
   return (
     <View style={styles.groupStack} testID="profile-settings">
       <Group title="Help">
-        <LinkRow label="Send feedback" onPress={onSendFeedback} testID="send-feedback" />
+        <LinkRow label="Send feedback" onPress={() => openFeedback()} testID="send-feedback" />
         {/* Public pages (src/lib/publicRoutes.ts): the in-app push lands on the
             same content Apple sees at the published highscore.live URLs. */}
         <LinkRow label="Support" onPress={() => router.push(SUPPORT_ROUTE)} testID="open-support" />

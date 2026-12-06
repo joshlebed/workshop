@@ -18,6 +18,8 @@ import type { FriendSummary, MutualSummary } from "@workshop/shared/friends";
 import { confirm, formatRelative, haptics } from "@workshop/ui";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
 import {
   Avatar,
   Button,
@@ -61,6 +63,9 @@ export default function FriendsScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const livePoll = useLivePollingInterval();
+  const insets = useSafeAreaInsets();
+  // The last row scrolls clear of the floating Feedback button.
+  const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
 
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   // Per-row in-flight state — one mutation serves many mutual cards.
@@ -263,7 +268,10 @@ export default function FriendsScreen() {
         <View style={styles.navButton} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Invite — the share-link path for people outside the graph. */}
         <View style={styles.inviteCard}>
           <Text variant="heading" style={styles.inviteTitle}>
@@ -530,6 +538,7 @@ export default function FriendsScreen() {
           </View>
         ) : null}
       </ScrollView>
+      <FeedbackButton />
     </Screen>
   );
 }

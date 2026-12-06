@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildContentReportNotification,
   buildDirectionChangedNotification,
+  buildFeedbackNotification,
   buildOwnershipTransferredNotification,
   buildParserTaughtNotification,
   buildRefreshReplayRevokedNotification,
@@ -9,6 +10,7 @@ import {
   buildSessionsRevokedNotification,
   buildSourceWebhookNotification,
   buildUserBlockedNotification,
+  quoteUserText,
 } from "./opsNotifications.js";
 
 describe("ops notification builders", () => {
@@ -22,6 +24,44 @@ describe("ops notification builders", () => {
     expect(
       buildContentReportNotification("A", "B", "id", "profile", "spam", null).content,
     ).toContain("their profile");
+  });
+
+  it("feedback quotes the text on one line with where it came from and the admin link", () => {
+    expect(
+      buildFeedbackNotification("Josh", {
+        body: "Love it.\n\nMore games  please",
+        screen: "/games/[id]",
+        gameTitle: "Wordle",
+        periodKey: "2026-12-06",
+        adminUrl: "https://highscore.live/admin?tab=feedback",
+      }),
+    ).toEqual({
+      content:
+        "💬 feedback — Josh (Wordle · 2026-12-06 · /games/[id])\n> Love it. More games please\n<https://highscore.live/admin?tab=feedback>",
+      kind: "feedback",
+    });
+    const bare = buildFeedbackNotification("Josh", {
+      body: "hi",
+      screen: null,
+      gameTitle: null,
+      periodKey: null,
+      adminUrl: "u",
+    });
+    expect(bare.content).toBe("💬 feedback — Josh\n> hi\n<u>");
+  });
+
+  it("feedback cannot ping the channel or run past Discord's limit", () => {
+    const n = buildFeedbackNotification("@everyone", {
+      body: `@everyone <@&123> ${"x".repeat(3000)}`,
+      screen: "@here",
+      gameTitle: null,
+      periodKey: null,
+      adminUrl: "u",
+    });
+    expect(n.content).not.toMatch(/@(everyone|here|&)/);
+    expect(n.content.length).toBeLessThan(1000);
+    expect(quoteUserText("a".repeat(10), 5)).toBe("aaaa…");
+    expect(quoteUserText("  a\n\tb  ", 50)).toBe("a b");
   });
 
   it("user blocked names both sides and the blocked id", () => {

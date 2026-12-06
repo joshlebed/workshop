@@ -177,6 +177,40 @@ export function buildUserBlockedNotification(
   };
 }
 
+/**
+ * Quote app-user text inside a ping: one line, capped, and with `@` broken so
+ * "@everyone" or a role mention written by a user cannot ping the channel.
+ */
+export function quoteUserText(text: string, maxChars: number): string {
+  const oneLine = text.replace(/\s+/g, " ").trim().replaceAll("@", "@\u200b");
+  return oneLine.length > maxChars ? `${oneLine.slice(0, maxChars - 1)}…` : oneLine;
+}
+
+/**
+ * Someone sent in-app feedback (HighScore's Feedback button). A person wrote
+ * to the operator, so it pings as it lands; the text is quoted, never trusted.
+ * The daily digest carries the count still waiting for triage.
+ */
+export function buildFeedbackNotification(
+  user: string,
+  opts: {
+    body: string;
+    screen: string | null;
+    gameTitle: string | null;
+    periodKey: string | null;
+    adminUrl: string;
+  },
+): Notification {
+  const where = [opts.gameTitle, opts.periodKey, opts.screen]
+    .filter((part): part is string => !!part)
+    .map((part) => quoteUserText(part, 80))
+    .join(" · ");
+  return {
+    content: `💬 feedback — ${quoteUserText(user, 80)}${where ? ` (${where})` : ""}\n> ${quoteUserText(opts.body, 600)}\n<${opts.adminUrl}>`,
+    kind: "feedback",
+  };
+}
+
 // --- DB label helpers -------------------------------------------------------
 
 /** Resolve a friendly display label for a user id (display name → email → id). */
@@ -303,5 +337,22 @@ export async function notifyUserBlocked(blockerId: string, blockedId: string): P
       await loadUserLabel(blockedId),
       blockedId,
     ),
+  );
+}
+
+export async function notifyFeedback(
+  userId: string,
+  feedback: {
+    body: string;
+    screen: string | null;
+    gameTitle: string | null;
+    periodKey: string | null;
+  },
+): Promise<void> {
+  await safeNotify(async () =>
+    buildFeedbackNotification(await loadUserLabel(userId), {
+      ...feedback,
+      adminUrl: `${getConfig().isLocal ? "http://localhost:8081" : "https://highscore.live"}/admin?tab=feedback`,
+    }),
   );
 }

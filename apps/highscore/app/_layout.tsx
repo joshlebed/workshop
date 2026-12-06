@@ -22,6 +22,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { reportShareIntent, type ShareIntentTelemetry } from "../src/api/telemetry";
 import { PlayReminderPromptProvider } from "../src/components/PlayReminderPrompt";
 import { UpdateRequiredScreen } from "../src/components/UpdateRequiredScreen";
+import { FeedbackProvider } from "../src/feedback/FeedbackProvider";
 import {
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
@@ -348,7 +349,9 @@ export default function RootLayout() {
                 <GamesRuntimeBridge>
                   <ViewDayProvider>
                     <PlayReminderPromptProvider>
-                      <AuthGate />
+                      <FeedbackProvider>
+                        <AuthGate />
+                      </FeedbackProvider>
                     </PlayReminderPromptProvider>
                   </ViewDayProvider>
                 </GamesRuntimeBridge>
