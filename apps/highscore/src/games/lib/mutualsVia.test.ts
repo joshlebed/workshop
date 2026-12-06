@@ -1,6 +1,6 @@
 import type { MutualSummary } from "@workshop/shared/friends";
 import { describe, expect, it } from "vitest";
-import { mutualsVia } from "./mutualsVia";
+import { alsoFriendsWithLine, mutualsVia } from "./mutualsVia";
 
 const josh = { userId: "josh", displayName: "Josh" };
 const sam = { userId: "sam", displayName: "Sam" };
@@ -19,5 +19,26 @@ describe("mutualsVia", () => {
   it("is empty when the friend connects to nobody new", () => {
     expect(mutualsVia(mutuals, "nobody")).toEqual([]);
     expect(mutualsVia([], "josh")).toEqual([]);
+  });
+});
+
+describe("alsoFriendsWithLine", () => {
+  const alex = { userId: "alex", displayName: "Alex" };
+  const kim = { userId: "kim", displayName: null };
+
+  it("says nothing when the new friend is the only link", () => {
+    expect(alsoFriendsWithLine({ mutualFriends: [josh] }, "josh")).toBeNull();
+  });
+
+  it("names the viewer's other friends", () => {
+    expect(alsoFriendsWithLine({ mutualFriends: [josh, sam] }, "josh")).toBe(
+      "Also friends with Sam",
+    );
+    expect(alsoFriendsWithLine({ mutualFriends: [josh, sam, alex] }, "josh")).toBe(
+      "Also friends with Sam and Alex",
+    );
+    expect(alsoFriendsWithLine({ mutualFriends: [sam, alex, josh, kim, kim] }, "josh")).toBe(
+      "Also friends with Sam, Alex and 2 more",
+    );
   });
 });

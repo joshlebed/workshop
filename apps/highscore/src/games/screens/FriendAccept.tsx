@@ -1,20 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { acceptFriendRequest, fetchFriendRequestPreview } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Avatar, Button, Card, Text, tokens } from "../../theme";
+import { ActivityIndicator, StyleSheet } from "react-native";
+import { Text, tokens } from "../../theme";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
-import { useOpenProfile } from "../hooks/useOpenProfile";
 import { PENDING_FRIEND_INVITE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
-import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
+import { Centered, InvitePreview, LinkMessage } from "./friendAccept/layout";
+import { PostAcceptPicker } from "./friendAccept/PostAcceptPicker";
 
 /**
  * Deep-link landing for a friend invite (`/friends/accept/:token`, minted by
@@ -43,7 +42,6 @@ export default function AcceptFriendInvite() {
     inviteToken ? `/friends/accept/${encodeURIComponent(inviteToken)}` : null,
   );
   const router = useRouter();
-  const openProfile = useOpenProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [acceptedFriend, setAcceptedFriend] = useState<{
@@ -106,35 +104,26 @@ export default function AcceptFriendInvite() {
 
   if (!inviteToken) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Invite link missing token</Text>
-          <Text tone="secondary">Ask your friend to send you a fresh invite link.</Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="friend-accept-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="This link is incomplete"
+        body={"Ask your friend to send it again."}
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="friend-accept-home"
+      />
     );
   }
 
   if (error) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Couldn't add friend</Text>
-          <Text tone="secondary" testID="friend-accept-error">
-            {error}
-          </Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="friend-accept-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="Couldn't add friend"
+        body={error}
+        bodyTestID="friend-accept-error"
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="friend-accept-home"
+      />
     );
   }
 
@@ -171,17 +160,13 @@ export default function AcceptFriendInvite() {
 
   if (previewQuery.isError) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Invite not found</Text>
-          <Text tone="secondary">This invite link isn't valid anymore.</Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="friend-accept-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="Invite not found"
+        body={"This invite link no longer works."}
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="friend-accept-home"
+      />
     );
   }
 
@@ -197,64 +182,29 @@ export default function AcceptFriendInvite() {
   // You opened your own link — nothing to accept; point you back to Friends.
   if (isOwnInvite) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">This is your invite link</Text>
-          <Text tone="secondary">Send it to a friend so they can add you.</Text>
-          <Button
-            label="Back to Friends"
-            onPress={() => router.replace(routes.friends as Href)}
-            testID="friend-accept-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="This is your invite link"
+        body={"Send it to a friend so they can add you."}
+        actionLabel="Back to Friends"
+        onAction={() => router.replace(routes.friends as Href)}
+        actionTestID="friend-accept-home"
+      />
     );
   }
 
   return (
-    <Centered testID="friend-accept">
-      <Card style={styles.card} elevated>
-        <View style={styles.inviterBlock}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`View ${inviterName}'s profile`}
-            onPress={() => openProfile(preview.inviter.userId)}
-            style={({ pressed }) => [styles.identity, pressed && styles.identityPressed]}
-            testID="friend-accept-inviter"
-          >
-            <Avatar
-              name={preview.inviter.displayName}
-              imageUrl={userAvatarImageUrl(preview.inviter.userId)}
-              size="lg"
-              testID="friend-accept-avatar"
-            />
-            <Text variant="title" style={styles.inviterTitle}>
-              {inviterName} wants to be friends
-            </Text>
-          </Pressable>
-          <Text tone="secondary" style={styles.inviterCaption}>
-            Accept to start comparing daily scores. You'll see each other on shared games.
-          </Text>
-        </View>
-        <Button
-          label={`Add ${inviterName}`}
-          onPress={() => acceptMutation.mutate()}
-          loading={acceptMutation.isPending}
-          disabled={acceptMutation.isPending}
-          testID="friend-accept-button"
-        />
-        <Button
-          label="Not now"
-          variant="ghost"
-          onPress={() => {
-            removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
-            router.replace(routes.root as Href);
-          }}
-          disabled={acceptMutation.isPending}
-          testID="friend-accept-decline"
-        />
-      </Card>
-    </Centered>
+    <InvitePreview
+      person={preview.inviter}
+      title={`${inviterName} wants to be friends`}
+      onAdd={() => acceptMutation.mutate()}
+      adding={acceptMutation.isPending}
+      onDecline={() => {
+        removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
+        router.replace(routes.root as Href);
+      }}
+      testID="friend-accept"
+      testIDPrefix="friend-accept"
+    />
   );
 }
 
@@ -277,3 +227,5 @@ function RedirectToProfile({ userId }: { userId: string }) {
     </Centered>
   );
 }
+
+const styles = StyleSheet.create({ loadingText: { textAlign: "center" } });

@@ -8,7 +8,7 @@ const sam = { userId: "sam", displayName: "Sam" };
 describe("postAcceptGamesCopy", () => {
   it("names the new friend when only they play the games", () => {
     expect(postAcceptGamesCopy({ friend: will, games: [{ friends: [will] }] })).toEqual({
-      caption: "Will Granath plays these — add any to your home.",
+      caption: "Will Granath plays these.",
       singlePlayer: true,
     });
   });
@@ -18,7 +18,7 @@ describe("postAcceptGamesCopy", () => {
       friend: will,
       games: [{ friends: [rahul] }, { friends: [rahul] }],
     });
-    expect(copy.caption).toBe("Rahul Batra plays these — add any to your home.");
+    expect(copy.caption).toBe("Rahul Batra plays these.");
     expect(copy.singlePlayer).toBe(true);
   });
 
@@ -27,9 +27,7 @@ describe("postAcceptGamesCopy", () => {
       friend: will,
       games: [{ friends: [will] }, { friends: [rahul] }],
     });
-    expect(copy.caption).toBe(
-      "What Will Granath and the people you added play — add any to your home.",
-    );
+    expect(copy.caption).toBe("Will Granath and the people you added play these.");
     expect(copy.singlePlayer).toBe(false);
   });
 
@@ -38,7 +36,7 @@ describe("postAcceptGamesCopy", () => {
       friend: will,
       games: [{ friends: [rahul] }, { friends: [sam, rahul] }],
     });
-    expect(copy.caption).toBe("What the people you added play — add any to your home.");
+    expect(copy.caption).toBe("The people you added play these.");
   });
 
   it("falls back for a nameless friend and rows that name nobody", () => {
@@ -47,6 +45,6 @@ describe("postAcceptGamesCopy", () => {
         friend: { userId: "x", displayName: " " },
         games: [{ friends: [] }],
       }).caption,
-    ).toBe("Your friend plays these — add any to your home.");
+    ).toBe("Your friend plays these.");
   });
 });

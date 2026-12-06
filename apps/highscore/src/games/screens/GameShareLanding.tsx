@@ -1,21 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { sendFriendRequest } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Avatar, Button, Card, Text, tokens } from "../../theme";
+import { ActivityIndicator } from "react-native";
+import { tokens } from "../../theme";
 import { fetchGameShareLink } from "../api/games";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
-import { useOpenProfile } from "../hooks/useOpenProfile";
 import { PENDING_GAME_SHARE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
-import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
+import { Centered, InvitePreview, LinkMessage } from "./friendAccept/layout";
+import { PostAcceptPicker } from "./friendAccept/PostAcceptPicker";
 
 /**
  * Deep-link landing for a play link (`/g/:token`, the Games-tab copy-scores
@@ -39,9 +38,10 @@ export default function GameShareLanding() {
   const linkToken = Array.isArray(params.token) ? params.token[0] : params.token;
   const { status, token: authToken, appName, appScheme, routes } = useGamesRuntime();
   const router = useRouter();
-  const openProfile = useOpenProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  // The request went out but is waiting on the sharer: not a failure.
+  const [requestSent, setRequestSent] = useState(false);
   const [acceptedFriend, setAcceptedFriend] = useState<{
     userId: string;
     displayName: string | null;
@@ -110,7 +110,7 @@ export default function GameShareLanding() {
       if (data.status === "accepted" && data.friend) {
         setAcceptedFriend({ userId: data.friend.userId, displayName: data.friend.displayName });
       } else {
-        setError("Request sent — you'll see each other's scores once they accept.");
+        setRequestSent(true);
       }
     },
     onError: (e) => setError(errorMessage(e, "Couldn't add your friend")),
@@ -130,53 +130,52 @@ export default function GameShareLanding() {
 
   if (!linkToken) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Link missing token</Text>
-          <Text tone="secondary">Ask your friend to send you a fresh link.</Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="game-share-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="This link is incomplete"
+        body={"Ask your friend to send it again."}
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="game-share-home"
+      />
     );
   }
 
   if (resolveQuery.isError) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Link not found</Text>
-          <Text tone="secondary" testID="game-share-error">
-            This link isn't valid anymore.
-          </Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="game-share-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="Link not found"
+        body={"This link no longer works."}
+        bodyTestID="game-share-error"
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="game-share-home"
+      />
     );
   }
 
   if (error) {
     return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Couldn't add friend</Text>
-          <Text tone="secondary" testID="game-share-accept-error">
-            {error}
-          </Text>
-          <Button
-            label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="game-share-home"
-          />
-        </Card>
-      </Centered>
+      <LinkMessage
+        title="Couldn't add friend"
+        body={error}
+        bodyTestID="game-share-accept-error"
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="game-share-home"
+      />
+    );
+  }
+
+  if (requestSent) {
+    return (
+      <LinkMessage
+        title="Request sent"
+        body="You'll see each other's scores once they accept."
+        bodyTestID="game-share-request-sent"
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        actionTestID="game-share-home"
+      />
     );
   }
 
@@ -193,48 +192,18 @@ export default function GameShareLanding() {
 
   const resolved = resolveQuery.isSuccess ? resolveQuery.data : null;
   if (resolved && !resolved.viewer?.isSelf && !resolved.viewer?.isFriend) {
-    const sharer = resolved.user;
-    const sharerName = sharer.displayName?.trim() || "Someone";
+    const sharerName = resolved.user.displayName?.trim() || "Someone";
     return (
-      <Centered testID="game-share-accept">
-        <Card style={styles.card} elevated>
-          <View style={styles.inviterBlock}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`View ${sharerName}'s profile`}
-              onPress={() => openProfile(sharer.userId, linkToken ?? undefined)}
-              style={({ pressed }) => [styles.identity, pressed && styles.identityPressed]}
-              testID="game-share-sharer"
-            >
-              <Avatar
-                name={sharer.displayName}
-                imageUrl={userAvatarImageUrl(sharer.userId)}
-                size="lg"
-              />
-              <Text variant="title" style={styles.inviterTitle}>
-                {sharerName} wants to compare scores
-              </Text>
-            </Pressable>
-            <Text tone="secondary" style={styles.inviterCaption}>
-              Add {sharerName} to see each other's daily scores on the games you share.
-            </Text>
-          </View>
-          <Button
-            label={`Add ${sharerName}`}
-            onPress={() => acceptMutation.mutate()}
-            loading={acceptMutation.isPending}
-            disabled={acceptMutation.isPending}
-            testID="game-share-accept-button"
-          />
-          <Button
-            label="Not now"
-            variant="ghost"
-            onPress={() => router.replace(routes.root as Href)}
-            disabled={acceptMutation.isPending}
-            testID="game-share-decline"
-          />
-        </Card>
-      </Centered>
+      <InvitePreview
+        person={resolved.user}
+        title={`${sharerName} wants to compare scores`}
+        profileToken={linkToken ?? undefined}
+        onAdd={() => acceptMutation.mutate()}
+        adding={acceptMutation.isPending}
+        onDecline={() => router.replace(routes.root as Href)}
+        testID="game-share-accept"
+        testIDPrefix="game-share-accept"
+      />
     );
   }
 

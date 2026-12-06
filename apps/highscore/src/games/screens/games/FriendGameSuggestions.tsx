@@ -6,6 +6,7 @@
 // only renders rows and reports taps.
 
 import type { DiscoveryGame } from "@workshop/shared/games";
+import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, Text, tokens } from "../../../theme";
 import { friendsPlayLine } from "../../lib/catalogSections";
@@ -14,7 +15,7 @@ interface FriendGameSuggestionsProps {
   games: DiscoveryGame[];
   /** Game ids whose add request is currently in flight (spinner on Add). */
   addingGameIds: string[];
-  /** Game ids added this session — the row flips to a "✓ Added" pill. */
+  /** Game ids added this session — the row reads "Added" in place of the button. */
   addedGameIds: string[];
   onAdd: (game: DiscoveryGame) => void;
   /**
@@ -36,7 +37,7 @@ export function FriendGameSuggestions({
   testIDPrefix,
 }: FriendGameSuggestionsProps) {
   return (
-    <View style={styles.list}>
+    <View>
       {games.map((dg) => {
         const adding = addingGameIds.includes(dg.game.id);
         const added = addedGameIds.includes(dg.game.id);
@@ -45,17 +46,7 @@ export function FriendGameSuggestions({
         const owned = dg.inMyGames;
         return (
           <View key={dg.game.id} style={styles.row} testID={`${testIDPrefix}-row-${dg.game.id}`}>
-            <View style={styles.cover}>
-              {dg.game.iconUrl ? (
-                <Image
-                  source={{ uri: dg.game.iconUrl }}
-                  style={styles.coverImage}
-                  accessibilityIgnoresInvertColors
-                />
-              ) : (
-                <Text style={styles.coverGlyph}>🎮</Text>
-              )}
-            </View>
+            <GameCover iconUrl={dg.game.iconUrl} />
             <View style={styles.text}>
               <Text variant="game" numberOfLines={1} style={styles.title}>
                 {dg.game.title}
@@ -69,13 +60,13 @@ export function FriendGameSuggestions({
             {owned ? (
               <View style={styles.addedPill} testID={`${testIDPrefix}-owned-${dg.game.id}`}>
                 <Text variant="label" style={styles.addedText} numberOfLines={1}>
-                  ✓ In your games
+                  In your games
                 </Text>
               </View>
             ) : added ? (
               <View style={styles.addedPill} testID={`${testIDPrefix}-added-${dg.game.id}`}>
                 <Text variant="label" style={styles.addedText}>
-                  ✓ Added
+                  Added
                 </Text>
               </View>
             ) : (
@@ -110,18 +101,35 @@ export function FriendGameSuggestions({
 
 const COVER = 40;
 
+/** The game's icon, or the stock glyph when it has none or it fails to load. */
+function GameCover({ iconUrl }: { iconUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <View style={styles.cover}>
+      {iconUrl && !failed ? (
+        <Image
+          source={{ uri: iconUrl }}
+          style={styles.coverImage}
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <Text style={styles.coverGlyph}>🎮</Text>
+      )}
+    </View>
+  );
+}
+
+// Ruled, not boxed (DESIGN.md): a stack of identical rows is separated by
+// hairlines, so the only bezel in a row is its Add button.
 const styles = StyleSheet.create({
-  list: { gap: tokens.space.sm },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    paddingHorizontal: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.surface,
+    minHeight: 60,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.border.default,
   },
   cover: {
     width: COVER,
@@ -142,11 +150,10 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.sm,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: tokens.accent.muted,
     borderWidth: tokens.bezel,
     borderColor: tokens.neon.pink,
   },
-  addBtnHover: { backgroundColor: `${tokens.accent.default}33` },
+  addBtnHover: { backgroundColor: tokens.accent.muted },
   addBtnBusy: { opacity: 0.8 },
   addLabel: {
     ...bodyType("semibold"),
@@ -154,9 +161,7 @@ const styles = StyleSheet.create({
   },
   addedPill: {
     minWidth: 64,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    borderRadius: tokens.radius.sm,
+    paddingHorizontal: tokens.space.sm,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -23,21 +23,20 @@ export function postAcceptGamesCopy({
   const others = [...players.values()].filter((p) => p.userId !== friend.userId);
   const friendPlays = players.has(friend.userId) || others.length === 0;
   const name = friend.displayName?.trim() || "Your friend";
-  const tail = "add any to your home.";
 
   if (friendPlays && others.length === 0) {
-    return { caption: `${name} plays these — ${tail}`, singlePlayer: true };
+    return { caption: `${name} plays these.`, singlePlayer: true };
   }
   if (friendPlays) {
     return {
-      caption: `What ${name} and the people you added play — ${tail}`,
+      caption: `${name} and the people you added play these.`,
       singlePlayer: false,
     };
   }
   const [only] = others;
   if (others.length === 1 && only) {
     const otherName = only.displayName?.trim() || "Someone you added";
-    return { caption: `${otherName} plays these — ${tail}`, singlePlayer: true };
+    return { caption: `${otherName} plays these.`, singlePlayer: true };
   }
-  return { caption: `What the people you added play — ${tail}`, singlePlayer: false };
+  return { caption: "The people you added play these.", singlePlayer: false };
 }

@@ -59,12 +59,17 @@ Both link kinds converge after the friendship forms. `/friends/accept/:token`
 (`GameShareLanding.tsx`) resolves the sharer and, for a non-friend, shows the same shape of
 accept card whose "Add" sends `POST /v1/friends/requests` with `via: <play token>` — the backend
 forms the edge at once (see apps/backend/CLAUDE.md). Both then render the shared
-`friendAccept/PostAcceptPicker.tsx`, two steps: **People you both know** (the new friend's
-friends from `GET /v1/friends/mutuals`, filtered by `mutualsVia`; Add = directed request,
-skipped when empty) then **games** ranked across the new friend plus everyone just requested
+`friendAccept/PostAcceptPicker.tsx`, two steps: **the new friend's friends** (from
+`GET /v1/friends/mutuals`, filtered by `mutualsVia`; Add = directed request, skipped when
+empty; never call them "people you both know", the viewer may know none of them) then **games** ranked across the new friend plus everyone just requested
 (`GET /v1/games/discovery?users=…`; the single-friend `?friend=` form when nobody was
 requested, which is the only form that reports `friendGameCount`), one-tap add / Add all, then
-hand off to home. A play-link recipient never lands on a pending request anymore; the profile route keeps
+hand off to home. The frames are in `friendAccept/layout.tsx`: one `Card` for a one-decision
+screen (`InvitePreview`, `LinkMessage`), a ruled page with a pinned footer for a step
+(`StepScreen`). The footer's glowing button is the step's forward action (Add all, Continue,
+Done) and Skip is quiet, never the reverse. The games caption comes from
+`postAcceptGamesCopy`, worded from the rows on screen: the feed omits games the viewer already
+has, so the new friend can supply none of them. A play-link recipient never lands on a pending request anymore; the profile route keeps
 its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 
 HighScore has no Workshop-style `/share` chooser — there is nothing to choose between, so
