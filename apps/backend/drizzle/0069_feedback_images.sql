@@ -1,0 +1,1 @@
+ALTER TABLE "feedback" ADD COLUMN "image_keys" text[] DEFAULT '{}'::text[] NOT NULL;

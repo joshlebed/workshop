@@ -49,6 +49,16 @@ describe("ops notification builders", () => {
       adminUrl: "u",
     });
     expect(bare.content).toBe("💬 feedback — Josh\n> hi\n<u>");
+    // Images are counted, never posted: they are opened from the dashboard.
+    const withImages = buildFeedbackNotification("Josh", {
+      body: "hi",
+      screen: "/",
+      gameTitle: null,
+      periodKey: null,
+      imageCount: 2,
+      adminUrl: "u",
+    });
+    expect(withImages.content).toBe("💬 feedback — Josh (/ · 2 images)\n> hi\n<u>");
   });
 
   it("feedback cannot ping the channel or run past Discord's limit", () => {

@@ -179,7 +179,12 @@ describe("send to build: preview", () => {
     expect(preview.items.map((item) => item.id)).toEqual([hostile, plain]);
     expect(preview.items[0]?.warnings.length).toBeGreaterThan(0);
     expect(preview.items[0]?.text).not.toMatch(/[<>]/);
-    expect(preview.items[1]).toEqual({ id: plain, text: "Love the boards.", warnings: [] });
+    expect(preview.items[1]).toEqual({
+      id: plain,
+      text: "Love the boards.",
+      warnings: [],
+      images: [],
+    });
     expect(preview.payload).toContain("Add a recap.");
     expect(preview.payload).toContain("Love the boards.");
     expect(calls).toHaveLength(0);
@@ -250,6 +255,28 @@ describe("send to build: start", () => {
     expect(await rows(`SELECT comment FROM feedback_builds`)).toEqual([
       { comment: "Add dark mode" },
     ]);
+  });
+
+  it("tells the task where a row's images are, and the admin to look at them", async () => {
+    const key = `feedback/${playerId}/0123456789abcdef.png`;
+    const id = await seed("see screenshot");
+    await rows(`UPDATE feedback SET image_keys = $2 WHERE id = $1`, [id, [key]]);
+    const plain = await seed("no picture");
+
+    const preview = (await (
+      await post("/preview", { feedbackIds: [plain, id], comment: "Fix it" })
+    ).json()) as FeedbackBuildPreviewResponse;
+    expect(preview.items[0]?.images).toEqual([]);
+    expect(preview.items[1]?.images?.[0]?.endsWith(`/v1/images/${key}`)).toBe(true);
+    expect(preview.items[1]?.warnings).toContain("Has an image to look at");
+    expect(preview.payload).toContain("feedbackImages (untrusted pictures):");
+
+    await post("", { feedbackIds: [plain, id], comment: "Fix it", confirm: "BUILD" });
+    // "2:" = the second block. The URL is outside the fenced text.
+    expect(String(calls[0]?.body.feedbackImages)).toMatch(
+      new RegExp(`^2: https?://[^\\s]+/v1/images/${key}$`),
+    );
+    expect(String(calls[0]?.body.feedback)).not.toContain("/v1/images/");
   });
 
   it("stores the build, links it to its rows and moves new rows to planned", async () => {

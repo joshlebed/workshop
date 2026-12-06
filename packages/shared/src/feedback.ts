@@ -40,6 +40,8 @@ export interface CreateFeedbackRequest {
   gameId?: string;
   /** The day being viewed (`YYYY-MM-DD`), when the screen had one. */
   periodKey?: string;
+  /** Keys of images uploaded for this message, at most `FEEDBACK_MAX_IMAGES`. */
+  imageKeys?: string[];
 }
 
 export interface CreateFeedbackResponse {
@@ -70,6 +72,8 @@ export interface AdminFeedbackItem {
   appVersion: string | null;
   /** Builds this row was sent in, newest first. Absent from a pre-build backend. */
   builds?: AdminFeedbackBuildRef[];
+  /** URLs of the images attached to this row. Absent from a pre-images backend. */
+  images?: string[];
 }
 
 /** `GET /v1/admin/feedback?status=&sort=&offset=` */
@@ -130,6 +134,8 @@ export interface FeedbackBuildPreviewItem {
   text: string;
   /** Reasons to read this row closely before sending; empty when none. */
   warnings: string[];
+  /** URLs of the row's images, which the task is given too. */
+  images?: string[];
 }
 
 /** `POST /v1/admin/feedback/builds/preview` — nothing is sent or stored. */
@@ -145,4 +151,28 @@ export interface FeedbackBuildPreviewResponse {
 export interface StartFeedbackBuildResponse {
   buildId: string;
   taskUrl: string | null;
+}
+
+// --- Images ----------------------------------------------------------------------
+// A feedback message can carry a few images (screenshots). Each is uploaded on
+// its own (`POST /v1/feedback/images`) and the message then names their keys.
+
+/** Most images one feedback message carries. */
+export const FEEDBACK_MAX_IMAGES = 3;
+
+/** Largest image accepted, in bytes after decoding. */
+export const FEEDBACK_IMAGE_MAX_BYTES = 3_000_000;
+
+/** Image uploads one account can make per UTC day. */
+export const FEEDBACK_IMAGE_DAILY_LIMIT = 30;
+
+/** `POST /v1/feedback/images` — one PNG or JPEG as a base64 `data:` URL. */
+export interface UploadFeedbackImageRequest {
+  image: string;
+}
+
+export interface UploadFeedbackImageResponse {
+  /** Pass back in `CreateFeedbackRequest.imageKeys`. */
+  key: string;
+  url: string;
 }

@@ -28,7 +28,7 @@ import {
 } from "@workshop/shared/feedback";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import {
   type AdminFeedbackQuery,
   adminFeedbackQueryKey,
@@ -316,6 +316,20 @@ function FeedbackRow({
       <Text selectable testID="admin-feedback-body">
         {item.body}
       </Text>
+      {(item.images ?? []).length > 0 ? (
+        <View style={styles.images} testID="admin-feedback-images">
+          {(item.images ?? []).map((url) => (
+            <Pressable
+              key={url}
+              accessibilityRole="link"
+              accessibilityLabel="Open image"
+              onPress={() => openExternalUrl(url)}
+            >
+              <Image source={{ uri: url }} style={styles.image} accessibilityIgnoresInvertColors />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {where ? (
         <Text variant="caption" tone="muted" testID="admin-feedback-where">
           {where}
@@ -416,6 +430,15 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.border.subtle,
   },
   rowHead: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
+  images: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
+  image: {
+    width: 96,
+    height: 96,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    backgroundColor: tokens.bg.surface,
+  },
   buildRef: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
   sender: { flexShrink: 1 },
   reply: { marginLeft: "auto" },

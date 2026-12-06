@@ -24,7 +24,7 @@ import {
 } from "@workshop/shared/feedback";
 import { openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { adminFeedbackQueryKey, previewFeedbackBuild, startFeedbackBuild } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 import { buildRequestKey } from "../lib/feedback";
@@ -145,6 +145,24 @@ export function FeedbackBuildCard({
             <View key={item.id} style={styles.item} testID={`admin-feedback-build-item-${item.id}`}>
               <View style={styles.itemText}>
                 <Text numberOfLines={2}>{checked?.text ?? item.body}</Text>
+                {(checked?.images ?? item.images ?? []).length > 0 ? (
+                  <View style={styles.images}>
+                    {(checked?.images ?? item.images ?? []).map((url) => (
+                      <Pressable
+                        key={url}
+                        accessibilityRole="link"
+                        accessibilityLabel="Open image"
+                        onPress={() => openExternalUrl(url)}
+                      >
+                        <Image
+                          source={{ uri: url }}
+                          style={styles.image}
+                          accessibilityIgnoresInvertColors
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
                 {checked?.warnings.map((warning) => (
                   <Text
                     key={warning}
@@ -271,6 +289,15 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.border.subtle,
   },
   itemText: { flex: 1, minWidth: 0, gap: 2 },
+  images: { flexDirection: "row", gap: tokens.space.sm, paddingVertical: tokens.space.xs },
+  image: {
+    width: 64,
+    height: 64,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    backgroundColor: tokens.bg.surface,
+  },
   warning: { color: tokens.status.warning },
   field: { gap: tokens.space.sm },
   fieldLabel: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },

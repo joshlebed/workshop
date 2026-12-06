@@ -424,6 +424,24 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
   Shared constants and types: `@workshop/shared/feedback`.
 
+- **Feedback can carry up to three images, and they are checked harder than a profile picture:
+  `apps/backend/src/lib/feedbackImages.ts`.** The sheet's "Add image" picks from the photo library
+  (`src/lib/feedbackImagePicker.ts`, with a `.web.ts` twin that resizes on a canvas; native asks
+  for no permission and cannot resize, so it re-encodes at low quality and refuses anything over
+  the cap). Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
+  30 a day) and the message then names the keys (`imageKeys`); the row keeps them in
+  `feedback.image_keys`. An upload must parse as a PNG or JPEG (the label is not trusted), be at
+  most 3 MB and 12,000 pixels a side, and is stored **without its metadata**: EXIF, XMP, IPTC and
+  PNG text chunks are dropped, because a photo's EXIF says where it was taken (a JPEG's
+  orientation alone is written back). Keys are `feedback/<writer id>/<hash>.<ext>`; a key that is
+  not the writer's own feedback image is dropped from a message, never an error. Images are
+  served by the public image route like every other picture (the 64-bit hash is the secret),
+  shown as thumbnails in the admin tab, counted (never posted) in the Discord ping, and deleted
+  with the account (`DELETE /v1/users/me` discards the files). In a build they go to the task as
+  `feedbackImages`: one line per image naming its block, a server-made URL outside the fence; the
+  preview warns on every row with an image, since no check can read a picture. An image uploaded
+  but never sent is an orphan file; nothing cleans those up yet.
+
 - **"Send to build" turns feedback into a Niteshift task, and it is the operator's alone.** In
   the Feedback tab the admin ticks rows, writes an instruction, reads the server's preview and
   types `BUILD`; `POST /v1/admin/feedback/builds` (real-admin gate) then posts to a Niteshift

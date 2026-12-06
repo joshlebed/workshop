@@ -3,7 +3,14 @@ import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
-import { type DbUser, letterboxdWatchlistFilms, lists, userFlags, users } from "../../db/schema.js";
+import {
+  type DbUser,
+  feedback,
+  letterboxdWatchlistFilms,
+  lists,
+  userFlags,
+  users,
+} from "../../db/schema.js";
 import { deleteUserAccount } from "../../lib/accountDeletion.js";
 import { isAdminUser, userLabel } from "../../lib/admin.js";
 import { notifyDiscord } from "../../lib/discord.js";
@@ -384,12 +391,18 @@ userRoutes.delete("/me", async (c) => {
     .select({ key: lists.coverPhotoKey })
     .from(lists)
     .where(and(eq(lists.ownerId, userId), isNotNull(lists.coverPhotoKey)));
+  // Feedback rows go with the account; so do the images attached to them.
+  const feedbackImages = await db
+    .select({ keys: feedback.imageKeys })
+    .from(feedback)
+    .where(eq(feedback.userId, userId));
   const counts = await deleteUserAccount(userId);
   if (counts.users === 0) return err(c, "NOT_FOUND", "user not found");
 
   logger.warn("account deleted", { userId, ...counts });
   await discardImage(user.avatarKey);
   for (const { key } of ownedCovers) await discardImage(key);
+  for (const { keys } of feedbackImages) for (const key of keys) await discardImage(key);
   clearRefreshCredential(c);
 
   const providerRevocations: ProviderRevocationResult[] = await revokeProviderTokens(identities, {

@@ -441,6 +441,13 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   (`HOME_ACTION_DISC_CENTER`). A screen that shows it pads its scroll content by
   `feedbackButtonInset(insets.bottom)` so the last row scrolls clear, and the pill registers a
   toast inset so toasts land above it.
+- **Images:** "Add image" (up to `FEEDBACK_MAX_IMAGES`) opens the photo library through
+  `src/lib/feedbackImagePicker.ts` / `.web.ts`. Each pick shows as a thumbnail at once and
+  uploads on its own; Send waits for uploads, and a failed one is taken out with a short reason.
+  **Do not call `requestMediaLibraryPermissionsAsync` there:** the system picker needs no
+  permission, and asking would show the purpose string that describes profile pictures. Native
+  cannot resize (no `expo-image-manipulator` in the binary), so it re-encodes at JPEG quality 0.4
+  and refuses what is still over 3 MB; web resizes on a canvas.
 - **Adding it to another screen** is `<FeedbackButton />` as the last child of `Screen` plus that
   scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and

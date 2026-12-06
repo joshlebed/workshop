@@ -27,6 +27,7 @@ import { z } from "zod";
 import { feedback, games, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
+import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
 import type { DbClient } from "./sql.js";
@@ -51,6 +52,9 @@ export const createFeedbackSchema = z.object({
     .catch(undefined),
   gameId: z.string().uuid().optional().catch(undefined),
   periodKey: periodKeySchema.optional().catch(undefined),
+  // Keys from `POST /v1/feedback/images`. Checked against the writer in
+  // `createFeedback`; a malformed list is dropped like other context.
+  imageKeys: z.array(z.string().max(200)).max(20).optional().catch(undefined),
 });
 
 export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
@@ -61,6 +65,7 @@ export interface CreatedFeedback {
   screen: string | null;
   gameTitle: string | null;
   periodKey: string | null;
+  imageCount: number;
 }
 
 /** Store one feedback message written by `authorId`. */
@@ -80,6 +85,7 @@ export async function createFeedback(
       .limit(1);
     game = row ?? null;
   }
+  const imageKeys = ownFeedbackImageKeys(input.imageKeys ?? [], authorId);
   const [created] = await db
     .insert(feedback)
     .values({
@@ -88,6 +94,7 @@ export async function createFeedback(
       screen: input.screen ?? null,
       gameId: game?.id ?? null,
       periodKey: input.periodKey ?? null,
+      imageKeys,
       ...requestOriginColumns(),
     })
     .returning({ id: feedback.id });
@@ -98,6 +105,7 @@ export async function createFeedback(
     screen: input.screen ?? null,
     gameTitle: game?.title ?? null,
     periodKey: input.periodKey ?? null,
+    imageCount: imageKeys.length,
   };
 }
 
@@ -157,6 +165,7 @@ const itemColumns = {
   gameId: feedback.gameId,
   gameTitle: games.title,
   periodKey: feedback.periodKey,
+  imageKeys: feedback.imageKeys,
   client: feedback.client,
   platform: feedback.platform,
   appVersion: feedback.appVersion,
@@ -170,7 +179,10 @@ function isFeedbackStatus(value: string): value is FeedbackStatus {
   return (FEEDBACK_STATUSES as readonly string[]).includes(value);
 }
 
-function toItem(row: ItemRow): AdminFeedbackItem {
+/** Turns a stored image key into the URL this request's caller can load. */
+export type ImageUrlFor = (key: string) => string;
+
+function toItem(row: ItemRow, imageUrl: ImageUrlFor): AdminFeedbackItem {
   const status = row.status ?? "new";
   return {
     id: row.id ?? "",
@@ -186,6 +198,7 @@ function toItem(row: ItemRow): AdminFeedbackItem {
     client: row.client,
     platform: row.platform,
     appVersion: row.appVersion,
+    images: (row.imageKeys ?? []).filter(isFeedbackImageKey).map(imageUrl),
   };
 }
 
@@ -200,6 +213,7 @@ function selectItems(db: DbClient) {
 export async function listAdminFeedback(
   db: DbClient,
   query: z.infer<typeof adminFeedbackQuerySchema>,
+  imageUrl: ImageUrlFor,
 ): Promise<AdminFeedbackListResponse> {
   const offset = query.offset ?? 0;
   const base = selectItems(db);
@@ -219,7 +233,7 @@ export async function listAdminFeedback(
     if (isFeedbackStatus(row.status)) counts[row.status] = Number(row.count);
   }
 
-  const items = rows.slice(0, FEEDBACK_PAGE_SIZE).map(toItem);
+  const items = rows.slice(0, FEEDBACK_PAGE_SIZE).map((row) => toItem(row, imageUrl));
   const builds = await loadBuildRefs(
     db,
     items.map((item) => item.id),
@@ -237,6 +251,7 @@ export async function updateAdminFeedback(
   db: DbClient,
   id: string,
   patch: z.infer<typeof updateFeedbackSchema>,
+  imageUrl: ImageUrlFor,
 ): Promise<AdminFeedbackItem | null> {
   const updated = await db
     .update(feedback)
@@ -251,5 +266,5 @@ export async function updateAdminFeedback(
   const [row] = await selectItems(db).where(eq(feedback.id, id)).limit(1);
   if (!row) return null;
   const builds = await loadBuildRefs(db, [id]);
-  return { ...toItem(row), builds: builds.get(id) ?? [] };
+  return { ...toItem(row, imageUrl), builds: builds.get(id) ?? [] };
 }

@@ -14,6 +14,7 @@ import type {
   StartFeedbackBuildRequest,
   StartFeedbackBuildResponse,
   UpdateFeedbackRequest,
+  UploadFeedbackImageResponse,
 } from "@workshop/shared/feedback";
 
 export function sendFeedback(
@@ -94,5 +95,18 @@ export function startFeedbackBuild(
     path: "/v1/admin/feedback/builds",
     token,
     body,
+  });
+}
+
+/** Upload one image (a PNG or JPEG `data:` URL) to attach to feedback. */
+export function uploadFeedbackImage(
+  token: string | null,
+  image: string,
+): Promise<UploadFeedbackImageResponse> {
+  return apiRequest<UploadFeedbackImageResponse>({
+    method: "POST",
+    path: "/v1/feedback/images",
+    token,
+    body: { image },
   });
 }

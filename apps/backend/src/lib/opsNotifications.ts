@@ -200,13 +200,20 @@ export function buildFeedbackNotification(
     screen: string | null;
     gameTitle: string | null;
     periodKey: string | null;
+    /** Images attached; they are seen in the dashboard, never posted here. */
+    imageCount?: number;
     adminUrl: string;
   },
 ): Notification {
-  const where = [opts.gameTitle, opts.periodKey, opts.screen]
-    .filter((part): part is string => !!part)
-    .map((part) => quoteUserText(part, 80))
-    .join(" · ");
+  const images = opts.imageCount
+    ? `${opts.imageCount} ${opts.imageCount === 1 ? "image" : "images"}`
+    : null;
+  const where = [
+    ...[opts.gameTitle, opts.periodKey, opts.screen]
+      .filter((part): part is string => !!part)
+      .map((part) => quoteUserText(part, 80)),
+    ...(images ? [images] : []),
+  ].join(" · ");
   return {
     content: `💬 feedback — ${quoteUserText(user, 80)}${where ? ` (${where})` : ""}\n> ${quoteUserText(opts.body, 600)}\n<${opts.adminUrl}>`,
     kind: "feedback",
@@ -365,6 +372,7 @@ export async function notifyFeedback(
     screen: string | null;
     gameTitle: string | null;
     periodKey: string | null;
+    imageCount?: number;
   },
 ): Promise<void> {
   await safeNotify(async () =>
