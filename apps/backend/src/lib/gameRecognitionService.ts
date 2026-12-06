@@ -258,13 +258,18 @@ export async function loadGameRecognizers(
   db: DbClient = getDb(),
 ): Promise<GameRecognizer[]> {
   // Only the columns a recognizer is built from: what a query reads out of
-  // the database is metered, and a whole `games` row carries its code.
+  // the database is metered. The parse code is one of them here (it is what
+  // the client runs); the formatter source is not.
   const myGames = await db
     .select({
       id: games.id,
       title: games.title,
       url: games.url,
       normalizedUrl: games.normalizedUrl,
+      gameKey: games.gameKey,
+      scoreUnit: games.scoreUnit,
+      parseCode: games.parseCode,
+      codeVersion: games.codeVersion,
     })
     .from(userGames)
     .innerJoin(games, eq(games.id, userGames.gameId))
