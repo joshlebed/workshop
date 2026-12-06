@@ -48,6 +48,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState("");
   // Whether the caret was moved to the end of a restored draft for this open.
   const caretPlaced = useRef(false);
+  // Set once a send succeeds, until the next open. iOS applies a pending
+  // autocorrection as the keyboard goes away, which arrives as one more text
+  // change after the draft was cleared and would come back as a stray draft.
+  const sent = useRef(false);
 
   const userId = user?.id ?? null;
   // A draft belongs to the account that typed it.
@@ -59,6 +63,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const openFeedback = useCallback((context: FeedbackContext) => {
     caretPlaced.current = false;
+    sent.current = false;
     setSnapshot(context);
     setOpen(context);
   }, []);
@@ -79,6 +84,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       // Keep anything typed after Send was pressed (the sheet may have been
       // dismissed and reopened while the request was out).
       setDraft((current) => (current.trim() === input.body ? "" : current));
+      sent.current = true;
       showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
       setOpen(null);
     },
@@ -121,11 +127,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               Feedback
             </Text>
             <TextInput
-              // Uncontrolled on purpose: the platform owns the text and this
-              // only listens. With `value`, a busy JS thread (a cold launch)
-              // wrote stale text back over newer keystrokes on iOS and typed
-              // characters vanished. The box mounts with each open, so
-              // `defaultValue` is what restores a kept draft.
+              // Uncontrolled: the platform owns the text and this only
+              // listens, so nothing here can write over what is being typed.
+              // The box mounts with each open, so `defaultValue` is what
+              // restores a kept draft.
               defaultValue={draft}
               // A restored draft continues where it left off: caret at the end.
               ref={(input) => {
@@ -140,7 +145,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                   else node.setSelectionRange?.(draft.length, draft.length);
                 }
               }}
-              onChangeText={setDraft}
+              onChangeText={(text) => {
+                if (!sent.current) setDraft(text);
+              }}
               onKeyPress={onKeyPress}
               placeholder={FEEDBACK_PLACEHOLDER}
               placeholderTextColor={tokens.text.secondary}

@@ -380,9 +380,13 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
 - **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
   sheet is, so it re-focuses on every open). Don't put anything before the text box that needs a
   tap first: no category, no rating.
-- **The text box is uncontrolled** (`defaultValue`, no `value`). As a controlled input it dropped
-  typed characters on iOS when the JS thread was busy (a cold launch): JS wrote stale text back
-  over newer keystrokes. Don't add `value` back.
+- **The text box is uncontrolled** (`defaultValue`, no `value`): the platform owns the text and
+  the provider only listens. **Text changes after a successful send are ignored until the next
+  open:** iOS applies a pending autocorrection as the keyboard goes away, which arrives as one
+  more `onChangeText` after the draft was cleared and used to come back as a stray draft.
+  (Testing note: `lim ios type` on a just-installed app races iOS autocorrect on the first
+  keyboard use and "drops" words; it types exactly from the second open on. That is the tool,
+  not the box.)
 - **The draft lives in the provider, not the sheet**, so Cancel or a stray backdrop tap never
   loses typed text; it clears on a successful send and when the signed-in account changes. A
   failed send keeps the sheet open with the text in place.
