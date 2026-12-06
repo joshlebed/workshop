@@ -407,7 +407,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   and Send. `POST /v1/feedback` stores a `feedback` row (text 1–2,000 characters, `status`
   `new`, the route template in `screen`, the game and day on a board, and `client` / `platform` /
   `app_version` from `requestOriginColumns()`), pings `#workshop-admin` (`kind: "feedback"`, the
-  text quoted through `quoteUserText` so a typed `@everyone` cannot ping the channel) and is
+  text quoted through `quoteUserText`: hidden characters removed with `withoutHidden` from
+  `lib/untrustedText.ts`, because agents read that channel, and `@` broken; `notifyDiscord` also
+  sends `allowed_mentions: { parse: [] }`, and the client header values in the ping's suffix are
+  cut to version-safe characters in `lib/requestContext.ts`, so no user text can mention anyone) and is
   capped at `FEEDBACK_DAILY_LIMIT` (10) per writer per UTC day. The writer is the real admin
   while impersonating, never the account being viewed. Context is best effort: a bad or stale
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The

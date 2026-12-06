@@ -82,6 +82,12 @@ describe("privacy page copy", () => {
       "the screen you sent it from (plus the game and day, on a game board), and your app version and platform",
     );
     expect(privacyText).toContain("blocks, feedback and share links are removed");
+    // Each message is also quoted in the operator's Discord channel, which
+    // account deletion does not reach and which coding agents read.
+    expect(privacyText).toContain(
+      "a copy of feedback you already sent may remain in the developer's own messages",
+    );
+    expect(privacyText).toContain("passing it to the ai coding tools used to build highscore");
   });
 
   it("states the authentication providers and the limits on use", () => {

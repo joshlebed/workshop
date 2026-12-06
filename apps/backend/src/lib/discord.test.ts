@@ -33,7 +33,11 @@ describe("notifyDiscord", () => {
     expect(url).toBe("https://discord.example/webhooks/1/abc");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ "Content-Type": "application/json" });
-    expect(JSON.parse(init.body as string)).toEqual({ content: "hello world" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      content: "hello world",
+      // User-written text in a ping must never mention anyone.
+      allowed_mentions: { parse: [] },
+    });
   });
 
   it("retries once on a 429 rate-limit, then gives up", async () => {
@@ -111,7 +115,7 @@ describe("notifyDiscord", () => {
           fetcher: fetcher as unknown as typeof fetch,
         }),
     );
-    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toEqual({
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toMatchObject({
       content: "👋 new signup — Ada via apple · HighScore · iOS 1.4.0",
     });
   });
@@ -124,8 +128,8 @@ describe("notifyDiscord", () => {
       () => notifyDiscord("x", { fetcher: fetcher as unknown as typeof fetch, withClient: false }),
     );
     await notifyDiscord("y", { fetcher: fetcher as unknown as typeof fetch });
-    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toEqual({ content: "x" });
-    expect(JSON.parse(fetcher.mock.calls[1]![1].body as string)).toEqual({ content: "y" });
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toMatchObject({ content: "x" });
+    expect(JSON.parse(fetcher.mock.calls[1]![1].body as string)).toMatchObject({ content: "y" });
   });
 });
 

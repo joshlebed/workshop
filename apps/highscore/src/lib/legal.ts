@@ -72,7 +72,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "How it's used",
     body: [
-      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback you send is read by the person who runs HighScore and used to fix and improve the app.",
+      "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback you send is read by the person who runs HighScore and used to fix and improve the app. That includes passing it to the AI coding tools used to build HighScore.",
       "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. Removing or blocking a friend stops them seeing your scores immediately.",
       "There is no other use. Your data isn't mined for profiling or shared to make a product better for someone else.",
     ],
@@ -95,7 +95,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, friend connections, invites, blocks, feedback and share links are removed, not deactivated, and it can't be undone.",
+      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, friend connections, invites, blocks, feedback and share links are removed, not deactivated, and it can't be undone. A copy of feedback you already sent may remain in the developer's own messages, as an email you had sent would.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],

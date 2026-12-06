@@ -208,7 +208,13 @@ export function FeedbackPanel() {
               key={item.id}
               item={item}
               saving={savingId === item.id}
-              onStatus={(next) => update.mutate({ item, status: next })}
+              onStatus={(next, note) =>
+                update.mutate({
+                  item,
+                  status: next,
+                  ...(note !== undefined ? { adminNote: note } : {}),
+                })
+              }
               onNote={(note) => update.mutate({ item, adminNote: note })}
             />
           ))}
@@ -236,17 +242,19 @@ function FeedbackRow({
 }: {
   item: AdminFeedbackItem;
   saving: boolean;
-  onStatus: (status: FeedbackStatus) => void;
+  /** `note` is the row's unsaved note, when there is one, to save with the status. */
+  onStatus: (status: FeedbackStatus, note?: string | null) => void;
   onNote: (note: string | null) => void;
 }) {
   const saved = item.adminNote ?? "";
   const [note, setNote] = useState(saved);
-  // Follow the saved note when it changes underneath (another device, a
-  // refetch) unless this row is being edited.
+  // Follow the saved note when it changes underneath (a save landing, another
+  // device, a refetch), but never over text typed here since: an edit made
+  // while a save was in flight stays, still unsaved.
   const [syncedFrom, setSyncedFrom] = useState(saved);
   if (syncedFrom !== saved) {
     setSyncedFrom(saved);
-    setNote(saved);
+    if (note.trim() === syncedFrom || note.trim() === saved) setNote(saved);
   }
   const dirty = note.trim() !== saved;
   const where = feedbackWhere(item);
@@ -285,7 +293,9 @@ function FeedbackRow({
             selected={item.status === s}
             disabled={saving}
             onPress={() => {
-              if (item.status !== s) onStatus(s);
+              // A status change can move the row out of the list, so an
+              // unsaved note goes with it instead of being lost.
+              if (item.status !== s) onStatus(s, dirty ? note.trim() || null : undefined);
             }}
             testID={`admin-feedback-status-${s}`}
           />

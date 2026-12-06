@@ -25,6 +25,7 @@ import { getConfig } from "./config.js";
 import { notifyDiscord } from "./discord.js";
 import { logger } from "./logger.js";
 import type { DbClient } from "./sql.js";
+import { withoutHidden } from "./untrustedText.js";
 
 type Notification = { content: string; kind: string };
 
@@ -178,11 +179,12 @@ export function buildUserBlockedNotification(
 }
 
 /**
- * Quote app-user text inside a ping: one line, capped, and with `@` broken so
- * "@everyone" or a role mention written by a user cannot ping the channel.
+ * Quote app-user text inside a ping: what a person would see of it (hidden
+ * characters removed: agents read this channel too), on one line, capped, and
+ * with `@` broken so "@everyone" or a role mention cannot ping the channel.
  */
 export function quoteUserText(text: string, maxChars: number): string {
-  const oneLine = text.replace(/\s+/g, " ").trim().replaceAll("@", "@\u200b");
+  const oneLine = withoutHidden(text).replace(/\s+/g, " ").trim().replaceAll("@", "@\u200b");
   return oneLine.length > maxChars ? `${oneLine.slice(0, maxChars - 1)}…` : oneLine;
 }
 

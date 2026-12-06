@@ -62,6 +62,11 @@ describe("ops notification builders", () => {
     expect(n.content.length).toBeLessThan(1000);
     expect(quoteUserText("a".repeat(10), 5)).toBe("aaaa…");
     expect(quoteUserText("  a\n\tb  ", 50)).toBe("a b");
+    // Invisible characters (here: a zero-width space and "tag" letters) never
+    // reach the channel, where agents read too.
+    expect(quoteUserText(`dark${String.fromCodePoint(0x200b, 0xe0049, 0xe0067)} mode`, 50)).toBe(
+      "dark mode",
+    );
   });
 
   it("user blocked names both sides and the blocked id", () => {
