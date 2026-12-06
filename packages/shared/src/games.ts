@@ -647,6 +647,9 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   { variant: /^t30\.teuteuf\.fr\/w\d+$/i, key: "t30.teuteuf.fr" },
   // Alldle's Dartle page loads dartle.net inside it: same daily puzzle.
   { variant: /^alldle\.net\/game\/dartle$/i, key: "dartle.net" },
+  // perceptle.io wraps perceptle.com's daily game (same puzzle numbers and share
+  // text). Only the home page: its other modes (unlimited, duels) stay their own.
+  { variant: /^perceptle\.io$/i, key: "perceptle.com" },
 ];
 
 /**
