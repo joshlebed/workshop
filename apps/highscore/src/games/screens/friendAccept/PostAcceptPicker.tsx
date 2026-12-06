@@ -22,6 +22,7 @@ import { addGame, fetchGameDiscovery } from "../../api/games";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import { localDateKey } from "../../lib/gameDate";
 import { mutualsVia } from "../../lib/mutualsVia";
+import { postAcceptGamesCopy } from "../../lib/postAcceptGamesCopy";
 import { FriendGameSuggestions } from "../games/FriendGameSuggestions";
 
 /**
@@ -261,6 +262,9 @@ function GamesStep({
   // apart: 0 → they genuinely have no games; >0 → you already have them all.
   // (Only the single-friend form reports it; across people we never explain.)
   const friendHasGames = across || (discoveryQuery.data?.friendGameCount ?? 0) > 0;
+  // Worded from the rows on screen, not from who was asked about: the new
+  // friend's games can all be ones the viewer already has.
+  const copy = postAcceptGamesCopy({ friend, games });
 
   // Refresh only the home's My Games — leave this picker's discovery list
   // stable so added rows stay visible (flipped to "✓ Added").
@@ -315,7 +319,7 @@ function GamesStep({
               size="lg"
             />
             <Text variant="title" style={styles.inviterTitle}>
-              {across ? "Pick your first games" : `You're friends with ${name}`}
+              You're friends with {name}
             </Text>
           </Pressable>
         </View>
@@ -327,9 +331,7 @@ function GamesStep({
         ) : games.length > 0 ? (
           <>
             <Text tone="secondary" style={styles.inviterCaption}>
-              {across
-                ? `What ${name} and the people you added play — add any to your home.`
-                : `${name} plays these — add any to your home.`}
+              {copy.caption}
             </Text>
             <ScrollView
               style={styles.pickerScroll}
@@ -341,7 +343,7 @@ function GamesStep({
                 addingGameIds={adding}
                 addedGameIds={added}
                 onAdd={(g) => addOne.mutate(g)}
-                hideFriendLine={!across}
+                hideFriendLine={copy.singlePlayer}
                 testIDPrefix="friend-accept-suggestion"
               />
             </ScrollView>
