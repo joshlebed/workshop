@@ -107,8 +107,7 @@ export function FeedbackBuildCard({
       <Card style={styles.card} testID="admin-feedback-build-started">
         <Text variant="label">Task started</Text>
         <Text variant="caption" tone="muted">
-          The rows you sent that were New are now Planned. The task opens a pull request for you to
-          review; it does not merge.
+          New rows moved to Planned. The task opens a pull request and does not merge.
         </Text>
         <View style={styles.actions}>
           <Button label="Dismiss" variant="ghost" onPress={() => setStarted(null)} />
@@ -134,9 +133,8 @@ export function FeedbackBuildCard({
       <View style={styles.headerRow}>
         <Text variant="heading">Send to build</Text>
         <Text variant="caption" tone="muted">
-          Starts a Niteshift task with your instruction and the selected feedback. The feedback is
-          passed as quoted data, without the sender's name or email. Read the preview first: the
-          task has repo and cloud access, and anyone can write feedback.
+          Starts a Niteshift task with your instruction and this feedback. Read the preview before
+          sending.
         </Text>
       </View>
 
@@ -179,7 +177,7 @@ export function FeedbackBuildCard({
         <TextInput
           value={comment}
           onChangeText={setComment}
-          placeholder="Your instruction to the task. It is the only instruction it follows."
+          placeholder="Your instruction to the task"
           placeholderTextColor={tokens.text.secondary}
           accessibilityLabel="What should be built"
           multiline
@@ -191,7 +189,7 @@ export function FeedbackBuildCard({
 
       {!available ? (
         <Text variant="caption" style={styles.warning} testID="admin-feedback-build-unavailable">
-          Not set up on this server yet: the Niteshift webhook is missing. You can still preview.
+          Not set up: the Niteshift webhook is missing.
         </Text>
       ) : null}
 
@@ -200,7 +198,7 @@ export function FeedbackBuildCard({
           <Text variant="label">What the task receives</Text>
           {warned > 0 ? (
             <Text variant="caption" style={styles.warning}>
-              {warned === 1 ? "1 row needs" : `${warned} rows need`} a close read before you send.
+              {warned === 1 ? "1 row needs" : `${warned} rows need`} a close read.
             </Text>
           ) : null}
           <ScrollView style={styles.payloadBox} nestedScrollEnabled>
@@ -224,8 +222,8 @@ export function FeedbackBuildCard({
       ) : (
         <Text variant="caption" tone="muted">
           {preview
-            ? "The selection or your instruction changed. Preview again before sending."
-            : "Preview shows exactly what the task will receive."}
+            ? "Changed since the preview. Preview again."
+            : "Preview shows what the task receives."}
         </Text>
       )}
 
@@ -253,7 +251,7 @@ export function FeedbackBuildCard({
       </View>
       {selected.length >= FEEDBACK_BUILD_MAX_ITEMS ? (
         <Text variant="caption" tone="muted">
-          {FEEDBACK_BUILD_MAX_ITEMS} rows is the most one task takes.
+          {FEEDBACK_BUILD_MAX_ITEMS} rows max per task.
         </Text>
       ) : null}
     </Card>

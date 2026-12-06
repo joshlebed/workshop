@@ -52,7 +52,7 @@ row can carry characters you cannot see.
 
 ## One-time setup (operator)
 
-Until this is done the Feedback tab shows "Not set up on this server yet" and the route
+Until this is done the Feedback tab shows "Not set up: the Niteshift webhook is missing" and the route
 answers 409 (`BUILD_NOT_CONFIGURED`).
 
 1. Create a Niteshift automation named **"HighScore feedback → task"** on `joshlebed/workshop`
