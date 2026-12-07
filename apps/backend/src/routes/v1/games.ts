@@ -21,6 +21,7 @@ import type {
   ScoreReactionSummary,
   SendGameNudgeResponse,
   SetGameScoreSpecResponse,
+  SetScoreNoteResponse,
   SetScoreReactionResponse,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
@@ -85,6 +86,7 @@ import { rankEntries } from "../../lib/ranking.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
+import { setScoreNoteSchema, validateScoreNote } from "../../lib/scoreNotes.js";
 import { periodKeySchema, scoreRawSchema, upsertScoreSchema } from "../../lib/scoreSchemas.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
 import { teachModeFor } from "../../lib/teach/gate.js";
@@ -141,6 +143,7 @@ function toScoreShape(row: {
   scoreRaw: string;
   parseStatus: string | null;
   scoreSummary: string | null;
+  note?: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }): GameScore {
@@ -151,6 +154,7 @@ function toScoreShape(row: {
     scoreValue: row.scoreValue === null ? null : Number(row.scoreValue),
     scoreRaw: row.scoreRaw,
     ...scoreCodeFields(row),
+    note: row.note ?? null,
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt),
   };
@@ -631,6 +635,8 @@ gameRoutes.put(
     if (containsObjectionableContent(parsed.data.scoreRaw)) {
       return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
     }
+    const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
+    if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
 
     const db = getDb();
     const [game] = await db.select().from(games).where(eq(games.id, gameId.data)).limit(1);
@@ -654,6 +660,8 @@ gameRoutes.put(
       codeVersion: scored.codeVersion,
       // Latest write wins: a post without it (an older client) stores NULL.
       entrySource: parsed.data.entrySource ?? null,
+      // Only when sent: a post without one keeps the stored note.
+      ...(note ? { note: note.note } : {}),
       ...requestOriginColumns(),
     };
 
@@ -779,6 +787,52 @@ gameRoutes.delete(
       );
 
     return ok(c, { ok: true });
+  },
+);
+
+/**
+ * PUT /v1/games/:id/scores/:periodKey/note — set or clear the caller's note on
+ * their own score for that day (`{ note: string | null }`; blank clears).
+ * Rules in `lib/scoreNotes.ts`. 404 when the caller has no score there: a note
+ * belongs to a score. Touches only `note` — not the score, not `updated_at`
+ * (the row's "posted 3h ago"), and a later re-post keeps it.
+ */
+gameRoutes.put(
+  "/:id/scores/:periodKey/note",
+  rateLimit({
+    family: "v1.games.scores.note",
+    limit: 60,
+    windowSec: 60,
+    key: (c) => c.get("userId") ?? null,
+  }),
+  async (c) => {
+    const userId = c.get("userId");
+    const gameId = uuidSchema.safeParse(c.req.param("id"));
+    if (!gameId.success) return err(c, "NOT_FOUND", "score not found");
+    const periodKey = periodKeySchema.safeParse(c.req.param("periodKey"));
+    if (!periodKey.success) return err(c, "VALIDATION", "invalid period");
+    const parsed = await parseJsonBody(c, setScoreNoteSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const result = validateScoreNote(parsed.data.note);
+    if (!result.ok) return err(c, "VALIDATION", result.message, { code: result.code });
+
+    const db = getDb();
+    const [row] = await db
+      .update(gameScores)
+      .set({ note: result.note })
+      .where(
+        and(
+          eq(gameScores.gameId, gameId.data),
+          eq(gameScores.userId, userId),
+          eq(gameScores.periodKey, periodKey.data),
+        ),
+      )
+      .returning({ note: gameScores.note });
+    if (!row) return err(c, "NOT_FOUND", "score not found");
+
+    const response: SetScoreNoteResponse = { note: row.note };
+    return ok(c, response);
   },
 );
 

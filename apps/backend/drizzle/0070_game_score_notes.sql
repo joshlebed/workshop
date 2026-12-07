@@ -1,0 +1,2 @@
+ALTER TABLE "game_scores" ADD COLUMN "note" text;--> statement-breakpoint
+ALTER TABLE "game_scores" ADD CONSTRAINT "game_scores_note_check" CHECK ("game_scores"."note" IS NULL OR (char_length("game_scores"."note") BETWEEN 1 AND 80 AND "game_scores"."note" = btrim("game_scores"."note")));

@@ -38,6 +38,7 @@ import {
   tokens,
   uiType,
 } from "../../theme";
+import { NoteBubble } from "./NoteBubble";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
@@ -62,6 +63,8 @@ export interface StandingsRow {
   adjusted?: boolean;
   /** "Score: 80" / "Didn't finish" when the score is the player's own pick. */
   picked?: string;
+  /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
+  note?: string | null;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
 }
@@ -285,48 +288,58 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
   // label so screen readers still announce who's who.
   return (
     <View
-      style={[styles.playerRow, isMe && styles.playerRowMe]}
+      style={[styles.playerRowBox, isMe && styles.playerRowMe]}
       testID={`game-card-row-${row.userId}`}
     >
-      <View style={styles.playerLine}>
-        <RankMark rank={row.rank} />
-        <Avatar
-          name={row.displayName}
-          imageUrl={row.avatarUrl}
-          size="sm"
-          testID={`game-card-avatar-${row.userId}`}
-        />
-        <View
-          style={styles.playerBody}
-          accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}`}
-        >
-          <Text
-            style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
-            testID={`game-card-score-${row.userId}`}
+      <View style={styles.playerRow}>
+        <View style={styles.playerLine}>
+          <RankMark rank={row.rank} />
+          <Avatar
+            name={row.displayName}
+            imageUrl={row.avatarUrl}
+            size="sm"
+            testID={`game-card-avatar-${row.userId}`}
+          />
+          <View
+            style={styles.playerBody}
+            accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
+              row.note ? `. Note: ${row.note}` : ""
+            }`}
           >
-            {row.body ?? "Played"}
-          </Text>
-          {row.picked || row.adjusted ? (
-            <Text style={styles.adjusted} testID={`game-card-adjusted-${row.userId}`}>
-              {[row.picked, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ")}
+            <Text
+              style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
+              testID={`game-card-score-${row.userId}`}
+            >
+              {row.body ?? "Played"}
             </Text>
-          ) : null}
+            {row.picked || row.adjusted ? (
+              <Text style={styles.adjusted} testID={`game-card-adjusted-${row.userId}`}>
+                {[row.picked, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ")}
+              </Text>
+            ) : null}
+          </View>
         </View>
+        {row.onFix ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={row.onFix}
+            hitSlop={8}
+            style={styles.fixLink}
+            testID={`game-card-fix-${row.userId}`}
+          >
+            <Text style={styles.fixLinkText}>Fix score</Text>
+          </Pressable>
+        ) : null}
+        {scoreValue !== null ? (
+          <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
+            <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
+          </View>
+        ) : null}
       </View>
-      {row.onFix ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={row.onFix}
-          hitSlop={8}
-          style={styles.fixLink}
-          testID={`game-card-fix-${row.userId}`}
-        >
-          <Text style={styles.fixLinkText}>Fix score</Text>
-        </Pressable>
-      ) : null}
-      {scoreValue !== null ? (
-        <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
-          <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
+      {/* Under the share text, one line; the board shows it whole. */}
+      {row.note ? (
+        <View style={styles.noteSlot}>
+          <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
         </View>
       ) : null}
     </View>
@@ -468,15 +481,18 @@ const styles = StyleSheet.create({
   },
   playBtnHover: { opacity: 0.7 },
   standings: { gap: tokens.space.sm },
-  playerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
+  playerRowBox: {
     paddingVertical: 4,
     paddingHorizontal: tokens.space.xs,
     marginHorizontal: -tokens.space.xs,
     borderRadius: tokens.radius.sm,
   },
+  playerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  noteSlot: { paddingLeft: SCORE_INDENT, paddingRight: tokens.space.xs },
   playerLine: {
     flex: 1,
     minWidth: 0,

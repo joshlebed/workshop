@@ -889,11 +889,23 @@ export const gameScores = pgTable(
     client: text("client"),
     platform: text("platform"),
     appVersion: text("app_version"),
+    /**
+     * The player's own note on this score ("no hints", "played together").
+     * Shown to friends beside the score; never read by parsing or ranking.
+     * Written only by `PUT /v1/games/:id/scores/:periodKey/note`
+     * (`lib/scoreNotes.ts`): a score re-post leaves it alone, clearing the
+     * score deletes it with the row. NULL = no note; never blank.
+     */
+    note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
     pk: primaryKey({ columns: [t.gameId, t.userId, t.periodKey] }),
+    noteCheck: check(
+      "game_scores_note_check",
+      sql`${t.note} IS NULL OR (char_length(${t.note}) BETWEEN 1 AND 80 AND ${t.note} = btrim(${t.note}))`,
+    ),
     gamePeriodIdx: index("game_scores_game_period_idx").on(t.gameId, t.periodKey),
     userCreatedIdx: index("game_scores_user_created_idx").on(t.userId, t.createdAt),
     scoreSourceCheck: check(

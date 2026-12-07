@@ -62,6 +62,8 @@ export function applyPostedScore(
         ...("scoreSummary" in score ? { scoreSummary: score.scoreSummary } : {}),
         ...("scoreSource" in score ? { scoreSource: score.scoreSource } : {}),
         ...("adjusted" in score ? { adjusted: score.adjusted } : {}),
+        // A re-post keeps the note on the server; an older server omits it.
+        note: "note" in score ? (score.note ?? null) : (previous?.note ?? null),
       };
       const entries = previous
         ? mg.standings.entries.map((e) => (e.userId === viewer.id ? entry : e))

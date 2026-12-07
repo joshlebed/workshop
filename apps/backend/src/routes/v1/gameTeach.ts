@@ -46,6 +46,7 @@ import { logger } from "../../lib/logger.js";
 import { recordScoreMilestones } from "../../lib/milestones.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
+import { scoreNoteInputSchema, validateScoreNote } from "../../lib/scoreNotes.js";
 import { claimTeachLlmCall } from "../../lib/teach/budget.js";
 import { requestDirection } from "../../lib/teach/direction.js";
 import { FIND_TARGETS_TIMEOUT_MS, findTargets } from "../../lib/teach/findTargets.js";
@@ -98,6 +99,8 @@ const upsertSchema = z.object({
   wrongGame: z.object({ gameId: z.string().uuid(), choice: z.enum(["here", "there"]) }).optional(),
   // Same optional entry-surface field as the legacy `upsertScoreSchema`.
   entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
+  // Same optional note as the legacy `upsertScoreSchema`.
+  note: scoreNoteInputSchema.optional(),
 });
 const applyPickSchema = z.object({ pick: pickSchema, overrodeRole: roleSchema.optional() });
 const teachSchema = z.object({
@@ -180,6 +183,8 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
   if (containsObjectionableContent(scoreRaw)) {
     return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
   }
+  const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
+  if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
 
   let saved: Awaited<ReturnType<typeof saveScore>>;
   try {
@@ -193,6 +198,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
       overrodeRole: parsed.data.overrodeRole,
       previewSeen: parsed.data.previewSeen,
       entrySource: parsed.data.entrySource,
+      ...(note ? { note: note.note } : {}),
     });
   } catch (error) {
     if (error instanceof InvalidPickError) return err(c, "VALIDATION", error.message);

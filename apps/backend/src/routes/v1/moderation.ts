@@ -174,7 +174,7 @@ moderationRoutes.post(
     let snapshot: string | null = target.displayName;
     if (body.contentKind === "score" && body.gameId && body.periodKey) {
       const [score] = await db
-        .select({ scoreRaw: gameScores.scoreRaw })
+        .select({ scoreRaw: gameScores.scoreRaw, note: gameScores.note })
         .from(gameScores)
         .where(
           and(
@@ -184,7 +184,12 @@ moderationRoutes.post(
           ),
         )
         .limit(1);
-      snapshot = score?.scoreRaw ?? null;
+      // A player's note is shown beside the score, so it is part of what was reported.
+      snapshot = score
+        ? score.note
+          ? `${score.scoreRaw}\nNote: ${score.note}`
+          : score.scoreRaw
+        : null;
     }
 
     const [row] = await db

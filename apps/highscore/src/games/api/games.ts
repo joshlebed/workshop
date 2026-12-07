@@ -15,6 +15,7 @@ import type {
   GamesResponse,
   SendGameNudgeResponse,
   SetGameScoreSpecResponse,
+  SetScoreNoteResponse,
   UpsertGameScoreRequest,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
@@ -167,6 +168,25 @@ export function clearGameScore(
   return apiRequest<{ ok: true }>({
     method: "DELETE",
     path: `/v1/games/${gameId}/scores/${periodKey}`,
+    token,
+  });
+}
+
+/**
+ * `PUT /v1/games/:id/scores/:periodKey/note` — set (or, with null / blank,
+ * clear) the caller's note on their own score for that day. Never changes the
+ * score or its rank; a later re-post keeps it.
+ */
+export function setScoreNote(
+  gameId: string,
+  periodKey: string,
+  note: string | null,
+  token: string | null,
+): Promise<SetScoreNoteResponse> {
+  return apiRequest<SetScoreNoteResponse>({
+    method: "PUT",
+    path: `/v1/games/${gameId}/scores/${periodKey}/note`,
+    body: { note },
     token,
   });
 }

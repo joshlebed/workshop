@@ -131,6 +131,8 @@ export interface GameScore extends ScoreCodeFields, ScorePickFields {
   periodKey: string;
   scoreValue: number | null;
   scoreRaw: string;
+  /** The player's own note on this score (see `SCORE_NOTE_MAX_LENGTH`). Absent from older servers. */
+  note?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -183,6 +185,12 @@ export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
    * graph (G2c). Always present; empty when nobody has reacted.
    */
   reactions: ScoreReactionSummary[];
+  /**
+   * The player's own note on this score — "no hints", "played together",
+   * "left hand only". Context for friends; it never changes the score or the
+   * rank. Null when there is none; absent from older servers.
+   */
+  note?: string | null;
 }
 
 /** A period's standings block for one game — drives the leaderboard card. */
@@ -244,6 +252,36 @@ export interface GameLeaderboardResponse {
    * servers and on past days — treat that as "no nudging".
    */
   nudges?: GameNudgeState;
+}
+
+/** Longest player note on a score, in characters (code points). */
+export const SCORE_NOTE_MAX_LENGTH = 80;
+
+/**
+ * A typed note as it is stored: every run of whitespace (line breaks
+ * included) becomes one space, and the ends are trimmed. Empty = no note.
+ * The server applies the same rule, so a client counter that uses it agrees.
+ */
+export function normalizeScoreNote(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+/** Length of a note as the server counts it (code points, not UTF-16 units). */
+export function scoreNoteLength(note: string): number {
+  return [...note].length;
+}
+
+/**
+ * `PUT /v1/games/:id/scores/:periodKey/note` — set or clear the caller's note
+ * on their own score for that day. `null` or blank clears it. Never changes
+ * the score, its rank or its "posted" time.
+ */
+export interface SetScoreNoteRequest {
+  note: string | null;
+}
+
+export interface SetScoreNoteResponse {
+  note: string | null;
 }
 
 /** Nudges a player may send per day; admins are unlimited. */
@@ -388,6 +426,8 @@ export interface UpsertGameScoreRequest {
   wrongGame?: { gameId: string; choice: "here" | "there" };
   /** The surface the post came from (share-panel adoption observability). */
   entrySource?: GameScoreEntrySource;
+  /** The player's note (`SCORE_NOTE_MAX_LENGTH`). Absent keeps the stored one; null clears it. */
+  note?: string | null;
 }
 
 /** `POST /v1/games/:id/scores/:periodKey/pick` — "Fix score" on the caller's own row. */

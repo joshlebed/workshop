@@ -27,12 +27,14 @@ import {
   useToast,
 } from "../../theme";
 import { addGame, fetchMyGames, upsertGameScore } from "../api/games";
+import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { askScoreDirection } from "../lib/askScoreDirection";
 import { recognizeLocally } from "../lib/localRecognition";
 import { writePostedScore } from "../lib/postedScore";
 import { recognizedGameLabel, recognizedGameTarget } from "../lib/recognition";
+import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import {
   detectSharedScore,
   isResultlessShare,
@@ -65,6 +67,8 @@ export default function PickGame() {
   // arrived through the iOS share sheet (vs. a manual visit / in-app paste).
   const entrySource = firstParam(params.via) === "share-extension" ? "share_extension" : "paste";
   const [scoreDraft, setScoreDraft] = useState(sharedPayload);
+  // The optional note under the paste box.
+  const [noteDraft, setNoteDraft] = useState("");
   const router = useRouter();
   const { token, user, routes } = useGamesRuntime();
   const queryClient = useQueryClient();
@@ -158,9 +162,16 @@ export default function PickGame() {
   const submitScore = useMutation({
     mutationFn: async (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
       const gameId = target.gameId ?? (await addGame(target.url, token)).game.id;
+      const note = draftScoreNote(noteDraft);
       const result = await upsertGameScore(
         gameId,
-        { periodKey: today, scoreRaw: scoreDraft.trim(), entrySource, ...target.extras?.body },
+        {
+          periodKey: today,
+          scoreRaw: scoreDraft.trim(),
+          entrySource,
+          ...target.extras?.body,
+          ...(note ? { note } : {}),
+        },
         token,
       );
       return { result, gameId };
@@ -222,7 +233,8 @@ export default function PickGame() {
     }
   };
 
-  const canPost = scoreDraft.trim().length > 0 && !submitScore.isPending;
+  const canPost =
+    scoreDraft.trim().length > 0 && !submitScore.isPending && scoreNoteFits(noteDraft);
   const pendingKey = submitScore.isPending ? targetKey(submitScore.variables) : null;
   const rowState = (target: ShareGameTarget) => ({
     disabled: !canPost || (pendingKey !== null && pendingKey !== targetKey(target)),
@@ -270,6 +282,15 @@ export default function PickGame() {
             style={styles.scoreInput}
           />
         </View>
+        {/* Optional, and quiet until there is something to post. */}
+        {scoreDraft.trim().length > 0 ? (
+          <NoteField
+            value={noteDraft}
+            onChange={setNoteDraft}
+            editable={!submitScore.isPending}
+            testID="share-game-note"
+          />
+        ) : null}
 
         {detected ? (
           <DetectedScoreSuggestion
