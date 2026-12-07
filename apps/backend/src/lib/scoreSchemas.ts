@@ -4,6 +4,7 @@
 
 import { GAME_SCORE_ENTRY_SOURCES } from "@workshop/shared/constants";
 import { z } from "zod";
+import { scoreNoteInputSchema } from "./scoreNotes.js";
 
 export const periodKeySchema = z
   .string()
@@ -19,4 +20,7 @@ export const upsertScoreSchema = z.object({
   // Optional provenance: which surface produced this write. Omitted by
   // pre-observability clients; stored on `game_scores.entry_source` as-is.
   entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
+  // The player's note (`lib/scoreNotes.ts`). Absent = keep the stored one;
+  // null or blank = clear it.
+  note: scoreNoteInputSchema.optional(),
 });

@@ -51,8 +51,10 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar, Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
+import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { WrongGameNotice } from "../components/WrongGameNotice";
+import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import { pasteSheetCaption } from "../lib/scorePreview";
 import { previewScore } from "../lib/scoreSpecs";
 import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
@@ -89,7 +91,7 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
    * stores the spec, then posts the score. Offered automatically when there's
    * no `spec` (a game's first teach); see `canReteach` for re-teaching one.
    */
-  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec) => void;
+  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec, note?: string) => void;
   /**
    * Allow the teach flow even when a `spec` already exists — i.e. re-teach an
    * already-parsed game. Admin-only on the Games surface (the backend gates
@@ -100,9 +102,10 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
   /** The day the paste is filed under (teach v2's same-text and day checks). */
   periodKey: string;
   /** `extras` is set for a teach v2 account: the pick and what the user answered. */
-  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras) => void;
+  /** `note` is the optional note field's text, cleaned; absent when it is blank. */
+  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, note?: string) => void;
   /** Teach v2's "Post to <other game>" on a wrong-game warning. */
-  onPostToOther?: (game: { id: string; title: string }, scoreRaw: string) => void;
+  onPostToOther?: (game: { id: string; title: string }, scoreRaw: string, note?: string) => void;
   onClose: () => void;
 }
 
@@ -123,6 +126,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
 }: GameScorePasteSheetProps<T>) {
   const [snapshot, setSnapshot] = useState<T | null>(item);
   const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
   const [chosen, setChosen] = useState<ScoreCandidate | null>(null);
   const [direction, setDirection] = useState<GameScoreDirection>("desc");
   // The user's include/exclude taps on recap-preview lines, keyed by raw line
@@ -134,6 +138,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
     if (item) {
       setSnapshot(item);
       setDraft("");
+      setNote("");
       setChosen(null);
       setLineOverrides({});
     }
@@ -252,12 +257,13 @@ export function GameScorePasteSheet<T extends PasteTarget>({
     setLineOverrides({});
   };
 
-  const blocked = check.available && !check.canPost;
+  const blocked = (check.available && !check.canPost) || !scoreNoteFits(note);
+  const noteToPost = draftScoreNote(note) ?? undefined;
   const submit = () => {
     if (!snapshot || empty || pending || blocked) return;
-    if (check.available) onSubmit(snapshot, draft.trim(), check.extras());
-    else if (taught && onTeach) onTeach(snapshot, draft.trim(), taught);
-    else onSubmit(snapshot, draft.trim());
+    if (check.available) onSubmit(snapshot, draft.trim(), check.extras(), noteToPost);
+    else if (taught && onTeach) onTeach(snapshot, draft.trim(), taught, noteToPost);
+    else onSubmit(snapshot, draft.trim(), undefined, noteToPost);
   };
 
   // On web, Enter posts — results arrive via paste, so a newline keystroke is
@@ -313,7 +319,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               {...(onPostToOther
                 ? {
                     onPostToOther: (id: string, title: string) =>
-                      onPostToOther({ id, title }, draft.trim()),
+                      onPostToOther({ id, title }, draft.trim(), noteToPost),
                   }
                 : {})}
             />
@@ -396,6 +402,16 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               ) : null}
             </View>
           ) : null}
+          {/* Optional, and quiet until there is something to post. */}
+          {empty ? null : (
+            <NoteField
+              value={note}
+              onChange={setNote}
+              onSubmit={submit}
+              editable={!pending}
+              testID="game-paste-note"
+            />
+          )}
           {/* Guideline 5.1.2: say where the score goes before the upload. */}
           <Text variant="caption" tone="muted" testID="game-paste-consent">
             Posting uploads this result and shows it to your friends on HighScore.

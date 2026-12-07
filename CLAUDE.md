@@ -487,15 +487,18 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,
-  one line, NULL = none; CHECK in migration 0070) is written only by
-  `PUT /v1/games/:id/scores/:periodKey/note` (own row only, 404 without a score, content filter,
-  hidden characters out). It never touches `score_value`, rank or `updated_at`, the two score
-  upserts leave it alone (a re-post keeps it), and clearing the score deletes it. It rides on
-  every `GameStandingsEntry` (`loadStandingsByGame`) and on `GameScore`, and a score report
-  snapshots it. HighScore: one root `ScoreNoteProvider` sheet (`useOpenScoreNote`), opened from
-  the board's own row and from the "Add note" action on the post toast. A note is always drawn by
-  `NoteBubble` (speech bubble under the share text: whole on the board, one line on home, and the
-  sheet's "Friends see" preview), never inline with the score. **If you add a write path that upserts `game_scores`, don't put `note` in its `set`.**
+  one line, NULL = none; CHECK in migration 0070). Written two ways: an optional `note` on either
+  score upsert (`PUT /v1/games/:id/scores`; absent = keep the stored note, null = clear, a bad
+  note 400s the whole post), or `PUT /v1/games/:id/scores/:periodKey/note` for an edit that
+  changes only the note (no re-read, `updated_at` untouched). Content filter, hidden characters
+  out, own row only; clearing the score deletes it; ranking never reads it. It rides on every
+  `GameStandingsEntry` and `GameScore`, and a score report snapshots it. **HighScore keeps it out
+  of the way on purpose (operator call):** the only input is the quiet `NoteField` under a paste
+  box that already has text (board composer, home paste sheet, share flow; on a board edit it is
+  prefilled), with no sheet, no suggestions, no "Add a note" prompt and no post-toast action.
+  Display is `NoteBubble` (a speech bubble under the share text: whole on the board, one line on
+  home); tapping your own opens the score editor. **If you add a write path that upserts
+  `game_scores`, only set `note` when the request sent one.**
 
 - **Head to head (`/friends/:userId/versus` in HighScore) is one endpoint and one rule set.**
   `GET /v1/friends/users/:userId/head-to-head?range=7|30|all&today=<viewer's local date>`

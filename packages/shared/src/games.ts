@@ -426,6 +426,8 @@ export interface UpsertGameScoreRequest {
   wrongGame?: { gameId: string; choice: "here" | "there" };
   /** The surface the post came from (share-panel adoption observability). */
   entrySource?: GameScoreEntrySource;
+  /** The player's note (`SCORE_NOTE_MAX_LENGTH`). Absent keeps the stored one; null clears it. */
+  note?: string | null;
 }
 
 /** `POST /v1/games/:id/scores/:periodKey/pick` — "Fix score" on the caller's own row. */

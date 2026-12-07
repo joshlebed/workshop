@@ -1,12 +1,11 @@
 // A player's note on their score, drawn as a speech bubble hung from the
-// player: the same shape on the board, the home leaderboard and the note
-// sheet's preview, so a note reads as "what they said" rather than as more
-// share text. Bubble = raised surface + the standard 2px bezel; the tail is a
-// small rotated square that shares the bezel. Pink only when it is a control
-// (the "Add a note" invitation) — a note itself is never pink.
+// player: the same shape on the board and the home leaderboard, so a note
+// reads as "what they said" rather than as more share text. Bubble = raised surface + the standard 2px bezel; the tail is a
+// small rotated square that shares the bezel. The viewer's own note is
+// tappable and opens the score editor, where the note field lives.
 
 import { Pressable, StyleSheet, View } from "react-native";
-import { bodyType, PixelIcon, Text, tokens } from "../../theme";
+import { bodyType, Text, tokens } from "../../theme";
 
 const TAIL = 8;
 const TAIL_SMALL = 6;
@@ -15,10 +14,8 @@ interface NoteBubbleProps {
   note: string;
   /** One line, smaller: the home leaderboard row. */
   compact?: boolean;
-  /** Tap to edit (the viewer's own note). */
+  /** The viewer's own note: tap to edit the score (and its note). */
   onPress?: () => void;
-  /** Dim the text: the sheet preview before anything is typed. */
-  placeholder?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }
@@ -27,7 +24,6 @@ export function NoteBubble({
   note,
   compact = false,
   onPress,
-  placeholder = false,
   accessibilityLabel,
   testID,
 }: NoteBubbleProps) {
@@ -47,7 +43,7 @@ export function NoteBubble({
         ]}
       />
       <Text
-        style={[compact ? styles.textCompact : styles.text, placeholder && styles.textPlaceholder]}
+        style={compact ? styles.textCompact : styles.text}
         numberOfLines={compact ? 1 : undefined}
         testID={testID ? `${testID}-text` : undefined}
       >
@@ -71,7 +67,7 @@ export function NoteBubble({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint="Edit your note"
+      accessibilityHint="Edit your score and note"
       onPress={onPress}
       hitSlop={6}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -83,26 +79,6 @@ export function NoteBubble({
       {({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) =>
         body(pressed || Boolean(hovered))
       }
-    </Pressable>
-  );
-}
-
-/** The viewer's own row with no note yet: a dashed, empty bubble that invites one. */
-export function AddNoteBubble({ onPress, testID }: { onPress: () => void; testID?: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Add a note to your score"
-      onPress={onPress}
-      hitSlop={6}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.addBubble,
-        (pressed || hovered) && styles.addBubblePressed,
-      ]}
-      testID={testID}
-    >
-      <PixelIcon name="plus" size={16} color={tokens.neon.pinkTint} />
-      <Text style={styles.addText}>Add a note</Text>
     </Pressable>
   );
 }
@@ -141,27 +117,5 @@ const styles = StyleSheet.create({
     fontSize: tokens.font.size.xs,
     lineHeight: 16,
     color: tokens.text.primary,
-  },
-  textPlaceholder: { color: tokens.text.secondary },
-  addBubble: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: tokens.space.sm,
-    paddingLeft: 6,
-    paddingRight: 10,
-    paddingVertical: 3,
-    borderWidth: tokens.bezel,
-    borderStyle: "dashed",
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-  },
-  addBubblePressed: { backgroundColor: tokens.bg.raised },
-  addText: {
-    ...bodyType("semibold"),
-    fontSize: tokens.font.size.sm,
-    lineHeight: 18,
-    color: tokens.neon.pinkTint,
   },
 });

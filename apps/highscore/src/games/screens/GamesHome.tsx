@@ -343,16 +343,25 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       scoreRaw,
       taught,
       extras,
+      note,
     }: {
       game: Pick<Game, "id" | "title">;
       scoreRaw: string;
       taught?: TaughtScoreSpec;
       extras?: ScorePostExtras;
+      /** The optional note from the paste sheet's note field. */
+      note?: string;
     }) => {
       if (taught) await setGameScoreSpec(game.id, taught, token);
       return upsertGameScore(
         game.id,
-        { periodKey: todayKey, scoreRaw, entrySource: "paste", ...extras?.body },
+        {
+          periodKey: todayKey,
+          scoreRaw,
+          entrySource: "paste",
+          ...extras?.body,
+          ...(note ? { note } : {}),
+        },
         token,
       );
     },
@@ -599,20 +608,26 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         // it is only offered where it can succeed.
         {...(pasteTarget && (!pasteTarget.hasParser || user?.isAdmin)
           ? {
-              onTeach: (game: Game, scoreRaw: string, taught: TaughtScoreSpec) =>
-                upsertMutation.mutate({ game, scoreRaw, taught }),
+              onTeach: (game: Game, scoreRaw: string, taught: TaughtScoreSpec, note?: string) =>
+                upsertMutation.mutate({ game, scoreRaw, taught, ...(note ? { note } : {}) }),
             }
           : {})}
         periodKey={todayKey}
-        onSubmit={(game, scoreRaw, extras) =>
-          upsertMutation.mutate({ game, scoreRaw, ...(extras ? { extras } : {}) })
+        onSubmit={(game, scoreRaw, extras, note) =>
+          upsertMutation.mutate({
+            game,
+            scoreRaw,
+            ...(extras ? { extras } : {}),
+            ...(note ? { note } : {}),
+          })
         }
-        onPostToOther={(other, scoreRaw) => {
+        onPostToOther={(other, scoreRaw, note) => {
           // The warning named a game; post there instead. A game outside My
           // Games is added by the post itself.
           upsertMutation.mutate({
             game: other,
             scoreRaw,
+            ...(note ? { note } : {}),
             ...(pasteTarget
               ? {
                   extras: {

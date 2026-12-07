@@ -1,9 +1,10 @@
 // A player's note on their own score — "no hints", "played together", "left
 // hand only". Context for friends, never part of the score: it does not
-// change the value, the rank or the "posted" time. Stored and checked by the
-// server (`PUT /v1/games/:id/scores/:periodKey/note`, `lib/scoreNotes.ts`);
-// this module is the client's pure side: the sheet's rules and copy, and the
-// cache writes that show a saved note at once. React-free and tested.
+// change the value, the rank or the "posted" time. Typed in the optional
+// field under a paste box (`components/NoteField`) and sent with the post, or
+// on its own when an edit changes only the note. The server owns the rules
+// (`apps/backend/src/lib/scoreNotes.ts`); this is the client's pure side.
+// React-free and tested.
 
 import { ApiError, apiErrorCode } from "@workshop/api-client/apiError";
 import type {
@@ -13,51 +14,57 @@ import type {
 } from "@workshop/shared/games";
 import { normalizeScoreNote, SCORE_NOTE_MAX_LENGTH, scoreNoteLength } from "@workshop/shared/games";
 
-/**
- * One-tap starters under the box. Tapping one fills the box (it stays
- * editable); the emoji makes a note scannable on a busy board.
- */
-export const SCORE_NOTE_SUGGESTIONS = [
-  "🙅 No hints",
-  "👯 Played together",
-  "🍀 Lucky guess",
-  "🫠 Rough one",
-  "🙈 I cheated",
-] as const;
+export const SCORE_NOTE_PLACEHOLDER = "Add a note (optional)";
 
-export const SCORE_NOTE_PLACEHOLDER = "Played left-handed, no hints…";
-/** Under the box: what a note is for, and what it isn't. */
-export const SCORE_NOTE_CAPTION = "Shown with your score. Never changes your rank.";
-/** Replaces the caption while the draft is past the cap. */
-export const SCORE_NOTE_TOO_LONG = `Too long. Keep it to ${SCORE_NOTE_MAX_LENGTH} characters.`;
+/** The count appears only this close to the cap. */
+const COUNTER_FROM = SCORE_NOTE_MAX_LENGTH - 20;
 
-/** The note the box would save: one line, trimmed. Empty = none. */
+/** The note the field would save: one line, trimmed. Empty = none. */
 export function draftScoreNote(draft: string): string | null {
   const note = normalizeScoreNote(draft);
   return note.length === 0 ? null : note;
 }
 
-/** Whether Save does something: the cleaned draft fits and differs from what is stored. */
-export function canSaveScoreNote(draft: string, current: string | null | undefined): boolean {
-  const next = draftScoreNote(draft);
-  if (next !== null && scoreNoteLength(next) > SCORE_NOTE_MAX_LENGTH) return false;
-  return next !== (current ?? null);
+/** Whether the field's note differs from the stored one (blank = none). */
+export function scoreNoteChanged(draft: string, current: string | null | undefined): boolean {
+  return draftScoreNote(draft) !== (current ?? null);
 }
 
-/** "12/80" for a non-empty draft (null when empty); `over` once it no longer fits. */
+/** Whether the field's note can be sent: none, or one within the cap. */
+export function scoreNoteFits(draft: string): boolean {
+  const note = draftScoreNote(draft);
+  return note === null || scoreNoteLength(note) <= SCORE_NOTE_MAX_LENGTH;
+}
+
+/**
+ * What a post sends as `note`: on a first post, the note when there is one;
+ * on an edit, the new note (null clears it) only when it changed. Undefined
+ * = leave the field out, so the stored note stays as it is.
+ */
+export function noteForPost(
+  draft: string,
+  current: string | null | undefined,
+  isEdit: boolean,
+): string | null | undefined {
+  const note = draftScoreNote(draft);
+  if (!isEdit) return note ?? undefined;
+  return scoreNoteChanged(draft, current) ? note : undefined;
+}
+
+/** "72/80" near the cap (null until then); `over` once it no longer fits. */
 export function scoreNoteCounter(draft: string): { label: string; over: boolean } | null {
   const length = scoreNoteLength(normalizeScoreNote(draft));
-  if (length === 0) return null;
+  if (length <= COUNTER_FROM) return null;
   return { label: `${length}/${SCORE_NOTE_MAX_LENGTH}`, over: length > SCORE_NOTE_MAX_LENGTH };
 }
 
-/** The toast after a save. */
+/** The toast after a note-only save. */
 export function scoreNoteSavedMessage(note: string | null, previous: string | null): string {
   if (note === null) return "Note removed";
   return previous ? "Note updated" : "Note added";
 }
 
-/** A refused or failed save, in a few words. */
+/** A refused or failed note-only save, in a few words. */
 export function scoreNoteErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);
   if (code === "OBJECTIONABLE_CONTENT") return "Notes can't include slurs or abuse";

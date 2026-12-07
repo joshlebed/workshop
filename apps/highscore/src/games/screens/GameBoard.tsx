@@ -3,7 +3,12 @@ import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { HIGHSCORE_WEB_URL } from "@workshop/shared/constants";
-import type { Game, GameLeaderboardResponse, GameStandingsEntry } from "@workshop/shared/games";
+import type {
+  Game,
+  GameLeaderboardResponse,
+  GameStandingsEntry,
+  GamesResponse,
+} from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
 import { useLocalSearchParams } from "expo-router";
@@ -41,13 +46,14 @@ import {
   fetchMyGames,
   removeGame,
   sendGameNudge,
+  setScoreNote,
   upsertGameScore,
 } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
-import { AddNoteBubble, NoteBubble } from "../components/NoteBubble";
+import { NoteBubble } from "../components/NoteBubble";
+import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
-import { useOpenScoreNote } from "../components/ScoreNoteProvider";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { askScoreDirection } from "../lib/askScoreDirection";
@@ -64,6 +70,16 @@ import {
 } from "../lib/nudges";
 import { writePostedScore } from "../lib/postedScore";
 import { scoreLineLabel } from "../lib/scoreCheck";
+import {
+  applyScoreNoteToBoard,
+  applyScoreNoteToGames,
+  draftScoreNote,
+  noteForPost,
+  scoreNoteChanged,
+  scoreNoteErrorMessage,
+  scoreNoteFits,
+  scoreNoteSavedMessage,
+} from "../lib/scoreNotes";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
 import { copyToClipboard } from "../lib/share";
 import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
@@ -96,7 +112,6 @@ export default function GameBoard() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const notifyPosted = usePostedScoreNotice();
-  const openNote = useOpenScoreNote();
 
   const { today, viewDate: date, setViewDate } = useViewDay();
   // The selected day lives in the shared view-day state (state/viewDay.tsx),
@@ -111,6 +126,8 @@ export default function GameBoard() {
     }
   }, []);
   const [draft, setDraft] = useState("");
+  // The optional note under the paste box; on an edit it starts as the stored one.
+  const [noteDraft, setNoteDraft] = useState("");
   const [editingScore, setEditingScore] = useState(false);
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
@@ -138,6 +155,7 @@ export default function GameBoard() {
       periodKey,
       extras,
       postTo,
+      note,
     }: {
       scoreRaw: string;
       periodKey: string;
@@ -146,18 +164,27 @@ export default function GameBoard() {
       extras?: ScorePostExtras;
       /** Teach v2: "Post to <other game>" on a wrong-game warning. */
       postTo?: { id: string; title: string };
+      /** The note to store with the score; undefined keeps the stored one. */
+      note?: string | null;
     }) => {
       const target = postTo?.id ?? gameId;
       if (!target) throw new Error("missing game id");
       return upsertGameScore(
         target,
-        { periodKey, scoreRaw, entrySource: "paste", ...extras?.body },
+        {
+          periodKey,
+          scoreRaw,
+          entrySource: "paste",
+          ...extras?.body,
+          ...(note !== undefined ? { note } : {}),
+        },
         token,
       );
     },
     onSuccess: async (data, variables) => {
       haptics.medium();
       setDraft("");
+      setNoteDraft("");
       setEditingScore(false);
       // The home card + streak ride on today's My Games query even when the
       // score landed on a past day, so both get refreshed.
@@ -218,6 +245,7 @@ export default function GameBoard() {
     onSuccess: async (_data, periodKey) => {
       haptics.medium();
       setDraft("");
+      setNoteDraft("");
       setEditingScore(false);
       await Promise.all([
         queryClient.invalidateQueries({
@@ -229,6 +257,35 @@ export default function GameBoard() {
     },
     onError: (e) => {
       showToast({ message: errorMessage(e, "Couldn't clear score"), tone: "danger" });
+    },
+  });
+
+  // An edit that changes only the note: the score is left exactly as it was
+  // (no re-read, and "posted 3h ago" stays), so it goes to the note route.
+  const noteMutation = useMutation({
+    mutationFn: ({ note }: { note: string | null; previous: string | null; periodKey: string }) => {
+      if (!gameId) throw new Error("missing game id");
+      return setScoreNote(gameId, date, note, token);
+    },
+    onSuccess: (data, { previous, periodKey }) => {
+      haptics.medium();
+      setDraft("");
+      setNoteDraft("");
+      setEditingScore(false);
+      if (gameId && user) {
+        const target = { gameId, periodKey, userId: user.id };
+        queryClient.setQueryData<GameLeaderboardResponse>(
+          queryKeys.games.leaderboard(gameId, periodKey),
+          (board) => applyScoreNoteToBoard(board, target, data.note),
+        );
+        queryClient.setQueriesData<GamesResponse>({ queryKey: ["games", "mine"] }, (list) =>
+          applyScoreNoteToGames(list, target, data.note),
+        );
+      }
+      showToast({ message: scoreNoteSavedMessage(data.note, previous), tone: "success" });
+    },
+    onError: (e) => {
+      showToast({ message: scoreNoteErrorMessage(e), tone: "danger" });
     },
   });
 
@@ -425,11 +482,21 @@ export default function GameBoard() {
   const onSubmit = (extras?: ScorePostExtras) => {
     const trimmed = draft.trim();
     if (trimmed.length === 0) return;
+    const storedNote = myEntry?.note ?? null;
+    const note = noteForPost(noteDraft, storedNote, editingScore);
+    // Only the note changed: save it without re-posting the score.
+    if (editingScore && trimmed === (myScore ?? "").trim()) {
+      if (note !== undefined) {
+        noteMutation.mutate({ note, previous: storedNote, periodKey: date });
+      }
+      return;
+    }
     upsertMutation.mutate({
       scoreRaw: trimmed,
       periodKey: date,
       isEdit: editingScore,
       ...(extras ? { extras } : {}),
+      ...(note !== undefined ? { note } : {}),
     });
   };
 
@@ -443,6 +510,9 @@ export default function GameBoard() {
       draft={draft}
       baseline={myScore ?? ""}
       onChangeDraft={setDraft}
+      note={noteDraft}
+      baselineNote={myEntry?.note ?? null}
+      onChangeNote={setNoteDraft}
       gameId={gameId ?? null}
       periodKey={date}
       today={today}
@@ -455,6 +525,7 @@ export default function GameBoard() {
           periodKey: date,
           isEdit: false,
           postTo: other,
+          ...(draftScoreNote(noteDraft) ? { note: draftScoreNote(noteDraft) } : {}),
           extras: {
             body: { wrongGame: { gameId: gameId ?? other.id, choice: "there" } },
             scoreDirection: null,
@@ -463,6 +534,7 @@ export default function GameBoard() {
       }}
       onCancel={() => {
         setDraft("");
+        setNoteDraft("");
         setEditingScore(false);
       }}
       onClear={async () => {
@@ -474,7 +546,7 @@ export default function GameBoard() {
         });
         if (ok) clearMutation.mutate(date);
       }}
-      pending={upsertMutation.isPending || clearMutation.isPending}
+      pending={upsertMutation.isPending || clearMutation.isPending || noteMutation.isPending}
       userName={user?.displayName ?? null}
       userAvatarUrl={user?.avatarUrl ?? null}
     />
@@ -624,15 +696,9 @@ export default function GameBoard() {
                       onPressPlayer={openProfile}
                       onEdit={() => {
                         setDraft(entry.scoreRaw ?? "");
+                        setNoteDraft(entry.note ?? "");
                         setEditingScore(true);
                       }}
-                      onEditNote={() =>
-                        openNote({
-                          gameId: game.id,
-                          periodKey: date,
-                          note: entry.note ?? null,
-                        })
-                      }
                     />
                   );
                 }
@@ -719,8 +785,6 @@ interface EntryRowProps {
   isMe: boolean;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
-  /** My row only: add or edit my note on this score. */
-  onEditNote?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
   onReport?: () => void;
   /** Tap the avatar or name → that player's profile. */
@@ -737,7 +801,6 @@ function EntryRow({
   teachAvailable,
   isMe,
   onEdit,
-  onEditNote,
   onReport,
   onPressPlayer,
   nudge = "hidden",
@@ -911,20 +974,18 @@ function EntryRow({
           ) : null}
         </View>
         {/* Below the whole row, so the score box stays level with the share text. */}
-        <View style={styles.noteSlot}>
-          {/* The player's note: context, never part of the score. Mine is
-              one tap to edit; with none, mine invites one. */}
-          {entry.note ? (
+        {/* The player's note: context, never part of the score. Mine opens
+            the editor, where the note field is. */}
+        {entry.note ? (
+          <View style={styles.noteSlot}>
             <NoteBubble
               note={entry.note}
-              onPress={onEditNote}
-              accessibilityLabel={onEditNote ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+              onPress={onEdit}
+              accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
               testID={`game-board-note-${entry.userId}`}
             />
-          ) : onEditNote ? (
-            <AddNoteBubble onPress={onEditNote} testID="game-board-add-note" />
-          ) : null}
-        </View>
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -939,6 +1000,10 @@ interface ScoreComposerProps {
   draft: string;
   baseline: string;
   onChangeDraft: (v: string) => void;
+  /** The optional note field; on an edit it starts as the stored note. */
+  note: string;
+  baselineNote: string | null;
+  onChangeNote: (v: string) => void;
   gameId: string | null;
   /** The day the paste is filed under. */
   periodKey: string;
@@ -965,6 +1030,9 @@ function ScoreComposer({
   draft,
   baseline,
   onChangeDraft,
+  note,
+  baselineNote,
+  onChangeNote,
   gameId,
   periodKey,
   today,
@@ -979,12 +1047,13 @@ function ScoreComposer({
   const isEdit = mode === "edit";
   const trimmed = draft.trim();
   const empty = trimmed.length === 0;
-  const unchanged = isEdit && trimmed === baseline.trim();
+  // An edit can change the text, the note, or both.
+  const unchanged = isEdit && trimmed === baseline.trim() && !scoreNoteChanged(note, baselineNote);
   // Teach v2: what the post will record, and the picker when nothing read it.
   // Off (and silent) for an account without the capability.
   const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
   const blocked = check.available && !check.canPost;
-  const canSubmit = !empty && !unchanged && !pending && !blocked;
+  const canSubmit = !empty && !unchanged && !pending && !blocked && scoreNoteFits(note);
   const submit = () => onSubmit(check.available ? check.extras() : undefined);
   // On web, Enter posts — results arrive via paste, so a newline keystroke is
   // almost never intentional (Shift+Enter still inserts one). RN-Web's
@@ -1033,6 +1102,18 @@ function ScoreComposer({
         testID="game-board-check"
         onPostToOther={(id, title) => onPostToOther({ id, title })}
       />
+      {/* Optional, and quiet until there is something to post. */}
+      {isEdit || !empty ? (
+        <NoteField
+          value={note}
+          onChange={onChangeNote}
+          onSubmit={() => {
+            if (canSubmit) submit();
+          }}
+          editable={!pending}
+          testID="game-board-note-input"
+        />
+      ) : null}
       <View style={styles.pasteActions}>
         {isEdit ? (
           <Button

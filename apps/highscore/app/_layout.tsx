@@ -23,7 +23,6 @@ import { reportShareIntent, type ShareIntentTelemetry } from "../src/api/telemet
 import { PlayReminderPromptProvider } from "../src/components/PlayReminderPrompt";
 import { UpdateRequiredScreen } from "../src/components/UpdateRequiredScreen";
 import { FeedbackProvider } from "../src/feedback/FeedbackProvider";
-import { ScoreNoteProvider } from "../src/games/components/ScoreNoteProvider";
 import {
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
@@ -351,9 +350,7 @@ export default function RootLayout() {
                   <ViewDayProvider>
                     <PlayReminderPromptProvider>
                       <FeedbackProvider>
-                        <ScoreNoteProvider>
-                          <AuthGate />
-                        </ScoreNoteProvider>
+                        <AuthGate />
                       </FeedbackProvider>
                     </PlayReminderPromptProvider>
                   </ViewDayProvider>

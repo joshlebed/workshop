@@ -8,10 +8,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyScoreNoteToBoard,
   applyScoreNoteToGames,
-  canSaveScoreNote,
   draftScoreNote,
+  noteForPost,
+  scoreNoteChanged,
   scoreNoteCounter,
   scoreNoteErrorMessage,
+  scoreNoteFits,
   scoreNoteSavedMessage,
 } from "./scoreNotes";
 
@@ -42,31 +44,45 @@ const entry = (userId: string, note: string | null = null): GameStandingsEntry =
 
 const target = { gameId: "g1", periodKey: "2026-12-07", userId: "me" };
 
-describe("draftScoreNote / canSaveScoreNote", () => {
+describe("draftScoreNote / scoreNoteChanged / scoreNoteFits", () => {
   it("cleans the draft the way the server stores it", () => {
     expect(draftScoreNote("  left hand\n only ")).toBe("left hand only");
     expect(draftScoreNote("   ")).toBeNull();
   });
 
-  it("saves only a change", () => {
-    expect(canSaveScoreNote("", null)).toBe(false);
-    expect(canSaveScoreNote("no hints ", "no hints")).toBe(false);
-    expect(canSaveScoreNote("no hints", null)).toBe(true);
-    // Emptying the box removes the note: that is a change.
-    expect(canSaveScoreNote("", "no hints")).toBe(true);
+  it("compares the cleaned draft with the stored note", () => {
+    expect(scoreNoteChanged("", null)).toBe(false);
+    expect(scoreNoteChanged("no hints ", "no hints")).toBe(false);
+    expect(scoreNoteChanged("no hints", null)).toBe(true);
+    expect(scoreNoteChanged("", "no hints")).toBe(true);
   });
 
-  it("refuses a draft over the cap", () => {
-    expect(canSaveScoreNote("a".repeat(80), null)).toBe(true);
-    expect(canSaveScoreNote("a".repeat(81), null)).toBe(false);
+  it("fits up to the cap", () => {
+    expect(scoreNoteFits("")).toBe(true);
+    expect(scoreNoteFits("a".repeat(80))).toBe(true);
+    expect(scoreNoteFits("a".repeat(81))).toBe(false);
+  });
+});
+
+describe("noteForPost", () => {
+  it("sends a first post's note only when there is one", () => {
+    expect(noteForPost("  ", null, false)).toBeUndefined();
+    expect(noteForPost(" no hints ", null, false)).toBe("no hints");
+  });
+
+  it("sends an edit's note only when it changed, null to clear", () => {
+    expect(noteForPost("no hints", "no hints", true)).toBeUndefined();
+    expect(noteForPost("solo", "no hints", true)).toBe("solo");
+    expect(noteForPost("", "no hints", true)).toBeNull();
+    expect(noteForPost("", null, true)).toBeUndefined();
   });
 });
 
 describe("scoreNoteCounter", () => {
-  it("counts the cleaned draft against the cap", () => {
-    expect(scoreNoteCounter("  ")).toBeNull();
-    expect(scoreNoteCounter(" no  hints ")).toEqual({ label: "8/80", over: false });
-    expect(scoreNoteCounter("🙈 ok")).toEqual({ label: "4/80", over: false });
+  it("stays quiet until the draft nears the cap", () => {
+    expect(scoreNoteCounter("no hints")).toBeNull();
+    expect(scoreNoteCounter("a".repeat(60))).toBeNull();
+    expect(scoreNoteCounter("a".repeat(72))).toEqual({ label: "72/80", over: false });
     expect(scoreNoteCounter("a".repeat(82))).toEqual({ label: "82/80", over: true });
   });
 });

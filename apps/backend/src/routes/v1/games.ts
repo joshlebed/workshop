@@ -635,6 +635,8 @@ gameRoutes.put(
     if (containsObjectionableContent(parsed.data.scoreRaw)) {
       return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
     }
+    const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
+    if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
 
     const db = getDb();
     const [game] = await db.select().from(games).where(eq(games.id, gameId.data)).limit(1);
@@ -658,6 +660,8 @@ gameRoutes.put(
       codeVersion: scored.codeVersion,
       // Latest write wins: a post without it (an older client) stores NULL.
       entrySource: parsed.data.entrySource ?? null,
+      // Only when sent: a post without one keeps the stored note.
+      ...(note ? { note: note.note } : {}),
       ...requestOriginColumns(),
     };
 

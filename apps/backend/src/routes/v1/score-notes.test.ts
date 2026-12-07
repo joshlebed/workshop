@@ -19,6 +19,7 @@ vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
 }));
 
+import { resetConfigForTesting } from "../../lib/config.js";
 import { cleanScoreNote, validateScoreNote } from "../../lib/scoreNotes.js";
 import { gameRoutes } from "./games.js";
 
@@ -212,5 +213,57 @@ describe("PUT /v1/games/:id/scores/:periodKey/note", () => {
     expect(res.status).toBe(200);
     await post("got it in 4");
     expect(await storedNote()).toBeNull();
+  });
+});
+
+// A note can also ride on the score post itself (the paste box's optional
+// note field). Both write paths take it: teach v2 and the legacy handler.
+describe.each([
+  ["teach v2 write path", "on"],
+  ["legacy write path", "off"],
+])("PUT /v1/games/:id/scores with a note — %s", (_label, teach) => {
+  const day = teach === "on" ? "2026-11-20" : "2026-11-21";
+
+  async function postWith(body: Record<string, unknown>) {
+    process.env.GAME_TEACH = teach;
+    resetConfigForTesting();
+    try {
+      return await gameRoutes.request(`/${gameId}/scores`, {
+        method: "PUT",
+        headers: headers(me),
+        body: JSON.stringify({ periodKey: day, ...body }),
+      });
+    } finally {
+      delete process.env.GAME_TEACH;
+      resetConfigForTesting();
+    }
+  }
+
+  it("stores a cleaned note with the score and returns it", async () => {
+    const res = await postWith({ scoreRaw: "got it in 3", note: " no\n hints " });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { score: { note: string | null } }).score.note).toBe("no hints");
+    expect(await storedNote(me, day)).toBe("no hints");
+  });
+
+  it("keeps the note when a re-post leaves it out", async () => {
+    expect((await postWith({ scoreRaw: "got it in 2" })).status).toBe(200);
+    expect(await storedNote(me, day)).toBe("no hints");
+  });
+
+  it("clears the note with null", async () => {
+    expect((await postWith({ scoreRaw: "got it in 2", note: null })).status).toBe(200);
+    expect(await storedNote(me, day)).toBeNull();
+  });
+
+  it("refuses the whole post for a bad note, saving nothing", async () => {
+    const res = await postWith({ scoreRaw: "got it in 5", note: "a".repeat(81) });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { details?: { code?: string } }).details?.code).toBe("TOO_LONG");
+    const stored = await rows<{ score_raw: string }>(
+      "SELECT score_raw FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3",
+      [gameId, me, day],
+    );
+    expect(stored[0]?.score_raw).toBe("got it in 2");
   });
 });
