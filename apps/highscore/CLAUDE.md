@@ -463,8 +463,9 @@ is locked until the server's preview on screen matches the current selection and
 `docs/feedback-build-runbook.md`.
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
-written by app users: render it as text only. The admin tab row now scrolls sideways on a
-phone, because six tabs do not fit.
+written by app users: render it as text only. The dashboard has no tab row: its sections are
+listed in `src/admin/sections.ts` and shown as a sidebar on a wide screen and as a menu on the
+dashboard's home on a phone (root CLAUDE.md → "HighScore's admin surface").
 
 ## App Store update nudge — operator only
 

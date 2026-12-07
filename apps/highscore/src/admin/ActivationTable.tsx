@@ -1,18 +1,19 @@
 // The "2-3-1" activation cohorts and the push-permission funnel on the admin
-// Overview tab. Plain views in a horizontal scroll view so a phone can pan the
+// Activation section. Plain views in a horizontal scroll view so a phone can pan the
 // columns; the numbers come from `activation` / `pushFunnel` on
 // `GET /v1/admin/analytics?client=highscore` (see `lib/adminActivation.ts`).
 
 import type { AdminActivationCohorts, AdminActivationRow, AdminPushFunnel } from "@workshop/shared";
 import { PUSH_PROMPT_STAGES } from "@workshop/shared/constants";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Card, Text, tokens } from "../theme";
+import { Text, tokens } from "../theme";
 import {
   ACTIVATION_COLUMNS,
   formatActivationCell,
   funnelCounts,
   PUSH_STAGE_LABELS,
 } from "./activation";
+import { ChartCard } from "./parts";
 
 const LABEL_WIDTH = 168;
 const NUM_WIDTH = 100;
@@ -76,8 +77,11 @@ function CohortTable({ rows, first }: { rows: AdminActivationRow[]; first: strin
 
 export function ActivationTable({ activation }: { activation: AdminActivationCohorts }) {
   return (
-    <Card style={styles.card} testID="activation-cohorts">
-      <Text variant="label">{activation.label}</Text>
+    <ChartCard
+      title={activation.label}
+      explain={activation.description}
+      testID="activation-cohorts"
+    >
       <CohortTable rows={activation.weeks} first="Signup week" />
       {activation.bySource.length > 0 ? (
         <View style={styles.section} testID="activation-by-source">
@@ -85,17 +89,13 @@ export function ActivationTable({ activation }: { activation: AdminActivationCoh
           <CohortTable rows={activation.bySource} first="Signup source" />
         </View>
       ) : null}
-      <Text variant="caption" tone="muted">
-        {activation.description}
-      </Text>
-    </Card>
+    </ChartCard>
   );
 }
 
 export function PushFunnelTable({ funnel }: { funnel: AdminPushFunnel }) {
   return (
-    <Card style={styles.card} testID="push-funnel">
-      <Text variant="label">{funnel.label}</Text>
+    <ChartCard title={funnel.label} explain={funnel.description} testID="push-funnel">
       <ScrollView horizontal showsHorizontalScrollIndicator>
         <View>
           <HeaderRow
@@ -121,15 +121,11 @@ export function PushFunnelTable({ funnel }: { funnel: AdminPushFunnel }) {
           ))}
         </View>
       </ScrollView>
-      <Text variant="caption" tone="muted">
-        {funnel.description}
-      </Text>
-    </Card>
+    </ChartCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: tokens.space.sm },
   section: { gap: tokens.space.sm, marginTop: tokens.space.md },
   row: {
     flexDirection: "row",

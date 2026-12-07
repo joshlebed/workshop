@@ -26,8 +26,8 @@ never nudges. The banner's dismissal is a `user_flags` row (`app.update-banner-d
 
 ## How Josh flips it
 
-1. Open HighScore → profile menu → **Admin dashboard** → **Tools** tab →
-   **App Store update nudge (iOS)** (works on web: `https://highscore.live/admin?tab=tools`).
+1. Open HighScore → You → **Admin dashboard** → **App update** (under "Send to players";
+   works on web: `https://highscore.live/admin?tab=release`).
 2. Fill **Latest version** and/or **Minimum version** (`1.2.3` form; Minimum ≤ Latest),
    optionally Store URL and Message.
 3. Type `NUDGE` in the confirm box — Save stays disabled until you do — then **Save**.

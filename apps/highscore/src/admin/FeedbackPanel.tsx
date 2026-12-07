@@ -6,12 +6,7 @@
 // /v1/admin/feedback` (real-admin gate). The text is what app users wrote:
 // it is only ever rendered as text.
 
-import {
-  type InfiniteData,
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import type {
   AdminFeedbackItem,
@@ -29,16 +24,12 @@ import {
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
-import {
-  type AdminFeedbackQuery,
-  adminFeedbackQueryKey,
-  fetchAdminFeedback,
-  updateAdminFeedback,
-} from "../api/feedback";
+import { adminFeedbackQueryKey, updateAdminFeedback } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
 import { Button, bodyType, Card, Checkbox, Chip, Text, tokens, useToast } from "../theme";
 import { FeedbackBuildCard } from "./FeedbackBuildCard";
+import { useAdminFeedbackList } from "./feedbackQuery";
 
 const SORT_LABELS: Record<FeedbackSort, string> = {
   newest: "Newest",
@@ -88,16 +79,7 @@ export function FeedbackPanel() {
       return next;
     });
   };
-  const filter: AdminFeedbackQuery = { status, sort };
-  const queryKey = [...adminFeedbackQueryKey, status ?? "all", sort] as const;
-
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam }) => fetchAdminFeedback(token, filter, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: (last) => last.nextOffset,
-    enabled: Boolean(token),
-  });
+  const query = useAdminFeedbackList(status, sort);
 
   const update = useMutation({
     mutationFn: (input: {
@@ -157,7 +139,7 @@ export function FeedbackPanel() {
 
   return (
     <View style={styles.panel} testID="admin-feedback">
-      <Card style={styles.card}>
+      <View style={styles.toolbar}>
         <View style={styles.controls} testID="admin-feedback-filters">
           {FEEDBACK_STATUSES.map((s) => (
             <Chip
@@ -191,7 +173,7 @@ export function FeedbackPanel() {
             />
           ))}
         </View>
-      </Card>
+      </View>
 
       <FeedbackBuildCard
         selected={[...selected.values()]}
@@ -216,15 +198,13 @@ export function FeedbackPanel() {
           <Button label="Retry" variant="secondary" onPress={() => query.refetch()} />
         </Card>
       ) : items.length === 0 ? (
-        <Card>
-          <Text tone="secondary" testID="admin-feedback-empty">
-            {status === "new"
-              ? "No new feedback."
-              : status
-                ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
-                : "No feedback yet."}
-          </Text>
-        </Card>
+        <Text tone="secondary" style={styles.empty} testID="admin-feedback-empty">
+          {status === "new"
+            ? "No new feedback. Everything sent so far has been triaged."
+            : status
+              ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
+              : "No feedback yet."}
+        </Text>
       ) : (
         <View style={styles.list} testID="admin-feedback-list">
           {items.map((item) => (
@@ -416,10 +396,27 @@ function FeedbackRow({
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: tokens.space.md },
+  // Feedback is prose: hold it to a readable line instead of the full desktop width.
+  panel: { gap: tokens.space.md, width: "100%", maxWidth: 880 },
+  toolbar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: tokens.space.xl,
+    rowGap: tokens.space.sm,
+  },
   list: { gap: 0 },
   card: { gap: tokens.space.md },
-  controls: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm, flexWrap: "wrap" },
+  // `maxWidth` lets the chips wrap inside the wrapping toolbar on a phone.
+  controls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+    flexWrap: "wrap",
+    maxWidth: "100%",
+  },
+  empty: { paddingVertical: tokens.space.md },
   center: { paddingVertical: tokens.space.xl, alignItems: "center" },
   // Ruled, not boxed: a stack of identical rows (see `Card`).
   row: {

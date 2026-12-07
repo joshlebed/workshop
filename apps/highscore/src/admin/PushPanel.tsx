@@ -16,10 +16,11 @@ import type {
 import { ADMIN_PUSH_BODY_MAX, ADMIN_PUSH_TITLE_MAX } from "@workshop/shared/constants";
 import { formatRelative } from "@workshop/ui";
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { fetchAdminPushRecipients, sendAdminPush } from "../api/admin";
 import { useAuth } from "../hooks/useAuth";
 import { Button, bodyType, Card, Checkbox, Sheet, Text, tokens, useToast } from "../theme";
+import { useAdminContentWidth } from "./parts";
 
 const DEFAULT_URL = "highscore:///";
 const URL_PREFIX = "highscore://";
@@ -39,8 +40,7 @@ export function PushPanel() {
   const { user, token } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const { width } = useWindowDimensions();
-  const wide = width >= WIDE_BREAKPOINT;
+  const wide = useAdminContentWidth() >= WIDE_BREAKPOINT;
 
   const [filter, setFilter] = useState("");
   const [debounced, setDebounced] = useState("");

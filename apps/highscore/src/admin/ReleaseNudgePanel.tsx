@@ -1,4 +1,4 @@
-// The App Store update nudge, operator side (dashboard Tools tab). This form
+// The App Store update nudge, operator side (dashboard App update section). This form
 // is THE ONLY way the nudge values change: the operator types them, types
 // NUDGE to confirm, and saves (`PUT /v1/admin/client-release`, real-admin
 // gate). No agent, automation, CI job, or script may set them — see
@@ -14,7 +14,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { fetchAdminClientRelease, saveAdminClientRelease } from "../api/release";
 import { useAuth } from "../hooks/useAuth";
 import { compareReleaseVersions } from "../lib/appRelease";
-import { Button, bodyType, Card, Text, tokens, useToast } from "../theme";
+import { Button, bodyType, Text, tokens, useToast } from "../theme";
 
 const PLATFORM = "ios" as const;
 const CONFIRM_WORD = "NUDGE";
@@ -28,14 +28,12 @@ export function ReleaseNudgePanel() {
   });
 
   return (
-    <Card style={styles.panel} testID="admin-release-nudge">
-      <View style={styles.headerRow}>
-        <Text variant="label">App Store update nudge (iOS)</Text>
-        <Text variant="caption" tone="muted">
-          Below Minimum: a blocking “Update required” screen. Below Latest: a dismissible Games-home
-          banner. Empty = off. Operator only — nothing else may change these.
-        </Text>
-      </View>
+    <View style={styles.panel} testID="admin-release-nudge">
+      <Text tone="secondary">
+        The App Store update nudge for iOS. Below Minimum: a blocking “Update required” screen.
+        Below Latest: a dismissible banner on the Games home. Empty turns it off. Operator only:
+        nothing else may change these.
+      </Text>
       {query.isLoading ? (
         <Text variant="caption" tone="muted">
           Loading…
@@ -51,7 +49,7 @@ export function ReleaseNudgePanel() {
         // Re-key on save so the draft resets to what the server stored.
         <ReleaseNudgeForm key={query.data.updatedAt ?? "unset"} current={query.data} />
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -191,8 +189,7 @@ function Field({
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: tokens.space.md },
-  headerRow: { gap: 2 },
+  panel: { gap: tokens.space.lg, width: "100%", maxWidth: 560 },
   form: { gap: tokens.space.sm },
   field: { gap: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },

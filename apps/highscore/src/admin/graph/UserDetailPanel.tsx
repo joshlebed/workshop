@@ -30,7 +30,7 @@ interface Props {
   extra?: string | null;
   /** Pan/zoom the open canvas to this user (hidden when the view can't). */
   onLocate?: (id: string) => void;
-  /** Hand the user to the Tools tab's impersonation picker. */
+  /** Hand the user to the Impersonate section's picker. */
   onImpersonate?: (node: AdminGraphNode) => void;
   style?: object;
 }

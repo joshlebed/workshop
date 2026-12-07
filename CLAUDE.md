@@ -285,7 +285,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   Workshop.
 
 - **Admin analytics dashboards live in each app** (Workshop: `/admin/analytics`, Settings →
-  Admin → Analytics; HighScore: the Overview tab of `/admin`), backed by `GET /v1/admin/analytics?client=<app>&range=7|30|90|365` (365 is served as weekly buckets: distinct users per week, end-of-week MAU snapshot, summed counts; `bucket` on the response)
+  Admin → Analytics; HighScore: the Activity, Activation and API & versions sections of `/admin`), backed by `GET /v1/admin/analytics?client=<app>&range=7|30|90|365` (365 is served as weekly buckets: distinct users per week, end-of-week MAU snapshot, summed counts; `bucket` on the response)
   (`routes/v1/admin.ts`, gated on the real admin via `isAdminUser`, impersonation-aware).
   **"Active" means the user took an action that day, not that the app made a request**
   (`actionRows` in `lib/adminAnalytics.ts`): HighScore = posted a score, added a game,
@@ -350,13 +350,25 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   holds every rule (search, shelves, similarity, the Dig queue, the map layout) and is
   unit-tested; the Map is plain views in nested scroll views, so it needs no native module.
 
-- **HighScore's admin surface is one dashboard, `/admin`** (ProfileMenu → "Admin dashboard"),
-  with tabs in the URL: `?tab=overview` (analytics, `src/admin/AnalyticsPanel.tsx`),
-  `?tab=users` (the friend graph + `&view=force|clusters|tree|list` + `&user=<id>`), and
-  `?tab=tools` (impersonation, `src/admin/ImpersonationPanel.tsx`; the "Stop impersonating"
-  strip stays in ProfileMenu because the impersonated session isn't an admin). `/admin/analytics`
-  and `/admin/graph` are redirects for old links. `?tab=push` is the operator push panel
-  (`src/admin/PushPanel.tsx`; see the push bullet below). Workshop still has its own `/admin/analytics`.
+- **HighScore's admin surface is one dashboard, `/admin`** (You page → "Admin dashboard"), and
+  **`apps/highscore/src/admin/sections.ts` is its map**: every section, its group and its order
+  (by how often the operator opens it, not by when it was built). A bare `/admin` is **Today**
+  (what is waiting: untriaged feedback, 5xx in the last day; four headline numbers; two charts);
+  the rest are `?tab=`: `feedback`, then Metrics (`overview` = Activity, `activation`,
+  `playtime`, `health` = API & versions), People (`users` + `&view=force|clusters|tree|list` +
+  `&user=<id>`, `impersonate`), Send to players (`push`, `release` = the App Store update
+  nudge). Old links keep working: `?tab=tools` lands on `impersonate`, `/admin/analytics` and
+  `/admin/graph` redirect. **A new tool is one entry in `sections.ts` plus a `case` in
+  `src/screens/Admin.tsx`**; never a new tab row. The frame is responsive in structure, not
+  just width: a window ≥1000px gets a sidebar with every section, a phone gets Today with the
+  same sections as a menu under it and a back arrow in each section's header. Sections size
+  themselves from `useAdminContentWidth()` (`src/admin/parts.tsx`), never the window, because
+  the sidebar takes part of it. Activity, Activation and API & versions are three views of one
+  analytics response (`src/admin/analyticsView.ts` says which number goes where; an unlisted one
+  shows under Activity), and Today reads the same analytics and feedback queries as those
+  sections, so it adds no request. Chart and table descriptions are folded behind
+  "How it's counted" (`Explainer`). The "Stop impersonating" strip stays on the You page because
+  the impersonated session isn't an admin. Workshop still has its own `/admin/analytics`.
   The users tab's three canvases over `GET /v1/admin/graph` (`lib/adminGraph.ts`, same real-admin
   gate as `/analytics`; every HighScore user with activity stats plus every `friendships` row)
   live under `apps/highscore/src/admin/graph/` — d3-force growth replay, sigma.js Louvain
@@ -385,7 +397,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 - **The HighScore "update from the App Store" nudge is operator-only state, not code.**
   `client_releases` (one row per client × platform: `latest_version`, `minimum_version`,
   `store_url`, `message`) is read by the public `GET /v1/client/release` and written only by
-  `PUT /v1/admin/client-release` (real-admin gate) from the dashboard's Tools tab. Below Minimum
+  `PUT /v1/admin/client-release` (real-admin gate) from the dashboard's App update section (`/admin?tab=release`). Below Minimum
   → blocking "Update required" in `AuthGate`; below Latest → dismissible Games-home banner
   (dismissal in `user_flags`). Web never nudges. Agents never set the values (see Prohibited);
   runbook: `docs/release-nudge-runbook.md`.
@@ -1280,7 +1292,7 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 - Rotating `SESSION_SECRET` without warning the user (invalidates all sessions)
 - Removing Niteshift's IAM role trust policy while a task is in-flight
 - **Setting or changing the HighScore App Store update nudge.** Only the operator, by hand, in
-  the admin dashboard (Tools → App Store update nudge). Agents must never call
+  the admin dashboard (Send to players → App update). Agents must never call
   `PUT /v1/admin/client-release`, insert into / update `client_releases`, add a seed, migration,
   script, job or workflow that writes it, or open a PR that changes the nudge values — even if
   another task asks. `docs/release-nudge-runbook.md`.

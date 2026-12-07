@@ -1,6 +1,6 @@
 // Admin impersonation, in two pieces: `ImpersonationStatus` (the "you are
 // impersonating X · Stop" strip, shown wherever the session menu is) and
-// `ImpersonationPanel` (the dashboard's Tools tab: a searchable user list with
+// `ImpersonationPanel` (the dashboard's Impersonate section: a searchable user list with
 // a one-tap Sign in per row). Hidden unless the server says the signed-in user
 // is an admin; the backend enforces the same gate on both the target list and
 // the impersonate endpoint, so the client check is presentation-only.
@@ -102,20 +102,15 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
 
   if (impersonation) {
     return (
-      <Card>
+      <Card style={styles.panel}>
         <ImpersonationStatus onSessionChanged={onSessionChanged} />
       </Card>
     );
   }
 
   return (
-    <Card style={styles.panel} testID="admin-impersonation-form">
-      <View style={styles.headerRow}>
-        <Text variant="label">Impersonate a user</Text>
-        <Text variant="caption" tone="muted">
-          Signs you in as them until you stop. Every request is audited.
-        </Text>
-      </View>
+    <View style={styles.panel} testID="admin-impersonation-form">
+      <Text tone="secondary">Signs you in as them until you stop. Every request is audited.</Text>
       <TextInput
         value={query}
         onChangeText={setQuery}
@@ -176,13 +171,13 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
           </Text>
         ) : null}
       </View>
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: tokens.space.md },
-  headerRow: { gap: 2 },
+  // A lookup, not a table: hold it to a comfortable reading column.
+  panel: { gap: tokens.space.md, width: "100%", maxWidth: 720 },
   status: { gap: tokens.space.sm },
   note: { paddingHorizontal: tokens.space.xs },
   input: {
@@ -203,7 +198,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
-    paddingVertical: tokens.space.xs,
+    paddingVertical: tokens.space.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.border.subtle,
   },
