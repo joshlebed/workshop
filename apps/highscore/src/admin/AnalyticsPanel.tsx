@@ -6,7 +6,7 @@
 // switching between them costs no request. The server is the gate (403 for
 // non-admins); the dashboard only mounts this for `user.isAdmin`.
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type {
@@ -61,6 +61,9 @@ export function useAdminAnalytics(range: AdminAnalyticsRange) {
     queryFn: () => fetchAdminAnalytics(token, CLIENT, range),
     enabled: Boolean(token),
     staleTime: 60_000,
+    // Changing the range keeps the charts on screen until the new ones
+    // arrive, instead of blanking the page (and, on Activation, the picker).
+    placeholderData: keepPreviousData,
   });
 }
 
