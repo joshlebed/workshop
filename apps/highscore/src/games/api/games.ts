@@ -202,25 +202,18 @@ export function setGameScoreSpec(
  * friends play it, ranked by friend count. `friendUserId` narrows to one friend
  * (the post-accept picker). `includeOwned` keeps games I already added in the
  * feed (tagged `inMyGames`) so the + sheet can show the full "what my friends
- * play" list; omit it for the addable-only feeds (post-accept picker,
- * friends-but-no-games empty state).
+ * play" list, and the post-accept picker can name the games both play; omit
+ * it for the addable-only friends-but-no-games empty state.
  */
 export function fetchGameDiscovery(
   token: string | null,
   options: {
     friendUserId?: string;
     includeOwned?: boolean;
-    /**
-     * Rank across these people instead of all friends — friends and
-     * friends-of-friends only (the post-accept picker: new friend + the
-     * mutuals just requested). Takes precedence over `friendUserId`.
-     */
-    userIds?: readonly string[];
   } = {},
 ): Promise<GameDiscoveryResponse> {
   const params = new URLSearchParams();
   if (options.friendUserId) params.set("friend", options.friendUserId);
-  if (options.userIds && options.userIds.length > 0) params.set("users", options.userIds.join(","));
   if (options.includeOwned) params.set("includeOwned", "1");
   const qs = params.toString();
   return apiRequest<GameDiscoveryResponse>({

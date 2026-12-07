@@ -1,11 +1,11 @@
 // Shared tail of both link flows — friend invite (`/friends/accept/:token`)
-// and play link (`/g/:token`). Once the friendship exists:
-//   1. The new friend's friends the viewer isn't connected to yet
+// and play link (`/g/:token`). Once the friendship exists, two steps, each
+// about the new friend only:
+//   1. Their friends the viewer isn't connected to yet
 //      (`GET /v1/friends/mutuals`, filtered to those this friend vouches
 //      for). Add = a directed request. Skipped when there are none.
-//   2. Games — which ones the two already share, then what could be added,
-//      grouped by who plays it (`GET /v1/games/discovery?users=…&includeOwned=1`
-//      across the new friend plus everyone just requested; `postAcceptGames`).
+//   2. Their games: which ones the two already share, and the rest to add
+//      (`GET /v1/games/discovery?friend=…&includeOwned=1`; `postAcceptGames`).
 // One component so the two links converge on the same onboarding; the
 // screens own only their own preview + accept step.
 
@@ -43,9 +43,6 @@ export function PostAcceptPicker({
   onDone: () => void;
 }) {
   const [step, setStep] = useState<"people" | "games">("people");
-  // People requested in this session — their games are offered below. A
-  // request can come back already accepted (they had asked first).
-  const [requested, setRequested] = useState<{ userId: string; pending: boolean }[]>([]);
 
   // The friendship just formed, so the mutuals feed is this friend's circle
   // (plus any older friends' circles, which `mutualsVia` filters out).
@@ -71,17 +68,11 @@ export function PostAcceptPicker({
         friend={friend}
         people={people}
         token={token}
-        requested={requested}
-        onRequested={(userId, pending) =>
-          setRequested((all) =>
-            all.some((r) => r.userId === userId) ? all : [...all, { userId, pending }],
-          )
-        }
         onContinue={() => setStep("games")}
       />
     );
   }
-  return <GamesStep friend={friend} token={token} requested={requested} onDone={onDone} />;
+  return <GamesStep friend={friend} token={token} onDone={onDone} />;
 }
 
 /**
@@ -93,21 +84,19 @@ function PeopleStep({
   friend,
   people,
   token,
-  requested,
-  onRequested,
   onContinue,
 }: {
   friend: Friend;
   people: MutualSummary[];
   token: string | null;
-  requested: { userId: string; pending: boolean }[];
-  onRequested: (userId: string, pending: boolean) => void;
   onContinue: () => void;
 }) {
   const queryClient = useQueryClient();
   const openProfile = useOpenProfile();
   const { showToast } = useToast();
   const [requesting, setRequesting] = useState<string[]>([]);
+  // A request can come back already accepted (they had asked first).
+  const [requested, setRequested] = useState<{ userId: string; pending: boolean }[]>([]);
   const name = friend.displayName?.trim() || "your friend";
 
   const request = useMutation({
@@ -115,7 +104,7 @@ function PeopleStep({
     onMutate: (userId) => setRequesting((ids) => [...ids, userId]),
     onSuccess: (data, userId) => {
       haptics.medium();
-      onRequested(userId, data.status !== "accepted");
+      setRequested((all) => [...all, { userId, pending: data.status !== "accepted" }]);
       void queryClient.invalidateQueries({ queryKey: queryKeys.friends.requests });
     },
     onError: (e) =>
@@ -200,37 +189,33 @@ function PeopleStep({
 }
 
 /**
- * Step 2 — the games the two already share, then the ones to add, grouped by
- * who plays them. Always skippable; every exit lands on the Games home.
+ * Step 2 — the games the two already share, then the friend's other games to
+ * add. Always skippable; every exit lands on the Games home.
  */
 function GamesStep({
   friend,
   token,
-  requested,
   onDone,
 }: {
   friend: Friend;
   token: string | null;
-  requested: { userId: string; pending: boolean }[];
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [adding, setAdding] = useState<string[]>([]);
   const [added, setAdded] = useState<string[]>([]);
-  const userIds = [friend.userId, ...requested.map((r) => r.userId)];
 
   // Owned games included: the ones both play are the point of the friendship,
   // and without them "you have all their games" is indistinguishable from
   // "they have none".
   const discoveryQuery = useQuery({
-    queryKey: [...queryKeys.games.discoveryAcross(userIds), "owned"],
-    queryFn: () => fetchGameDiscovery(token, { userIds, includeOwned: true }),
+    queryKey: [...queryKeys.games.discovery(friend.userId), "owned"],
+    queryFn: () => fetchGameDiscovery(token, { friendUserId: friend.userId, includeOwned: true }),
   });
-  const { caption, sections, addable } = postAcceptGames({
-    friend,
+  const { caption, label, addable } = postAcceptGames({
+    friendName: friend.displayName,
     games: discoveryQuery.data?.games ?? [],
-    pendingIds: requested.filter((r) => r.pending).map((r) => r.userId),
   });
 
   const markAdded = (id: string) => setAdded((ids) => (ids.includes(id) ? ids : [...ids, id]));
@@ -346,31 +331,26 @@ function GamesStep({
         )
       }
     >
-      {sections.map((section) => (
-        <View key={section.key} testID={`friend-accept-section-${section.key}`}>
+      {label ? (
+        <View>
           <Text variant="heading" accessibilityRole="header" {...SECTION_HEADING_LEVEL}>
-            {section.label}
+            {label}
           </Text>
-          {section.note ? (
-            <Text variant="caption" tone="muted">
-              {section.note}
-            </Text>
-          ) : null}
           <FriendGameSuggestions
-            games={section.games}
+            games={addable}
             addingGameIds={adding}
             addedGameIds={added}
             onAdd={(g) => addOne.mutate(g)}
-            hideFriendLine={!section.showPlayers}
+            hideFriendLine
             testIDPrefix="friend-accept-suggestion"
           />
         </View>
-      ))}
+      ) : null}
     </StepScreen>
   );
 }
 
-// react-native-web renders a bare header role as an <h1>; these sit under the
+// react-native-web renders a bare header role as an <h1>; this sits under the
 // page title.
 const SECTION_HEADING_LEVEL = Platform.OS === "web" ? { "aria-level": 2 } : {};
 

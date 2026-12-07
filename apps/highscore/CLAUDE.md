@@ -61,18 +61,16 @@ accept card whose "Add" sends `POST /v1/friends/requests` with `via: <play token
 forms the edge at once (see apps/backend/CLAUDE.md). Both then render the shared
 `friendAccept/PostAcceptPicker.tsx`, two steps: **the new friend's friends** (from
 `GET /v1/friends/mutuals`, filtered by `mutualsVia`; Add = directed request, skipped when
-empty; never call them "people you both know", the viewer may know none of them) then **games** ranked across the new friend plus everyone just requested
-(`GET /v1/games/discovery?users=…`; the single-friend `?friend=` form when nobody was
-requested, which is the only form that reports `friendGameCount`), one-tap add / Add all, then
+empty; never call them "people you both know", the viewer may know none of them) then **the new friend's games** (`GET /v1/games/discovery?friend=…&includeOwned=1`), one-tap add / Add all, then
 hand off to home. The frames are in `friendAccept/layout.tsx`: one `Card` for a one-decision
 screen (`InvitePreview`, `LinkMessage`), a ruled page with a pinned footer for a step
 (`StepScreen`). The footer's glowing button is the step's forward action (Add all, Continue,
-Done) and Skip is quiet, never the reverse. The games step is laid out by
-`postAcceptGames` (`src/games/lib/`) from the `includeOwned` feed: a "You both play …" line
-(the games where the two now see each other), then addable games grouped by who plays them —
-the new friend's, then games only the people just requested play, with a note that those
-scores wait on the request. Never list a game under the new friend's name unless they play it:
-the feed spans everyone requested, and the friend can supply none of the addable rows. A play-link recipient never lands on a pending request anymore; the profile route keeps
+Done) and Skip is quiet, never the reverse. Both steps are about the new friend
+only, on purpose: an earlier version also offered the games of people just requested on the
+first step, which put a stranger's games under the new friend's name and needed a "scores once
+they accept" caveat. The games step (`postAcceptGames`, `src/games/lib/`) has three outcomes:
+games of theirs to add (under "You both play …" when some are shared), nothing to add because
+you share them all, or the friend has no games. A play-link recipient never lands on a pending request anymore; the profile route keeps
 its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 
 HighScore has no Workshop-style `/share` chooser — there is nothing to choose between, so
