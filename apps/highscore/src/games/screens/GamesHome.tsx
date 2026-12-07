@@ -434,6 +434,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           scoreUnit: mg.game.scoreUnit ?? null,
           ...(entry.adjusted ? { adjusted: true } : {}),
           ...(scoreLine ? { picked: scoreLine } : {}),
+          ...(entry.note ? { note: entry.note } : {}),
           // Only the poster sees "Fix score", and only on a score nothing read.
           ...(teachAvailable && entry.userId === user?.id && entry.parseStatus === "failed"
             ? {

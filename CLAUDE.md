@@ -485,6 +485,17 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   receives nothing. Like every push path it goes through `sendExpoPushMessages`, which keeps
   local-stage delivery on loopback and omits device tokens. `game_nudges` is in `actionRows`.
 
+- **A score can carry the player's own note ("no hints", "played together") — context, never
+  part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,
+  one line, NULL = none; CHECK in migration 0070) is written only by
+  `PUT /v1/games/:id/scores/:periodKey/note` (own row only, 404 without a score, content filter,
+  hidden characters out). It never touches `score_value`, rank or `updated_at`, the two score
+  upserts leave it alone (a re-post keeps it), and clearing the score deletes it. It rides on
+  every `GameStandingsEntry` (`loadStandingsByGame`) and on `GameScore`, and a score report
+  snapshots it. HighScore: one root `ScoreNoteProvider` sheet (`useOpenScoreNote`), opened from
+  the board's own row and from the "Add note" action on the post toast; home rows show it on one
+  line. **If you add a write path that upserts `game_scores`, don't put `note` in its `set`.**
+
 - **Head to head (`/friends/:userId/versus` in HighScore) is one endpoint and one rule set.**
   `GET /v1/friends/users/:userId/head-to-head?range=7|30|all&today=<viewer's local date>`
   (`apps/backend/src/lib/headToHead.ts`) is friends-only (everyone else, a block included, gets

@@ -130,6 +130,7 @@ export async function loadStandingsByGame(
       displayName: users.displayName,
       scoreSource: gameScores.scoreSource,
       pickAdjusted: gameScores.pickAdjusted,
+      note: gameScores.note,
     })
     .from(gameScores)
     .leftJoin(users, eq(users.id, gameScores.userId))
@@ -153,6 +154,7 @@ export async function loadStandingsByGame(
       rank: null,
       updatedAt: toIsoOrNull(r.updatedAt),
       reactions: [],
+      note: r.note,
       ...(teachOn ? scorePickFields(r) : {}),
     });
     byGame.set(r.gameId, entries);

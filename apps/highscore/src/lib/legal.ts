@@ -60,7 +60,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "What HighScore stores",
     bullets: [
       "Account identifiers — your email address, display name, user ID, and an optional profile picture.",
-      "Game scores and submissions — the results you post, the game and day they belong to, and the text you pasted to create them. Posting a score uploads it to HighScore's server and shows it, with your name and photo, to the friends you've added — that's the whole point of the leaderboard, and the sign-in screen says so before you start.",
+      "Game scores and submissions — the results you post, the game and day they belong to, the text you pasted to create them, and any note you add to one. Posting a score uploads it to HighScore's server and shows it, with your name and photo, to the friends you've added — that's the whole point of the leaderboard, and the sign-in screen says so before you start.",
       "Friend relationships and invites — who you're connected to, plus pending requests and the invite links you create.",
       "Reactions, pokes and share links — the reactions you leave on scores, the pokes you send friends (who, which game, which day), and the short links minted when you share.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
@@ -116,7 +116,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     heading: "No tolerance for objectionable content or abusive users",
     body: [
       "Your display name, profile photo and the results you post are seen by other people. There is zero tolerance for hateful, harassing, threatening, sexually explicit or otherwise objectionable content, and zero tolerance for users who abuse others.",
-      "HighScore filters names and score posts for slurs and abusive language at the moment they're saved, and rejects ones that don't pass. Anything the filter misses can be reported.",
+      "HighScore filters names, score posts and score notes for slurs and abusive language at the moment they're saved, and rejects ones that don't pass. Anything the filter misses can be reported.",
     ],
   },
   {

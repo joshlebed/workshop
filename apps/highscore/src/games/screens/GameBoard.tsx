@@ -26,6 +26,7 @@ import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Avatar,
   Button,
+  bodyType,
   EmptyState,
   PixelIcon,
   Screen,
@@ -46,6 +47,7 @@ import {
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { useOpenScoreNote } from "../components/ScoreNoteProvider";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { askScoreDirection } from "../lib/askScoreDirection";
@@ -94,6 +96,7 @@ export default function GameBoard() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const notifyPosted = usePostedScoreNotice();
+  const openNote = useOpenScoreNote();
 
   const { today, viewDate: date, setViewDate } = useViewDay();
   // The selected day lives in the shared view-day state (state/viewDay.tsx),
@@ -623,6 +626,14 @@ export default function GameBoard() {
                         setDraft(entry.scoreRaw ?? "");
                         setEditingScore(true);
                       }}
+                      onEditNote={() =>
+                        openNote({
+                          gameId: game.id,
+                          periodKey: date,
+                          note: entry.note ?? null,
+                          gameTitle: game.title,
+                        })
+                      }
                     />
                   );
                 }
@@ -709,6 +720,8 @@ interface EntryRowProps {
   isMe: boolean;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
+  /** My row only: add or edit my note on this score. */
+  onEditNote?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
   onReport?: () => void;
   /** Tap the avatar or name → that player's profile. */
@@ -725,6 +738,7 @@ function EntryRow({
   teachAvailable,
   isMe,
   onEdit,
+  onEditNote,
   onReport,
   onPressPlayer,
   nudge = "hidden",
@@ -837,6 +851,36 @@ function EntryRow({
               >
                 {entry.scoreRaw}
               </Text>
+            ) : null}
+            {/* The player's note: context, never part of the score. Mine is
+                one tap to edit; with none, mine offers to add one. */}
+            {entry.note ? (
+              <Pressable
+                accessibilityRole={onEditNote ? "button" : undefined}
+                accessibilityLabel={onEditNote ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+                accessibilityHint={onEditNote ? "Edit your note" : undefined}
+                onPress={onEditNote}
+                disabled={!onEditNote}
+                hitSlop={6}
+                style={styles.noteRow}
+                testID={`game-board-note-${entry.userId}`}
+              >
+                <PixelIcon name="message" size={16} color={tokens.text.muted} />
+                <Text style={styles.noteText}>{entry.note}</Text>
+              </Pressable>
+            ) : onEditNote ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={onEditNote}
+                hitSlop={6}
+                style={styles.noteRow}
+                testID="game-board-add-note"
+              >
+                <PixelIcon name="message" size={16} color={tokens.text.muted} />
+                <Text variant="caption" tone="muted">
+                  Add a note
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         </View>
@@ -1181,6 +1225,20 @@ const styles = StyleSheet.create({
   scoreTextMuted: {
     color: tokens.text.muted,
     fontStyle: "italic",
+  },
+  noteRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    alignSelf: "flex-start",
+    gap: tokens.space.xs,
+    marginTop: tokens.space.xs,
+  },
+  noteText: {
+    ...bodyType(),
+    flexShrink: 1,
+    fontSize: tokens.font.size.sm,
+    lineHeight: 16,
+    color: tokens.text.secondary,
   },
   pasteInput: {
     minHeight: 110,

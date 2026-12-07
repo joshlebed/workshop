@@ -62,6 +62,8 @@ export interface StandingsRow {
   adjusted?: boolean;
   /** "Score: 80" / "Didn't finish" when the score is the player's own pick. */
   picked?: string;
+  /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
+  note?: string | null;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
 }
@@ -297,19 +299,36 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
           testID={`game-card-avatar-${row.userId}`}
         />
         <View
-          style={styles.playerBody}
-          accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}`}
+          style={styles.playerBodyStack}
+          accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
+            row.note ? `. Note: ${row.note}` : ""
+          }`}
         >
-          <Text
-            style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
-            testID={`game-card-score-${row.userId}`}
-          >
-            {row.body ?? "Played"}
-          </Text>
-          {row.picked || row.adjusted ? (
-            <Text style={styles.adjusted} testID={`game-card-adjusted-${row.userId}`}>
-              {[row.picked, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ")}
+          <View style={styles.playerBody}>
+            <Text
+              style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
+              testID={`game-card-score-${row.userId}`}
+            >
+              {row.body ?? "Played"}
             </Text>
+            {row.picked || row.adjusted ? (
+              <Text style={styles.adjusted} testID={`game-card-adjusted-${row.userId}`}>
+                {[row.picked, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ")}
+              </Text>
+            ) : null}
+          </View>
+          {/* One line here; the board shows it whole. */}
+          {row.note ? (
+            <View style={styles.noteLine}>
+              <PixelIcon name="message" size={16} color={tokens.text.muted} />
+              <Text
+                style={styles.noteText}
+                numberOfLines={1}
+                testID={`game-card-note-${row.userId}`}
+              >
+                {row.note}
+              </Text>
+            </View>
           ) : null}
         </View>
       </View>
@@ -484,12 +503,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
+  playerBodyStack: { flex: 1, minWidth: 0, gap: 2 },
   playerBody: {
-    flex: 1,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
+  },
+  noteLine: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
+  noteText: {
+    ...bodyType(),
+    flexShrink: 1,
+    fontSize: tokens.font.size.xs,
+    color: tokens.text.secondary,
   },
   // The parsed score rides to the right of the share text on the same line,
   // boxed so the number reads at a glance; the share text flexes to fill.

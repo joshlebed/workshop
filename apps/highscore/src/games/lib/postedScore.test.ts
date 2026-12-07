@@ -125,4 +125,17 @@ describe("applyPostedScore", () => {
     const entry = out?.games[0]?.standings.entries[0];
     expect(entry && "parseStatus" in entry).toBe(false);
   });
+
+  it("keeps the viewer's note through a re-post, and takes the server's when it sends one", () => {
+    const mine = { ...friend, userId: "me", note: "no hints" };
+    const data = list([myGame("g1", [mine])]);
+    // An older server sends no `note`: the cached one stays.
+    expect(applyPostedScore(data, score(), viewer)?.games[0]?.standings.entries[0]?.note).toBe(
+      "no hints",
+    );
+    expect(
+      applyPostedScore(data, score({ note: "together" }), viewer)?.games[0]?.standings.entries[0]
+        ?.note,
+    ).toBe("together");
+  });
 });
