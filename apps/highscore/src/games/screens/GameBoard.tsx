@@ -26,7 +26,6 @@ import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Avatar,
   Button,
-  bodyType,
   EmptyState,
   PixelIcon,
   Screen,
@@ -46,6 +45,7 @@ import {
 } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
+import { AddNoteBubble, NoteBubble } from "../components/NoteBubble";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { useOpenScoreNote } from "../components/ScoreNoteProvider";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -631,7 +631,6 @@ export default function GameBoard() {
                           gameId: game.id,
                           periodKey: date,
                           note: entry.note ?? null,
-                          gameTitle: game.title,
                         })
                       }
                     />
@@ -759,179 +758,173 @@ function EntryRow({
   return (
     <View style={styles.entry} testID={`game-board-row-${entry.userId}`}>
       <Pressable
-        style={[styles.entryLine, isMe && styles.entryLineMe]}
+        style={[styles.entryBox, isMe && styles.entryLineMe]}
         onLongPress={onReport}
-        disabled={!onReport}
+        // Not `disabled` on my own row: on web that marks every control
+        // inside (edit, the note) as disabled to assistive tech.
+        focusable={Boolean(onReport)}
         accessibilityHint={onReport ? "Long-press to report this score" : undefined}
         testID={`game-board-score-row-${entry.userId}`}
       >
-        <View style={styles.entryMain}>
-          {/* Rank · avatar · "Name · 3h ago" on one centred line… */}
-          <View style={styles.entryHead}>
-            <View style={styles.rankSlot}>
-              <Text
-                style={
-                  entry.rank == null
-                    ? styles.rankDot
-                    : [styles.rankText, entry.rank === 1 && styles.rankTextTop1]
-                }
-              >
-                {entry.rank ?? "·"}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`View ${name}'s profile`}
-              onPress={openPlayer}
-              disabled={!openPlayer}
-              hitSlop={4}
-              style={({ pressed }) => [styles.entryAvatar, pressed && styles.entryIdentityPressed]}
-              testID={`game-board-player-${entry.userId}`}
-            >
-              <Avatar
-                name={entry.displayName}
-                imageUrl={userAvatarImageUrl(entry.userId, entry.avatarVersion)}
-                size="sm"
-              />
-            </Pressable>
-            <View style={styles.entryHeadName}>
+        <View style={styles.entryLine}>
+          <View style={styles.entryMain}>
+            {/* Rank · avatar · "Name · 3h ago" on one centred line… */}
+            <View style={styles.entryHead}>
+              <View style={styles.rankSlot}>
+                <Text
+                  style={
+                    entry.rank == null
+                      ? styles.rankDot
+                      : [styles.rankText, entry.rank === 1 && styles.rankTextTop1]
+                  }
+                >
+                  {entry.rank ?? "·"}
+                </Text>
+              </View>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`View ${name}'s profile`}
                 onPress={openPlayer}
                 disabled={!openPlayer}
+                hitSlop={4}
                 style={({ pressed }) => [
-                  styles.entryNamePress,
+                  styles.entryAvatar,
                   pressed && styles.entryIdentityPressed,
                 ]}
+                testID={`game-board-player-${entry.userId}`}
               >
-                <Text variant="label" style={styles.entryName} numberOfLines={1}>
-                  {name}
-                </Text>
+                <Avatar
+                  name={entry.displayName}
+                  imageUrl={userAvatarImageUrl(entry.userId, entry.avatarVersion)}
+                  size="sm"
+                />
               </Pressable>
-              {entry.updatedAt ? (
-                <Text variant="caption" tone="muted" numberOfLines={1} style={styles.entryAgo}>
-                  · {formatRelative(entry.updatedAt)}
+              <View style={styles.entryHeadName}>
+                <Pressable
+                  onPress={openPlayer}
+                  disabled={!openPlayer}
+                  style={({ pressed }) => [
+                    styles.entryNamePress,
+                    pressed && styles.entryIdentityPressed,
+                  ]}
+                >
+                  <Text variant="label" style={styles.entryName} numberOfLines={1}>
+                    {name}
+                  </Text>
+                </Pressable>
+                {entry.updatedAt ? (
+                  <Text variant="caption" tone="muted" numberOfLines={1} style={styles.entryAgo}>
+                    · {formatRelative(entry.updatedAt)}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            {/* …then the share text, indented under the name. */}
+            <View style={styles.entryBody}>
+              <Text
+                style={[styles.scoreText, body ? null : styles.scoreTextMuted]}
+                testID={`game-board-score-${entry.userId}`}
+              >
+                {body ?? "Played"}
+              </Text>
+              {/* A picked score is not necessarily legible in the text above, so
+                say what counts — and flag it while the parser reads otherwise. */}
+              {picked ? (
+                <View style={styles.pickedRow}>
+                  <Text variant="caption" tone="muted" testID={`game-board-picked-${entry.userId}`}>
+                    {picked}
+                  </Text>
+                  {entry.adjusted ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Adjusted score. Show the original text"
+                      onPress={() => setShowOriginal((shown) => !shown)}
+                      hitSlop={8}
+                      testID={`game-board-adjusted-${entry.userId}`}
+                    >
+                      <Text variant="caption" tone="muted" style={styles.adjustedLabel}>
+                        adjusted
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              {entry.adjusted && showOriginal ? (
+                <Text
+                  style={[styles.scoreText, styles.scoreTextMuted]}
+                  testID={`game-board-original-${entry.userId}`}
+                >
+                  {entry.scoreRaw}
                 </Text>
               ) : null}
             </View>
           </View>
-          {/* …then the share text, indented under the name. */}
-          <View style={styles.entryBody}>
-            <Text
-              style={[styles.scoreText, body ? null : styles.scoreTextMuted]}
-              testID={`game-board-score-${entry.userId}`}
+          {onEdit ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit your score"
+              onPress={onEdit}
+              testID="game-board-edit-score"
+              hitSlop={8}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.editBtn,
+                (pressed || hovered) && styles.editBtnHover,
+              ]}
             >
-              {body ?? "Played"}
-            </Text>
-            {/* A picked score is not necessarily legible in the text above, so
-                say what counts — and flag it while the parser reads otherwise. */}
-            {picked ? (
-              <View style={styles.pickedRow}>
-                <Text variant="caption" tone="muted" testID={`game-board-picked-${entry.userId}`}>
-                  {picked}
-                </Text>
-                {entry.adjusted ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Adjusted score. Show the original text"
-                    onPress={() => setShowOriginal((shown) => !shown)}
-                    hitSlop={8}
-                    testID={`game-board-adjusted-${entry.userId}`}
-                  >
-                    <Text variant="caption" tone="muted" style={styles.adjustedLabel}>
-                      adjusted
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-            {entry.adjusted && showOriginal ? (
-              <Text
-                style={[styles.scoreText, styles.scoreTextMuted]}
-                testID={`game-board-original-${entry.userId}`}
-              >
-                {entry.scoreRaw}
-              </Text>
-            ) : null}
-            {/* The player's note: context, never part of the score. Mine is
-                one tap to edit; with none, mine offers to add one. */}
-            {entry.note ? (
-              <Pressable
-                accessibilityRole={onEditNote ? "button" : undefined}
-                accessibilityLabel={onEditNote ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
-                accessibilityHint={onEditNote ? "Edit your note" : undefined}
-                onPress={onEditNote}
-                disabled={!onEditNote}
-                hitSlop={6}
-                style={styles.noteRow}
-                testID={`game-board-note-${entry.userId}`}
-              >
-                <PixelIcon name="message" size={16} color={tokens.text.muted} />
-                <Text style={styles.noteText}>{entry.note}</Text>
-              </Pressable>
-            ) : onEditNote ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={onEditNote}
-                hitSlop={6}
-                style={styles.noteRow}
-                testID="game-board-add-note"
-              >
-                <PixelIcon name="message" size={16} color={tokens.text.muted} />
-                <Text variant="caption" tone="muted">
-                  Add a note
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-        {onEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit your score"
-            onPress={onEdit}
-            testID="game-board-edit-score"
-            hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-              styles.editBtn,
-              (pressed || hovered) && styles.editBtnHover,
-            ]}
-          >
-            <PixelIcon name="pencil" size={24} color={tokens.text.secondary} />
-          </Pressable>
-        ) : null}
-        {/* Nudge (a "poke"): a quiet pointing hand beside the score, sized like the edit pencil. It
+              <PixelIcon name="pencil" size={24} color={tokens.text.secondary} />
+            </Pressable>
+          ) : null}
+          {/* Nudge (a "poke"): a quiet pointing hand beside the score, sized like the edit pencil. It
             lights up once sent; with none left it still takes a tap, which
             toasts that the day's allowance is used up. */}
-        {nudge !== "hidden" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={nudge === "sent" ? `Poked ${name}` : `Poke ${name}`}
-            aria-disabled={nudge === "sent" || nudgePending}
-            onPress={onNudge}
-            disabled={nudge === "sent" || nudgePending}
-            testID={`game-board-nudge-${entry.userId}`}
-            hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-              styles.editBtn,
-              nudge !== "sent" && (pressed || hovered) && styles.editBtnHover,
-            ]}
-          >
-            {nudgePending ? (
-              <ActivityIndicator size="small" color={tokens.text.secondary} />
-            ) : (
-              <PixelIcon
-                name="poke"
-                size={24}
-                color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
-              />
-            )}
-          </Pressable>
-        ) : null}
-        {scoreValue !== null ? (
-          <View style={styles.scoreBox} testID={`game-board-value-${entry.userId}`}>
-            <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, game.scoreUnit)}</Text>
-          </View>
-        ) : null}
+          {nudge !== "hidden" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={nudge === "sent" ? `Poked ${name}` : `Poke ${name}`}
+              aria-disabled={nudge === "sent" || nudgePending}
+              onPress={onNudge}
+              disabled={nudge === "sent" || nudgePending}
+              testID={`game-board-nudge-${entry.userId}`}
+              hitSlop={8}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.editBtn,
+                nudge !== "sent" && (pressed || hovered) && styles.editBtnHover,
+              ]}
+            >
+              {nudgePending ? (
+                <ActivityIndicator size="small" color={tokens.text.secondary} />
+              ) : (
+                <PixelIcon
+                  name="poke"
+                  size={24}
+                  color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
+                />
+              )}
+            </Pressable>
+          ) : null}
+          {scoreValue !== null ? (
+            <View style={styles.scoreBox} testID={`game-board-value-${entry.userId}`}>
+              <Text style={styles.scoreBoxText}>
+                {formatScoreValue(scoreValue, game.scoreUnit)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {/* Below the whole row, so the score box stays level with the share text. */}
+        <View style={styles.noteSlot}>
+          {/* The player's note: context, never part of the score. Mine is
+              one tap to edit; with none, mine invites one. */}
+          {entry.note ? (
+            <NoteBubble
+              note={entry.note}
+              onPress={onEditNote}
+              accessibilityLabel={onEditNote ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+              testID={`game-board-note-${entry.userId}`}
+            />
+          ) : onEditNote ? (
+            <AddNoteBubble onPress={onEditNote} testID="game-board-add-note" />
+          ) : null}
+        </View>
       </Pressable>
     </View>
   );
@@ -1156,15 +1149,19 @@ const styles = StyleSheet.create({
   // Rows mirror the home card's standings: rank · avatar · name/time over the
   // share text · boxed parsed score. No rules between rows.
   entry: { gap: tokens.space.xs, paddingVertical: tokens.space.xs },
-  entryLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
+  entryBox: {
     paddingVertical: 4,
     paddingHorizontal: tokens.space.xs,
     marginHorizontal: -tokens.space.xs,
     borderRadius: tokens.radius.sm,
   },
+  entryLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  // Under the share text: rank slot + gap, like `entryBody`.
+  noteSlot: { paddingLeft: 20 + tokens.space.sm },
   entryLineMe: { backgroundColor: tokens.accent.muted },
   entryAvatar: { borderRadius: tokens.radius.sm },
   // The paste composer (my slot before I've posted, or while editing).
@@ -1225,20 +1222,6 @@ const styles = StyleSheet.create({
   scoreTextMuted: {
     color: tokens.text.muted,
     fontStyle: "italic",
-  },
-  noteRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    alignSelf: "flex-start",
-    gap: tokens.space.xs,
-    marginTop: tokens.space.xs,
-  },
-  noteText: {
-    ...bodyType(),
-    flexShrink: 1,
-    fontSize: tokens.font.size.sm,
-    lineHeight: 16,
-    color: tokens.text.secondary,
   },
   pasteInput: {
     minHeight: 110,

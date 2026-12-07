@@ -38,6 +38,7 @@ import {
   tokens,
   uiType,
 } from "../../theme";
+import { NoteBubble } from "./NoteBubble";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
@@ -287,24 +288,24 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
   // label so screen readers still announce who's who.
   return (
     <View
-      style={[styles.playerRow, isMe && styles.playerRowMe]}
+      style={[styles.playerRowBox, isMe && styles.playerRowMe]}
       testID={`game-card-row-${row.userId}`}
     >
-      <View style={styles.playerLine}>
-        <RankMark rank={row.rank} />
-        <Avatar
-          name={row.displayName}
-          imageUrl={row.avatarUrl}
-          size="sm"
-          testID={`game-card-avatar-${row.userId}`}
-        />
-        <View
-          style={styles.playerBodyStack}
-          accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
-            row.note ? `. Note: ${row.note}` : ""
-          }`}
-        >
-          <View style={styles.playerBody}>
+      <View style={styles.playerRow}>
+        <View style={styles.playerLine}>
+          <RankMark rank={row.rank} />
+          <Avatar
+            name={row.displayName}
+            imageUrl={row.avatarUrl}
+            size="sm"
+            testID={`game-card-avatar-${row.userId}`}
+          />
+          <View
+            style={styles.playerBody}
+            accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
+              row.note ? `. Note: ${row.note}` : ""
+            }`}
+          >
             <Text
               style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
               testID={`game-card-score-${row.userId}`}
@@ -317,35 +318,28 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
               </Text>
             ) : null}
           </View>
-          {/* One line here; the board shows it whole. */}
-          {row.note ? (
-            <View style={styles.noteLine}>
-              <PixelIcon name="message" size={16} color={tokens.text.muted} />
-              <Text
-                style={styles.noteText}
-                numberOfLines={1}
-                testID={`game-card-note-${row.userId}`}
-              >
-                {row.note}
-              </Text>
-            </View>
-          ) : null}
         </View>
+        {row.onFix ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={row.onFix}
+            hitSlop={8}
+            style={styles.fixLink}
+            testID={`game-card-fix-${row.userId}`}
+          >
+            <Text style={styles.fixLinkText}>Fix score</Text>
+          </Pressable>
+        ) : null}
+        {scoreValue !== null ? (
+          <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
+            <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
+          </View>
+        ) : null}
       </View>
-      {row.onFix ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={row.onFix}
-          hitSlop={8}
-          style={styles.fixLink}
-          testID={`game-card-fix-${row.userId}`}
-        >
-          <Text style={styles.fixLinkText}>Fix score</Text>
-        </Pressable>
-      ) : null}
-      {scoreValue !== null ? (
-        <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
-          <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
+      {/* Under the share text, one line; the board shows it whole. */}
+      {row.note ? (
+        <View style={styles.noteSlot}>
+          <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
         </View>
       ) : null}
     </View>
@@ -487,15 +481,18 @@ const styles = StyleSheet.create({
   },
   playBtnHover: { opacity: 0.7 },
   standings: { gap: tokens.space.sm },
-  playerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
+  playerRowBox: {
     paddingVertical: 4,
     paddingHorizontal: tokens.space.xs,
     marginHorizontal: -tokens.space.xs,
     borderRadius: tokens.radius.sm,
   },
+  playerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  noteSlot: { paddingLeft: SCORE_INDENT, paddingRight: tokens.space.xs },
   playerLine: {
     flex: 1,
     minWidth: 0,
@@ -503,19 +500,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
-  playerBodyStack: { flex: 1, minWidth: 0, gap: 2 },
   playerBody: {
+    flex: 1,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
-  },
-  noteLine: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
-  noteText: {
-    ...bodyType(),
-    flexShrink: 1,
-    fontSize: tokens.font.size.xs,
-    color: tokens.text.secondary,
   },
   // The parsed score rides to the right of the share text on the same line,
   // boxed so the number reads at a glance; the share text flexes to fill.

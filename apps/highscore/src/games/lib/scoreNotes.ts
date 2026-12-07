@@ -13,18 +13,23 @@ import type {
 } from "@workshop/shared/games";
 import { normalizeScoreNote, SCORE_NOTE_MAX_LENGTH, scoreNoteLength } from "@workshop/shared/games";
 
-/** One-tap starters under the box. Tapping one fills the box; it stays editable. */
+/**
+ * One-tap starters under the box. Tapping one fills the box (it stays
+ * editable); the emoji makes a note scannable on a busy board.
+ */
 export const SCORE_NOTE_SUGGESTIONS = [
-  "No hints",
-  "Played together",
-  "Lucky guess",
-  "I cheated",
+  "🙅 No hints",
+  "👯 Played together",
+  "🍀 Lucky guess",
+  "🫠 Rough one",
+  "🙈 I cheated",
 ] as const;
 
-export const SCORE_NOTE_PLACEHOLDER = "Add context: no hints, played together…";
-/** The one line under the title: what a note is for, and what it isn't. */
-export const SCORE_NOTE_CAPTION =
-  "Friends see it next to your score. It doesn't change your score.";
+export const SCORE_NOTE_PLACEHOLDER = "Played left-handed, no hints…";
+/** Under the box: what a note is for, and what it isn't. */
+export const SCORE_NOTE_CAPTION = "Shown with your score. Never changes your rank.";
+/** Replaces the caption while the draft is past the cap. */
+export const SCORE_NOTE_TOO_LONG = `Too long. Keep it to ${SCORE_NOTE_MAX_LENGTH} characters.`;
 
 /** The note the box would save: one line, trimmed. Empty = none. */
 export function draftScoreNote(draft: string): string | null {
@@ -39,11 +44,11 @@ export function canSaveScoreNote(draft: string, current: string | null | undefin
   return next !== (current ?? null);
 }
 
-/** "12 left" once the draft is near the cap; null until then. */
-export function scoreNoteCounter(draft: string): string | null {
-  const left = SCORE_NOTE_MAX_LENGTH - scoreNoteLength(normalizeScoreNote(draft));
-  if (left > 20) return null;
-  return left >= 0 ? `${left} left` : `${-left} too many`;
+/** "12/80" for a non-empty draft (null when empty); `over` once it no longer fits. */
+export function scoreNoteCounter(draft: string): { label: string; over: boolean } | null {
+  const length = scoreNoteLength(normalizeScoreNote(draft));
+  if (length === 0) return null;
+  return { label: `${length}/${SCORE_NOTE_MAX_LENGTH}`, over: length > SCORE_NOTE_MAX_LENGTH };
 }
 
 /** The toast after a save. */
@@ -55,7 +60,7 @@ export function scoreNoteSavedMessage(note: string | null, previous: string | nu
 /** A refused or failed save, in a few words. */
 export function scoreNoteErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);
-  if (code === "OBJECTIONABLE_CONTENT") return "That note can't be posted";
+  if (code === "OBJECTIONABLE_CONTENT") return "Notes can't include slurs or abuse";
   if (code === "TOO_LONG") return "That note is too long";
   if (error instanceof ApiError && error.status === 404) return "Post a score first";
   return "Couldn't save the note";

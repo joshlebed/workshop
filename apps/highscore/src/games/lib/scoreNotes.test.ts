@@ -20,7 +20,7 @@ describe("scoreNoteErrorMessage", () => {
     const refused = (code: string) =>
       new ApiError("VALIDATION", "x", 400, { code }) as unknown as Error;
     expect(scoreNoteErrorMessage(refused("OBJECTIONABLE_CONTENT"))).toBe(
-      "That note can't be posted",
+      "Notes can't include slurs or abuse",
     );
     expect(scoreNoteErrorMessage(refused("TOO_LONG"))).toBe("That note is too long");
     expect(scoreNoteErrorMessage(new ApiError("NOT_FOUND", "x", 404))).toBe("Post a score first");
@@ -63,10 +63,11 @@ describe("draftScoreNote / canSaveScoreNote", () => {
 });
 
 describe("scoreNoteCounter", () => {
-  it("stays quiet until the draft nears the cap", () => {
-    expect(scoreNoteCounter("no hints")).toBeNull();
-    expect(scoreNoteCounter("a".repeat(70))).toBe("10 left");
-    expect(scoreNoteCounter("a".repeat(82))).toBe("2 too many");
+  it("counts the cleaned draft against the cap", () => {
+    expect(scoreNoteCounter("  ")).toBeNull();
+    expect(scoreNoteCounter(" no  hints ")).toEqual({ label: "8/80", over: false });
+    expect(scoreNoteCounter("🙈 ok")).toEqual({ label: "4/80", over: false });
+    expect(scoreNoteCounter("a".repeat(82))).toEqual({ label: "82/80", over: true });
   });
 });
 

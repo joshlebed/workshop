@@ -493,8 +493,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   upserts leave it alone (a re-post keeps it), and clearing the score deletes it. It rides on
   every `GameStandingsEntry` (`loadStandingsByGame`) and on `GameScore`, and a score report
   snapshots it. HighScore: one root `ScoreNoteProvider` sheet (`useOpenScoreNote`), opened from
-  the board's own row and from the "Add note" action on the post toast; home rows show it on one
-  line. **If you add a write path that upserts `game_scores`, don't put `note` in its `set`.**
+  the board's own row and from the "Add note" action on the post toast. A note is always drawn by
+  `NoteBubble` (speech bubble under the share text: whole on the board, one line on home, and the
+  sheet's "Friends see" preview), never inline with the score. **If you add a write path that upserts `game_scores`, don't put `note` in its `set`.**
 
 - **Head to head (`/friends/:userId/versus` in HighScore) is one endpoint and one rule set.**
   `GET /v1/friends/users/:userId/head-to-head?range=7|30|all&today=<viewer's local date>`
