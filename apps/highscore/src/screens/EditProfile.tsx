@@ -199,6 +199,8 @@ export default function EditProfile() {
           ) : null}
         </View>
 
+        <AdminGroup />
+
         <Group title="Account">
           {user?.email ? <InfoRow label="Email" value={user.email} testID="profile-email" /> : null}
           <LinkRow
@@ -224,15 +226,14 @@ export default function EditProfile() {
 }
 
 /**
- * Everything that used to live in the profile menu sheet: help, legal, admin
- * and sign out, as quiet ruled rows under your profile. Rare actions, so one
- * extra scroll is fine; the daily surfaces (home, friends) never show them.
+ * Admins only (and an impersonated session, which needs its way back): the
+ * dashboard link sits above Account because the operator opens it daily.
+ * Everyone else gets nothing here.
  */
-function SettingsGroups() {
-  const { user, impersonation, signOut } = useAuth();
+function AdminGroup() {
+  const { user, impersonation } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const openFeedback = useOpenFeedback();
 
   // Impersonation swaps the whole session — drop every cached query so no
   // other user's data leaks across accounts, then land on home.
@@ -240,6 +241,31 @@ function SettingsGroups() {
     queryClient.clear();
     goBack("/");
   }, [queryClient]);
+
+  if (!user?.isAdmin && !impersonation) return null;
+  return (
+    <Group title="Admin">
+      {user?.isAdmin ? (
+        <LinkRow
+          label="Admin dashboard"
+          onPress={() => router.push("/admin")}
+          testID="open-admin"
+        />
+      ) : null}
+      <ImpersonationStatus onSessionChanged={onAuthSessionChanged} />
+    </Group>
+  );
+}
+
+/**
+ * Everything else that used to live in the profile menu sheet: help, legal
+ * and sign out, as quiet ruled rows under your profile. Rare actions, so one
+ * extra scroll is fine; the daily surfaces (home, friends) never show them.
+ */
+function SettingsGroups() {
+  const { signOut } = useAuth();
+  const router = useRouter();
+  const openFeedback = useOpenFeedback();
 
   return (
     <View style={styles.groupStack} testID="profile-settings">
@@ -261,18 +287,6 @@ function SettingsGroups() {
           testID="open-terms"
         />
       </Group>
-      {user?.isAdmin || impersonation ? (
-        <Group title="Admin">
-          {user?.isAdmin ? (
-            <LinkRow
-              label="Admin dashboard"
-              onPress={() => router.push("/admin")}
-              testID="open-admin"
-            />
-          ) : null}
-          <ImpersonationStatus onSessionChanged={onAuthSessionChanged} />
-        </Group>
-      ) : null}
       <View style={styles.signOutRow}>
         <Button
           label="Sign out"
