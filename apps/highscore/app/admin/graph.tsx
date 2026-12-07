@@ -1,4 +1,4 @@
-// Old deep link — the users web now lives on the Users tab of /admin.
+// Old deep link: the users web now lives in the Users section of /admin.
 import { Redirect } from "expo-router";
 
 export default function AdminGraphRedirect() {

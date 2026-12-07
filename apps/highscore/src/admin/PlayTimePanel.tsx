@@ -18,17 +18,11 @@ import type {
 } from "@workshop/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { fetchAdminPlayTime, fetchAdminPlayTimeDay } from "../api/admin";
 import { useAuth } from "../hooks/useAuth";
 import { Button, Card, Chip, IconButton, PixelIcon, Text, tokens } from "../theme";
+import { Explainer, useAdminContentWidth } from "./parts";
 
 const RANGES = [7, 30, 90] as const;
 type Range = (typeof RANGES)[number];
@@ -97,8 +91,7 @@ export function PlayTimePanel() {
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ player?: string; day?: string }>();
-  const { width } = useWindowDimensions();
-  const wide = width >= WIDE;
+  const wide = useAdminContentWidth() >= WIDE;
   const [range, setRange] = useState<Range>(30);
 
   const query = useQuery<AdminPlayTimeResponse>({
@@ -132,11 +125,11 @@ export function PlayTimePanel() {
           />
         ))}
       </View>
-      <Text variant="caption" tone="secondary">
-        Estimated from when scores were posted. Posts under {query.data?.sessionGapMinutes ?? 20}{" "}
-        min apart are one sitting; each post counts the time since the one before it. A sitting's
-        first post counts the game's own timer, or the median time players spend on that game.
-      </Text>
+      <Explainer
+        label="How this is estimated"
+        text={`Estimated from when scores were posted. Posts under ${query.data?.sessionGapMinutes ?? 20} min apart are one sitting; each post counts the time since the one before it. A sitting's first post counts the game's own timer, or the median time players spend on that game.`}
+        testID="admin-playtime-method"
+      />
 
       {query.isError ? (
         <Card>
