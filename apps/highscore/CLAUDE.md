@@ -67,9 +67,12 @@ requested, which is the only form that reports `friendGameCount`), one-tap add /
 hand off to home. The frames are in `friendAccept/layout.tsx`: one `Card` for a one-decision
 screen (`InvitePreview`, `LinkMessage`), a ruled page with a pinned footer for a step
 (`StepScreen`). The footer's glowing button is the step's forward action (Add all, Continue,
-Done) and Skip is quiet, never the reverse. The games caption comes from
-`postAcceptGamesCopy`, worded from the rows on screen: the feed omits games the viewer already
-has, so the new friend can supply none of them. A play-link recipient never lands on a pending request anymore; the profile route keeps
+Done) and Skip is quiet, never the reverse. The games step is laid out by
+`postAcceptGames` (`src/games/lib/`) from the `includeOwned` feed: a "You both play …" line
+(the games where the two now see each other), then addable games grouped by who plays them —
+the new friend's, then games only the people just requested play, with a note that those
+scores wait on the request. Never list a game under the new friend's name unless they play it:
+the feed spans everyone requested, and the friend can supply none of the addable rows. A play-link recipient never lands on a pending request anymore; the profile route keeps
 its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 
 HighScore has no Workshop-style `/share` chooser — there is nothing to choose between, so

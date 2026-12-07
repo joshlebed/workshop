@@ -3,8 +3,9 @@
 //   1. The new friend's friends the viewer isn't connected to yet
 //      (`GET /v1/friends/mutuals`, filtered to those this friend vouches
 //      for). Add = a directed request. Skipped when there are none.
-//   2. Games — ranked across the new friend plus everyone just requested
-//      (`GET /v1/games/discovery?users=…`), one-tap add / Add all.
+//   2. Games — which ones the two already share, then what could be added,
+//      grouped by who plays it (`GET /v1/games/discovery?users=…&includeOwned=1`
+//      across the new friend plus everyone just requested; `postAcceptGames`).
 // One component so the two links converge on the same onboarding; the
 // screens own only their own preview + accept step.
 
@@ -17,13 +18,13 @@ import type { MutualSummary } from "@workshop/shared/friends";
 import type { DiscoveryGame } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens, useToast } from "../../../theme";
 import { addGame, fetchGameDiscovery } from "../../api/games";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import { localDateKey } from "../../lib/gameDate";
 import { alsoFriendsWithLine, mutualsVia } from "../../lib/mutualsVia";
-import { postAcceptGamesCopy } from "../../lib/postAcceptGamesCopy";
+import { postAcceptGames } from "../../lib/postAcceptGames";
 import { FriendGameSuggestions } from "../games/FriendGameSuggestions";
 import { Centered, StepScreen } from "./layout";
 
@@ -42,8 +43,9 @@ export function PostAcceptPicker({
   onDone: () => void;
 }) {
   const [step, setStep] = useState<"people" | "games">("people");
-  // People requested in this session — they join the games ranking below.
-  const [requested, setRequested] = useState<string[]>([]);
+  // People requested in this session — their games are offered below. A
+  // request can come back already accepted (they had asked first).
+  const [requested, setRequested] = useState<{ userId: string; pending: boolean }[]>([]);
 
   // The friendship just formed, so the mutuals feed is this friend's circle
   // (plus any older friends' circles, which `mutualsVia` filters out).
@@ -70,7 +72,11 @@ export function PostAcceptPicker({
         people={people}
         token={token}
         requested={requested}
-        onRequested={(id) => setRequested((ids) => (ids.includes(id) ? ids : [...ids, id]))}
+        onRequested={(userId, pending) =>
+          setRequested((all) =>
+            all.some((r) => r.userId === userId) ? all : [...all, { userId, pending }],
+          )
+        }
         onContinue={() => setStep("games")}
       />
     );
@@ -80,7 +86,8 @@ export function PostAcceptPicker({
 
 /**
  * Step 1 — the new friend's friends. Each Add sends a directed request (they
- * still have to accept); the row then reads "Requested".
+ * still have to accept); the row then reads "Requested", or "Friends" when
+ * they had already asked.
  */
 function PeopleStep({
   friend,
@@ -93,8 +100,8 @@ function PeopleStep({
   friend: Friend;
   people: MutualSummary[];
   token: string | null;
-  requested: string[];
-  onRequested: (userId: string) => void;
+  requested: { userId: string; pending: boolean }[];
+  onRequested: (userId: string, pending: boolean) => void;
   onContinue: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -106,9 +113,9 @@ function PeopleStep({
   const request = useMutation({
     mutationFn: (userId: string) => sendFriendRequest(userId, token),
     onMutate: (userId) => setRequesting((ids) => [...ids, userId]),
-    onSuccess: (_data, userId) => {
+    onSuccess: (data, userId) => {
       haptics.medium();
-      onRequested(userId);
+      onRequested(userId, data.status !== "accepted");
       void queryClient.invalidateQueries({ queryKey: queryKeys.friends.requests });
     },
     onError: (e) =>
@@ -135,6 +142,7 @@ function PeopleStep({
           const personName = person.displayName?.trim() || "Someone";
           const busy = requesting.includes(person.userId);
           const line = alsoFriendsWithLine(person, friend.userId);
+          const sent = requested.find((r) => r.userId === person.userId);
           return (
             <View
               key={person.userId}
@@ -163,14 +171,14 @@ function PeopleStep({
                   ) : null}
                 </View>
               </Pressable>
-              {requested.includes(person.userId) ? (
+              {sent ? (
                 <Text
                   variant="label"
                   tone="muted"
                   style={styles.requested}
                   testID={`friend-accept-requested-${person.userId}`}
                 >
-                  Requested
+                  {sent.pending ? "Requested" : "Friends"}
                 </Text>
               ) : (
                 <Button
@@ -192,8 +200,8 @@ function PeopleStep({
 }
 
 /**
- * Step 2 — games to add, ranked across the new friend and everyone just
- * requested. Always skippable; every exit lands on the Games home.
+ * Step 2 — the games the two already share, then the ones to add, grouped by
+ * who plays them. Always skippable; every exit lands on the Games home.
  */
 function GamesStep({
   friend,
@@ -203,33 +211,27 @@ function GamesStep({
 }: {
   friend: Friend;
   token: string | null;
-  requested: string[];
+  requested: { userId: string; pending: boolean }[];
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [adding, setAdding] = useState<string[]>([]);
   const [added, setAdded] = useState<string[]>([]);
-  const name = friend.displayName?.trim() || "Your friend";
-  const across = requested.length > 0;
-  const userIds = [friend.userId, ...requested];
+  const userIds = [friend.userId, ...requested.map((r) => r.userId)];
 
+  // Owned games included: the ones both play are the point of the friendship,
+  // and without them "you have all their games" is indistinguishable from
+  // "they have none".
   const discoveryQuery = useQuery({
-    queryKey: across
-      ? queryKeys.games.discoveryAcross(userIds)
-      : queryKeys.games.discovery(friend.userId),
-    queryFn: () =>
-      fetchGameDiscovery(token, across ? { userIds } : { friendUserId: friend.userId }),
-    enabled: !!friend.userId,
+    queryKey: [...queryKeys.games.discoveryAcross(userIds), "owned"],
+    queryFn: () => fetchGameDiscovery(token, { userIds, includeOwned: true }),
   });
-  const games = discoveryQuery.data?.games ?? [];
-  // The feed omits games the viewer already has, so an empty list means either
-  // "they have no games" or "you have them all". Only the single-friend form
-  // reports `friendGameCount`, which tells the two apart.
-  const friendGameCount = discoveryQuery.data?.friendGameCount;
-  // Worded from the rows on screen, not from who was asked about: the new
-  // friend's games can all be ones the viewer already has.
-  const copy = postAcceptGamesCopy({ friend, games });
+  const { caption, sections, addable } = postAcceptGames({
+    friend,
+    games: discoveryQuery.data?.games ?? [],
+    pendingIds: requested.filter((r) => r.pending).map((r) => r.userId),
+  });
 
   const markAdded = (id: string) => setAdded((ids) => (ids.includes(id) ? ids : [...ids, id]));
   // Refresh only the home's My Games — this step's own list stays put so an
@@ -255,7 +257,7 @@ function GamesStep({
   // partway keeps what already went through.
   const addAll = useMutation({
     mutationFn: async () => {
-      const toAdd = games.filter((g) => !added.includes(g.game.id));
+      const toAdd = addable.filter((g) => !added.includes(g.game.id));
       setAdding(toAdd.map((g) => g.game.id));
       for (const g of toAdd) {
         await addGame(g.game.url, token);
@@ -271,7 +273,7 @@ function GamesStep({
     },
   });
 
-  const remaining = games.filter((g) => !added.includes(g.game.id)).length;
+  const remaining = addable.filter((g) => !added.includes(g.game.id)).length;
   const busy = addAll.isPending;
 
   if (discoveryQuery.isLoading) {
@@ -308,35 +310,26 @@ function GamesStep({
     );
   }
 
-  if (games.length === 0) {
-    return (
-      <StepScreen
-        friend={friend}
-        caption={
-          across
-            ? null
-            : friendGameCount === 0
-              ? `${name} hasn't added any games yet.`
-              : `You already have all of ${name}'s games.`
-        }
-        testID="friend-accept-picker"
-        footer={<Button label="Go to Games" onPress={onDone} testID="friend-accept-picker-done" />}
-      />
-    );
-  }
-
   return (
     <StepScreen
       friend={friend}
-      caption={copy.caption}
+      caption={caption}
       testID="friend-accept-picker"
       footer={
-        remaining === 0 ? (
+        addable.length === 0 ? (
+          <Button label="Go to Games" onPress={onDone} testID="friend-accept-picker-done" />
+        ) : remaining === 0 ? (
           <Button label="Done" onPress={onDone} testID="friend-accept-picker-done" />
         ) : (
           <>
             <Button
-              label={remaining === games.length ? "Add all" : `Add the other ${remaining}`}
+              label={
+                addable.length === 1
+                  ? "Add"
+                  : remaining === addable.length
+                    ? `Add all ${remaining}`
+                    : `Add the other ${remaining}`
+              }
               onPress={() => addAll.mutate()}
               loading={busy}
               disabled={busy}
@@ -353,17 +346,33 @@ function GamesStep({
         )
       }
     >
-      <FriendGameSuggestions
-        games={games}
-        addingGameIds={adding}
-        addedGameIds={added}
-        onAdd={(g) => addOne.mutate(g)}
-        hideFriendLine={copy.singlePlayer}
-        testIDPrefix="friend-accept-suggestion"
-      />
+      {sections.map((section) => (
+        <View key={section.key} testID={`friend-accept-section-${section.key}`}>
+          <Text variant="heading" accessibilityRole="header" {...SECTION_HEADING_LEVEL}>
+            {section.label}
+          </Text>
+          {section.note ? (
+            <Text variant="caption" tone="muted">
+              {section.note}
+            </Text>
+          ) : null}
+          <FriendGameSuggestions
+            games={section.games}
+            addingGameIds={adding}
+            addedGameIds={added}
+            onAdd={(g) => addOne.mutate(g)}
+            hideFriendLine={!section.showPlayers}
+            testIDPrefix="friend-accept-suggestion"
+          />
+        </View>
+      ))}
     </StepScreen>
   );
 }
+
+// react-native-web renders a bare header role as an <h1>; these sit under the
+// page title.
+const SECTION_HEADING_LEVEL = Platform.OS === "web" ? { "aria-level": 2 } : {};
 
 const styles = StyleSheet.create({
   loading: { paddingVertical: tokens.space.xl },
