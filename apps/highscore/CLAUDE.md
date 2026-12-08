@@ -46,6 +46,22 @@ The profile's Friends section reads `FriendProfileResponse.friends`: only accept
 
 HighScore friend lists use `games/components/FriendList` (shared request state) and `FriendRow` / `FriendAction` (presentation), including onboarding; incoming requests and the challenge picker reuse the row with their own actions. Names open profiles, Add sends a request and becomes Requested, and an incoming request offers Accept. Keep removal on individual profiles, not beside every friend; rows have no cards or navigation carets. Keep discovery rows stable after a send so onboarding does not disappear when its last suggestion is requested. The browser regression runs with `HIGHSCORE_E2E_URL=http://localhost:8083 pnpm exec playwright test highscore-friends` against the local backend.
 
+## Universal links claim the whole domain
+
+The AASA (`functions/.well-known/apple-app-site-association.ts`) ends with a catch-all, so every
+`highscore.live` path opens the app except `WEB_ONLY_PATHS` (the three App Store pages, `/api`,
+`/og`, static files) and any link carrying `?noapp=1`. It was a path list until Dec 2026: iPhones
+cache the file (fetched on install or update, then about weekly, with no way to invalidate), so
+`/c/*` links opened Safari for days after that path was added. **A new web-only path (a Pages
+Function directory, a file in `public/`, a page that must stay in the browser, a web sign-in
+callback) needs a `WEB_ONLY_PATHS` entry before it ships**; `universalLinks.test.ts` fails for the
+first two. A binary handed a path it has no screen for hits `app/+not-found.tsx`, which stashes the
+link (`src/lib/unhandledLink.ts`, in memory, survives a sign-in) and goes home; `AuthGate` then
+shows a toast that stays until dismissed (`useUnhandledLinkNotice`) offering "Open in browser",
+which opens the same address in Safari (`Linking.openURL`; never an in-app browser sheet). The website is always the newest build, so there the
+toast only says the page doesn't exist. Binaries below the oldest supported runtime never get
+`+not-found` and show expo-router's "Unmatched Route" for an unknown path.
+
 ## Share flow
 
 Shared links have two opening mechanisms: iOS Universal Links (the existing
@@ -195,8 +211,8 @@ URL) and `/terms` is the EULA the sign-in screen links to (Guideline 1.2), so re
 a metadata change, not a refactor. Copy lives in `src/lib/legal.ts` and
 is pinned by `legal.test.ts`: every claim there about what HighScore stores, how long it keeps it,
 and what it never does must stay literally true of the shipped app. The screens are thin wrappers
-over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) only claims `/g/*`,
-`/c/*` and `/friends/accept/*`, so iOS leaves these in the browser where a reviewer expects them.
+over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) excludes them (`WEB_ONLY_PATHS`),
+so iOS leaves these in the browser where a reviewer expects them.
 
 ## App Review 1.0 (9) rejection fixes — don't regress
 
@@ -468,7 +484,7 @@ and keep the native long-press and the web `TouchSensor` delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
-Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link),
+Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link, two layouts),
 `/og/friend/:token` — share one renderer in
 `functions/_lib/og.ts`. Two things are deliberately **not** done at request time:
 
@@ -494,6 +510,19 @@ day-long cache; a fallback card or an unversioned URL is held five minutes
 (`challengeCardCacheControl`). The pre-warm uses the mint's `cardImageUrl`, the same URL. iMessage builds the preview on the sender's
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
+
+**The challenge card without a score is a picture card: the challenger's photo beside the game's
+icon, no words** (previews are shown small, where text in the image stops being readable; the
+link title says "{name} wants to play {game}"). `og/c/[token].ts` fetches both pictures itself
+(`loadCardPicture`: our API only, PNG or JPEG, 2.5s cap) and hands the renderer `data:` URLs, so
+a missing or slow picture draws its fallback instead of failing the card: no photo is the
+challenger's initial in a circle, no game icon is the HighScore icon in its place. The game icon
+comes from the backend's cached copy (`GET /v1/game-icons/:gameId`, root CLAUDE.md), never the
+game's site. A photo card costs about 0.3s more to render than a text card and is about twice
+the bytes, which the day-long cache and the pre-warm absorb. To see a card as production draws
+it: `npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787` from
+`apps/highscore`, then `GET /og/c/<token>.png`; a browser render of the same HTML is not proof
+(Satori supports a subset of CSS).
 
 ## Posting a score never waits on a round trip
 
@@ -543,8 +572,19 @@ push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — cha
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
 Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
 granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
-toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
-once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
+holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
+the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads
+its query through an overlay in `select` (`withPendingNudgesOnGames` / `OnBoard` / `OnMenu`):
+server data plus the sends still out. So the hand lights and the allowance drops on the tap,
+a failed send is simply no longer pending (there is no undo code), a refetch that lands mid-send
+cannot unlight a hand, and a send started on the home shows on the board. The mutation's
+`onSuccess` writes the server's answer (its `kind`, its numbers) before the send stops being
+pending. The haptic and the "You poked / challenged {name}" toast fire on the tap
+(`guessNudgeKind`: menu = challenge, row hand = poke); a refusal toasts why. **Never
+`setQueryData` a guess and never write an undo**; a new surface that shows hands or the
+allowance gets an overlay and a line in `writeNudgeSent`. Copy this shape for other optimistic
+writes. The hand's spinner (`isSettingUp`) shows only during push setup. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
 A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, v2 board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in

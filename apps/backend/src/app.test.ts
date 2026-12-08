@@ -136,6 +136,7 @@ describe("anonymous /v1 routes", () => {
   it.each([
     "/v1/game-share/not-a-valid-slug!",
     "/v1/challenge-links/not-a-valid-slug!",
+    "/v1/game-icons/not-a-uuid",
     "/v1/lists/by-slug/not-a-valid-slug!/preview",
     "/v1/friends/requests/not-a-valid-slug!",
     // Invalid query → 400 before any DB touch; the point is "not 401".

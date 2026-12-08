@@ -8,6 +8,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type {
+  GameLeaderboardResponse,
   GameScore,
   GameStandings,
   GameStandingsEntry,
@@ -73,12 +74,42 @@ export function applyPostedScore(
   };
 }
 
-/** `applyPostedScore` over the cached list for the score's day. No-op without a viewer. */
+/**
+ * The server's standings for one game and day written over that day's cached
+ * board, so a post or a clear shows there at once instead of waiting on the
+ * board's refetch (which a browser has been seen to skip until the tab next
+ * regains focus). Poking needs a score of the viewer's own, so the board's
+ * `nudges` go with it. Untouched when the board is not cached.
+ */
+export function writeBoardStandings(
+  queryClient: QueryClient,
+  gameId: string,
+  standings: GameStandings,
+): void {
+  queryClient.setQueryData<GameLeaderboardResponse>(
+    queryKeys.games.leaderboard(gameId, standings.periodKey),
+    (board) => {
+      if (!board) return board;
+      const { nudges, ...rest } = board;
+      return {
+        ...rest,
+        entries: standings.entries,
+        ...(nudges && standings.viewerHasPlayed ? { nudges } : {}),
+      };
+    },
+  );
+}
+
+/**
+ * `applyPostedScore` over the cached list for the score's day, and the
+ * returned standings over that day's board. The list is skipped without a viewer.
+ */
 export function writePostedScore(
   queryClient: QueryClient,
   posted: UpsertGameScoreResponse,
   viewer: PostedScoreViewer | null,
 ): void {
+  if (posted.standings) writeBoardStandings(queryClient, posted.score.gameId, posted.standings);
   if (!viewer) return;
   queryClient.setQueryData<GamesResponse>(queryKeys.games.mine(posted.score.periodKey), (data) =>
     applyPostedScore(data, posted.score, viewer, posted.standings),

@@ -57,6 +57,7 @@ import { NoteBubble } from "../components/NoteBubble";
 import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { useOpenProfile } from "../hooks/useOpenProfile";
+import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { askScoreDirection } from "../lib/askScoreDirection";
@@ -78,7 +79,8 @@ import {
   pokeRowStatus,
   withNudgeSent,
 } from "../lib/nudges";
-import { writePostedScore } from "../lib/postedScore";
+import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
+import { writeBoardStandings, writePostedScore } from "../lib/postedScore";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   applyScoreNoteToBoard,
@@ -164,10 +166,13 @@ export default function GameBoard() {
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
 
+  const pendingNudges = usePendingNudges();
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
+    // A poke still out shows as sent (`lib/pendingNudges.ts`).
+    select: (board) => withPendingNudgesOnBoard(board, pendingNudges),
   });
 
   // Pokes v2: a game outside My Games, and the challenge a link opened.
@@ -231,8 +236,9 @@ export default function GameBoard() {
           }),
           queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) }),
         ]);
-      // The home card shows the posted row from the cache at once (a past
-      // day's post is not on it); the board's own list refetches behind the toast.
+      // The board and the home card show the server's standings from the
+      // response at once (a past day's post is not on the home card); the
+      // refetch behind the toast only confirms them.
       writePostedScore(queryClient, data, user);
       void refresh();
       notifyPosted({
@@ -278,17 +284,18 @@ export default function GameBoard() {
       if (!gameId) throw new Error("missing game id");
       return clearGameScore(gameId, periodKey, token);
     },
-    onSuccess: async (_data, periodKey) => {
+    onSuccess: (data, periodKey) => {
       haptics.medium();
       setDraft("");
       setNoteDraft("");
       setEditingScore(false);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
-        }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) }),
-      ]);
+      // The board shows the server's standings from the response at once; the
+      // refetch behind the toast only confirms them.
+      if (gameId && data.standings) writeBoardStandings(queryClient, gameId, data.standings);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
       showToast({ message: "Score cleared", tone: "success" });
     },
     onError: (e) => {
@@ -903,7 +910,7 @@ export default function GameBoard() {
                           nudge: pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId),
                           nudgeChallenged:
                             nudgeState?.challengedUserIds?.includes(entry.userId) ?? false,
-                          nudgePending: pokes.isSending(gameId, entry.userId),
+                          nudgePending: pokes.isSettingUp(gameId, entry.userId),
                           onNudge: () =>
                             pokes.send(
                               {

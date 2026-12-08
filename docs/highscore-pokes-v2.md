@@ -144,8 +144,8 @@ hands it to the system share sheet (native) or copies it (web).
   in the last 30, then by how many days they posted **any game** in the last 30, then by name.
 - The friends without the game show 20 people, then "Show all".
 - Each row's action is the **poke hand drawn as a button** (a 48x40 box, hand at 24; redesigned
-  2026-12-08, it was a bare 16px grey hand): a spinner while sending, then the same hand in the same place, yellow
-  and with no button around it. No word, before or after the send. The labels for
+  2026-12-08, it was a bare 16px grey hand): on the tap it becomes the same hand in the same place, yellow
+  and with no button around it (the send is optimistic; a refused send puts the button back and toasts; a spinner shows only during push setup). No word, before or after the send. The labels for
   assistive tech stay "Challenge {name}" / "Challenge sent to {name}"; the whole row is the 44pt target.
 - **A tap sends at once.** The row's hand lights and the sheet stays open, so several can be
   tapped. No confirm, no undo.

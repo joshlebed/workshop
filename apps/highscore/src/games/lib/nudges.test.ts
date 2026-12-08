@@ -15,6 +15,7 @@ import {
   challengeShareScore,
   challengeShareText,
   friendName,
+  guessNudgeKind,
   homePokeHandsShown,
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
@@ -318,5 +319,12 @@ describe("pokes v2: out of pokes and lit-hand labels (operator review)", () => {
     expect(
       withNudgeSent(state(), "a", { limit: 15, remaining: 14 }, "poke").challengedUserIds,
     ).toBe(undefined);
+  });
+});
+
+describe("guessNudgeKind", () => {
+  it("guesses a challenge from the menu and a poke from a row hand", () => {
+    expect(guessNudgeKind(true)).toBe("challenge");
+    expect(guessNudgeKind(false)).toBe("poke");
   });
 });

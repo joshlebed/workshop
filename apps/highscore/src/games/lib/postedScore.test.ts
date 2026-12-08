@@ -1,6 +1,14 @@
-import type { GameScore, GamesResponse, MyGame } from "@workshop/shared/games";
+import { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@workshop/api-client/queryKeys";
+import type {
+  GameLeaderboardResponse,
+  GameNudgeState,
+  GameScore,
+  GamesResponse,
+  MyGame,
+} from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
-import { applyPostedScore } from "./postedScore";
+import { applyPostedScore, writeBoardStandings } from "./postedScore";
 
 const viewer = { id: "me", displayName: "Josh" };
 const score = (over: Partial<GameScore> = {}): GameScore => ({
@@ -137,5 +145,55 @@ describe("applyPostedScore", () => {
       applyPostedScore(data, score({ note: "together" }), viewer)?.games[0]?.standings.entries[0]
         ?.note,
     ).toBe("together");
+  });
+});
+
+describe("writeBoardStandings", () => {
+  const nudges: GameNudgeState = {
+    limit: 15,
+    remaining: 15,
+    nudgedUserIds: [],
+    reachableUserIds: ["alex"],
+    canSend: true,
+  };
+  const key = queryKeys.games.leaderboard("g1", "2026-10-25");
+  const mine = { ...friend, userId: "me", displayName: "Josh", scoreValue: 944, rank: 1 };
+  const standings = (entries: (typeof friend)[], viewerHasPlayed: boolean) => ({
+    periodKey: "2026-10-25",
+    entries,
+    viewerHasPlayed,
+    viewerStreak: 0,
+  });
+
+  it("puts a post on the cached board and keeps its pokes", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, { gameId: "g1", periodKey: "2026-10-25", entries: [friend], nudges });
+    writeBoardStandings(qc, "g1", standings([mine, { ...friend, rank: 2 }], true));
+    const board = qc.getQueryData<GameLeaderboardResponse>(key);
+    expect(board?.entries.map((e) => [e.userId, e.rank])).toEqual([
+      ["me", 1],
+      ["alex", 2],
+    ]);
+    expect(board?.nudges).toEqual(nudges);
+  });
+
+  it("takes a cleared score off the board, and its pokes with it", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, {
+      gameId: "g1",
+      periodKey: "2026-10-25",
+      entries: [mine, { ...friend, rank: 2 }],
+      nudges,
+    });
+    writeBoardStandings(qc, "g1", standings([friend], false));
+    const board = qc.getQueryData<GameLeaderboardResponse>(key);
+    expect(board?.entries.map((e) => [e.userId, e.rank])).toEqual([["alex", 1]]);
+    expect(board?.nudges).toBeUndefined();
+  });
+
+  it("leaves an uncached board alone", () => {
+    const qc = new QueryClient();
+    writeBoardStandings(qc, "g1", standings([mine], true));
+    expect(qc.getQueryData(key)).toBeUndefined();
   });
 });

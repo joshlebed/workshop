@@ -5,10 +5,7 @@ import { apiRequest } from "@workshop/api-client/api";
 import type { ChallengeLinkResponse } from "@workshop/shared/challengeLinks";
 import type { ChallengeCandidatesResponse } from "@workshop/shared/games";
 
-/** Cache key for the challenge menu of one game and day. */
-export function challengeCandidatesKey(gameId: string, periodKey: string) {
-  return ["games", "challenge-candidates", gameId, periodKey] as const;
-}
+export { challengeCandidatesKey } from "../lib/pokesQueries";
 
 /** `GET /v1/games/:id/challenge-candidates` — friends who have not posted it that day. */
 export function fetchChallengeCandidates(

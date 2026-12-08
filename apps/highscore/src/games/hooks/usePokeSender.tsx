@@ -2,7 +2,9 @@
 // and board) and the challenge menu, so both screens share the rules, the
 // cache writes and the two sheets. The server decides poke vs challenge; this
 // only gates on what the viewer already knows (no push here, out for today),
-// sends, and writes the answer into every cache that shows it.
+// and sends. Sends are optimistic, and how is `lib/pendingNudges.ts`: a send
+// is a mutation, a pending one shows as sent everywhere, and only the server's
+// answer is ever written to a cache. Nothing here writes or undoes a guess.
 //
 // Sheets never stack (root CLAUDE.md): a tap in the menu by a sender without
 // push closes the menu, opens the push sheet from the menu's `onClosed`, and
@@ -11,10 +13,10 @@
 // One send per friend at a time (`createSendGuard`, checked synchronously, so
 // a fast double tap sends once), never while an admin is impersonating (the
 // device's push token is the admin's), and every failure toasts and leaves
-// the menu open and the hand idle.
+// the menu open and the hand idle. Only the push setup shows a spinner.
 
-import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, errorMessage } from "@workshop/api-client/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type {
   ChallengeCandidatesResponse,
@@ -34,12 +36,11 @@ import { ChallengeMenuSheet, type ChallengeMenuTarget } from "../components/Chal
 import { PushForPokesSheet } from "../components/PushForPokesSheet";
 import { localDateKey } from "../lib/gameDate";
 import {
-  applyNudgeSentToCandidates,
-  applyNudgeSentToGames,
   challengeShareText,
   createSendGuard,
   friendName,
   gamesDaysStaleAfterSend,
+  guessNudgeKind,
   IMPERSONATING_POKE_MESSAGE,
   nudgeRefusalMessageV2,
   nudgeSentMessage,
@@ -49,8 +50,8 @@ import {
   POKE_SEND_FAILED_MESSAGE,
   pokeBlockedMessage,
   pokePushBlockReason,
-  withNudgeSent,
 } from "../lib/nudges";
+import { type NudgeSend, nudgeMutationOptions, nudgeRefusalReason } from "../lib/pendingNudges";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { shareOrCopyLink } from "../lib/share";
 import { useGamesRuntime } from "../runtime";
@@ -74,8 +75,11 @@ type PushAsk = { target: PokeTarget; permission: "denied" | "undetermined"; from
 export interface PokeSender {
   /** Send a poke (row hand) or challenge (menu row). */
   send: (target: PokeTarget, allowance: PokeAllowance | null | undefined) => void;
-  /** `${gameId}:${userId}` keys with a send in flight. */
-  isSending: (gameId: string, userId: string) => boolean;
+  /**
+   * This device is getting ready to send to that friend (push setup): the
+   * hand's spinner. A send itself shows as sent at once, through the data.
+   */
+  isSettingUp: (gameId: string, userId: string) => boolean;
   /**
    * The challenge menu. Its link icon is the only place a challenge link is
    * made (minted, then the share sheet on native or the clipboard on web).
@@ -93,7 +97,12 @@ export function usePokeSender(): PokeSender {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
-  const [sending, setSending] = useState<ReadonlySet<string>>(() => new Set());
+  const { mutateAsync: sendNudge } = useMutation(
+    nudgeMutationOptions(queryClient, ({ gameId, periodKey, userId }) =>
+      sendGameNudge(gameId, { userId, periodKey }, token),
+    ),
+  );
+  const [settingUp, setSettingUp] = useState<ReadonlySet<string>>(() => new Set());
   const [menu, setMenu] = useState<ChallengeMenuTarget | null>(null);
   const [menuVisible, setMenuVisibleState] = useState(false);
   // Read by async sends, which outlive the render that started them.
@@ -161,64 +170,70 @@ export function usePokeSender(): PokeSender {
     [queryClient, refreshToday],
   );
 
-  // Runs one step of a send for `target` under the guard, with the hand
-  // pending meanwhile. False = one is already running for that friend.
-  const runGuarded = (target: PokeTarget, task: () => Promise<void>): boolean => {
+  // The hand's spinner while this device gets ready to send (the OS
+  // permission read, the token post). A send itself never shows one.
+  const whileSettingUp = async (key: string, setup: () => Promise<boolean>): Promise<boolean> => {
+    setSettingUp((s) => new Set(s).add(key));
+    try {
+      return await setup();
+    } finally {
+      setSettingUp((s) => {
+        const next = new Set(s);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
+  // One send, start to finish, under the guard (false = one is already
+  // running for that friend). `setup` makes this device able to send first
+  // and answers whether it can; null = it already can.
+  const start = (target: PokeTarget, fromMenu: boolean, setup: (() => Promise<boolean>) | null) => {
     const key = sendKey(target.gameId, target.userId);
     return guard.run(key, async () => {
-      setSending((s) => new Set(s).add(key));
-      try {
-        await task();
-      } finally {
-        setSending((s) => {
-          const next = new Set(s);
-          next.delete(key);
-          return next;
-        });
+      if (setup && !(await whileSettingUp(key, setup))) return;
+      const kind = guessNudgeKind(fromMenu);
+      // Optimistic: said and felt on the tap. The hand lights because the
+      // send is pending (`lib/pendingNudges.ts`), not because of anything here.
+      haptics.medium();
+      showToast({ message: nudgeSentMessage(target.name, { kind }), tone: "success" });
+      if ((await deliver(target, kind)) !== "needs_push") return;
+      // This device's token is gone server-side: ask as for a first send,
+      // then try once more.
+      if (!(await whileSettingUp(key, () => askForPush(target, fromMenu)))) return;
+      if ((await deliver(target, kind)) === "needs_push") {
+        showToast({ message: POKE_SEND_FAILED_MESSAGE, tone: "danger" });
       }
     });
   };
 
-  const deliver = async (target: PokeTarget, fromMenu: boolean) => {
-    const { gameId, periodKey, userId, name } = target;
+  // The request. While it is out the send is pending, which is what every
+  // screen shows; a refusal ends that, so here it only has to say why.
+  const deliver = async (
+    target: PokeTarget,
+    kind: NudgeSend["kind"],
+  ): Promise<"done" | "needs_push"> => {
+    const { gameId, periodKey, userId } = target;
     try {
-      const res = await sendGameNudge(gameId, { userId, periodKey }, token);
-      haptics.medium();
-      queryClient.setQueryData<GamesResponse>(queryKeys.games.mine(periodKey), (list) =>
-        applyNudgeSentToGames(list, gameId, userId, res.nudges, res.kind),
-      );
-      queryClient.setQueryData<GameLeaderboardResponse>(
-        queryKeys.games.leaderboard(gameId, periodKey),
-        (board) =>
-          board?.nudges
-            ? { ...board, nudges: withNudgeSent(board.nudges, userId, res.nudges, res.kind) }
-            : board,
-      );
-      queryClient.setQueryData<ChallengeCandidatesResponse>(
-        challengeCandidatesKey(gameId, periodKey),
-        (menu) => applyNudgeSentToCandidates(menu, userId, res.nudges),
-      );
+      await sendNudge({ gameId, periodKey, userId, kind });
       refreshToday(periodKey);
-      showToast({ message: nudgeSentMessage(name, res), tone: "success" });
     } catch (e) {
-      const reason =
-        e instanceof ApiError ? (e.details as { reason?: unknown } | undefined)?.reason : null;
+      const reason = nudgeRefusalReason(e);
       if (reason === "sender_unreachable") {
-        // This device's token is gone server-side: ask again, as for a first send.
         setCanSend(false);
-        await askForPush(target, fromMenu);
-        return;
+        return "needs_push";
       }
-      if (reason === "daily_limit") {
-        toastOutOfPokes();
-      } else {
+      // `already_nudged` (sent from another device) is what the toast already said.
+      if (reason === "daily_limit") toastOutOfPokes();
+      else if (reason !== "already_nudged") {
         showToast({
-          message: nudgeRefusalMessageV2(reason, errorMessage(e, "Couldn't send that")),
-          tone: reason === "already_nudged" ? "default" : "danger",
+          message: nudgeRefusalMessageV2(reason, errorMessage(e, POKE_SEND_FAILED_MESSAGE)),
+          tone: "danger",
         });
       }
       refresh(gameId, periodKey);
     }
+    return "done";
   };
 
   const toastBlocked = (readiness: Exclude<PushReadiness, "ready">) => {
@@ -232,51 +247,49 @@ export function usePokeSender(): PokeSender {
     });
   };
 
-  // No push on this device yet. Web (and a binary without push) can never
-  // send: today's toast. Already granted: register quietly and send. Else the
-  // sheet, after the menu has closed when the tap came from it.
-  const askForPush = async (target: PokeTarget, fromMenu: boolean) => {
+  // No push on this device yet; true = it can send now. Web (and a binary
+  // without push) never can: today's toast. Already granted: register
+  // quietly. Else the sheet (after the menu has closed when the tap came from
+  // it), whose answer starts the send again.
+  const askForPush = async (target: PokeTarget, fromMenu: boolean): Promise<boolean> => {
     const permission = await getPermissionStatus().catch(() => "unsupported" as const);
     if (permission === "unsupported") {
       toastBlocked("unsupported");
-      return;
+      return false;
     }
-    if (permission === "granted") {
-      await registerThenSend(target, fromMenu, false);
-      return;
-    }
+    if (permission === "granted") return registerForPush(false);
     const ask: PushAsk = { target, permission, fromMenu };
+    const openSheet = () => {
+      setPushAsk(ask);
+      setPushVisible(true);
+    };
     if (fromMenu && menuVisibleRef.current) {
-      afterMenuClosed.current = () => {
-        setPushAsk(ask);
-        setPushVisible(true);
-      };
+      afterMenuClosed.current = openSheet;
       setMenuVisible(false);
-      return;
+    } else {
+      openSheet();
     }
-    setPushAsk(ask);
-    setPushVisible(true);
+    return false;
   };
 
-  const registerThenSend = async (target: PokeTarget, fromMenu: boolean, reopenMenu: boolean) => {
-    if (!token || !user) return;
-    let readiness: PushReadiness;
+  // Registers this device's push token; true = it can send now.
+  const registerForPush = async (reopenMenu: boolean): Promise<boolean> => {
+    if (!token || !user) return false;
     try {
-      readiness = await ensurePushRegistered(token, user.id, "poke");
+      const readiness = await ensurePushRegistered(token, user.id, "poke");
+      if (readiness !== "ready") {
+        toastBlocked(readiness);
+        return false;
+      }
+      setCanSend(true);
+      return true;
     } catch (e) {
       // The token post failed (offline, a server error): nothing was sent.
       showToast({ message: errorMessage(e, POKE_SEND_FAILED_MESSAGE), tone: "danger" });
+      return false;
+    } finally {
       if (reopenMenu) setMenuVisible(true);
-      return;
     }
-    if (readiness !== "ready") {
-      toastBlocked(readiness);
-      if (reopenMenu) setMenuVisible(true);
-      return;
-    }
-    setCanSend(true);
-    if (reopenMenu) setMenuVisible(true);
-    await deliver(target, fromMenu);
   };
 
   const send = (target: PokeTarget, allowance: PokeAllowance | null | undefined) => {
@@ -289,14 +302,14 @@ export function usePokeSender(): PokeSender {
     }
     const fromMenu = menuVisibleRef.current;
     if (!allowance.canSend) {
-      runGuarded(target, () => askForPush(target, fromMenu));
+      start(target, fromMenu, () => askForPush(target, fromMenu));
       return;
     }
     if (allowance.remaining !== null && allowance.remaining <= 0) {
       toastOutOfPokes();
       return;
     }
-    runGuarded(target, () => deliver(target, fromMenu));
+    start(target, fromMenu, null);
   };
 
   // The menu's link icon: mint, then share (native) or copy (web).
@@ -337,7 +350,7 @@ export function usePokeSender(): PokeSender {
       void Linking.openSettings().catch(() => {});
       return;
     }
-    runGuarded(ask.target, () => registerThenSend(ask.target, ask.fromMenu, ask.fromMenu));
+    start(ask.target, ask.fromMenu, () => registerForPush(ask.fromMenu));
   };
 
   const sheets = (
@@ -346,9 +359,9 @@ export function usePokeSender(): PokeSender {
         visible={menuVisible}
         target={menu}
         token={token}
-        sendingIds={
+        settingUpIds={
           new Set(
-            [...sending]
+            [...settingUp]
               .filter((k) => menu && k.startsWith(`${menu.gameId}:`))
               .map((k) => k.slice(k.indexOf(":") + 1)),
           )
@@ -388,7 +401,7 @@ export function usePokeSender(): PokeSender {
 
   return {
     send,
-    isSending: (gameId, userId) => sending.has(sendKey(gameId, userId)),
+    isSettingUp: (gameId, userId) => settingUp.has(sendKey(gameId, userId)),
     openMenu: (target) => {
       setMenu(target);
       setMenuVisible(true);

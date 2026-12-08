@@ -7,6 +7,7 @@ import { isOfficiallyListed } from "@workshop/shared/gameRegistry";
 import type {
   AddGameResponse,
   ChallengeCandidatesResponse,
+  ClearGameScoreResponse,
   DiscoveryGame,
   GameCatalogResponse,
   GameDetailResponse,
@@ -76,6 +77,7 @@ import {
 } from "../../lib/gameRecognitionService.js";
 import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import {
+  loadGameStandings,
   loadReactionsForScores,
   loadStandingsByGame,
   loadViewerStreaksByGame,
@@ -741,7 +743,7 @@ gameRoutes.put(
       await recordShareExtensionScore(db, userId, now);
     }
     // First-score milestones (insert-only); `handleScoreUpsertV2` does the same.
-    await recordScoreMilestones(userId, parsed.data.entrySource, db);
+    await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
 
     // Posting a score auto-adds the game to My Games (spec §3.5) — no
     // membership prerequisite, idempotent if it's already there.
@@ -808,6 +810,8 @@ gameRoutes.post(
  * to the caller, so it can't touch anyone else's row. Reactions on the score
  * cascade away via the composite FK. The game stays in My Games and other days'
  * scores are untouched — removing the game itself is the separate DELETE /:id.
+ * The response carries the day's standings without the row, so the board can
+ * show them without waiting on a refetch.
  */
 gameRoutes.delete(
   "/:id/scores/:periodKey",
@@ -835,7 +839,14 @@ gameRoutes.delete(
         ),
       );
 
-    return ok(c, { ok: true });
+    const [game] = await db
+      .select({ id: games.id, scoreDirection: games.scoreDirection })
+      .from(games)
+      .where(eq(games.id, gameId.data))
+      .limit(1);
+    const response: ClearGameScoreResponse = { ok: true };
+    if (game) response.standings = await loadGameStandings(userId, game, periodKey.data);
+    return ok(c, response);
   },
 );
 

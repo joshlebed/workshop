@@ -384,6 +384,15 @@ export function applyNudgeSentToCandidates(
 }
 
 /**
+ * What a send will be, before the server says: the challenge menu lists
+ * friends who have not posted (a challenge), a row hand sits on a friend who
+ * has (a poke). The answer's `kind` is the truth.
+ */
+export function guessNudgeKind(fromMenu: boolean): "poke" | "challenge" {
+  return fromMenu ? "challenge" : "poke";
+}
+
+/**
  * A synchronous once-at-a-time guard for sends, keyed by game and friend. A
  * fast double tap lands twice before any state re-renders the hand as
  * pending, so the check has to be a plain read-and-set, not React state.

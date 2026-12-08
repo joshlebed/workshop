@@ -620,7 +620,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   a code fix or an operator action (alarms, watched errors, reports, feedback, HighScore
   TestFlight failures) plus new signups and account deletions; `#highscore-usage` gets the
   social and growth events the operator watches one by one (sign-ins, friend requests, pokes
-  and challenges, challenge links made and opened, push-prompt steps, parser teaches) and the
+  and challenges, challenge links made and opened, push-prompt steps, parser teaches, and each
+  user's first friend / first game / first score, the `milestone` kind) and the
   daily digest; `#workshop-admin` gets anything a
   Workshop client did, whatever its kind. `notifyDiscord` picks the webhook from the message's
   `kind`; **a new ping needs its kind in that table** (an unlisted kind lands in alerts), and a
@@ -668,6 +669,18 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   kind is an entry in `IMAGE_KINDS` (and the key pattern) plus a key column. A deployed stage without a bucket
   refuses uploads with a 503. The old inline columns (`users.avatar_url`,
   `lists.cover_photo_url`) were dropped in migration 0063 after a one-off backfill.
+
+- **A game's icon has a copy in our image storage: `apps/backend/src/lib/gameIcons.ts`.**
+  `games.icon_url` points at a third party (the game's site, or Google's favicon service). The
+  public `GET /v1/game-icons/:gameId` serves our copy (`game-icons/<game id>.json` in image
+  storage: the bytes plus when the source was last asked) and goes to the source only when
+  there is no copy or it is over a week old; a fresh copy costs no database query. Only PNG
+  and JPEG are kept (checked by their bytes); anything else falls through to Google's favicon
+  for the game's host. A failed refresh keeps serving the old copy and retries in an hour.
+  Every hop of the fetch goes through the SSRF guard, since an icon URL can come from a page
+  a user linked. The challenge link's picture card is the one reader today; **a server-side
+  surface that draws a game icon should read this route, not `icon_url`**, so a slow or dead
+  game site cannot slow or break it. Clients still load `Game.iconUrl` directly.
 
 - **Profile pictures are fetched by URL, so the URL must change when the picture does.**
   `GET /v1/users/:id/avatar` is the same path forever and `Avatar` latches a failed load
@@ -968,6 +981,12 @@ type '"/games"' is not assignable…`). It only reproduces after `.expo/types/ro
   A heading inside a `Pressable` stops being a heading: wrap the button in the heading
   instead (`ListNameEditor`). An `accessibilityLabel` on a row that rewords its visible
   text fails WCAG 2.5.3; let the text name it and put extras in a hint.
+
+- **Never open a web page in an in-app browser sheet** (`WebBrowser.openBrowserAsync`,
+  `SFSafariViewController`, a `WebView` screen). Operator rule (2026-12-08): users hate the
+  sheet. A link that leaves the app opens in Safari with `Linking.openURL`, in both apps. The
+  one exception is the sign-in session `expo-web-browser` runs for Google OAuth, which iOS
+  requires. Apple's own advice (WWDC19) prefers the sheet; that does not override this.
 
 - **iOS Safari zooms the page when a focused `<input>`/`<textarea>` has font-size < 16px, and
   never zooms back out.** Any `TextInput` rendered on web must use `tokens.font.size.md` (16) or
@@ -1685,12 +1704,15 @@ table, plus the friend-invite, challenge-link and play-link cards:
    off / bad token) still emits the generic "Add a friend" 👋 card. The page behind the card
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
 6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
-   `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: the card is "{name}
-   challenged you" / "Beat {score} in {game}" while the link's day is current, else "{game}" /
-   "Today's game", and the link title under it is always "Play and compare scores" (the
-   app's message, the card and the title are read as one stack, so none repeats another; a
-   wording change bumps `CARD_LAYOUT` in `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
-   default. The AASA claims `/c/*`.
+   `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: with a score to beat
+   (while the link's day is current) the card is "{name} challenged you" / "Beat {score} in
+   {game}" over the link title "Play and compare scores"; without one it is a **picture card
+   with no words** (the challenger's photo beside the game's icon) over the link title "{name}
+   wants to play {game}" (the app's message, the card and the title are read as one stack, so
+   none repeats another; a wording or layout change bumps `CARD_LAYOUT` in
+   `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
+   default. HighScore's AASA claims every path but a web-only list (`apps/highscore/CLAUDE.md` →
+   "Universal links claim the whole domain").
 7. **Play link** — `functions/g/[token].ts` and `functions/og/g/[token].ts` are **301s to
    the `highscore.live` equivalents** (same token, same paths). Play links have been minted
    on HighScore since FIX-1; only pre-cutover iMessage history still points here. HighScore's

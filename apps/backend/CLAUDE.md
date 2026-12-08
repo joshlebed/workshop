@@ -842,6 +842,19 @@ false` = the other side of a new friendship, client unknown) or `{ …, backfill
 | `reminders_enabled`                           | `PUT /v1/me/notification-prefs` with `playReminderEnabled: true`                                                                                                        |
 | `share_setup_completed`                       | `PUT /v1/users/me/flags/games.share-sheet-announcement` with a `completedAt`                                                                                            |
 
+**First friend, first game and first score ping `#highscore-usage`** (`kind: "milestone"`,
+`notifyMilestone` in `lib/opsNotifications.ts`): the writers insert with `RETURNING key` and ping
+only for a row they newly inserted, so each fires once per user, naming the friend or the game and
+how long after signup. Backfilled rows never ping. Because the ping does a `getDb()` lookup, never
+call these writers inside a transaction (the challenge-link join already calls them after commit).
+
+**What a stalled new user did** is `ops:user-trail` (`scripts/user-trail.ts`, `lib/userTrail.ts`,
+read-only): `<user id | email>` or `--stalled [--days=14]` prints, timed from signup, every row the
+user wrote (games, scores, friendships, requests, push prompt answers, flags, feedback, pokes,
+links, milestones) merged with their API requests from the CloudWatch request log (`--no-logs` to
+skip; the signup request itself has no `user_id`). "Stalled" uses the activation table's window:
+first friend, game or score missing in the first 24h. Output names real users; keep it out of PRs.
+
 **If you add a new way to reach a milestone, write the row there** (a new friendship path that
 skips `addFriendship`, a new score write, a new token or prefs writer), or the cohort table
 undercounts silently. A new key goes in `MILESTONE_KEYS`, a writer, and a backfill. Migration

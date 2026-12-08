@@ -17,6 +17,7 @@ import { challengeLinkMintRoutes, challengeLinkRoutes } from "./routes/v1/challe
 import { clientRoutes } from "./routes/v1/client.js";
 import { feedbackRoutes } from "./routes/v1/feedback.js";
 import { friendRoutes } from "./routes/v1/friends.js";
+import { gameIconRoutes } from "./routes/v1/gameIcons.js";
 import { gameShareRoutes } from "./routes/v1/gameShare.js";
 import { gameRoutes } from "./routes/v1/games.js";
 import { imageRoutes } from "./routes/v1/images.js";
@@ -170,6 +171,8 @@ export function buildApp() {
   app.route("/v1/game-share", gameShareRoutes);
   // Challenge links (`/c/:token`): same reason, the resolve is optional-auth.
   app.route("/v1/challenge-links", challengeLinkRoutes);
+  // Our copy of each game's icon, for the preview card renderer (no session).
+  app.route("/v1/game-icons", gameIconRoutes);
   app.route("/v1/friends", friendRoutes);
   app.route("/v1/me", meRoutes);
   app.route("/v1/inbox", inboxRoutes);
