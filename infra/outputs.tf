@@ -40,3 +40,8 @@ output "aws_region" {
 output "aws_account_id" {
   value = data.aws_caller_identity.current.account_id
 }
+
+output "amp_role_arn" {
+  description = "Role Amp orbs assume via OIDC. Set as WORKSHOP_AWS_ROLE_ARN in the Amp project's environment variables."
+  value       = aws_iam_role.amp.arn
+}
