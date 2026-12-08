@@ -214,10 +214,10 @@ export function nudgeRefusalMessageV2(reason: unknown, fallback: string): string
 }
 
 /**
- * What the challenge link says when shared: one short ask. With a readable
- * score for the day it is a dare, and the number is on the link's card
- * ("{score} to beat"), not here; without one it is an invitation. The card
- * and link title under it never repeat this line (functions/_lib/og.ts).
+ * What the challenge link says when shared. With a readable score for the
+ * day: the dare, a blank line, the score on its own line, then the link
+ * (operator's wording). Without one: an invitation and the link. The card
+ * and link title under it never repeat the first line (functions/_lib/og.ts).
  */
 export function challengeShareText(input: {
   gameTitle: string;
@@ -226,7 +226,7 @@ export function challengeShareText(input: {
   score: string | null;
 }): string {
   if (input.score) {
-    return `Beat my ${input.gameTitle} score: ${input.url}`;
+    return `See if you can beat my ${input.gameTitle} score:\n\n${input.score}\n${input.url}`;
   }
   return `Play ${input.gameTitle} with me: ${input.url}`;
 }

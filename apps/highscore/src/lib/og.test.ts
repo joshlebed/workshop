@@ -155,7 +155,7 @@ describe("HighScore Open Graph helpers", () => {
 
   it("never says the same thing on the card and in the link title under it", () => {
     // The sender's message, the card and the title are read as one stack.
-    const messages = ["Play MapTap with me", "Beat my MapTap score"];
+    const messages = ["Play MapTap with me", "See if you can beat my MapTap score"];
     for (const scoreDisplay of ["937", null]) {
       const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay };
       const { title, subtitle } = buildChallengeThumbnail(preview);

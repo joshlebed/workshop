@@ -488,7 +488,7 @@ function challengerFirstName(preview: ChallengePreview): string | null {
 
 /**
  * The two card lines. A shared link shows three texts stacked: the sender's
- * message ("Play {game} with me" / "Beat my {game} score",
+ * message ("Play {game} with me" / "See if you can beat my {game} score" and the score,
  * `challengeShareText` in the app), this card, and the link title under it.
  * Each says one thing the others do not: the message is the ask, the card is
  * the game with "{score} to beat" or "Today's game" under it, and the title
