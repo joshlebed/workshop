@@ -620,6 +620,27 @@ describe("challenge tokens vouch for the challenger's profile", () => {
     expect((await call("GET", `/v1/friends/users/${other}?via=${token}`, holder)).status).toBe(404);
     expect(await resolveVouchOwner(token)).toBe(challenger);
   });
+
+  it("a general friend invite token vouches its inviter's profile too, never a block", async () => {
+    const inviter = await user("Ivo Inviter");
+    const holder = await user("Hal Holder");
+    const other = await user("Ola Other");
+    const token = "inviteTok1234567";
+    await rows("INSERT INTO friend_requests (inviter_id, token) VALUES ($1, $2)", [inviter, token]);
+    expect((await call("GET", `/v1/friends/users/${inviter}`, holder)).status).toBe(404);
+    expect((await call("GET", `/v1/friends/users/${inviter}?via=${token}`, holder)).status).toBe(
+      200,
+    );
+    expect((await call("GET", `/v1/friends/users/${other}?via=${token}`, holder)).status).toBe(404);
+    expect(await resolveVouchOwner(token)).toBe(inviter);
+    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+      inviter,
+      holder,
+    ]);
+    expect((await call("GET", `/v1/friends/users/${inviter}?via=${token}`, holder)).status).toBe(
+      404,
+    );
+  });
 });
 
 describe("signup attribution", () => {

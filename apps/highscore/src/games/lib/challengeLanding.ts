@@ -126,34 +126,32 @@ export function profileSummaryLine(profile: {
 }
 
 /**
- * Old links (`/g/:token`, `/friends/accept/:token`) after the switch: the
- * sender's landing, and Add only sends a request. Flips on `POKES_V2_PUBLIC`
- * itself (passed in so both values are testable), never on the viewer: the
- * server flips the same rule for everyone at the same moment.
+ * Old links (`/g/:token`, `/friends/accept/:token`) after the switch: no
+ * landing of their own, they open the sender's profile, whose Add sends a
+ * request. Flips on `POKES_V2_PUBLIC` itself (passed in so both values are
+ * testable), never on the viewer: the server flips the same rule for
+ * everyone at the same moment.
  */
 export function oldLinksSendRequests(pokesV2Public: boolean): boolean {
   return pokesV2Public;
 }
 
 /**
- * What the screen shows after Add on an old link.
- * - `picker`: before the switch, a formed friendship goes on to today's
- *   post-accept steps (friends, then games), exactly as before.
- * - `requested`: a request was sent; nothing claims a friendship.
- * - `friends`: after the switch the request met one of theirs, so the
- *   friendship did form; say so, with no further steps.
- * - `legacy-pending`: before the switch, a pending answer (the token stopped
- *   vouching) keeps today's "Request sent — …" message.
+ * Where an old link goes once its sender is resolved (signed in).
+ * - `flow`: before the switch, exactly today's flow, step for step.
+ * - `profile`: after it, the sender's profile (`?via=` the token, which
+ *   vouches a stranger in), friend or not.
+ * - `own`: your own link, after it: what today's flow does with one (home
+ *   for a play link, the "your invite link" card for an invite).
  */
-export type OldLinkAddOutcome = "picker" | "requested" | "friends" | "legacy-pending";
+export type OldLinkDestination = "flow" | "profile" | "own";
 
-export function oldLinkAddOutcome(
+export function oldLinkDestination(
   pokesV2Public: boolean,
-  result: { status: "accepted" | "pending"; hasFriend: boolean },
-): OldLinkAddOutcome {
-  const formed = result.status === "accepted" && result.hasFriend;
-  if (!oldLinksSendRequests(pokesV2Public)) return formed ? "picker" : "legacy-pending";
-  return formed ? "friends" : "requested";
+  viewer: { isSelf: boolean },
+): OldLinkDestination {
+  if (!oldLinksSendRequests(pokesV2Public)) return "flow";
+  return viewer.isSelf ? "own" : "profile";
 }
 
 /**
@@ -190,17 +188,4 @@ export function signInContextLine(
   preview: Pick<ChallengePreviewLike, "challenger" | "game">,
 ): string {
   return `${challengerName(preview)} challenged you to ${preview.game.title}`;
-}
-
-/**
- * The old-link request landing's result title (after the switch). Nothing
- * under it: the title says it (operator review).
- */
-export function oldLinkResultTitle(
-  displayName: string | null,
-  result: "requested" | "friends",
-): string {
-  if (result === "requested") return "Request sent";
-  const name = displayName?.trim();
-  return name ? `You're friends with ${name}` : "You're friends now";
 }

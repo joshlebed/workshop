@@ -9,8 +9,7 @@ import {
   challengeJoinOutcome,
   challengeLandingKind,
   friendsStepCopy,
-  oldLinkAddOutcome,
-  oldLinkResultTitle,
+  oldLinkDestination,
   oldLinksSendRequests,
   profileSummaryLine,
   signInContextLine,
@@ -177,21 +176,12 @@ describe("old links", () => {
     expect(oldLinksSendRequests(false)).toBe(false);
     expect(oldLinksSendRequests(true)).toBe(true);
   });
-  it("keep today's steps before the switch", () => {
-    expect(oldLinkAddOutcome(false, { status: "accepted", hasFriend: true })).toBe("picker");
-    expect(oldLinkAddOutcome(false, { status: "pending", hasFriend: false })).toBe(
-      "legacy-pending",
-    );
+  it("keep today's flow, step for step, before the switch", () => {
+    expect(oldLinkDestination(false, { isSelf: false })).toBe("flow");
+    expect(oldLinkDestination(false, { isSelf: true })).toBe("flow");
   });
-  it("never claim a friendship after the switch unless one formed", () => {
-    expect(oldLinkAddOutcome(true, { status: "pending", hasFriend: false })).toBe("requested");
-    // The invite accept answers `pending` with the inviter in `friend`.
-    expect(oldLinkAddOutcome(true, { status: "pending", hasFriend: true })).toBe("requested");
-    expect(oldLinkAddOutcome(true, { status: "accepted", hasFriend: true })).toBe("friends");
-  });
-  it("titles the result and says nothing under it", () => {
-    expect(oldLinkResultTitle("Sam", "requested")).toBe("Request sent");
-    expect(oldLinkResultTitle("Sam", "friends")).toBe("You're friends with Sam");
-    expect(oldLinkResultTitle(null, "friends")).toBe("You're friends now");
+  it("open the sender's profile after it, except your own link", () => {
+    expect(oldLinkDestination(true, { isSelf: false })).toBe("profile");
+    expect(oldLinkDestination(true, { isSelf: true })).toBe("own");
   });
 });

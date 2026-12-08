@@ -638,7 +638,7 @@ leaving a `pending` row — holding someone's play link is the same social proof
 their invite link. A `via` for anyone else is ignored and the request stays `pending`. **Until
 `POKES_V2_PUBLIC`:** from the switch (`oldLinksSendRequests()` in `lib/challengeLinks.ts`) the
 play-link `via` and the invite-link accept both send an ordinary pending request; the profile
-`?via=` vouch stays (and also takes challenge tokens, `resolveVouchOwner`). Helpers: `lib/gameShareLinks.ts`
+`?via=` vouch stays (and also takes challenge and general invite tokens, `resolveVouchOwner`: after the switch both old links open the sender's profile). Helpers: `lib/gameShareLinks.ts`
 (`findOrCreateGameShareLink` / `resolveGameShareLink`); same games flag gate; OG card +
 `/g/:token` Pages function live in `functions/`. Tests: `gameShare.test.ts` (PGlite).
 

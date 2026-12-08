@@ -80,16 +80,18 @@ straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the c
 link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
 non-friend gets Add / Go to {game} / View profile (`via` = the token); past the link's limits
 the button says "Send friend request", with no note (the button says it); after a request,
-"Request sent" with nothing under it, here, on the pinned score and on the old-link landings. Add that formed the
+"Request sent" with nothing under it, here and on the pinned score. Add that formed the
 friendship → `FriendsOfFriendStep` (the friend's friends, Request each; skipped when empty or
 failed) → the game. AuthGate lets `/c/*` mount signed out; its resolver adds `?new=1` for an
 account made within the hour, which is the landing's new-account form (Add, quiet Not now). Each
 landing clears the other link stashes when it stashes its own (the link opened last wins);
 precedence otherwise is friend invite > challenge > play link, as in signup attribution
 (`acquisition.challengeLinkToken`). **Old links flip on `POKES_V2_PUBLIC` itself, never the
-viewer** (`oldLinksSendRequests`): from then on `/g/` and `/friends/accept/` render
-`friendAccept/RequestLanding.tsx` and Add only sends a request ("Request sent", no friends or
-games step); until then they are exactly the flow above. Verify with synthetic accounts: the
+viewer** (`oldLinkDestination`): from then on `/g/` and `/friends/accept/` resolve the sender
+and replace the route with their profile (`/friends/<id>?via=<token>`; play, challenge and
+invite tokens all vouch, `resolveVouchOwner`), whose Add sends a request; your own link does what
+the old flow does. Until then they are exactly the flow above. Its people step says "Some more
+people you might know", like the challenge flow's. Verify with synthetic accounts: the
 sim build's dev auto-sign-in is the operator's real account, and `/sign-in` crashes natively in
 the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) is passed.
 

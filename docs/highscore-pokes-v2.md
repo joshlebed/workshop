@@ -262,9 +262,14 @@ never on a framed or filled tile, everywhere pokes v2 draws one.
 The existing onboarding beyond this is deliberately small. Home's "Add more games" card is where
 a new player finds more games.
 
-**Links already sent.** From the switch, `/g/:token` and `/friends/accept/:token` open the
-sender's landing (name, picture, Add, View profile) and **Add sends a request**. Nothing is
-dead and nothing is pre-approved. A play token still lets the holder view the sender's profile.
+**Links already sent (changed in review).** From the switch, `/g/:token` and
+`/friends/accept/:token` have no landing of their own: they resolve the sender and open **the
+sender's profile** (`/friends/<id>?via=<token>`), whose Add sends a request ("Friend request
+sent" on the profile). Signed out: sign in first, then the profile. Already friends: the profile.
+Your own link: what the old flow does with it. A dead token: "Link not found" and a way home.
+Nothing is pre-approved. Play, challenge and invite tokens all let the holder view the sender's
+profile (a block either way still 404s). Until the switch both links run today's flow, whose
+people step now reads "Some more people you might know".
 
 ### Game detail for a game you do not have
 

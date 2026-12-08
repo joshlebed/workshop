@@ -556,8 +556,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `data.kind`s: `friend_request` (now with `url: highscore:///profile`), `friend_accepted`,
   `link_joined` (`url` = `highscore:///friends/<id>`). New accounts holding a challenge token send
   `acquisition.challengeLinkToken` → `signup_source = 'challenge_link'`. The HighScore client (`/c/:token`
-  landings, the sign-in context line, the new-account flow, old links as request landings after
-  the switch) is described in `apps/highscore/CLAUDE.md` → "Share flow".
+  landings, the sign-in context line, the new-account flow, old links opening the sender's
+  profile after the switch) is described in `apps/highscore/CLAUDE.md` → "Share flow".
 
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,
