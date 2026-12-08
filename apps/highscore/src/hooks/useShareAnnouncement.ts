@@ -14,7 +14,6 @@ import * as Updates from "expo-updates";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import { fetchUserFlags, putUserFlag } from "../api/release";
-import { useLaunchPromptHold } from "../components/PokesLaunchPrompt";
 import {
   dismissedFlagValue,
   onboardedFlagValue,
@@ -93,10 +92,7 @@ export function useShareAnnouncement({ hasGames }: { hasGames: boolean | undefin
   const flags = flagsQuery.data?.flags;
   const gate = { flags, supported: SHARE_SETUP_SUPPORTED, hasGames };
   const visible = shouldShowShareAnnouncement(gate);
-  // The pokes v2 launch prompt goes first; the walkthrough waits for a later
-  // home focus (src/components/PokesLaunchPrompt.tsx).
-  const launchPromptHold = useLaunchPromptHold();
   // An admin impersonating someone must never be walked through their onboarding.
-  const autoOpen = impersonation === null && !launchPromptHold && shouldAutoOpenShareSetup(gate);
+  const autoOpen = impersonation === null && shouldAutoOpenShareSetup(gate);
   return { visible, dismiss, autoOpen, markOnboarded };
 }

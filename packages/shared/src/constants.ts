@@ -57,8 +57,9 @@ export const PUSH_PROMPT_STAGES = [
 ] as const;
 export type PushPromptStage = (typeof PUSH_PROMPT_STAGES)[number];
 /**
- * What asked: the post-score pre-prompt, a poke tap, the Notifications screen,
- * or the one-time pokes v2 launch prompt.
+ * What asked: the post-score pre-prompt, a poke tap or the Notifications screen.
+ * `launch` was the pokes v2 launch prompt (removed 2026-12-08); kept for its
+ * stored funnel rows and for clients still running the old JS.
  */
 export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "launch"] as const;
 export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
@@ -106,8 +107,8 @@ export const USER_FLAG_KEYS = {
   /** When the account last opened HighScore's inbox (`{ at }`): rows newer than it are unread. */
   inboxOpened: "inbox.opened",
   /**
-   * HighScore's one-time pokes v2 launch prompt was dealt with:
-   * `{ choice: "turn_on" | "not_now" | "seen" | "skipped", at }`.
+   * Retired: HighScore's pokes v2 launch prompt (removed 2026-12-08) wrote
+   * `{ choice, at }` here. Kept so a client still on the old JS can write it.
    */
   pokesLaunchPrompt: "push.pokes-launch-prompt",
 } as const;

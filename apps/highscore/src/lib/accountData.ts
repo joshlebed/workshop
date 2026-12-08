@@ -2,8 +2,7 @@
 // app session must not read. Signing out used to keep every cached query, so
 // the next sign-in, without a relaunch, rendered the previous account's games,
 // boards, inbox and `user_flags` until something refetched (seen in the pokes
-// v2 end-to-end pass: another account's home after a switch, and the launch
-// prompt skipped because the old account's flag was still cached).
+// v2 end-to-end pass: another account's home after a switch).
 //
 // `forgetAccountData` is the one place that knows the list, and every way out
 // of an account calls it: sign-out, account deletion, and a refresh the
@@ -18,8 +17,6 @@ export interface AccountDeviceState {
   clearDeviceCaches: () => void;
   /** The play-then-paste pending play: `forgetPendingPlay`. */
   forgetPendingPlay: () => void;
-  /** The pokes v2 launch prompt's session notes and hold: `resetLaunchPromptSession`. */
-  resetLaunchPromptSession: () => void;
   /** Storage removal for the pending-link stashes (`@workshop/api-client/storage`). */
   removeItem: (key: string) => Promise<void>;
 }
@@ -30,11 +27,7 @@ export async function forgetAccountData(
 ): Promise<void> {
   queryClient.clear();
   // Each step on its own: one failing must not leave the others behind.
-  const steps = [
-    device.clearDeviceCaches,
-    device.forgetPendingPlay,
-    device.resetLaunchPromptSession,
-  ];
+  const steps = [device.clearDeviceCaches, device.forgetPendingPlay];
   for (const step of steps) {
     try {
       step();

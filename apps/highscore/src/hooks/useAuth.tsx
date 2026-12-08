@@ -44,7 +44,6 @@ import { forgetPendingPlay } from "../games/lib/pendingPlay";
 import { clearStoredRecognizers } from "../games/lib/useGameRecognizers";
 import { type AccountDeviceState, forgetAccountData } from "../lib/accountData";
 import { runAccountDeletion } from "../lib/accountDeletion";
-import { resetLaunchPromptSession } from "../lib/pokesLaunchPrompt";
 import { setPushRegistrationPaused, unregisterPushToken } from "../lib/pushRegistration";
 
 // What an account leaves on this device besides the query cache. Cleared on
@@ -52,7 +51,6 @@ import { setPushRegistrationPaused, unregisterPushToken } from "../lib/pushRegis
 const ACCOUNT_DEVICE_STATE: AccountDeviceState = {
   clearDeviceCaches: clearStoredRecognizers,
   forgetPendingPlay,
-  resetLaunchPromptSession,
   removeItem,
 };
 
@@ -156,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Every way out of an account (sign-out, deletion, a refused refresh): the
   // next account to sign in on this device, without a relaunch, must not read
-  // this one's cached games, inbox, flags, pending play, launch-prompt notes
+  // this one's cached games, inbox, flags, pending play
   // or pending links.
   const leaveAccount = useCallback(
     () => forgetAccountData(queryClient, ACCOUNT_DEVICE_STATE),
