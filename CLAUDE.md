@@ -530,9 +530,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   for (`requested_by`, `source = 'request'`) and `challenge_link_joins` with `friendship_created`
   on their links, dropping anyone no longer a friend or blocked either way. Unread = newer than the
   `inbox.opened` user flag (`POST /v1/inbox/opened`; a no-op while impersonating);
-  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`, and
-  stamps a missing flag with now (insert only, never while impersonating) so the badge starts
-  at zero at the switch instead of counting the week before it. It reads
+  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`; an
+  account that never opened its inbox counts from `POKES_V2_LAUNCHED_AT` (set in the PR that
+  flips the gate), so pokes from the week before launch do not badge everyone at the switch and
+  the first ones after it do. It is a read: it writes nothing. It reads
   no scores (rows are a picture, a headline and a kind). **A new inbox source goes in
   `sources()` there, so the rows and the badge stay one rule.**
   `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it

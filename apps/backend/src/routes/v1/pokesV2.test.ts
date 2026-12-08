@@ -19,6 +19,19 @@ vi.mock("../../db/client.js", () => ({
   getDb: () => testDb,
 }));
 
+// The launch time the inbox badge counts from for an account that never opened
+// its inbox: null (not launched) unless a test sets it.
+const launch = vi.hoisted(() => ({ at: null as string | null }));
+vi.mock("@workshop/shared/constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
+  return {
+    ...actual,
+    get POKES_V2_LAUNCHED_AT() {
+      return launch.at;
+    },
+  };
+});
+
 // v2 for every `@v2.test` address (the real gate is admins only until the switch).
 vi.mock("../../lib/pokesV2.js", () => ({
   pokesV2Enabled: (user: { email: string | null }) => !!user.email?.endsWith("@v2.test"),
@@ -489,10 +502,7 @@ describe("board and home state", () => {
   });
 
   it("gives a v2 home the allowance, who was nudged per game, and the inbox badge", async () => {
-    // Her first v2 home stamps `inbox.opened` (badge starts at zero, B5)...
-    await json(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(alice) }));
-    await new Promise((r) => setTimeout(r, 5));
-    // ...then a v1 friend pokes Alice so her inbox has something in it.
+    // A v1 friend pokes Alice so her inbox has something in it.
     await score(bob, timeGame);
     await own(bob, timeGame);
     expect((await nudge(bob, alice, gameA)).status).toBe(201);
@@ -828,15 +838,14 @@ describe("notification prefs", () => {
 });
 
 describe("pre-ship: the inbox badge at the switch", () => {
-  it("B5: a v2 home with no inbox.opened flag stamps it now (badge starts at zero), never while impersonating", async () => {
+  it("B5: an account that never opened its inbox counts from the launch time, and the read writes nothing", async () => {
     const sender = await makeUser("Bsender", { v2: true });
     const fresh = await makeUser("Bfresh", { v2: true });
-    const admin = await makeUser("Badmin", { v2: true });
     const g = await createGame("Bgame");
     await befriend(sender, fresh);
     await own(fresh, g);
     await score(sender, g);
-    // A poke from before the switch, which nobody ever "opened".
+    // A poke from before the switch, which was pushed but never badged.
     await rows(
       `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, created_at)
        VALUES ($1, $2, $3, $4, 'poke', now() - interval '2 days')`,
@@ -844,41 +853,42 @@ describe("pre-ship: the inbox badge at the switch", () => {
     );
     const flag = () =>
       rows(`SELECT value FROM user_flags WHERE user_id = $1 AND key = 'inbox.opened'`, [fresh]);
+    const unread = async () =>
+      (
+        await json<{ inboxUnread: number }>(
+          gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
+        )
+      ).inboxUnread;
 
-    // Impersonated: counts, writes nothing.
-    const imp = await json<{ inboxUnread: number }>(
-      gameRoutes.request(`/?period=${TODAY}`, {
-        headers: {
-          Authorization: `Bearer ${signSession(fresh, { impersonatorUserId: admin })}`,
-        },
-      }),
-    );
-    expect(imp.inboxUnread).toBe(0);
-    expect(await flag()).toHaveLength(0);
+    // Not launched yet (admins only): the whole window counts.
+    launch.at = null;
+    expect(await unread()).toBe(1);
 
-    const first = await json<{ inboxUnread: number }>(
-      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
-    );
-    expect(first.inboxUnread).toBe(0);
-    const [stamped] = await flag();
-    expect(stamped).toBeDefined();
-    // Insert only: a second read keeps the first stamp.
-    await new Promise((r) => setTimeout(r, 5));
-    await json(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }));
-    expect((await flag())[0]).toEqual(stamped);
-    // The inbox screen still lists the old row; something new counts from here.
-    const box = await json<{ items: unknown[] }>(
-      inboxRoutes.request("/", { headers: authHeaders(fresh) }),
-    );
-    expect(box.items).toHaveLength(1);
-    await new Promise((r) => setTimeout(r, 5));
-    const g2 = await createGame("Bgame2");
-    await score(sender, g2);
-    expect((await nudge(sender, fresh, g2)).status).toBe(201);
-    const after = await json<{ inboxUnread: number }>(
-      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
-    );
-    expect(after.inboxUnread).toBe(1);
+    launch.at = new Date(Date.now() - 86_400_000).toISOString();
+    try {
+      // Launched a day ago: the older poke does not badge...
+      expect(await unread()).toBe(0);
+      // ...the inbox still lists it...
+      const box = await json<{ items: unknown[]; unreadCount: number }>(
+        inboxRoutes.request("/", { headers: authHeaders(fresh) }),
+      );
+      expect(box.items).toHaveLength(1);
+      // ...and the screen's own count agrees with the badge.
+      expect(box.unreadCount).toBe(0);
+      // ...and the first one after launch counts, even before the account's
+      // first open (the launch-day case).
+      const g2 = await createGame("Bgame2");
+      await score(sender, g2);
+      expect((await nudge(sender, fresh, g2)).status).toBe(201);
+      expect(await unread()).toBe(1);
+      // A read never writes the flag.
+      expect(await flag()).toHaveLength(0);
+      // A launch time that is not a date is ignored rather than breaking the read.
+      launch.at = "not a date";
+      expect(await unread()).toBe(2);
+    } finally {
+      launch.at = null;
+    }
   });
 
   it("B6: the joins count only reads links young enough to have made an instant join", async () => {

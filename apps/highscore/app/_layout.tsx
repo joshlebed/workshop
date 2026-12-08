@@ -207,6 +207,9 @@ function AuthGate() {
   const segments = rawSegments.filter((segment) => !segment.startsWith("("));
   const router = useRouter();
   const postSignInResolvedRef = useRef(false);
+  // Set while a share-sheet payload was routed from the auth screen the gate is
+  // still standing on (the share redirect lands a render later).
+  const shareRoutedRef = useRef(false);
   // `/support`, `/privacy` and `/terms` are published App Store URLs: they must render
   // for a signed-out visitor, and must survive an unreachable API. Everything
   // auth-shaped below — the redirects and the two interstitials — steps aside
@@ -236,9 +239,13 @@ function AuthGate() {
       if (!onOnboarding) router.replace("/onboarding/display-name");
       return;
     }
+    const onAuthScreen = onSignIn || onOnboarding;
+    if (!onAuthScreen) shareRoutedRef.current = false;
+    else if (shareIntentPending) shareRoutedRef.current = true;
     const action = signedInAuthScreenAction({
-      onAuthScreen: onSignIn || onOnboarding,
+      onAuthScreen,
       alreadyResolved: postSignInResolvedRef.current,
+      shareRouted: shareRoutedRef.current,
     });
     if (action === "none") return;
     if (action === "home") {

@@ -13,7 +13,14 @@
 export function signedInAuthScreenAction(input: {
   onAuthScreen: boolean;
   alreadyResolved: boolean;
+  /**
+   * A share from the iOS share sheet was routed while this auth screen was up.
+   * Its `router.replace` lands a render later, so the gate must not send the
+   * account home in between: that redirect would arrive last and drop the share.
+   */
+  shareRouted?: boolean;
 }): "resolve" | "home" | "none" {
   if (!input.onAuthScreen) return "none";
-  return input.alreadyResolved ? "home" : "resolve";
+  if (!input.alreadyResolved) return "resolve";
+  return input.shareRouted ? "none" : "home";
 }

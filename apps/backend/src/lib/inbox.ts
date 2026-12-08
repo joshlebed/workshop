@@ -19,6 +19,7 @@
 import {
   CHALLENGE_LINK_INSTANT_DAYS,
   INBOX_DAYS,
+  POKES_V2_LAUNCHED_AT,
   USER_FLAG_KEYS,
 } from "@workshop/shared/constants";
 import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
@@ -57,21 +58,11 @@ export async function markInboxOpened(viewerId: string, at: Date): Promise<void>
     });
 }
 
-/**
- * Stamps `inbox.opened` with `at` only when the viewer has none (insert only):
- * the first time a v2 home asks for the badge. Without it, every poke from the
- * week before the switch would count as unread for everyone at once.
- */
-async function stampInboxOpenedIfNever(viewerId: string, at: Date): Promise<void> {
-  await getDb()
-    .insert(userFlags)
-    .values({
-      userId: viewerId,
-      key: USER_FLAG_KEYS.inboxOpened,
-      value: { at: at.toISOString() },
-      updatedAt: at,
-    })
-    .onConflictDoNothing({ target: [userFlags.userId, userFlags.key] });
+/** When pokes v2 went public, or null before it has (or if the constant is not a date). */
+function pokesV2LaunchedAt(): Date | null {
+  if (!POKES_V2_LAUNCHED_AT) return null;
+  const at = new Date(POKES_V2_LAUNCHED_AT);
+  return Number.isNaN(at.getTime()) ? null : at;
 }
 
 /** Start of the inbox window. */
@@ -126,22 +117,21 @@ function sources(viewerId: string, since: Date) {
 
 /**
  * Unread inbox items: the same three sources and filters as `loadInbox`,
- * counted in SQL, newer than the last open. A viewer who never opened the
- * inbox gets the flag stamped now and a zero (never while impersonating: then
- * nothing is written, and the badge reads zero all the same).
+ * counted in SQL, newer than the last open. A viewer who has never opened the
+ * inbox counts from `POKES_V2_LAUNCHED_AT`: pokes from before launch (pushed,
+ * never badged) do not badge everyone at the switch, and the first ones after
+ * it do. Before launch (the constant is null) the whole window counts. A read:
+ * it writes nothing.
  */
 export async function countInboxUnread(
   viewerId: string,
-  opts: { now?: Date; impersonating?: boolean } = {},
+  opts: { now?: Date } = {},
 ): Promise<number> {
   const now = opts.now ?? new Date();
   const opened = await inboxOpenedAt(viewerId);
-  if (!opened) {
-    if (!opts.impersonating) await stampInboxOpenedIfNever(viewerId, now);
-    return 0;
-  }
   const start = windowStart(now);
-  const since = new Date(Math.max(opened.getTime(), start.getTime()));
+  const baseline = opened ?? pokesV2LaunchedAt() ?? start;
+  const since = new Date(Math.max(baseline.getTime(), start.getTime()));
   const s = sources(viewerId, since);
   const [row] = await executeRows<{ n: number | string }>(
     getDb(),
@@ -254,9 +244,13 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id)));
 
   const openedIso = opened ? opened.toISOString() : null;
+  const unreadFromIso = (opened ?? pokesV2LaunchedAt())?.toISOString() ?? null;
   return {
     items,
-    unreadCount: openedIso ? items.filter((item) => item.at > openedIso).length : items.length,
+    // The same baseline as `countInboxUnread`, so the screen and the badge agree.
+    unreadCount: unreadFromIso
+      ? items.filter((item) => item.at > unreadFromIso).length
+      : items.length,
     openedAt: openedIso,
   };
 }

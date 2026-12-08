@@ -12,6 +12,16 @@ describe("signedInAuthScreenAction", () => {
     expect(signedInAuthScreenAction({ onAuthScreen: true, alreadyResolved: true })).toBe("home");
   });
 
+  it("leaves the screen alone while a share is being routed away from it", () => {
+    expect(
+      signedInAuthScreenAction({ onAuthScreen: true, alreadyResolved: true, shareRouted: true }),
+    ).toBe("none");
+    // A share never stops the first resolve (the resolver itself yields to it).
+    expect(
+      signedInAuthScreenAction({ onAuthScreen: true, alreadyResolved: false, shareRouted: true }),
+    ).toBe("resolve");
+  });
+
   it("does nothing elsewhere", () => {
     expect(signedInAuthScreenAction({ onAuthScreen: false, alreadyResolved: true })).toBe("none");
     expect(signedInAuthScreenAction({ onAuthScreen: false, alreadyResolved: false })).toBe("none");

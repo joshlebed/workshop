@@ -226,7 +226,7 @@ gameRoutes.get("/", async (c) => {
   const [standingsByGame, streaksByGame, pokes] = await Promise.all([
     loadStandingsByGame(userId, gameIds, periodKey),
     loadViewerStreaksByGame(userId, gameIds, periodKey),
-    loadHomePokes(userId, periodKey, c.get("impersonatorUserId")),
+    loadHomePokes(userId, periodKey),
   ]);
 
   const teachOn = teachModeFor(userId) === "on";
@@ -275,11 +275,7 @@ gameRoutes.get("/", async (c) => {
  * inbox badge, and on a current day the allowance plus who was nudged in each
  * game. A few aggregate reads for the whole day, never one per game.
  */
-async function loadHomePokes(
-  userId: string,
-  periodKey: string,
-  impersonatorUserId: string | undefined,
-) {
+async function loadHomePokes(userId: string, periodKey: string) {
   const [viewer] = await getDb()
     .select({ id: users.id, email: users.email })
     .from(users)
@@ -288,7 +284,7 @@ async function loadHomePokes(
   if (!viewer || !pokesV2Enabled(viewer)) return null;
   const [nudges, inboxUnread] = await Promise.all([
     isNudgeablePeriod(periodKey) ? loadHomeNudges(viewer, periodKey) : null,
-    countInboxUnread(userId, { impersonating: !!impersonatorUserId }),
+    countInboxUnread(userId),
   ]);
   return { nudges, inboxUnread };
 }
