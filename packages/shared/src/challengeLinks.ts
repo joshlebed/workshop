@@ -26,6 +26,12 @@ export interface ChallengeLinkResponse {
   token: string;
   /** `https://highscore.live/c/<token>` (`http://localhost:8081/c/<token>` locally). */
   url: string;
+  /**
+   * The link's preview image as the link's page names it right now
+   * (`/og/c/<token>.png?v=<cardVersion>`), so the app pre-warms the URL a
+   * crawler will fetch. Optional: older servers omit it.
+   */
+  cardImageUrl?: string;
 }
 
 /** The challenger's score for the link's day, read live, while that day is current. */
@@ -59,8 +65,11 @@ export interface ChallengeLinkPreview {
   /** The day the link was minted for (the challenger's local date). */
   periodKey: string;
   /**
-   * Whether that day is still current (UTC today ±1). Once false the link
-   * still opens; it just shows the game on the viewer's current day, with no score.
+   * Whether that day is still the day to play. With `?today=<YYYY-MM-DD>` (the
+   * viewer's local date) it is `isChallengeDayCurrent(periodKey, today)`;
+   * without it (the preview card, older clients) the server's UTC today ±1.
+   * Once false the link still opens; it just shows the game on the viewer's
+   * current day, with no score.
    */
   current: boolean;
   /** The challenger's readable score for that day, only while `current`. */
@@ -75,6 +84,24 @@ export interface ChallengeLinkPreview {
    */
   instant: boolean;
   viewer?: ChallengeLinkViewer;
+  /**
+   * Changes whenever what the preview card draws changes (the day, whether it
+   * is current, the score). The `/c` page puts it on `og:image` as `?v=` so a
+   * cached card is never shown for a newer state. Optional: older servers omit it.
+   */
+  cardVersion?: string;
+}
+
+/**
+ * The one rule for "is this challenge's day still the day to play" (pokes v2,
+ * B3/C5): only when it is the viewer's own local date. A day behind is over; a
+ * day ahead (the challenger is past midnight in an earlier-rising timezone) is
+ * a different puzzle from the one the viewer can play. Used by the server when
+ * the client sends `?today=`, by the landing, the game detail, inbox rows and
+ * push taps.
+ */
+export function isChallengeDayCurrent(periodKey: string, viewerToday: string): boolean {
+  return periodKey === viewerToday;
 }
 
 /** `POST /v1/challenge-links/:token/join` — the landing's Add button. */

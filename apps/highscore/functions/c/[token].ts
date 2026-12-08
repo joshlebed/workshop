@@ -5,6 +5,7 @@ import {
   buildChallengeMetaTags,
   buildChallengeOgTitle,
   buildRouteAppLinkTags,
+  challengeCardImageUrl,
   fetchChallengePreview,
   type PagesEnv,
   ROUTE_META_SELECTORS,
@@ -33,7 +34,7 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   const encodedToken = encodeURIComponent(token);
   const meta = buildChallengeMetaTags(preview, {
     pageUrl: `${origin}/c/${encodedToken}`,
-    imageUrl: `${origin}/og/c/${encodedToken}.png`,
+    imageUrl: challengeCardImageUrl(origin, token, preview),
   });
   const appLinks = buildRouteAppLinkTags(context.request.url);
   const title = `${buildChallengeOgTitle(preview)} · HighScore`;

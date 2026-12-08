@@ -34,7 +34,19 @@ export function deviceTimezone(): string {
 let registeredForUser: string | null = null;
 let lastPushToken: string | null = null;
 
+// While an admin is impersonating someone, this device's token is the
+// admin's: it is never posted under the account being viewed. `AuthProvider`
+// keeps this in step with the session; every path below that would post a
+// token (or ask the OS for one) checks it, whoever calls.
+let paused = false;
+
+/** `AuthProvider`: true while the session is an impersonation. */
+export function setPushRegistrationPaused(next: boolean): void {
+  paused = next;
+}
+
 async function postToken(authToken: string, userId: string, pushToken: string): Promise<void> {
+  if (paused) return;
   await registerPushToken(authToken, {
     expoPushToken: pushToken,
     platform: pushPlatform,
@@ -50,7 +62,7 @@ async function postToken(authToken: string, userId: string, pushToken: string): 
  * timezone. Never prompts. Swallows failures (the next launch retries).
  */
 export async function registerPushTokenIfGranted(authToken: string, userId: string): Promise<void> {
-  if (registeredForUser === userId || !isPushSupported()) return;
+  if (paused || registeredForUser === userId || !isPushSupported()) return;
   registeredForUser = userId;
   try {
     const pushToken = await getPushToken();
@@ -115,6 +127,7 @@ export async function enablePlayReminder(
   userId: string,
   trigger: PushPromptTrigger,
 ): Promise<EnableReminderResult> {
+  if (paused) return { ok: false, status: "unsupported" };
   const { status, token: pushToken } = await requestAndReport(authToken, trigger);
   if (status !== "granted") return { ok: false, status };
   if (pushToken) await postToken(authToken, userId, pushToken);
@@ -126,27 +139,43 @@ export async function enablePlayReminder(
   return { ok: true, prefs };
 }
 
-/** Whether this device can now receive (and so, for pokes, send) pushes. */
-export type PushReadiness = "ready" | "denied" | "dismissed" | "unsupported";
+/**
+ * Whether this device can now receive (and so, for pokes, send) pushes.
+ * - `ready`: the token is posted.
+ * - `denied` / `dismissed`: the OS said no / the dialog went away unanswered.
+ * - `unsupported`: no push in this build (web, a binary before 1.2.0).
+ * - `failed`: a build with push that could not read the permission or mint a
+ *   token (permission granted, Expo gave none). Not an "update the app" case.
+ * - `impersonating`: an admin is viewing someone else's account; nothing asked
+ *   or posted.
+ */
+export type PushReadiness =
+  | "ready"
+  | "denied"
+  | "dismissed"
+  | "unsupported"
+  | "failed"
+  | "impersonating";
 
 /**
  * Make sure this device is registered for push, asking the OS if it hasn't
- * been asked yet (call it from a tap). `ready` means the token is posted;
- * `unsupported` covers web, old binaries and a device that can't mint a token.
+ * been asked yet (call it from a tap).
  */
 export async function ensurePushRegistered(
   authToken: string,
   userId: string,
   trigger: PushPromptTrigger,
 ): Promise<PushReadiness> {
+  if (paused) return "impersonating";
   if (!isPushSupported()) return "unsupported";
   const { status, token: pushToken } = await requestAndReport(authToken, trigger);
-  if (status === "granted" && pushToken) {
+  if (status === "granted") {
+    if (!pushToken) return "failed";
     await postToken(authToken, userId, pushToken);
     return "ready";
   }
   if (status === "denied") return "denied";
-  return status === "undetermined" ? "dismissed" : "unsupported";
+  return status === "undetermined" ? "dismissed" : "failed";
 }
 
 /** `13` → `1 PM`. */

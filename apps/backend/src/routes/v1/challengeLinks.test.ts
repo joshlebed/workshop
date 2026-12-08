@@ -438,7 +438,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     expect(pushes()).toEqual([
       expect.objectContaining({
         title: "New friend request",
-        data: { kind: "friend_request", userId: joiner, url: "highscore:///profile" },
+        data: { kind: "friend_request", userId: joiner, url: "highscore:///friends" }, // v2 is off for this recipient
       }),
     ]);
   });
@@ -696,5 +696,110 @@ describe("account deletion", () => {
     );
     await deleteUserAccount(gone);
     expect(await edge(a, b)).toEqual({ requested_by: null, source: "request" });
+  });
+});
+
+describe("pre-ship fixes", () => {
+  const shift = (days: number) => todayPeriodKey(new Date(Date.now() + days * 86_400_000));
+
+  it("C1: an expired or bad bearer on the resolve is a 401 (the client refreshes); no bearer is public", async () => {
+    const challenger = await user("Exp Challenger");
+    const viewer = await user("Exp Viewer");
+    const token = await mintToken(await game("Expiry Game"), challenger);
+    // A managed access token lasts an hour; sign one two hours in the past.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(Date.now() - 2 * 3_600_000));
+    const expired = signSession(viewer, { sessionId: "00000000-0000-4000-8000-0000000000ee" });
+    vi.useRealTimers();
+    const asBearer = async (bearer: string) => {
+      const res = await buildApp().request(`/v1/challenge-links/${token}`, {
+        headers: { Authorization: `Bearer ${bearer}`, "X-Workshop-Client": "highscore" },
+      });
+      return res.status;
+    };
+    expect(await asBearer(expired)).toBe(401);
+    expect(await asBearer("garbage.token")).toBe(401);
+    expect((await resolve(token)).status).toBe(200);
+    expect((await resolve(token, viewer)).body.viewer).toBeDefined();
+    // The other optional-auth reads behave the same.
+    const share = await buildApp().request("/v1/friends/requests/abcdefgh12", {
+      headers: { Authorization: `Bearer ${expired}` },
+    });
+    expect(share.status).toBe(401);
+  });
+
+  it("B3: with ?today the link's day is current only on that day; bad or far dates fall back", async () => {
+    const challenger = await user("Day Challenger");
+    const g = await game("Day Game");
+    const token = await mintToken(g, challenger);
+    await rows(
+      `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
+       VALUES ($1, $2, $3, '5', 5)`,
+      [g, challenger, todayPeriodKey()],
+    );
+    const withToday = (today: string) => call("GET", `/v1/challenge-links/${token}?today=${today}`);
+    expect((await withToday(todayPeriodKey())).body).toMatchObject({
+      current: true,
+      score: { value: 5 },
+    });
+    // The viewer is already on the next day: yesterday's score is not "to beat".
+    expect((await withToday(shift(1))).body).toMatchObject({ current: false, score: null });
+    // The viewer is still on the day before (the challenger is past midnight).
+    expect((await withToday(shift(-1))).body).toMatchObject({ current: false, score: null });
+    // Invalid or out-of-window dates are ignored: the server rule decides.
+    for (const bad of ["2026-02-31", "0000-00-00", shift(5), "x"]) {
+      const res = await withToday(bad);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ current: true });
+    }
+  });
+
+  it("B1: cardVersion changes when the card's content changes, and the mint names the image URL", async () => {
+    const challenger = await user("Card Challenger");
+    const g = await game("Card Game");
+    flags.public = true;
+    const minted = await mint(g, challenger);
+    flags.public = false;
+    const token = minted.body.token as string;
+    const v1 = (await resolve(token)).body.cardVersion as string;
+    expect(v1).toMatch(/^[a-z0-9]+$/);
+    expect(minted.body.cardImageUrl).toBe(`http://localhost:8081/og/c/${token}.png?v=${v1}`);
+    expect((await resolve(token)).body.cardVersion).toBe(v1);
+    await rows(
+      `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
+       VALUES ($1, $2, $3, '7', 7)`,
+      [g, challenger, todayPeriodKey()],
+    );
+    const v2 = (await resolve(token)).body.cardVersion as string;
+    expect(v2).not.toBe(v1);
+    await rows("UPDATE challenge_links SET period_key = '2020-01-01' WHERE token = $1", [token]);
+    const v3 = (await resolve(token)).body.cardVersion as string;
+    expect(v3).not.toBe(v2);
+    // The viewer's own date never changes the card (the crawler has none).
+    await rows("UPDATE challenge_links SET period_key = $2 WHERE token = $1", [
+      token,
+      todayPeriodKey(),
+    ]);
+    expect(
+      (await call("GET", `/v1/challenge-links/${token}?today=${shift(1)}`)).body.cardVersion,
+    ).toBe(v2);
+  });
+
+  it("B2: removed after an instant join through one link, another link of the same challenger only sends a request", async () => {
+    const challenger = await user("Two Links");
+    const joiner = await user("Link Hopper");
+    const first = await mintToken(await game("First Link Game"), challenger);
+    const second = await mintToken(await game("Second Link Game"), challenger);
+    expect((await join(first, joiner)).body.status).toBe("accepted");
+    const [low, high] = challenger < joiner ? [challenger, joiner] : [joiner, challenger];
+    await rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [low, high]);
+    // The landing already says so: Add is a request for them, not for others.
+    expect((await resolve(second, joiner)).body.instant).toBe(false);
+    expect((await resolve(second)).body.instant).toBe(true);
+    const res = await join(second, joiner);
+    expect(res.body).toMatchObject({ status: "pending", instant: false });
+    expect(await edge(challenger, joiner)).toBeNull();
+    // Someone else still joins the second link at once.
+    expect((await join(second, await user("Fresh Joiner"))).body.status).toBe("accepted");
   });
 });

@@ -35,6 +35,7 @@ import { ViewDayProvider } from "../src/games/state/viewDay";
 import { useAppReleaseNudge } from "../src/hooks/useAppRelease";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useClearNotificationsOnForeground } from "../src/hooks/useNotificationClearing";
+import { signedInAuthScreenAction } from "../src/lib/authGate";
 import { usePokesV2 } from "../src/lib/pokesV2";
 import { isPublicRoute } from "../src/lib/publicRoutes";
 import { addResponseListener, notificationPath } from "../src/lib/pushNotifications";
@@ -206,6 +207,9 @@ function AuthGate() {
   const segments = rawSegments.filter((segment) => !segment.startsWith("("));
   const router = useRouter();
   const postSignInResolvedRef = useRef(false);
+  // Set while a share-sheet payload was routed from the auth screen the gate is
+  // still standing on (the share redirect lands a render later).
+  const shareRoutedRef = useRef(false);
   // `/support`, `/privacy` and `/terms` are published App Store URLs: they must render
   // for a signed-out visitor, and must survive an unreachable API. Everything
   // auth-shaped below — the redirects and the two interstitials — steps aside
@@ -235,7 +239,19 @@ function AuthGate() {
       if (!onOnboarding) router.replace("/onboarding/display-name");
       return;
     }
-    if ((!onSignIn && !onOnboarding) || postSignInResolvedRef.current) return;
+    const onAuthScreen = onSignIn || onOnboarding;
+    if (!onAuthScreen) shareRoutedRef.current = false;
+    else if (shareIntentPending) shareRoutedRef.current = true;
+    const action = signedInAuthScreenAction({
+      onAuthScreen,
+      alreadyResolved: postSignInResolvedRef.current,
+      shareRouted: shareRoutedRef.current,
+    });
+    if (action === "none") return;
+    if (action === "home") {
+      router.replace("/");
+      return;
+    }
     postSignInResolvedRef.current = true;
     // A share payload is already being routed by `useShareIntentRedirect`
     // (same commit, declared first). Don't race it with a home redirect.

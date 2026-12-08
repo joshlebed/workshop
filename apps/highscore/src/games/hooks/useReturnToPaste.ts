@@ -9,71 +9,19 @@
 // Visibility API, so returning to the tab fires `change → "active"` just like
 // foregrounding the native app does. Pending state lives in module memory
 // (survives backgrounding, since the JS context stays alive) and is mirrored
-// to `sessionStorage` on web as cheap insurance against a same-tab reload.
+// to `sessionStorage` on web as cheap insurance against a same-tab reload
+// (`lib/pendingPlay.ts`, which leaving an account clears).
 
 import { openExternalUrl } from "@workshop/ui";
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { getPendingPlay as getPending, setPendingPlay as setPending } from "../lib/pendingPlay";
 
 /** Anything playable: a list `Item` or a Games-catalog `Game`. */
 interface PlayTarget {
   id: string;
   url: string | null;
-}
-
-interface Pending {
-  itemId: string;
-  periodKey: string;
-  /** Which surface armed the prompt — see `UseReturnToPasteArgs.scope`. */
-  scope?: string;
-}
-
-const SESSION_KEY = "workshop:pendingPlay";
-let memoryPending: Pending | null = null;
-
-function readSession(): Pending | null {
-  try {
-    if (typeof sessionStorage === "undefined") return null;
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof (parsed as Pending).itemId === "string" &&
-      typeof (parsed as Pending).periodKey === "string"
-    ) {
-      const p = parsed as Pending;
-      return {
-        itemId: p.itemId,
-        periodKey: p.periodKey,
-        ...(typeof p.scope === "string" ? { scope: p.scope } : {}),
-      };
-    }
-  } catch {
-    /* storage disabled / quota — fall back to memory */
-  }
-  return null;
-}
-
-function writeSession(pending: Pending | null): void {
-  try {
-    if (typeof sessionStorage === "undefined") return;
-    if (pending) sessionStorage.setItem(SESSION_KEY, JSON.stringify(pending));
-    else sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    /* best-effort */
-  }
-}
-
-function getPending(): Pending | null {
-  return memoryPending ?? readSession();
-}
-
-function setPending(pending: Pending | null): void {
-  memoryPending = pending;
-  writeSession(pending);
 }
 
 interface UseReturnToPasteArgs {

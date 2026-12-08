@@ -19,6 +19,19 @@ vi.mock("../../db/client.js", () => ({
   getDb: () => testDb,
 }));
 
+// The launch time the inbox badge counts from for an account that never opened
+// its inbox: null (not launched) unless a test sets it.
+const launch = vi.hoisted(() => ({ at: null as string | null }));
+vi.mock("@workshop/shared/constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
+  return {
+    ...actual,
+    get POKES_V2_LAUNCHED_AT() {
+      return launch.at;
+    },
+  };
+});
+
 // v2 for every `@v2.test` address (the real gate is admins only until the switch).
 vi.mock("../../lib/pokesV2.js", () => ({
   pokesV2Enabled: (user: { email: string | null }) => !!user.email?.endsWith("@v2.test"),
@@ -606,6 +619,13 @@ describe("challenge candidates", () => {
         })
       ).status,
     ).toBe(400);
+    // Shaped like a date but not one: 400, never a failed cast (500).
+    for (const bad of ["0000-00-00", "2026-02-31", "2026-13-01"]) {
+      const res = await gameRoutes.request(`/${gameA}/challenge-candidates?periodKey=${bad}`, {
+        headers: authHeaders(alice),
+      });
+      expect(res.status, bad).toBe(400);
+    }
   });
 });
 
@@ -814,5 +834,99 @@ describe("notification prefs", () => {
     expect((await put({})).status).toBe(400);
     expect((await put({ pokesEnabled: "no" })).status).toBe(400);
     expect((await put({ playReminderEnabled: true, playReminderHour: null })).status).toBe(400);
+  });
+});
+
+describe("pre-ship: the inbox badge at the switch", () => {
+  it("B5: an account that never opened its inbox counts from the launch time, and the read writes nothing", async () => {
+    const sender = await makeUser("Bsender", { v2: true });
+    const fresh = await makeUser("Bfresh", { v2: true });
+    const g = await createGame("Bgame");
+    await befriend(sender, fresh);
+    await own(fresh, g);
+    await score(sender, g);
+    // A poke from before the switch, which was pushed but never badged.
+    await rows(
+      `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, created_at)
+       VALUES ($1, $2, $3, $4, 'poke', now() - interval '2 days')`,
+      [sender, fresh, g, TODAY],
+    );
+    const flag = () =>
+      rows(`SELECT value FROM user_flags WHERE user_id = $1 AND key = 'inbox.opened'`, [fresh]);
+    const unread = async () =>
+      (
+        await json<{ inboxUnread: number }>(
+          gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
+        )
+      ).inboxUnread;
+
+    // Not launched yet (admins only): the whole window counts.
+    launch.at = null;
+    expect(await unread()).toBe(1);
+
+    launch.at = new Date(Date.now() - 86_400_000).toISOString();
+    try {
+      // Launched a day ago: the older poke does not badge...
+      expect(await unread()).toBe(0);
+      // ...the inbox still lists it...
+      const box = await json<{ items: unknown[]; unreadCount: number }>(
+        inboxRoutes.request("/", { headers: authHeaders(fresh) }),
+      );
+      expect(box.items).toHaveLength(1);
+      // ...and the screen's own count agrees with the badge.
+      expect(box.unreadCount).toBe(0);
+      // ...and the first one after launch counts, even before the account's
+      // first open (the launch-day case).
+      const g2 = await createGame("Bgame2");
+      await score(sender, g2);
+      expect((await nudge(sender, fresh, g2)).status).toBe(201);
+      expect(await unread()).toBe(1);
+      // A read never writes the flag.
+      expect(await flag()).toHaveLength(0);
+      // A launch time that is not a date is ignored rather than breaking the read.
+      launch.at = "not a date";
+      expect(await unread()).toBe(2);
+    } finally {
+      launch.at = null;
+    }
+  });
+
+  it("B6: the joins count only reads links young enough to have made an instant join", async () => {
+    const challenger = await makeUser("Bchal", { v2: true });
+    const joiner = await makeUser("Bjoin", { v2: true });
+    const g = await createGame("Bjoingame");
+    await befriend(challenger, joiner);
+    // Stamp the flag a week ago so the whole window counts.
+    await rows(`INSERT INTO user_flags (user_id, key, value) VALUES ($1, 'inbox.opened', $2)`, [
+      challenger,
+      JSON.stringify({ at: new Date(Date.now() - 8 * 86_400_000).toISOString() }),
+    ]);
+    const link = async (age: string) => {
+      const [row] = await rows<{ id: string }>(
+        `INSERT INTO challenge_links (token, challenger_id, game_id, period_key, created_at)
+         VALUES (substr(md5(random()::text), 1, 10), $1, $2, $3, now() - $4::interval) RETURNING id`,
+        [challenger, g, `2026-0${age.length}-01`, age],
+      );
+      return row?.id;
+    };
+    const young = await link("2 days");
+    const ancient = await link("40 days");
+    await rows(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
+       VALUES ($1, $2, true, now() - interval '1 day')`,
+      [young, joiner],
+    );
+    // Not a state an instant join can make (link 40 days old); it must not be read.
+    const other = await makeUser("Bother", { v2: true });
+    await befriend(challenger, other);
+    await rows(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
+       VALUES ($1, $2, true, now() - interval '1 day')`,
+      [ancient, other],
+    );
+    const home = await json<{ inboxUnread: number }>(
+      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(challenger) }),
+    );
+    expect(home.inboxUnread).toBe(1);
   });
 });

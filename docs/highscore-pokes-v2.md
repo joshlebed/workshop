@@ -223,6 +223,11 @@ hands it to the system share sheet (native) or copies it (web).
   read live when the link is opened, and shown only while the link's day is still current.
 - **Never dead.** After its day it still opens the game with the challenger, on the current
   day, without the old score.
+- **"Current" means the viewer's today (pre-ship review).** The app sends its local date and a
+  link's day is current only when it equals it (`isChallengeDayCurrent`): a day behind is over,
+  and a day ahead (the challenger is already past midnight) is a different puzzle. Either way the
+  game opens on the viewer's today with the banner's no-score line. The preview card has no
+  viewer and keeps the server's UTC today ±1.
 - **Instant friendship, within limits (decided).** For 7 days after it is minted, and for its
   first 10 people, Add makes the friendship at once. After either limit, Add sends an ordinary
   friend request, and the landing is the challenger's profile summary plus the game. The button

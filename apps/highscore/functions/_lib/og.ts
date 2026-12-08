@@ -437,6 +437,44 @@ export interface ChallengePreview {
    * `0:42`), only while that day is current; null = no score to beat.
    */
   scoreDisplay: string | null;
+  /**
+   * The API's `cardVersion`: changes whenever what the card draws changes.
+   * Null from an older API.
+   */
+  cardVersion?: string | null;
+}
+
+/**
+ * The image URL the `/c` page names in `og:image`: `?v=<cardVersion>` makes a
+ * new cache entry whenever the card's content changes (the image function
+ * ignores the parameter). No version (fallback card, older API): the bare URL.
+ */
+export function challengeCardImageUrl(
+  origin: string,
+  token: string,
+  preview: ChallengePreview | null,
+): string {
+  const base = `${origin}/og/c/${encodeURIComponent(token)}.png`;
+  return preview?.cardVersion ? `${base}?v=${encodeURIComponent(preview.cardVersion)}` : base;
+}
+
+/** A card that may change under the same URL (no `?v=`, or the fallback) is held briefly. */
+export const OG_CARD_SHORT_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
+
+/**
+ * The challenge image's `Cache-Control`: the day-long card cache only for a
+ * resolved card requested under its version; a fallback card (API down, rate
+ * limited) or an unversioned URL must never stick for a day.
+ */
+export function challengeCardCacheControl(
+  preview: ChallengePreview | null,
+  requestedVersion: string | null,
+  longCacheControl: string,
+): string {
+  if (!preview?.cardVersion || requestedVersion !== preview.cardVersion) {
+    return OG_CARD_SHORT_CACHE_CONTROL;
+  }
+  return longCacheControl;
 }
 
 /** The card when the link can't be resolved (API down, unknown token). */
@@ -514,6 +552,7 @@ export async function fetchChallengePreview(
       challenger?: { displayName?: unknown };
       game?: { title?: unknown };
       score?: { display?: unknown } | null;
+      cardVersion?: unknown;
     };
     const gameTitle = body.game?.title;
     if (typeof gameTitle !== "string") return null;
@@ -523,6 +562,7 @@ export async function fetchChallengePreview(
       challengerName: typeof displayName === "string" ? displayName : null,
       gameTitle,
       scoreDisplay: typeof scoreDisplay === "string" ? scoreDisplay : null,
+      cardVersion: typeof body.cardVersion === "string" ? body.cardVersion : null,
     };
   } catch {
     return null;

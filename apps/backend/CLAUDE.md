@@ -628,8 +628,10 @@ CTA — a per-(user, UTC-day) short link (`/g/:token`). Mounted at `/v1/game-sha
 `requireAuth` — the resolve must serve link crawlers). `POST /v1/game-share` mints/reuses my
 link for today (idempotent via the `(user_id, date_key)` unique index; old days' tokens keep
 resolving). `GET /v1/game-share/:token` is **optional-auth** (`optionalAuth` in
-`middleware/auth.ts`): a crawler / signed-out request gets just `{ user }` for the OG card; a
-signed-in request also gets `{ viewer: { isSelf, isFriend } }`, which the in-app `/g/:token`
+`middleware/auth.ts`): a crawler / signed-out request (no bearer) gets just `{ user }` for the OG
+card; a bearer that is present but expired, invalid or revoked is a **401**, never silently
+anonymous, so the client's refresh-on-401 runs (a lapsed one-hour token once showed a signed-in
+user the signed-out `/c` preview); a signed-in request also gets `{ viewer: { isSelf, isFriend } }`, which the in-app `/g/:token`
 resolver uses to route (already-connected → Games home, else → the sharer's profile via the
 `?via=` vouch above). Opening a play link never forms an edge by itself, but the same token
 vouches a friend request: `POST /v1/friends/requests { userId, via }` with a play link the

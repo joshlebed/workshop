@@ -6,7 +6,7 @@ import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Avatar, Button, Card, Text, tokens } from "../../theme";
@@ -66,6 +66,16 @@ export default function AcceptFriendInvite() {
     for (const key of OTHER_LINK_STASH_KEYS.oldLink) removeItem(key).catch(() => {});
   }, [inviteToken]);
 
+  // Leaving an account clears every link stash (a refused refresh included),
+  // so a link still on screen when that happens stashes itself again and
+  // sign-in comes back to it. Only the screen in front: one left lower in the
+  // stack must not bring an old link back after a plain sign-out.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (inviteToken && focused && status === "signed-out")
+      setItem(PENDING_FRIEND_INVITE_TOKEN_KEY, inviteToken).catch(() => {});
+  }, [inviteToken, focused, status]);
+
   // Signed-out → send through sign-in. AuthGate bounces back here once signed
   // in (it consults the friend stash, same as the list-invite stash).
   useEffect(() => {
@@ -74,10 +84,14 @@ export default function AcceptFriendInvite() {
     }
   }, [status, inviteToken, router, routes.signIn, showAppPrompt]);
 
+  // Always with the session (an expired one is a 401 that `apiRequest`
+  // refreshes), so `viewerIsFriend` is about this viewer. The stash is only
+  // dropped once the invite is acted on, never on this read.
   const previewQuery = useQuery({
     queryKey: queryKeys.friends.requestPreview(inviteToken ?? ""),
     queryFn: () => fetchFriendRequestPreview(inviteToken ?? "", authToken),
-    enabled: !!inviteToken && status === "signed-in" && !acceptedFriend && !showAppPrompt,
+    enabled:
+      !!inviteToken && status === "signed-in" && !!authToken && !acceptedFriend && !showAppPrompt,
   });
 
   const acceptMutation = useMutation({

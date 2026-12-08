@@ -12,6 +12,9 @@
 //   - the post-score reminder pre-prompt is not offered in a session that
 //     showed this, and this waits for a later launch once a score was posted
 //     this session (`noteScorePosted`, `launchPromptShownThisSession`).
+// It never opens over another sheet: one the player opened during the short
+// delay keeps it for a later focus (`openSheetCount`). A push binary that
+// cannot read the permission shows nothing and holds nothing this launch.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -24,15 +27,20 @@ import { Linking, Platform, StyleSheet, View } from "react-native";
 import { fetchUserFlags, putUserFlag } from "../api/release";
 import { reportPushPrompt } from "../api/telemetry";
 import { useAuth } from "../hooks/useAuth";
+import { openSheetCount } from "../lib/openSheets";
 import {
   dismissChoice,
   type LaunchPromptChoice,
   type LaunchPromptPlan,
   type LaunchPromptVariant,
   launchPromptFlagValue,
+  launchPromptMayOpen,
   launchPromptMayStart,
+  launchPromptSession,
   launchPromptVariant,
   planLaunchPrompt,
+  subscribeLaunchPromptSession,
+  updateLaunchPromptSession,
 } from "../lib/pokesLaunchPrompt";
 import { usePokesV2 } from "../lib/pokesV2";
 import { getPermissionStatus, isPushSupported } from "../lib/pushNotifications";
@@ -42,33 +50,28 @@ import { Button, Sheet, Text, tokens, useToast } from "../theme";
 /** Let the home paint first, so the sheet reads as "here is what's new", not a launch wall. */
 const SHOW_DELAY_MS = 600;
 
-// --- Session state (per app launch) ------------------------------------------
-
-const session = { scorePosted: false, launchShown: false };
+// --- Session state (per app launch; reset on every way out of an account) ----
 
 /** Every post surface calls this (via `usePostedScoreNotice`). */
 export function noteScorePosted(): void {
-  session.scorePosted = true;
+  updateLaunchPromptSession({ scorePosted: true });
 }
 
 /** The launch prompt opened in this app session: skip the reminder pre-prompt. */
 export function launchPromptShownThisSession(): boolean {
-  return session.launchShown;
+  return launchPromptSession().launchShown;
 }
 
-// Whether the launch prompt took the current home focus (shown or showing).
-let heldThisFocus = false;
-const holdListeners = new Set<() => void>();
 function setHeld(next: boolean) {
-  if (heldThisFocus === next) return;
-  heldThisFocus = next;
-  for (const l of holdListeners) l();
+  updateLaunchPromptSession({ heldThisFocus: next });
 }
-function subscribeHold(listener: () => void) {
-  holdListeners.add(listener);
-  return () => {
-    holdListeners.delete(listener);
-  };
+
+function useSession() {
+  return useSyncExternalStore(
+    subscribeLaunchPromptSession,
+    launchPromptSession,
+    launchPromptSession,
+  );
 }
 
 // --- The plan -----------------------------------------------------------------
@@ -77,6 +80,7 @@ function useLaunchPlan(): { plan: LaunchPromptPlan; token: string | null } {
   const { token, user, status, impersonation } = useAuth();
   const pokesV2 = usePokesV2();
   const supported = isPushSupported();
+  const session = useSession();
   const eligible =
     pokesV2 &&
     Platform.OS === "ios" &&
@@ -99,6 +103,7 @@ function useLaunchPlan(): { plan: LaunchPromptPlan; token: string | null } {
     accountCreatedAt: user?.createdAt,
     now: new Date(),
     scorePostedThisSession: session.scorePosted,
+    permissionUnavailableThisSession: session.permissionUnavailable,
   });
   return { plan, token };
 }
@@ -109,12 +114,8 @@ function useLaunchPlan(): { plan: LaunchPromptPlan; token: string | null } {
  */
 export function useLaunchPromptHold(): boolean {
   const { plan } = useLaunchPlan();
-  const held = useSyncExternalStore(
-    subscribeHold,
-    () => heldThisFocus,
-    () => false,
-  );
-  return plan === "show" || held;
+  const { heldThisFocus } = useSession();
+  return plan === "show" || heldThisFocus;
 }
 
 // --- The sheet ------------------------------------------------------------------
@@ -180,12 +181,26 @@ export function PokesLaunchPrompt() {
       const permission = await getPermissionStatus().catch(() => "unsupported" as const);
       await new Promise((resolve) => setTimeout(resolve, SHOW_DELAY_MS));
       const next = launchPromptVariant(permission);
-      if (!focusedRef.current || session.scorePosted || !next) {
+      if (!next) {
+        // A push binary that could not read the permission: nothing to show
+        // this launch, and the share walkthrough is not held for it.
+        startedRef.current = null;
+        updateLaunchPromptSession({ permissionUnavailable: true, heldThisFocus: false });
+        return;
+      }
+      if (
+        !launchPromptMayOpen({
+          focused: focusedRef.current,
+          scorePosted: launchPromptSession().scorePosted,
+          variant: next,
+          otherSheetsOpen: openSheetCount(),
+        })
+      ) {
         // Try again at a later focus (or never, once a score was posted).
         startedRef.current = null;
         return;
       }
-      session.launchShown = true;
+      updateLaunchPromptSession({ launchShown: true });
       choiceRef.current = null;
       setVariant(next);
       setVisible(true);
@@ -222,6 +237,8 @@ export function PokesLaunchPrompt() {
           showToast({ message: "Notifications on", tone: "success" });
         } else if (result === "denied") {
           showToast({ message: "Notifications are off for HighScore in Settings" });
+        } else if (result === "failed") {
+          showToast({ message: "Couldn't turn on notifications", tone: "danger" });
         }
       } catch (e) {
         showToast({ message: errorMessage(e, "Couldn't turn on notifications"), tone: "danger" });

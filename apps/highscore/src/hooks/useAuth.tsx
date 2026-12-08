@@ -17,7 +17,7 @@ import {
   collectSignupAcquisition,
   type PendingLinkKeys,
 } from "@workshop/api-client/signupAcquisition";
-import { getItem } from "@workshop/api-client/storage";
+import { getItem, removeItem } from "@workshop/api-client/storage";
 import type {
   AuthImpersonation,
   AuthResponse,
@@ -40,10 +40,21 @@ import {
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
 } from "../games/lib/inviteStash";
+import { forgetPendingPlay } from "../games/lib/pendingPlay";
 import { clearStoredRecognizers } from "../games/lib/useGameRecognizers";
-import { forgetAccountData } from "../lib/accountData";
+import { type AccountDeviceState, forgetAccountData } from "../lib/accountData";
 import { runAccountDeletion } from "../lib/accountDeletion";
-import { unregisterPushToken } from "../lib/pushRegistration";
+import { resetLaunchPromptSession } from "../lib/pokesLaunchPrompt";
+import { setPushRegistrationPaused, unregisterPushToken } from "../lib/pushRegistration";
+
+// What an account leaves on this device besides the query cache. Cleared on
+// every way out of an account (`leaveAccount` below).
+const ACCOUNT_DEVICE_STATE: AccountDeviceState = {
+  clearDeviceCaches: clearStoredRecognizers,
+  forgetPendingPlay,
+  resetLaunchPromptSession,
+  removeItem,
+};
 
 // Pending-link stashes read at sign-in for signup attribution.
 const PENDING_LINK_KEYS: PendingLinkKeys = {
@@ -137,7 +148,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // While impersonating, this device's push token is the admin's: nothing
+  // posts it under the account being viewed (pushRegistration.ts).
+  useEffect(() => {
+    setPushRegistrationPaused(state.impersonation !== null);
+  }, [state.impersonation]);
+
+  // Every way out of an account (sign-out, deletion, a refused refresh): the
+  // next account to sign in on this device, without a relaunch, must not read
+  // this one's cached games, inbox, flags, pending play, launch-prompt notes
+  // or pending links.
+  const leaveAccount = useCallback(
+    () => forgetAccountData(queryClient, ACCOUNT_DEVICE_STATE),
+    [queryClient],
+  );
+
   const applyAuth = useCallback(async (res: AuthResponse) => {
+    setPushRegistrationPaused(!!res.impersonation);
     await persistSessionCredentials(res);
     setState({
       status: res.needsDisplayName ? "needs-display-name" : "signed-in",
@@ -164,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         if (hasApiStatus(error, 401)) {
           await clearSessionCredentials();
+          await leaveAccount();
           setState({ status: "signed-out", user: null, token: null, impersonation: null });
           return null;
         }
@@ -172,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
     },
-    [refreshManagedSession],
+    [refreshManagedSession, leaveAccount],
   );
 
   useEffect(() => registerSessionRefreshHandler(refreshAccessToken), [refreshAccessToken]);
@@ -336,11 +364,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // signed-out marker so an uncleared HttpOnly cookie cannot sign back in.
     }
     await clearSessionCredentials();
-    // The next account to sign in on this device, without a relaunch, must
-    // not read this one's cached games, inbox or flags.
-    forgetAccountData(queryClient, clearStoredRecognizers);
+    await leaveAccount();
     setState({ status: "signed-out", user: null, token: null, impersonation: null });
-  }, [state.token, queryClient]);
+  }, [state.token, leaveAccount]);
 
   const deleteAccount = useCallback<AuthContextValue["deleteAccount"]>(async () => {
     const response = await runAccountDeletion({
@@ -349,9 +375,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       requestDelete: requestAccountDeletion,
       clearSession: clearSessionCredentials,
     });
+    await leaveAccount();
     setState({ status: "signed-out", user: null, token: null, impersonation: null });
     return response;
-  }, [state.token, state.impersonation]);
+  }, [state.token, state.impersonation, leaveAccount]);
 
   const updateProfile = useCallback<AuthContextValue["updateProfile"]>(
     async (patch) => {

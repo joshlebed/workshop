@@ -4,9 +4,14 @@ import {
   dismissChoice,
   type LaunchPromptInput,
   launchPromptFlagValue,
+  launchPromptMayOpen,
   launchPromptMayStart,
+  launchPromptSession,
   launchPromptVariant,
   planLaunchPrompt,
+  resetLaunchPromptSession,
+  subscribeLaunchPromptSession,
+  updateLaunchPromptSession,
 } from "./pokesLaunchPrompt";
 
 const NOW = new Date("2026-12-08T15:00:00.000Z");
@@ -132,5 +137,61 @@ describe("launchPromptMayStart", () => {
   it("never starts unfocused or signed out", () => {
     expect(launchPromptMayStart({ focused: false, startedFor: null, userId: "gus" })).toBe(false);
     expect(launchPromptMayStart({ focused: true, startedFor: null, userId: null })).toBe(false);
+  });
+});
+
+describe("launchPromptMayOpen", () => {
+  const ok = { focused: true, scorePosted: false, variant: "ask" as const, otherSheetsOpen: 0 };
+  it("opens with the home focused and nothing else up", () => {
+    expect(launchPromptMayOpen(ok)).toBe(true);
+  });
+  it("never over a sheet the player opened during the delay", () => {
+    expect(launchPromptMayOpen({ ...ok, otherSheetsOpen: 1 })).toBe(false);
+  });
+  it("not once the home lost focus, a score was posted, or push is unavailable", () => {
+    expect(launchPromptMayOpen({ ...ok, focused: false })).toBe(false);
+    expect(launchPromptMayOpen({ ...ok, scorePosted: true })).toBe(false);
+    expect(launchPromptMayOpen({ ...ok, variant: null })).toBe(false);
+  });
+});
+
+describe("a permission read that fails on a push binary", () => {
+  it("plans nothing for the rest of the session, so the share walkthrough is not held", () => {
+    expect(planLaunchPrompt(input({ permissionUnavailableThisSession: true }))).toBe("none");
+  });
+});
+
+describe("launch prompt session", () => {
+  it("is reset by leaving an account", () => {
+    updateLaunchPromptSession({
+      scorePosted: true,
+      launchShown: true,
+      permissionUnavailable: true,
+      heldThisFocus: true,
+    });
+    let changes = 0;
+    const off = subscribeLaunchPromptSession(() => {
+      changes += 1;
+    });
+    resetLaunchPromptSession();
+    off();
+    expect(changes).toBe(1);
+    expect(launchPromptSession()).toEqual({
+      scorePosted: false,
+      launchShown: false,
+      permissionUnavailable: false,
+      heldThisFocus: false,
+    });
+  });
+
+  it("does not notify for a change that changes nothing", () => {
+    resetLaunchPromptSession();
+    let changes = 0;
+    const off = subscribeLaunchPromptSession(() => {
+      changes += 1;
+    });
+    updateLaunchPromptSession({ scorePosted: false });
+    off();
+    expect(changes).toBe(0);
   });
 });

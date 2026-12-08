@@ -10,11 +10,18 @@
 //   "{name} joined through your {game} challenge".
 //
 // Rows from someone the viewer is no longer friends with, or who is blocked
-// either way, are dropped. Unread = newer than the `inbox.opened` user flag.
+// either way, are dropped. Unread = newer than the `inbox.opened` user flag,
+// which the first v2 home read stamps if it is missing (so nothing from before
+// the switch counts).
 // `loadInbox` returns rows; `countInboxUnread` runs the same filters as counts
 // only, for the Games home badge.
 
-import { INBOX_DAYS, USER_FLAG_KEYS } from "@workshop/shared/constants";
+import {
+  CHALLENGE_LINK_INSTANT_DAYS,
+  INBOX_DAYS,
+  POKES_V2_LAUNCHED_AT,
+  USER_FLAG_KEYS,
+} from "@workshop/shared/constants";
 import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -51,6 +58,13 @@ export async function markInboxOpened(viewerId: string, at: Date): Promise<void>
     });
 }
 
+/** When pokes v2 went public, or null before it has (or if the constant is not a date). */
+function pokesV2LaunchedAt(): Date | null {
+  if (!POKES_V2_LAUNCHED_AT) return null;
+  const at = new Date(POKES_V2_LAUNCHED_AT);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 /** Start of the inbox window. */
 function windowStart(now: Date): Date {
   return new Date(now.getTime() - INBOX_DAYS * 86_400_000);
@@ -72,6 +86,9 @@ function stillFriends(a: SQL, b: SQL): SQL {
 function sources(viewerId: string, since: Date) {
   const viewer = sql`${viewerId}::uuid`;
   const sinceIso = since.toISOString();
+  const linksSinceIso = new Date(
+    since.getTime() - CHALLENGE_LINK_INSTANT_DAYS * 86_400_000,
+  ).toISOString();
   return {
     nudges: sql`FROM game_nudges n
       WHERE n.recipient_id = ${viewer} AND n.created_at > ${sinceIso}::timestamptz
@@ -84,9 +101,15 @@ function sources(viewerId: string, since: Date) {
           WHERE (ub.blocker_id = f.user_low AND ub.blocked_id = f.user_high)
              OR (ub.blocker_id = f.user_high AND ub.blocked_id = f.user_low)
         )`,
+    // An instant join happens within CHALLENGE_LINK_INSTANT_DAYS of the
+    // link's minting, so only links minted after (since − that) can have one:
+    // that bound keeps this on `challenge_links_challenger_idx` instead of
+    // every link the viewer ever minted.
     joins: sql`FROM challenge_link_joins j
       JOIN challenge_links l ON l.id = j.link_id
-      WHERE l.challenger_id = ${viewer} AND j.friendship_created
+      WHERE l.challenger_id = ${viewer}
+        AND l.created_at > ${linksSinceIso}::timestamptz
+        AND j.friendship_created
         AND j.created_at > ${sinceIso}::timestamptz
         AND ${stillFriends(viewer, sql`j.user_id`)}`,
   };
@@ -94,12 +117,21 @@ function sources(viewerId: string, since: Date) {
 
 /**
  * Unread inbox items: the same three sources and filters as `loadInbox`,
- * counted in SQL, newer than the last open (or the whole window).
+ * counted in SQL, newer than the last open. A viewer who has never opened the
+ * inbox counts from `POKES_V2_LAUNCHED_AT`: pokes from before launch (pushed,
+ * never badged) do not badge everyone at the switch, and the first ones after
+ * it do. Before launch (the constant is null) the whole window counts. A read:
+ * it writes nothing.
  */
-export async function countInboxUnread(viewerId: string, now: Date = new Date()): Promise<number> {
+export async function countInboxUnread(
+  viewerId: string,
+  opts: { now?: Date } = {},
+): Promise<number> {
+  const now = opts.now ?? new Date();
   const opened = await inboxOpenedAt(viewerId);
   const start = windowStart(now);
-  const since = opened && opened > start ? opened : start;
+  const baseline = opened ?? pokesV2LaunchedAt() ?? start;
+  const since = new Date(Math.max(baseline.getTime(), start.getTime()));
   const s = sources(viewerId, since);
   const [row] = await executeRows<{ n: number | string }>(
     getDb(),
@@ -212,9 +244,13 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id)));
 
   const openedIso = opened ? opened.toISOString() : null;
+  const unreadFromIso = (opened ?? pokesV2LaunchedAt())?.toISOString() ?? null;
   return {
     items,
-    unreadCount: openedIso ? items.filter((item) => item.at > openedIso).length : items.length,
+    // The same baseline as `countInboxUnread`, so the screen and the badge agree.
+    unreadCount: unreadFromIso
+      ? items.filter((item) => item.at > unreadFromIso).length
+      : items.length,
     openedAt: openedIso,
   };
 }

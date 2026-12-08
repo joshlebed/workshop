@@ -147,7 +147,14 @@ const reactionEmojiSchema = z.object({
 
 const uuidSchema = z.string().uuid();
 
-const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A real calendar day (`0000-00-00` and `2026-02-31` are shaped like one but fail a `::date` cast). */
+const dayKeySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.getUTCFullYear() > 0 && d.toISOString().startsWith(s);
+  }, "not a calendar day");
 
 function toScoreShape(row: {
   gameId: string;

@@ -6,7 +6,7 @@ import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Avatar, Button, Card, Text, tokens } from "../../theme";
@@ -67,6 +67,16 @@ export default function GameShareLanding() {
     for (const key of OTHER_LINK_STASH_KEYS.oldLink) removeItem(key).catch(() => {});
   }, [linkToken]);
 
+  // Leaving an account clears every link stash (a refused refresh included),
+  // so a link still on screen when that happens stashes itself again and
+  // sign-in comes back to it. Only the screen in front: one left lower in the
+  // stack must not bring an old link back after a plain sign-out.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (linkToken && focused && status === "signed-out")
+      setItem(PENDING_GAME_SHARE_TOKEN_KEY, linkToken).catch(() => {});
+  }, [linkToken, focused, status]);
+
   // Signed-out → send through sign-in. AuthGate bounces back here once signed in.
   // Held while the in-app-browser prompt is up so the user sees it first.
   useEffect(() => {
@@ -79,7 +89,9 @@ export default function GameShareLanding() {
   const resolveQuery = useQuery({
     queryKey: queryKeys.games.shareLink(linkToken ?? ""),
     queryFn: () => fetchGameShareLink(linkToken ?? "", authToken),
-    enabled: !!linkToken && status === "signed-in" && !showAppPrompt,
+    // Always with the session (an expired one is a 401 that `apiRequest`
+    // refreshes), so the answer carries `viewer`.
+    enabled: !!linkToken && status === "signed-in" && !!authToken && !showAppPrompt,
     // This result drives a one-shot redirect, so it must reflect the *current*
     // friendship — never a stale 30s-cached / persisted resolve. `gcTime: 0`
     // drops it on unmount (right after we redirect), so re-opening the same link
@@ -92,19 +104,32 @@ export default function GameShareLanding() {
   // Decided once, on the first resolve: accepting invalidates `["games"]`,
   // which refetches this query (its key lives under that prefix) with
   // `isFriend: true` — that must not bounce the picker to home.
+  // Decided only on an answer that knows the viewer: one without `viewer`
+  // (a lapsed session) is read again once, then offers Try again, and the
+  // stash stays until then.
   const decidedRef = useRef(false);
+  const [viewerReread, setViewerReread] = useState(false);
+  const noViewer = resolveQuery.isSuccess && !resolveQuery.data.viewer;
+  const refetchResolve = resolveQuery.refetch;
+  const fetching = resolveQuery.isFetching;
+  useEffect(() => {
+    if (!noViewer || viewerReread || fetching || decidedRef.current) return;
+    setViewerReread(true);
+    void refetchResolve();
+  }, [noViewer, viewerReread, fetching, refetchResolve]);
   useEffect(() => {
     if (!resolveQuery.isSuccess || decidedRef.current) return;
+    const { viewer, user: sharer } = resolveQuery.data;
+    if (!viewer) return;
     decidedRef.current = true;
     removeItem(PENDING_GAME_SHARE_TOKEN_KEY).catch(() => {});
-    const { viewer, user: sharer } = resolveQuery.data;
     // After the pokes v2 switch the link is only a way to the sharer's
     // profile (docs/highscore-pokes-v2.md → "Links already sent").
-    if (oldLinkDestination(POKES_V2_PUBLIC, { isSelf: !!viewer?.isSelf }) === "profile") {
+    if (oldLinkDestination(POKES_V2_PUBLIC, { isSelf: viewer.isSelf }) === "profile") {
       router.replace(routes.friendProfile(sharer.userId, linkToken ?? undefined) as Href);
       return;
     }
-    if (viewer?.isSelf || viewer?.isFriend) router.replace(routes.home as Href);
+    if (viewer.isSelf || viewer.isFriend) router.replace(routes.home as Href);
   }, [resolveQuery.isSuccess, resolveQuery.data, router, routes, linkToken]);
 
   const acceptMutation = useMutation({
@@ -150,6 +175,31 @@ export default function GameShareLanding() {
           <Text tone="secondary">Ask your friend to send you a fresh link.</Text>
           <Button
             label="Go home"
+            onPress={() => router.replace(routes.root as Href)}
+            testID="game-share-home"
+          />
+        </Card>
+      </Centered>
+    );
+  }
+
+  // Signed in, but the answer still did not know the viewer after a second read.
+  if (noViewer && viewerReread && !fetching && !decidedRef.current) {
+    return (
+      <Centered>
+        <Card style={styles.card} elevated>
+          <Text variant="title">Couldn't open the link</Text>
+          <Text tone="secondary" testID="game-share-no-viewer">
+            Check your connection and try again.
+          </Text>
+          <Button
+            label="Try again"
+            onPress={() => void refetchResolve()}
+            testID="game-share-retry"
+          />
+          <Button
+            label="Go home"
+            variant="ghost"
             onPress={() => router.replace(routes.root as Href)}
             testID="game-share-home"
           />
@@ -208,8 +258,8 @@ export default function GameShareLanding() {
   const resolved = resolveQuery.isSuccess ? resolveQuery.data : null;
   // After the switch a resolved link is on its way to the profile: no card.
   if (
-    resolved &&
-    oldLinkDestination(POKES_V2_PUBLIC, { isSelf: !!resolved.viewer?.isSelf }) === "profile"
+    resolved?.viewer &&
+    oldLinkDestination(POKES_V2_PUBLIC, { isSelf: resolved.viewer.isSelf }) === "profile"
   ) {
     return (
       <Centered testID="game-share-loading">
@@ -217,7 +267,7 @@ export default function GameShareLanding() {
       </Centered>
     );
   }
-  if (resolved && !resolved.viewer?.isSelf && !resolved.viewer?.isFriend) {
+  if (resolved?.viewer && !resolved.viewer.isSelf && !resolved.viewer.isFriend) {
     const sharer = resolved.user;
     const sharerName = sharer.displayName?.trim() || "Someone";
     return (

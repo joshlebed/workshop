@@ -115,6 +115,48 @@ describe("runtime gate", () => {
   });
 });
 
+describe("tapped notifications", () => {
+  it("opens a challenge from another day on the viewer's today, a poke on its own (C5)", async () => {
+    const m = fakeModule({ granted: true, status: "granted" });
+    const tap = (id: string, data: Record<string, unknown>) => ({
+      notification: { request: { identifier: id, content: { data } } },
+    });
+    let listener: ((r: unknown) => void) | null = null;
+    (
+      m.addNotificationResponseReceivedListener as unknown as ReturnType<typeof vi.fn>
+    ).mockImplementation((fn: (r: unknown) => void) => {
+      listener = fn;
+      return { remove: vi.fn() };
+    });
+    const push = createPushNotifications({
+      ...env("1.2.0", () => m),
+      today: () => "2026-12-08",
+    });
+    const urls: (string | null)[] = [];
+    push.addResponseListener((url) => urls.push(url));
+    await Promise.resolve();
+    const deliver = listener as unknown as (r: unknown) => void;
+    deliver(
+      tap("c1", {
+        kind: "challenge",
+        periodKey: "2026-12-09",
+        url: "highscore:///games/g1?date=2026-12-09",
+      }),
+    );
+    deliver(
+      tap("n1", {
+        kind: "nudge",
+        periodKey: "2026-12-07",
+        url: "highscore:///games/g1?date=2026-12-07",
+      }),
+    );
+    expect(urls).toEqual([
+      "highscore:///games/g1?date=2026-12-08",
+      "highscore:///games/g1?date=2026-12-07",
+    ]);
+  });
+});
+
 describe("delivered notifications", () => {
   it("lists presented notifications with their data, dropping ones without an id", async () => {
     const push = createPushNotifications(

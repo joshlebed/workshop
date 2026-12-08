@@ -14,8 +14,10 @@
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { Platform } from "react-native";
+import { localDateKey } from "../games/lib/gameDate";
 import { compareReleaseVersions } from "./appRelease";
 import type { PresentedNotification } from "./notificationClearing";
+import { notificationTapUrl } from "./notificationTap";
 
 type NotificationsModule = typeof import("expo-notifications");
 
@@ -35,6 +37,8 @@ export interface PushEnv {
   load: () => NotificationsModule;
   /** `__DEV__` web only: pretend push works so the UI can be exercised. */
   fake?: boolean;
+  /** The viewer's local day (`YYYY-MM-DD`) at tap time; defaults to `localDateKey()`. */
+  today?: () => string;
 }
 
 export interface PushNotifications {
@@ -45,9 +49,11 @@ export interface PushNotifications {
   /** The Expo push token when permission is already granted; null otherwise. */
   getPushToken(): Promise<string | null>;
   /**
-   * Calls `onUrl` with the tapped notification's `data.url` — once for the
-   * response that cold-started the app (if any), then for every later tap.
-   * Returns an unsubscribe.
+   * Calls `onUrl` with the url the tapped notification opens
+   * (`notificationTapUrl`: its `data.url`, except that a challenge whose day
+   * is not the viewer's today opens today) — once for the response that
+   * cold-started the app (if any), then for every later tap. Returns an
+   * unsubscribe.
    */
   addResponseListener(onUrl: (url: string | null) => void): () => void;
   /**
@@ -77,15 +83,12 @@ function permissionFrom(
   return p.status === "denied" ? "denied" : "undetermined";
 }
 
-function urlFromResponse(response: unknown): string | null {
+function urlFromResponse(response: unknown, today: string): string | null {
   const data = (
     response as { notification?: { request?: { content?: { data?: unknown } } } } | null
   )?.notification?.request?.content?.data;
-  if (data && typeof data === "object" && "url" in data) {
-    const url = (data as { url: unknown }).url;
-    return typeof url === "string" ? url : null;
-  }
-  return null;
+  if (!data || typeof data !== "object") return null;
+  return notificationTapUrl(data as Record<string, unknown>, today);
 }
 
 function responseId(response: unknown): string | null {
@@ -210,7 +213,7 @@ export function createPushNotifications(env: PushEnv): PushNotifications {
           if (handled.has(id)) return;
           handled.add(id);
         }
-        onUrl(urlFromResponse(response));
+        onUrl(urlFromResponse(response, (env.today ?? localDateKey)()));
       };
       let active = true;
       let sub: { remove(): void } | null = null;

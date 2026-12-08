@@ -117,6 +117,13 @@ export const USER_FLAG_KEYS = {
 // admin-only until this is true; the server rules listed under "The gate" in
 // that doc flip with it. One PR changes it, at the top of the stack.
 export const POKES_V2_PUBLIC = false;
+/**
+ * When pokes v2 went public (ISO time), or null before it has. An account that
+ * has never opened its inbox counts unread items from here: pokes from before
+ * launch, which were pushed but never badged, do not badge everyone at the
+ * switch, and the first ones after it do. Set in the PR that flips the gate.
+ */
+export const POKES_V2_LAUNCHED_AT: string | null = null;
 /** Pokes and challenges a player may send per day, combined, once v2 is on for them. */
 export const POKES_V2_DAILY_LIMIT = 15;
 /** A challenge link makes friendships at once for this many days after it is minted… */

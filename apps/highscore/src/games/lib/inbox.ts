@@ -3,6 +3,7 @@
 // inbox and what is unread; this only words it. One list, newest first, no
 // sections and no per-row read state.
 
+import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
 import type { InboxItem, InboxNudgeItem, PokesPerson } from "@workshop/shared/games";
 
 /** One run of a row's sentence; `strong` runs (the name, the game) are set brighter. */
@@ -14,6 +15,39 @@ export interface InboxCopyRun {
 /** A person's name as the inbox says it. Names fall back to "A friend" (spec, push copy). */
 export function inboxName(person: Pick<PokesPerson, "displayName">): string {
   return person.displayName?.trim() || "A friend";
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+const isPerson = (v: unknown): boolean =>
+  isRecord(v) &&
+  typeof v.id === "string" &&
+  (v.displayName === null || typeof v.displayName === "string");
+
+const isGame = (v: unknown): boolean =>
+  isRecord(v) && typeof v.id === "string" && typeof v.title === "string";
+
+/**
+ * The rows this client knows how to draw. A newer server can add a kind (or
+ * send a row it cannot shape); such a row is left out rather than crashing
+ * the list, and the rest show as usual.
+ */
+export function knownInboxItems(items: readonly unknown[] | null | undefined): InboxItem[] {
+  if (!Array.isArray(items)) return [];
+  return items.filter((item): item is InboxItem => {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.at !== "string") return false;
+    if (!isPerson(item.user)) return false;
+    switch (item.kind) {
+      case "friend_accepted":
+        return true;
+      case "poke":
+      case "challenge":
+      case "link_joined":
+        return isGame(item.game) && typeof item.periodKey === "string";
+      default:
+        return false;
+    }
+  });
 }
 
 /** The row's sentence, as runs so the screen can emphasise the name and the game. */
@@ -69,14 +103,22 @@ function isNudgeItem(item: InboxItem): item is InboxNudgeItem {
   return item.kind === "poke" || item.kind === "challenge";
 }
 
-/** Where a tap on the row goes: a poke or challenge opens that game's day; the rest, the person. */
+/**
+ * Where a tap on the row goes: a poke opens that game's day; a challenge opens
+ * its day while that is the viewer's `today` (`isChallengeDayCurrent`, the
+ * landing's and the game detail's rule), else today; the rest, the person.
+ */
 export type InboxRowTarget =
   | { kind: "game"; gameId: string; periodKey: string }
   | { kind: "profile"; userId: string };
 
-export function inboxRowTarget(item: InboxItem): InboxRowTarget {
+export function inboxRowTarget(item: InboxItem, today: string): InboxRowTarget {
   if (isNudgeItem(item)) {
-    return { kind: "game", gameId: item.game.id, periodKey: item.periodKey };
+    const periodKey =
+      item.kind === "challenge" && !isChallengeDayCurrent(item.periodKey, today)
+        ? today
+        : item.periodKey;
+    return { kind: "game", gameId: item.game.id, periodKey };
   }
   return { kind: "profile", userId: item.user.id };
 }

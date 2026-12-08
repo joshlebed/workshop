@@ -341,7 +341,7 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   the reminder pre-prompt is not offered in a session that showed it, and it waits for a later
   launch once a score was posted this session. **Clearing**: on every foreground and every
   refresh of today's games list (`useClearNotificationsOnForeground` in `_layout.tsx`; native
-  HighScore does not refetch on foreground, so a stale cache waits for that refresh) and after
+  HighScore refetches only the home badges on foreground, see "Every way out of an account") and after
   every post (`usePostedScoreNotice`), delivered `nudge` and `reminder` pushes are dismissed, and
   `challenge` ones whose game the player posted today (from the cached `GET /v1/games`, never a
   request) or whose `periodKey` is an earlier day; everything else stays
@@ -384,6 +384,26 @@ on the Games home. Cold starts still park on `/`.
 `useShareIntentRedirect` returns whether a payload is pending and `AuthGate`'s post-sign-in
 resolver skips its `router.replace("/")` while it is — otherwise the async home redirect lands
 after the `/share/pick-game` one and the shared score is silently discarded.
+
+## Every way out of an account, and the auth screens
+
+- **Leaving an account** (sign-out, account deletion, a refresh the server refused) runs one
+  function, `forgetAccountData` (`src/lib/accountData.ts`, via `leaveAccount` in `useAuth.tsx`):
+  query cache, device caches, the pending play, the launch prompt's session state, and every
+  pending-link stash (`PENDING_LINK_STASH_KEYS`). Add new per-account device state there. A link
+  screen that is **focused** when that happens stashes its token again (so sign-in comes back
+  to it); one lower in the stack must not, or a plain sign-out brings an old link back.
+- **A signed-in account never sees `/sign-in` or the display-name step.** AuthGate resolves the
+  pending link once after sign-in; any later arrival there (a stale entry lower in the stack,
+  reached with Back at the end of a link's new-account flow) goes home
+  (`signedInAuthScreenAction`, `src/lib/authGate.ts`).
+- **Optional-auth reads 401 an expired bearer**, so the normal refresh runs; a signed-in screen
+  must never treat a response without `viewer` as signed out (`challengeLandingKind` →
+  `no-viewer`: read again, then an error with Try again). Only the two home badges refetch on
+  foreground (`useOnForeground`, from a real `background` state only: the simulator's `home`
+  key does not produce one, switching to Safari does).
+- **No push registration or send while impersonating** (`setPushRegistrationPaused` in
+  `pushRegistration.ts`, kept in step by `useAuth`).
 
 ## Game detail for any game, challenges, and "Add more games" (pokes v2)
 
@@ -470,7 +490,11 @@ Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge li
 The remaining cold cost (~0.6s) is resvg PNG-encoding a full-entropy 1200x630 image and is not
 tunable from workers-og. So the cards carry a 1-day `s-maxage` + 30-day `stale-while-revalidate`
 (`OG_CARD_CACHE_CONTROL`), and the app **pre-warms** the play and challenge cards the moment a link is minted
-(`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). iMessage builds the preview on the sender's
+(`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). The challenge card is live
+(the score appears after posting, "to beat" ends with the day), so its page names
+`/og/c/<token>.png?v=<cardVersion>` and only a resolved card under its current version gets the
+day-long cache; a fallback card or an unversioned URL is held five minutes
+(`challengeCardCacheControl`). The pre-warm uses the mint's `cardImageUrl`, the same URL. iMessage builds the preview on the sender's
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
 

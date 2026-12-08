@@ -4,8 +4,8 @@ import { fetchFriendProfile } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { haptics } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { Button, Text, tokens, useToast } from "../../../theme";
 import {
@@ -19,11 +19,15 @@ import { useInAppBrowserPrompt } from "../../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import {
   challengeAddAction,
+  challengeForToday,
   challengeGamePath,
   challengeHeadline,
   challengeJoinOutcome,
-  challengeLandingKind,
   challengerName,
+  challengeStashSpent,
+  currentChallengeLanding,
+  type DecidedChallengeLanding,
+  decidedChallengeLanding,
   profileSummaryLine,
 } from "../../lib/challengeLanding";
 import { localDateKey } from "../../lib/gameDate";
@@ -69,33 +73,77 @@ export default function ChallengeLinkScreen() {
     for (const key of OTHER_LINK_STASH_KEYS.challenge) removeItem(key).catch(() => {});
   }, [linkToken]);
 
+  // Leaving an account clears every link stash (a refused refresh included),
+  // so a link still on screen when that happens stashes itself again and
+  // sign-in comes back to it. Only the screen in front: one left lower in the
+  // stack must not bring an old link back after a plain sign-out.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (linkToken && focused && status === "signed-out")
+      setItem(PENDING_CHALLENGE_LINK_TOKEN_KEY, linkToken).catch(() => {});
+  }, [linkToken, focused, status]);
+
+  // The viewer's local date, fixed for the life of the screen: the server
+  // decides `current` (and sends the score) by it, and the landing reads it.
+  const [today] = useState(localDateKey);
   const resolveQuery = useQuery({
-    queryKey: challengeLinkQueryKey(linkToken ?? "", signedIn),
-    queryFn: () => fetchChallengeLink(linkToken ?? "", signedIn ? authToken : null, "landing"),
-    enabled: !!linkToken && !showAppPrompt && (signedIn || status === "signed-out"),
+    queryKey: challengeLinkQueryKey(linkToken ?? "", signedIn, today),
+    queryFn: () =>
+      fetchChallengeLink(linkToken ?? "", signedIn ? authToken : null, "landing", today),
+    // Signed in, the read always carries the session (an expired one is a 401
+    // that `apiRequest` refreshes), so the answer knows the viewer.
+    enabled:
+      !!linkToken && !showAppPrompt && ((signedIn && !!authToken) || status === "signed-out"),
     // Drives a one-shot redirect: always the current relationship, never a cached one.
     staleTime: 0,
     gcTime: 0,
+    // A decided landing is frozen anyway; no reads behind it on focus.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: (count, e) => !(e instanceof ApiError && e.status < 500) && count < 2,
   });
   const dead = resolveQuery.error instanceof ApiError && resolveQuery.error.status === 404;
 
-  // Signed in, the link is used once its landing is decided. A dead link is
-  // dropped too, so sign-in never bounces back to it.
-  const decidedRef = useRef(false);
+  // Once a signed-in landing is decided it holds (`currentChallengeLanding`):
+  // a later read that says "friends now" must not swap the stranger landing
+  // (and its friends step after Add) for the friend redirect.
+  const [decided, setDecided] = useState<DecidedChallengeLanding<ChallengeLinkLanding> | null>(
+    null,
+  );
+  const data = resolveQuery.data;
+  const resolved = useMemo(
+    () => (data ? challengeForToday(data, today) : undefined),
+    [data, today],
+  );
+  const landing = currentChallengeLanding(decided, resolved, signedIn);
+  const kind = landing?.kind ?? null;
+
+  // The stash is used up once a signed-in landing is decided, or the link is
+  // dead (so sign-in never bounces back to it). Not on the preview, and not on
+  // a read that came back without the viewer.
   useEffect(() => {
-    if (dead) {
+    if (challengeStashSpent(kind, dead))
       removeItem(PENDING_CHALLENGE_LINK_TOKEN_KEY).catch(() => {});
-      return;
-    }
-    if (!signedIn || !resolveQuery.isSuccess || decidedRef.current) return;
-    decidedRef.current = true;
-    removeItem(PENDING_CHALLENGE_LINK_TOKEN_KEY).catch(() => {});
-    const preview = resolveQuery.data;
-    if (challengeLandingKind(preview, true) === "game") {
-      router.replace(challengeGamePath(preview, localDateKey()) as Href);
-    }
-  }, [dead, signedIn, resolveQuery.isSuccess, resolveQuery.data, router]);
+  }, [kind, dead]);
+
+  useEffect(() => {
+    if (decided || !signedIn) return;
+    const next = decidedChallengeLanding(landing);
+    if (!next) return;
+    setDecided(next);
+    if (next.kind === "game") router.replace(challengeGamePath(next.preview, today) as Href);
+  }, [decided, signedIn, landing, router, today]);
+
+  // Signed in but the answer did not know the viewer: read again once, then
+  // offer Try again. Never the signed-out preview.
+  const [viewerReread, setViewerReread] = useState(false);
+  const refetchResolve = resolveQuery.refetch;
+  const fetching = resolveQuery.isFetching;
+  useEffect(() => {
+    if (kind !== "no-viewer" || viewerReread || fetching) return;
+    setViewerReread(true);
+    void refetchResolve();
+  }, [kind, viewerReread, fetching, refetchResolve]);
 
   const goHome = () => router.replace(routes.root as Href);
 
@@ -123,44 +171,50 @@ export default function ChallengeLinkScreen() {
     );
   }
 
-  if (dead) {
+  const resolveError = (
+    <LinkMessage
+      title="Couldn't open the challenge"
+      body="Check your connection and try again."
+      actionLabel="Try again"
+      onAction={() => void resolveQuery.refetch()}
+      secondary={{ label: "Go home", onPress: goHome, testID: "challenge-error-home" }}
+      testID="challenge-error"
+    />
+  );
+
+  // A decided landing outlives any later read, failed ones included.
+  if (!decided) {
+    if (dead) {
+      return (
+        <LinkMessage
+          title="Link not found"
+          body="This challenge link doesn't work. Ask your friend to send it again."
+          actionLabel="Go home"
+          onAction={goHome}
+          testID="challenge-dead"
+        />
+      );
+    }
+    if (resolveQuery.isError) return resolveError;
+  }
+
+  if (!landing) return <Loading />;
+  if (landing.kind === "preview") {
     return (
-      <LinkMessage
-        title="Link not found"
-        body="This challenge link doesn't work. Ask your friend to send it again."
-        actionLabel="Go home"
-        onAction={goHome}
-        testID="challenge-dead"
+      <PublicPreview
+        preview={landing.preview}
+        onSignIn={() => router.replace(routes.signIn as Href)}
       />
     );
   }
-
-  if (resolveQuery.isError) {
-    return (
-      <LinkMessage
-        title="Couldn't open the challenge"
-        body="Check your connection and try again."
-        actionLabel="Try again"
-        onAction={() => void resolveQuery.refetch()}
-        secondary={{ label: "Go home", onPress: goHome, testID: "challenge-error-home" }}
-        testID="challenge-error"
-      />
-    );
+  if (landing.kind === "game") return <Loading />;
+  if (landing.kind === "no-viewer") {
+    return viewerReread && !fetching ? resolveError : <Loading />;
   }
-
-  const preview = resolveQuery.data;
-  if (!preview) return <Loading />;
-
-  const kind = challengeLandingKind(preview, signedIn);
-  if (kind === "preview") {
-    return (
-      <PublicPreview preview={preview} onSignIn={() => router.replace(routes.signIn as Href)} />
-    );
-  }
-  if (kind === "game") return <Loading />;
   return (
     <StrangerLanding
-      preview={preview}
+      preview={landing.preview}
+      today={today}
       linkToken={linkToken}
       authToken={authToken}
       newAccount={newAccount}
@@ -208,11 +262,13 @@ function PublicPreview({
  */
 function StrangerLanding({
   preview,
+  today,
   linkToken,
   authToken,
   newAccount,
 }: {
   preview: ChallengeLinkLanding;
+  today: string;
   linkToken: string;
   authToken: string | null;
   newAccount: boolean;
@@ -223,12 +279,11 @@ function StrangerLanding({
   const { showToast } = useToast();
   const [phase, setPhase] = useState<"landing" | "friends" | "requested">("landing");
   const name = challengerName(preview);
-  const gamePath = challengeGamePath(preview, localDateKey());
+  const gamePath = challengeGamePath(preview, today);
   const goToGame = useCallback(() => router.replace(gamePath as Href), [router, gamePath]);
 
   // The vouched profile read (the link token lets a stranger see it): a line
   // of who they are. Best effort; the landing never waits on it.
-  const today = localDateKey();
   const profileQuery = useQuery({
     queryKey: [...queryKeys.friends.profile(preview.challenger.userId, today), "via-challenge"],
     queryFn: () => fetchFriendProfile(preview.challenger.userId, today, authToken, linkToken),

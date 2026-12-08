@@ -60,11 +60,13 @@ function addDays(day: string, delta: number): string {
 const SOURCE_ROWS: { key: string; label: string; matches: (s: string | null) => boolean }[] = [
   { key: "friend_invite", label: "Friend invite", matches: (s) => s === "friend_invite" },
   { key: "play_link", label: "Play link", matches: (s) => s === "play_link" },
+  { key: "challenge_link", label: "Challenge link", matches: (s) => s === "challenge_link" },
   { key: "none", label: "None (App Store / direct)", matches: (s) => s === "none" },
   {
     key: "other",
     label: "Other (list invite, web referral)",
-    matches: (s) => s !== null && !["friend_invite", "play_link", "none"].includes(s),
+    matches: (s) =>
+      s !== null && !["friend_invite", "play_link", "challenge_link", "none"].includes(s),
   },
   { key: "unrecorded", label: "Not recorded (predates attribution)", matches: (s) => s === null },
 ];

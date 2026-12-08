@@ -5,7 +5,7 @@
 
 import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
 import type { PokesPerson } from "@workshop/shared/games";
-import { challengeAddAction } from "./challengeLanding";
+import { challengeAddAction, challengeIsCurrent } from "./challengeLanding";
 
 /** Shown for a person with no usable name. */
 const NAMELESS = "Someone";
@@ -48,11 +48,12 @@ export function challengeForGame(
 }
 
 /**
- * The day a challenge is about: the link's own day while it is current, else
- * the viewer's today (an old link opens the game on the current day).
+ * The day a challenge is about: the link's own day while it is the viewer's
+ * today (`challengeIsCurrent`, the landing's rule), else the viewer's today: a
+ * day-old or day-ahead link opens the game on the current day.
  */
 export function challengeDay(challenge: ChallengeLinkPreview, today: string): string {
-  return challenge.current ? challenge.periodKey : today;
+  return challengeIsCurrent(challenge, today) ? challenge.periodKey : today;
 }
 
 /**
@@ -71,7 +72,8 @@ export function challengeBannerText(input: {
   if (!challenge || viewerPosted) return null;
   if (date !== challengeDay(challenge, today)) return null;
   const name = nameOf(challenge.challenger.displayName);
-  return challenge.score
+  // The score is for the link's day: only quoted while that day is the viewer's.
+  return challenge.score && challengeIsCurrent(challenge, today)
     ? `${name} challenged you. ${challenge.score.display} to beat.`
     : `${name} challenged you to ${challenge.game.title}.`;
 }
@@ -93,17 +95,20 @@ export interface PinnedChallengeScore {
 /**
  * The challenger's one shared score, pinned on top of the board for a viewer
  * who is not their friend (a friend sees them on the board itself). Only on
- * the link's day, and only while the link carries a score.
+ * the link's day while it is the viewer's today, only while the link carries
+ * a score, and only when the read knew the viewer (no `viewer` = the
+ * relationship is unknown, so nothing is offered).
  */
 export function pinnedChallengeScore(input: {
   challenge: ChallengeLinkPreview | null;
   date: string;
+  today: string;
   /** The challenger already has a row on the board (they are friends now). */
   challengerOnBoard: boolean;
 }): PinnedChallengeScore | null {
-  const { challenge, date, challengerOnBoard } = input;
-  if (!challenge?.score || !challenge.current || challengerOnBoard) return null;
-  if (challenge.viewer?.isFriend) return null;
+  const { challenge, date, today, challengerOnBoard } = input;
+  if (!challenge?.score || !challengeIsCurrent(challenge, today) || challengerOnBoard) return null;
+  if (!challenge.viewer || challenge.viewer.isFriend) return null;
   if (date !== challenge.periodKey) return null;
   return {
     userId: challenge.challenger.userId,

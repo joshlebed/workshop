@@ -103,10 +103,14 @@ export const requireAuth: MiddlewareHandler = async (c, next) => {
 };
 
 /**
- * Like `requireAuth`, but never rejects: a valid bearer token sets `userId`
- * (and `impersonatorUserId`); anything missing/invalid is silently ignored and
- * the request proceeds anonymously. For endpoints served to both link crawlers
- * / signed-out visitors (no user) and signed-in users (viewer-relative extras).
+ * Like `requireAuth`, but a request with no bearer token proceeds anonymously:
+ * for endpoints served to both link crawlers / signed-out visitors (no user)
+ * and signed-in users (viewer-relative extras). A bearer that is present but
+ * expired, invalid or revoked answers 401, exactly as on `requireAuth`, so the
+ * client's refresh-on-401 runs and the retry carries the viewer. (Ignoring it
+ * silently made a signed-in user whose one-hour access token had lapsed look
+ * signed out: the `/c/:token` landing showed them the public preview.) No
+ * display-name lock here: these reads stay open to a nameless account.
  * Read the resulting id as `c.get("userId")` typed `string | undefined`.
  */
 export const optionalAuth: MiddlewareHandler = async (c, next) => {
@@ -114,26 +118,25 @@ export const optionalAuth: MiddlewareHandler = async (c, next) => {
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
   if (token.length > 0) {
     const payload = verifySession(token);
-    if (payload) {
-      const impersonator = payload.impersonatorUserId;
-      const impersonatorOk = !impersonator || impersonator !== payload.userId;
-      const subjectOk =
-        !impersonator || !(await isSessionRevoked(payload.userId, payload.iat ?? 0));
-      const ownerUserId = impersonator ?? payload.userId;
-      const ownerOk = !(await isPayloadRevoked({
-        ownerUserId,
-        subjectUserId: payload.userId,
-        iatSeconds: payload.iat ?? 0,
-        ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
-        ...(payload.sessionVersion ? { sessionVersion: payload.sessionVersion } : {}),
-      }));
-      if (impersonatorOk && subjectOk && ownerOk) {
-        if (impersonator) c.set("impersonatorUserId", impersonator);
-        if (payload.sessionId) c.set("sessionId", payload.sessionId);
-        if (payload.sessionVersion) c.set("sessionVersion", payload.sessionVersion);
-        c.set("userId", payload.userId);
-      }
+    if (!payload) return err(c, "UNAUTHORIZED", "invalid or expired session");
+    const impersonator = payload.impersonatorUserId;
+    const impersonatorOk = !impersonator || impersonator !== payload.userId;
+    const subjectOk = !impersonator || !(await isSessionRevoked(payload.userId, payload.iat ?? 0));
+    const ownerUserId = impersonator ?? payload.userId;
+    const ownerOk = !(await isPayloadRevoked({
+      ownerUserId,
+      subjectUserId: payload.userId,
+      iatSeconds: payload.iat ?? 0,
+      ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+      ...(payload.sessionVersion ? { sessionVersion: payload.sessionVersion } : {}),
+    }));
+    if (!(impersonatorOk && subjectOk && ownerOk)) {
+      return err(c, "UNAUTHORIZED", "invalid or expired session");
     }
+    if (impersonator) c.set("impersonatorUserId", impersonator);
+    if (payload.sessionId) c.set("sessionId", payload.sessionId);
+    if (payload.sessionVersion) c.set("sessionVersion", payload.sessionVersion);
+    c.set("userId", payload.userId);
   }
   await next();
 };

@@ -7,6 +7,11 @@
 // Sheets never stack (root CLAUDE.md): a tap in the menu by a sender without
 // push closes the menu, opens the push sheet from the menu's `onClosed`, and
 // the iOS dialog / Settings runs from the push sheet's `onClosed`.
+//
+// One send per friend at a time (`createSendGuard`, checked synchronously, so
+// a fast double tap sends once), never while an admin is impersonating (the
+// device's push token is the admin's), and every failure toasts and leaves
+// the menu open and the hand idle.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@workshop/api-client/api";
@@ -19,24 +24,31 @@ import type {
 import { haptics } from "@workshop/ui";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
-import { getPermissionStatus } from "../../lib/pushNotifications";
-import { ensurePushRegistered } from "../../lib/pushRegistration";
+import { useAuth } from "../../hooks/useAuth";
+import { getPermissionStatus, isPushSupported } from "../../lib/pushNotifications";
+import { ensurePushRegistered, type PushReadiness } from "../../lib/pushRegistration";
 import { useToast } from "../../theme";
 import { challengeCandidatesKey, createChallengeLink } from "../api/challenges";
 import { sendGameNudge } from "../api/games";
 import { ChallengeMenuSheet, type ChallengeMenuTarget } from "../components/ChallengeMenuSheet";
 import { PushForPokesSheet } from "../components/PushForPokesSheet";
+import { localDateKey } from "../lib/gameDate";
 import {
   applyNudgeSentToCandidates,
   applyNudgeSentToGames,
   challengeShareText,
+  createSendGuard,
   friendName,
+  gamesDaysStaleAfterSend,
+  IMPERSONATING_POKE_MESSAGE,
   nudgeRefusalMessageV2,
   nudgeSentMessage,
   OUT_OF_POKES_MESSAGE,
   OUT_OF_POKES_TOAST_MS,
   outOfPokesToastDue,
+  POKE_SEND_FAILED_MESSAGE,
   pokeBlockedMessage,
+  pokePushBlockReason,
   withNudgeSent,
 } from "../lib/nudges";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
@@ -77,6 +89,7 @@ const sendKey = (gameId: string, userId: string) => `${gameId}:${userId}`;
 
 export function usePokeSender(): PokeSender {
   const { token, user } = useGamesRuntime();
+  const { impersonation } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
@@ -92,6 +105,11 @@ export function usePokeSender(): PokeSender {
   const [pushAsk, setPushAsk] = useState<PushAsk | null>(null);
   const [pushVisible, setPushVisible] = useState(false);
   const [linkPendingFor, setLinkPendingFor] = useState<string | null>(null);
+  // Synchronous: a second tap in the same frame sees the first.
+  const linkBusy = useRef(false);
+  const guardRef = useRef<ReturnType<typeof createSendGuard> | null>(null);
+  guardRef.current ??= createSendGuard();
+  const guard = guardRef.current;
   const afterMenuClosed = useRef<(() => void) | null>(null);
   // One out-of-pokes toast at a time: taps while it shows add none.
   const outToastAt = useRef<number | null>(null);
@@ -120,21 +138,49 @@ export function usePokeSender(): PokeSender {
     [queryClient],
   );
 
+  // The home's allowance rides on today's list; a send from another day's
+  // board leaves it stale.
+  const refreshToday = useCallback(
+    (periodKey: string) => {
+      for (const day of gamesDaysStaleAfterSend(periodKey, localDateKey())) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(day) });
+      }
+    },
+    [queryClient],
+  );
+
   const refresh = useCallback(
     (gameId: string, periodKey: string) => {
+      refreshToday(periodKey);
       void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(periodKey) });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.games.leaderboard(gameId, periodKey),
       });
       void queryClient.invalidateQueries({ queryKey: challengeCandidatesKey(gameId, periodKey) });
     },
-    [queryClient],
+    [queryClient, refreshToday],
   );
+
+  // Runs one step of a send for `target` under the guard, with the hand
+  // pending meanwhile. False = one is already running for that friend.
+  const runGuarded = (target: PokeTarget, task: () => Promise<void>): boolean => {
+    const key = sendKey(target.gameId, target.userId);
+    return guard.run(key, async () => {
+      setSending((s) => new Set(s).add(key));
+      try {
+        await task();
+      } finally {
+        setSending((s) => {
+          const next = new Set(s);
+          next.delete(key);
+          return next;
+        });
+      }
+    });
+  };
 
   const deliver = async (target: PokeTarget, fromMenu: boolean) => {
     const { gameId, periodKey, userId, name } = target;
-    const key = sendKey(gameId, userId);
-    setSending((s) => new Set(s).add(key));
     try {
       const res = await sendGameNudge(gameId, { userId, periodKey }, token);
       haptics.medium();
@@ -152,6 +198,7 @@ export function usePokeSender(): PokeSender {
         challengeCandidatesKey(gameId, periodKey),
         (menu) => applyNudgeSentToCandidates(menu, userId, res.nudges),
       );
+      refreshToday(periodKey);
       showToast({ message: nudgeSentMessage(name, res), tone: "success" });
     } catch (e) {
       const reason =
@@ -159,7 +206,7 @@ export function usePokeSender(): PokeSender {
       if (reason === "sender_unreachable") {
         // This device's token is gone server-side: ask again, as for a first send.
         setCanSend(false);
-        void askForPush(target, fromMenu);
+        await askForPush(target, fromMenu);
         return;
       }
       if (reason === "daily_limit") {
@@ -171,13 +218,18 @@ export function usePokeSender(): PokeSender {
         });
       }
       refresh(gameId, periodKey);
-    } finally {
-      setSending((s) => {
-        const next = new Set(s);
-        next.delete(key);
-        return next;
-      });
     }
+  };
+
+  const toastBlocked = (readiness: Exclude<PushReadiness, "ready">) => {
+    const why = pokePushBlockReason(readiness, {
+      os: Platform.OS,
+      pushSupported: isPushSupported(),
+    });
+    showToast({
+      message: pokeBlockedMessage(why),
+      tone: why === "failed" ? "danger" : "default",
+    });
   };
 
   // No push on this device yet. Web (and a binary without push) can never
@@ -186,9 +238,7 @@ export function usePokeSender(): PokeSender {
   const askForPush = async (target: PokeTarget, fromMenu: boolean) => {
     const permission = await getPermissionStatus().catch(() => "unsupported" as const);
     if (permission === "unsupported") {
-      showToast({
-        message: pokeBlockedMessage(Platform.OS === "web" ? "unsupported" : "outdated"),
-      });
+      toastBlocked("unsupported");
       return;
     }
     if (permission === "granted") {
@@ -210,10 +260,18 @@ export function usePokeSender(): PokeSender {
 
   const registerThenSend = async (target: PokeTarget, fromMenu: boolean, reopenMenu: boolean) => {
     if (!token || !user) return;
-    const readiness = await ensurePushRegistered(token, user.id, "poke");
+    let readiness: PushReadiness;
+    try {
+      readiness = await ensurePushRegistered(token, user.id, "poke");
+    } catch (e) {
+      // The token post failed (offline, a server error): nothing was sent.
+      showToast({ message: errorMessage(e, POKE_SEND_FAILED_MESSAGE), tone: "danger" });
+      if (reopenMenu) setMenuVisible(true);
+      return;
+    }
     if (readiness !== "ready") {
-      const why = readiness === "unsupported" && Platform.OS !== "web" ? "outdated" : readiness;
-      showToast({ message: pokeBlockedMessage(why) });
+      toastBlocked(readiness);
+      if (reopenMenu) setMenuVisible(true);
       return;
     }
     setCanSend(true);
@@ -223,26 +281,34 @@ export function usePokeSender(): PokeSender {
 
   const send = (target: PokeTarget, allowance: PokeAllowance | null | undefined) => {
     if (!allowance) return;
+    // This device's token is the admin's: never registered or used for the
+    // account being viewed.
+    if (impersonation) {
+      showToast({ message: IMPERSONATING_POKE_MESSAGE });
+      return;
+    }
     const fromMenu = menuVisibleRef.current;
     if (!allowance.canSend) {
-      void askForPush(target, fromMenu);
+      runGuarded(target, () => askForPush(target, fromMenu));
       return;
     }
     if (allowance.remaining !== null && allowance.remaining <= 0) {
       toastOutOfPokes();
       return;
     }
-    void deliver(target, fromMenu);
+    runGuarded(target, () => deliver(target, fromMenu));
   };
 
   // The menu's link icon: mint, then share (native) or copy (web).
   const shareLink = async (target: ChallengeMenuTarget) => {
     const key = `${target.gameId}:${target.periodKey}`;
-    if (linkPendingFor) return;
+    if (linkBusy.current) return;
+    linkBusy.current = true;
     setLinkPendingFor(key);
     try {
-      const { url } = await createChallengeLink(target.gameId, target.periodKey, token);
-      prewarmGameShareCard(url);
+      const res = await createChallengeLink(target.gameId, target.periodKey, token);
+      const { url } = res;
+      prewarmGameShareCard(url, res.cardImageUrl);
       const result = await shareOrCopyLink(
         challengeShareText({ gameTitle: target.gameTitle, url, score: target.score }),
       );
@@ -251,6 +317,7 @@ export function usePokeSender(): PokeSender {
     } catch (e) {
       showToast({ message: errorMessage(e, "Couldn't make a link"), tone: "danger" });
     } finally {
+      linkBusy.current = false;
       setLinkPendingFor(null);
     }
   };
@@ -270,7 +337,7 @@ export function usePokeSender(): PokeSender {
       void Linking.openSettings().catch(() => {});
       return;
     }
-    void registerThenSend(ask.target, ask.fromMenu, ask.fromMenu);
+    runGuarded(ask.target, () => registerThenSend(ask.target, ask.fromMenu, ask.fromMenu));
   };
 
   const sheets = (
