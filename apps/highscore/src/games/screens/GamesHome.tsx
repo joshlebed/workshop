@@ -32,6 +32,7 @@ import type {
   GamesResponse,
   MyGame,
 } from "@workshop/shared/games";
+import { formatScoreValue } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -69,9 +70,11 @@ import {
 } from "../components/HomeActionBar";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
+import { usePokeSender } from "../hooks/usePokeSender";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { askScoreDirection } from "../lib/askScoreDirection";
+import { friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { writePostedScore } from "../lib/postedScore";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { neighborsForOrderedReorder } from "../lib/reorder";
@@ -124,6 +127,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   // Teach v2: "Fix score" on my own unread row, and the direction control in
   // the per-game board. Both are absent for an account without the capability.
   const teachAvailable = useTeachAvailable();
+  const pokes = usePokeSender();
   const [fixTarget, setFixTarget] = useState<FixScoreTarget | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   // The copy-scores recap appends a per-day "play with me" link (`/g/:token`),
@@ -435,6 +439,16 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       // games, what order) stays the today-pinned canonical My Games.
       const standings = viewStandings.get(mg.gameId);
       const entries = (standings?.entries ?? []).filter(hasScore);
+      // Pokes v2: hands once I've posted this game today; the allowance is
+      // only on today's list, so a past day never shows them.
+      const pokeAllowance = gamesQuery.data?.nudges;
+      const posted = mg.standings.viewerHasPlayed;
+      const hands = homePokeHandsShown({
+        v2: pokesV2,
+        viewingToday,
+        viewerPosted: posted,
+        allowance: pokeAllowance,
+      });
       const rows: StandingsRow[] = entries.map((entry) => {
         const scoreLine = scoreLineLabel(entry, mg.game, teachAvailable);
         return {
@@ -448,6 +462,24 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           ...(entry.adjusted ? { adjusted: true } : {}),
           ...(scoreLine ? { picked: scoreLine } : {}),
           ...(entry.note ? { note: entry.note } : {}),
+          ...(hands && entry.userId !== user?.id
+            ? {
+                poke: {
+                  status: pokeRowStatus(pokeAllowance, mg.nudgedUserIds, entry.userId),
+                  pending: pokes.isSending(mg.gameId, entry.userId),
+                  onPress: () =>
+                    pokes.send(
+                      {
+                        gameId: mg.gameId,
+                        periodKey: todayKey,
+                        userId: entry.userId,
+                        name: friendName(entry.displayName),
+                      },
+                      pokeAllowance,
+                    ),
+                },
+              }
+            : {}),
           // Only the poster sees "Fix score", and only on a score nothing read.
           ...(teachAvailable && entry.userId === user?.id && entry.parseStatus === "failed"
             ? {
@@ -488,10 +520,30 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           onPressBody={() => router.push(routes.game(mg.gameId, viewDate) as Href)}
           {...(onLongPressBody ? { onLongPressBody } : {})}
           onPlay={() => markPlaying({ id: mg.gameId, url: mg.game.url })}
+          {...(pokesV2 && posted
+            ? {
+                onPoke: () => {
+                  const mine = mg.standings.entries.find((e) => e.userId === user?.id);
+                  pokes.openMenu({
+                    gameId: mg.gameId,
+                    gameTitle: mg.game.title,
+                    periodKey: todayKey,
+                    score:
+                      mine?.scoreValue != null
+                        ? formatScoreValue(mine.scoreValue, mg.game.scoreUnit)
+                        : null,
+                  });
+                },
+              }
+            : {})}
         />
       );
     },
     [
+      pokesV2,
+      pokes,
+      gamesQuery.data?.nudges,
+      todayKey,
       user?.id,
       teachAvailable,
       router,
@@ -661,6 +713,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       />
 
       <FixScoreSheet target={fixTarget} today={todayKey} onClose={() => setFixTarget(null)} />
+      {pokes.sheets}
     </Screen>
   );
 }

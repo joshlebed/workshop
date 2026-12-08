@@ -1,10 +1,29 @@
-import type { GameNudgeState } from "@workshop/shared/games";
+import type {
+  ChallengeCandidatesResponse,
+  GameNudgeState,
+  GamesResponse,
+  MyGame,
+} from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import {
+  applyNudgeSentToCandidates,
+  applyNudgeSentToGames,
+  CHALLENGE_MENU_COLLAPSED,
+  challengeMenuFooter,
+  challengeRowState,
+  challengeShareText,
+  friendName,
+  homePokeHandsShown,
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
+  nudgeRefusalMessageV2,
   nudgeRowStatus,
+  nudgeSentMessage,
+  OUT_OF_POKES_MESSAGE,
   pokeBlockedMessage,
+  pokeRowStatus,
+  pushForPokesCopy,
+  visibleWithoutGame,
   withNudgeSent,
 } from "./nudges";
 
@@ -94,5 +113,152 @@ describe("withNudgeSent", () => {
     expect(next.nudgedUserIds).toEqual(["a"]);
     expect(next.remaining).toBe(4);
     expect(withNudgeSent(next, "a", { limit: 5, remaining: 4 }).nudgedUserIds).toEqual(["a"]);
+  });
+});
+
+describe("pokes v2: row hands", () => {
+  it("is hidden without an allowance (past day, not posted, older server)", () => {
+    expect(pokeRowStatus(undefined, [], "a")).toBe("hidden");
+    expect(pokeRowStatus(null, ["a"], "a")).toBe("hidden");
+  });
+
+  it("is available, sent once poked, spent when nothing is left", () => {
+    expect(pokeRowStatus({ remaining: 3 }, [], "a")).toBe("available");
+    expect(pokeRowStatus({ remaining: 3 }, ["a"], "a")).toBe("sent");
+    expect(pokeRowStatus({ remaining: 0 }, [], "a")).toBe("spent");
+    expect(pokeRowStatus({ remaining: 0 }, ["a"], "a")).toBe("sent");
+    expect(pokeRowStatus({ remaining: 3 }, undefined, "a")).toBe("available");
+  });
+
+  it("never asks about the friend's device and never runs out for an admin", () => {
+    // v1 would call a friend missing from reachableUserIds "unreachable".
+    expect(pokeRowStatus(state({ reachableUserIds: [] }), [], "a")).toBe("available");
+    expect(pokeRowStatus({ remaining: null }, [], "a")).toBe("available");
+  });
+
+  it("shows home hands only to a v2 viewer who posted, on today, with an allowance", () => {
+    const base = { v2: true, viewingToday: true, viewerPosted: true, allowance: {} };
+    expect(homePokeHandsShown(base)).toBe(true);
+    expect(homePokeHandsShown({ ...base, v2: false })).toBe(false);
+    expect(homePokeHandsShown({ ...base, viewingToday: false })).toBe(false);
+    expect(homePokeHandsShown({ ...base, viewerPosted: false })).toBe(false);
+    expect(homePokeHandsShown({ ...base, allowance: undefined })).toBe(false);
+  });
+});
+
+describe("pokes v2: copy", () => {
+  it("names the friend, with a fallback", () => {
+    expect(friendName("  Renata ")).toBe("Renata");
+    expect(friendName("  ")).toBe("Your friend");
+    expect(friendName(null)).toBe("Your friend");
+  });
+
+  it("says what was sent, or that it waits in their inbox", () => {
+    expect(nudgeSentMessage("Renata", { kind: "poke", pushed: true })).toBe("You poked Renata");
+    expect(nudgeSentMessage("Renata", { kind: "challenge", pushed: true })).toBe(
+      "You challenged Renata",
+    );
+    expect(nudgeSentMessage("Renata", { kind: "challenge", pushed: false })).toBe(
+      "Renata will see it next time they open HighScore",
+    );
+    expect(nudgeSentMessage("Renata", { kind: "poke", pushed: false })).toBe(
+      "Renata will see it next time they open HighScore",
+    );
+    // An older server: a pushed poke.
+    expect(nudgeSentMessage("Renata", {})).toBe("You poked Renata");
+  });
+
+  it("maps a v2 refusal", () => {
+    expect(nudgeRefusalMessageV2("daily_limit", "x")).toBe(OUT_OF_POKES_MESSAGE);
+    expect(OUT_OF_POKES_MESSAGE).toBe("You're out of pokes for today");
+    expect(nudgeRefusalMessageV2("not_played", "x")).toBe("Post your score first");
+    expect(nudgeRefusalMessageV2("already_nudged", "x")).toBe("Already sent today");
+    expect(nudgeRefusalMessageV2(undefined, "Couldn't send that")).toBe("Couldn't send that");
+  });
+
+  it("shares the score to beat, or an invitation without one", () => {
+    expect(
+      challengeShareText({
+        gameTitle: "Daily Tens",
+        url: "https://highscore.live/c/abc",
+        score: "0:42",
+      }),
+    ).toBe("I got 0:42 on today's Daily Tens. Beat me: https://highscore.live/c/abc");
+    expect(
+      challengeShareText({
+        gameTitle: "Daily Tens",
+        url: "https://highscore.live/c/abc",
+        score: null,
+      }),
+    ).toBe("Play Daily Tens with me: https://highscore.live/c/abc");
+  });
+
+  it("asks a sender without push to turn it on, or to open Settings once denied", () => {
+    expect(pushForPokesCopy("undetermined")).toEqual({
+      message: "Pokes go both ways. Turn on notifications to send them.",
+      action: "Turn on",
+    });
+    expect(pushForPokesCopy("denied").action).toBe("Open Settings");
+  });
+});
+
+describe("pokes v2: the challenge menu", () => {
+  it("flips a row from idle to sending to sent", () => {
+    const c = { id: "a", challenged: false };
+    expect(challengeRowState(c, new Set())).toBe("idle");
+    expect(challengeRowState(c, new Set(["a"]))).toBe("sending");
+    expect(challengeRowState({ ...c, challenged: true }, new Set(["a"]))).toBe("sent");
+  });
+
+  it("shows 20 friends without the game, then the rest on Show all", () => {
+    const rows = Array.from({ length: 23 }, (_, i) => i);
+    expect(CHALLENGE_MENU_COLLAPSED).toBe(20);
+    expect(visibleWithoutGame(rows, false)).toEqual({ rows: rows.slice(0, 20), hidden: 3 });
+    expect(visibleWithoutGame(rows, true)).toEqual({ rows, hidden: 0 });
+    expect(visibleWithoutGame(rows.slice(0, 20), false).hidden).toBe(0);
+  });
+
+  it("says how many are left today", () => {
+    expect(challengeMenuFooter({ remaining: 12 })).toBe("Challenge a friend · 12 left today");
+    expect(challengeMenuFooter({ remaining: 0 })).toBe("No pokes left today");
+    expect(challengeMenuFooter({ remaining: null })).toBe("Challenge a friend · ∞ left today");
+    expect(challengeMenuFooter(undefined)).toBeNull();
+  });
+});
+
+describe("pokes v2: cache writes after a send", () => {
+  const myGame = (gameId: string, nudgedUserIds?: string[]) =>
+    ({ gameId, ...(nudgedUserIds ? { nudgedUserIds } : {}) }) as unknown as MyGame;
+
+  it("lights the hand on that game and takes the server's allowance", () => {
+    const list = {
+      periodKey: "2026-12-08",
+      games: [myGame("g1", []), myGame("g2", ["b"])],
+      nudges: { limit: 15, remaining: 15, canSend: true },
+    } as GamesResponse;
+    const next = applyNudgeSentToGames(list, "g1", "a", { limit: 15, remaining: 14 });
+    expect(next?.nudges).toEqual({ limit: 15, remaining: 14, canSend: true });
+    expect(next?.games[0]?.nudgedUserIds).toEqual(["a"]);
+    expect(next?.games[1]?.nudgedUserIds).toEqual(["b"]);
+  });
+
+  it("leaves a list without v2 state alone", () => {
+    const list = { periodKey: "2026-12-08", games: [myGame("g1")] } as GamesResponse;
+    expect(applyNudgeSentToGames(list, "g1", "a", { limit: 5, remaining: 4 })).toBe(list);
+    expect(applyNudgeSentToGames(undefined, "g1", "a", { limit: 5, remaining: 4 })).toBeUndefined();
+  });
+
+  it("marks the menu row challenged in either section", () => {
+    const menu: ChallengeCandidatesResponse = {
+      gameId: "g1",
+      periodKey: "2026-12-08",
+      withGame: [{ id: "a", displayName: "A", avatarVersion: null, challenged: false }],
+      withoutGame: [{ id: "b", displayName: "B", avatarVersion: null, challenged: false }],
+      allowance: { limit: 15, remaining: 15, canSend: true },
+    };
+    const next = applyNudgeSentToCandidates(menu, "b", { limit: 15, remaining: 14 });
+    expect(next?.withGame[0]?.challenged).toBe(false);
+    expect(next?.withoutGame[0]?.challenged).toBe(true);
+    expect(next?.allowance.remaining).toBe(14);
   });
 });

@@ -509,7 +509,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `inboxUnread` for a v2 viewer; `GET /v1/games/:id/challenge-candidates` lists the challenge menu
   (`lib/challengeCandidates.ts`). HighScore's v1 UI (`GameBoard` hands, `src/games/lib/nudges.ts`)
   checks the viewer's device first (`ensurePushRegistered`), then the friend's, then the
-  allowance; "You're out of pokes for today" is the toast either way. "Has a `push_tokens` row" is
+  allowance; "You're out of pokes for today" is the toast either way. The v2 client
+  (`usePokesV2()`) sends through one hook, `src/games/hooks/usePokeSender.tsx`, for home-card
+  hands, board hands and the challenge menu (`ChallengeMenuSheet`); see `apps/highscore/CLAUDE.md`
+  → "Pokes v2 client". "Has a `push_tokens` row" is
   the only device signal: a user who later switches notifications off in iOS Settings keeps their
   row and silently receives nothing. Delivery goes through `sendExpoPushMessages` (loopback in
   local stage). `game_nudges` is in `actionRows`; the digest counts pokes, challenges and
