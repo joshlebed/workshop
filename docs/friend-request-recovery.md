@@ -39,7 +39,7 @@ token**, so the in-app surfaces carry most of this, not the push.
 
 ## Rollout decision: existing rows are not expired by the migration
 
-Migration `0066_friend_request_recovery` adds `reminded_at` / `expires_at` and the
+Migration `0071_friend_request_recovery` adds `reminded_at` / `expires_at` and the
 `friend_request_events` table, and sets `expires_at = now() + 14 days` on every row pending at
 migration time. So:
 

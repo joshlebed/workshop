@@ -9,7 +9,13 @@ export const LOCAL_PUSH_URL = `http://${LOCAL_PUSH_HOST}:${LOCAL_PUSH_PORT}${LOC
 export const localPushBatchSchema = z
   .array(
     z.object({
-      category: z.enum(["play_reminder", "friend_request", "poke", "admin_message"]),
+      category: z.enum([
+        "play_reminder",
+        "friend_request",
+        "friend_request_reminder",
+        "poke",
+        "admin_message",
+      ]),
       recipientId: z.string(),
       title: z.string(),
       body: z.string(),

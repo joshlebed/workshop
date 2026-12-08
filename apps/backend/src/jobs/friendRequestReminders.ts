@@ -90,7 +90,7 @@ async function expireDue(db: DbClient, now: Date) {
         sql`${friendRequests.status} = 'pending'`,
         or(
           lte(friendRequests.expiresAt, now),
-          // A row with no expiry recorded (shouldn't exist after 0066) falls
+          // A row with no expiry recorded (shouldn't exist after 0071) falls
           // back to created_at + TTL.
           and(
             sql`${friendRequests.expiresAt} IS NULL`,
@@ -207,18 +207,19 @@ export async function runFriendRequestReminderJob(
     .from(pushTokens)
     .where(inArray(pushTokens.userId, [...byRecipient.keys()]))
     .orderBy(pushTokens.userId, pushTokens.expoPushToken);
-  const messages: ExpoPushMessage[] = [];
+  const messages: (ExpoPushMessage & { recipientId: string })[] = [];
   const recipientOfMessage: string[] = [];
   for (const [recipientId, rows] of byRecipient) {
     const tokens = tokenRows.filter((t) => t.userId === recipientId).map((t) => t.token);
     const inviters = rows.map((r) => ({ id: r.inviterId, displayName: r.inviterName }));
     for (const message of buildFriendReminderMessages(inviters, tokens)) {
-      messages.push(message);
+      messages.push({ ...message, recipientId });
       recipientOfMessage.push(recipientId);
     }
   }
 
   const delivery = await sendExpoPushMessages(messages, {
+    category: "friend_request_reminder",
     db,
     fetchFn,
     onChunkError: (error, chunkIndex, tokenCount) =>

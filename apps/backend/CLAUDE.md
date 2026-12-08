@@ -610,7 +610,7 @@ wake every six hours) expires rows past `expires_at` (`status = 'expired'`, `res
 pushes each recipient once at 48h (`reminded_at`, 09–21 local, recipients with a push token
 only). An expired row leaves the recipient's inbox but stays so the sender's profile shows
 `outboundExpiredAt` ("Request expired — send again") and is let past the anti-probe 404;
-re-sending deletes it (`clearExpiredForResend`, event `resent`). Migration 0066 gave rows
+re-sending deletes it (`clearExpiredForResend`, event `resent`). Migration 0071 gave rows
 pending at deploy a fresh 14-day clock rather than expiring them. **A new path that accepts,
 removes or checks a directed request must use those helpers** — a bare `status = 'pending'`
 query counts expired-but-unswept rows. `GET /v1/friends/mutuals` is a two-hop walk over

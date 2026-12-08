@@ -1,5 +1,5 @@
 // Pending friend-request recovery (onboarding spike #7): the 48h reminder,
-// the 14-day expiry, re-send, the instrumentation events, and the 0066
+// the 14-day expiry, re-send, the instrumentation events, and the 0071
 // backfill rule — against real migrations on in-memory PGlite.
 
 import { readFileSync } from "node:fs";
@@ -359,14 +359,14 @@ describe("14-day expiry", () => {
   });
 });
 
-describe("0066 backfill", () => {
+describe("0071 backfill", () => {
   it("gives rows already pending at deploy a fresh 14-day clock instead of expiring them", async () => {
     // A 40-day-old request from before the column existed.
     await rows(
       `INSERT INTO friend_requests (inviter_id, invitee_id, created_at) VALUES ($1, $2, $3)`,
       [sam, recipient, new Date(Date.now() - 40 * DAY).toISOString()],
     );
-    const sqlText = readFileSync("./drizzle/0066_friend_request_recovery.sql", "utf8");
+    const sqlText = readFileSync("./drizzle/0071_friend_request_recovery.sql", "utf8");
     const backfill = sqlText
       .split("--> statement-breakpoint")
       .map((s) => s.trim())

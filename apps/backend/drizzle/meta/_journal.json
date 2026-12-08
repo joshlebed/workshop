@@ -498,6 +498,13 @@
       "when": 1796672554896,
       "tag": "0070_game_score_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796697785202,
+      "tag": "0071_friend_request_recovery",
+      "breakpoints": true
     }
   ]
 }
