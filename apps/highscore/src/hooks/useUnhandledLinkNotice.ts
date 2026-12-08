@@ -1,19 +1,8 @@
-import * as WebBrowser from "expo-web-browser";
 import { useEffect, useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 import { peekUnhandledLink, subscribeUnhandledLink, takeUnhandledLink } from "../lib/unhandledLink";
 import { useToast } from "../theme";
 import { useAppReleaseNudge } from "./useAppRelease";
-
-/** The website in a browser sheet over the app; Safari itself if the sheet can't open. */
-async function openOnWeb(url: string): Promise<void> {
-  try {
-    await WebBrowser.openBrowserAsync(url);
-  } catch {
-    // Opening our own link from the app goes to Safari, never back into the app.
-    await Linking.openURL(url);
-  }
-}
 
 /**
  * Once the player is on the home screen, say that the link they opened has no
@@ -44,8 +33,10 @@ export function useUnhandledLinkNotice(onHome: boolean): void {
         : "This link doesn’t open in the app.",
       durationMs: 0,
       actionLabel: "Open in browser",
+      // Safari itself, never an in-app browser sheet (operator rule). Opening our
+      // own link from the app goes to Safari and does not come back into the app.
       onAction: () => {
-        openOnWeb(url).catch(() => {
+        Linking.openURL(url).catch(() => {
           showToast({ message: "Couldn’t open the browser.", tone: "danger" });
         });
       },

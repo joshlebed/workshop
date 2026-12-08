@@ -54,7 +54,7 @@ callback) needs a `WEB_ONLY_PATHS` entry before it ships**; `universalLinks.test
 first two. A binary handed a path it has no screen for hits `app/+not-found.tsx`, which stashes the
 link (`src/lib/unhandledLink.ts`, in memory, survives a sign-in) and goes home; `AuthGate` then
 shows a toast that stays until dismissed (`useUnhandledLinkNotice`) offering "Open in browser",
-an in-app browser sheet on the same address. The website is always the newest build, so there the
+which opens the same address in Safari (`Linking.openURL`; never an in-app browser sheet). The website is always the newest build, so there the
 toast only says the page doesn't exist. Binaries below the oldest supported runtime never get
 `+not-found` and show expo-router's "Unmatched Route" for an unknown path.
 
