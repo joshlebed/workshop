@@ -620,7 +620,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   a code fix or an operator action (alarms, watched errors, reports, feedback, HighScore
   TestFlight failures) plus new signups and account deletions; `#highscore-usage` gets the
   social and growth events the operator watches one by one (sign-ins, friend requests, pokes
-  and challenges, challenge links made and opened, push-prompt steps, parser teaches) and the
+  and challenges, challenge links made and opened, push-prompt steps, parser teaches, and each
+  user's first friend / first game / first score, the `milestone` kind) and the
   daily digest; `#workshop-admin` gets anything a
   Workshop client did, whatever its kind. `notifyDiscord` picks the webhook from the message's
   `kind`; **a new ping needs its kind in that table** (an unlisted kind lands in alerts), and a

@@ -743,7 +743,7 @@ gameRoutes.put(
       await recordShareExtensionScore(db, userId, now);
     }
     // First-score milestones (insert-only); `handleScoreUpsertV2` does the same.
-    await recordScoreMilestones(userId, parsed.data.entrySource, db);
+    await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
 
     // Posting a score auto-adds the game to My Games (spec §3.5) — no
     // membership prerequisite, idempotent if it's already there.

@@ -3,10 +3,10 @@
 // need to act on (safety and abuse signals, refused input, account security),
 // #highscore-usage for the social and growth events the operator chose to
 // watch one by one (signups, sign-ins, friend requests, pokes, challenge
-// links, the push prompt), #workshop-admin for anything from Workshop.
-// High-volume activity (scores, game adds, friendships, list activity) is NOT
-// pinged one by one: `jobs/dailyDigest.ts` counts it from its tables once a
-// day. Before adding a ping here, ask whether it belongs in the digest instead,
+// links, the push prompt, each user's first friend / game / score),
+// #workshop-admin for anything from Workshop. High-volume activity (scores,
+// game adds, friendships, list activity) is NOT pinged one by one past those
+// firsts: `jobs/dailyDigest.ts` counts it from its tables once a day. Before adding a ping here, ask whether it belongs in the digest instead,
 // and add its kind to the channel table.
 //
 // Shape mirrors `buildSignInNotification`: a pure
@@ -21,7 +21,7 @@
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { lists, users } from "../db/schema.js";
+import { games, lists, users } from "../db/schema.js";
 import { userLabel } from "./admin.js";
 import { getConfig } from "./config.js";
 import { notifyDiscord } from "./discord.js";
@@ -297,6 +297,46 @@ export function buildPushPromptNotification(
   };
 }
 
+/** The first-time milestones the operator watches one by one, per new user. */
+const ANNOUNCED_MILESTONES = ["first_friend", "first_game", "first_score"] as const;
+export type AnnouncedMilestone = (typeof ANNOUNCED_MILESTONES)[number];
+
+/** "under a minute", "12m", "5h 03m", "3d": how long after signing up. */
+function sinceSignupWords(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return "under a minute";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/**
+ * A user reached a first-time milestone. Each fires once per user (the
+ * `user_milestones` row is insert-only), so a new player's first day reads as
+ * signup → first game → first score → first friend in #highscore-usage, and a
+ * missing line is the player who stalled (`ops:user-trail` says what they did).
+ * `detail` is the friend's name or the game's title.
+ */
+function buildMilestoneNotification(
+  user: string,
+  key: AnnouncedMilestone,
+  opts: { detail: string | null; sinceSignupMs: number },
+): Notification {
+  const who = quoteUserText(user, 80);
+  const detail = opts.detail ? quoteUserText(opts.detail, 80) : null;
+  const what =
+    key === "first_friend"
+      ? `🌱 first friend — ${who}${detail ? ` and ${detail}` : ""}`
+      : key === "first_game"
+        ? `🌱 first game — ${who}${detail ? ` added "${detail}"` : ""}`
+        : `🌱 first score — ${who}${detail ? ` posted "${detail}"` : ""}`;
+  return {
+    content: `${what} · ${sinceSignupWords(opts.sinceSignupMs)} after signing up`,
+    kind: "milestone",
+  };
+}
+
 // --- DB label helpers -------------------------------------------------------
 
 /** Resolve a friendly display label for a user id (display name → email → id). */
@@ -486,6 +526,42 @@ export async function notifyChallengeLinkOpened(
       viewer ? { label: await loadUserLabel(viewer.userId), relation: viewer.relation } : null,
     ),
   );
+}
+
+/** `detail` is the friend's user id (first friend) or the game id (first game / score). */
+export async function notifyMilestone(
+  userId: string,
+  key: AnnouncedMilestone,
+  detail: { friendId: string } | { gameId: string },
+): Promise<void> {
+  await safeNotify(async () => {
+    const db = getDb();
+    const [user] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        displayName: users.displayName,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    let detailLabel: string | null;
+    if ("friendId" in detail) {
+      detailLabel = await loadUserLabel(detail.friendId, db);
+    } else {
+      const [game] = await db
+        .select({ title: games.title })
+        .from(games)
+        .where(eq(games.id, detail.gameId))
+        .limit(1);
+      detailLabel = game?.title ?? null;
+    }
+    return buildMilestoneNotification(user ? userLabel(user) : userId, key, {
+      detail: detailLabel,
+      sinceSignupMs: user ? Date.now() - user.createdAt.getTime() : 0,
+    });
+  });
 }
 
 export async function notifyPushPrompt(

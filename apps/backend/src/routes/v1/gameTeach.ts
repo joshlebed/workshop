@@ -209,7 +209,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
     await recordShareExtensionScore(db, userId, saved.row.updatedAt);
   }
   // First-score milestones — same as the legacy write path.
-  await recordScoreMilestones(userId, parsed.data.entrySource, db);
+  await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
 
   await addToMyGames(userId, game.id);
   if (parsed.data.wrongGame) {
