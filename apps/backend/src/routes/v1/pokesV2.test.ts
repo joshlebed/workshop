@@ -461,7 +461,12 @@ describe("v2 allowance", () => {
 describe("board and home state", () => {
   it("offers a v2 viewer every friend on the board, with the v2 limit", async () => {
     const board = await json<{
-      nudges: { limit: number; reachableUserIds: string[]; nudgedUserIds: string[] };
+      nudges: {
+        limit: number;
+        reachableUserIds: string[];
+        nudgedUserIds: string[];
+        challengedUserIds?: string[];
+      };
     }>(
       gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(alice) }),
     );
@@ -470,6 +475,8 @@ describe("board and home state", () => {
     // fixture keeps the friendship a real block drops; a send to him 404s.)
     expect([...board.nudges.reachableUserIds].sort()).toEqual([bob, gus, hank, ivy, leo].sort());
     expect(board.nudges.nudgedUserIds).toEqual(expect.arrayContaining([bob, leo]));
+    // Bob and Leo were poked (they had posted): no challenge among the lit hands.
+    expect(board.nudges.challengedUserIds).toEqual([]);
   });
 
   it("leaves a v1 viewer's board as it was", async () => {
@@ -490,7 +497,7 @@ describe("board and home state", () => {
     const home = await json<{
       nudges?: { limit: number; remaining: number; canSend: boolean };
       inboxUnread?: number;
-      games: { gameId: string; nudgedUserIds?: string[] }[];
+      games: { gameId: string; nudgedUserIds?: string[]; challengedUserIds?: string[] }[];
     }>(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(alice) }));
     const sentToday = await rows(
       `SELECT 1 FROM game_nudges WHERE sender_id = $1 AND period_key = $2`,
@@ -504,6 +511,13 @@ describe("board and home state", () => {
     expect(home.inboxUnread).toBe(1);
     const a = home.games.find((g) => g.gameId === gameA);
     expect([...(a?.nudgedUserIds ?? [])].sort()).toEqual([bob, carol, dave, erin, leo].sort());
+    // Which of those were challenges, so a lit hand can say "Challenged".
+    expect([...(a?.challengedUserIds ?? [])].sort()).toEqual([carol, dave, erin].sort());
+    // Carol was challenged, then posted: her hand on the board is lit as a challenge.
+    const board = await json<{ nudges: { challengedUserIds?: string[] } }>(
+      gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(alice) }),
+    );
+    expect(board.nudges.challengedUserIds).toEqual([carol]);
     const t = home.games.find((g) => g.gameId === timeGame);
     expect([...(t?.nudgedUserIds ?? [])].sort()).toEqual([carol, erin, leo].sort());
   });

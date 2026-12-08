@@ -21,7 +21,10 @@ import {
   nudgeRowStatus,
   nudgeSentMessage,
   OUT_OF_POKES_MESSAGE,
+  outOfPokesToastDue,
+  pokeAllowanceLabelV2,
   pokeBlockedMessage,
+  pokeHandLabel,
   pokeRowStatus,
   pushForPokesCopy,
   withNudgeSent,
@@ -223,7 +226,7 @@ describe("pokes v2: the challenge menu", () => {
 
   it("says how many are left today", () => {
     expect(challengeMenuFooter({ remaining: 12 })).toBe("Challenge a friend · 12 left today");
-    expect(challengeMenuFooter({ remaining: 0 })).toBe("No pokes left today");
+    expect(challengeMenuFooter({ remaining: 0 })).toBe("You're out of pokes for today");
     expect(challengeMenuFooter({ remaining: null })).toBe("Challenge a friend · ∞ left today");
     expect(challengeMenuFooter(undefined)).toBeNull();
   });
@@ -263,5 +266,44 @@ describe("pokes v2: cache writes after a send", () => {
     expect(next?.withGame[0]?.challenged).toBe(false);
     expect(next?.withoutGame[0]?.challenged).toBe(true);
     expect(next?.allowance.remaining).toBe(14);
+  });
+});
+
+describe("pokes v2: out of pokes and lit-hand labels (operator review)", () => {
+  it("says one phrase for a spent day: toast, menu footer and board footer", () => {
+    expect(OUT_OF_POKES_MESSAGE).toBe("You're out of pokes for today");
+    expect(challengeMenuFooter({ remaining: 0 })).toBe(OUT_OF_POKES_MESSAGE);
+    expect(pokeAllowanceLabelV2({ remaining: 0 }, 2)).toBe(OUT_OF_POKES_MESSAGE);
+    expect(pokeAllowanceLabelV2({ remaining: 3 }, 2)).toBe("Poke a friend · 3 left today");
+    expect(pokeAllowanceLabelV2({ remaining: 3 }, 0)).toBeNull();
+  });
+
+  it("never stacks the out-of-pokes toast while one is showing", () => {
+    expect(outOfPokesToastDue(null, 1000)).toBe(true);
+    expect(outOfPokesToastDue(1000, 2000)).toBe(false);
+    expect(outOfPokesToastDue(1000, 1000 + 3500)).toBe(true);
+  });
+
+  it("dims idle menu rows once the day is spent, keeps sent and sending", () => {
+    const c = { id: "a", challenged: false };
+    expect(challengeRowState(c, new Set(), { remaining: 0 })).toBe("spent");
+    expect(challengeRowState(c, new Set(), { remaining: 2 })).toBe("idle");
+    expect(challengeRowState(c, new Set(), { remaining: null })).toBe("idle");
+    expect(challengeRowState({ ...c, challenged: true }, new Set(), { remaining: 0 })).toBe("sent");
+  });
+
+  it("labels a lit hand by what was sent", () => {
+    expect(pokeHandLabel("Ava", "available", false)).toBe("Poke Ava");
+    expect(pokeHandLabel("Ava", "spent", true)).toBe("Poke Ava");
+    expect(pokeHandLabel("Ava", "sent", false)).toBe("Poked Ava");
+    expect(pokeHandLabel("Ava", "sent", true)).toBe("Challenged Ava");
+  });
+
+  it("remembers a challenge in the caches after a send", () => {
+    const next = withNudgeSent(state(), "a", { limit: 15, remaining: 14 }, "challenge");
+    expect(next.challengedUserIds).toEqual(["a"]);
+    expect(
+      withNudgeSent(state(), "a", { limit: 15, remaining: 14 }, "poke").challengedUserIds,
+    ).toBe(undefined);
   });
 });

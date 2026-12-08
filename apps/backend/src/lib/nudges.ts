@@ -172,7 +172,7 @@ export async function loadNudgeState(
     candidateIds.length === 0
       ? []
       : db
-          .select({ userId: gameNudges.recipientId })
+          .select({ userId: gameNudges.recipientId, kind: gameNudges.kind })
           .from(gameNudges)
           .where(
             and(
@@ -192,6 +192,7 @@ export async function loadNudgeState(
     limit: rules.limit,
     remaining: rules.limit === null ? null : Math.max(0, rules.limit - sent),
     nudgedUserIds: nudged.map((row) => row.userId),
+    challengedUserIds: nudged.filter((row) => row.kind === "challenge").map((row) => row.userId),
     reachableUserIds: rules.v2 ? candidateIds : candidateIds.filter((id) => deviceIds.has(id)),
     canSend: deviceIds.has(senderId),
   };
@@ -206,20 +207,34 @@ export async function loadNudgeState(
 export async function loadHomeNudges(
   viewer: { id: string; email: string | null },
   periodKey: string,
-): Promise<{ allowance: GamesNudgeAllowance; nudgedByGame: Map<string, string[]> } | null> {
+): Promise<{
+  allowance: GamesNudgeAllowance;
+  nudgedByGame: Map<string, string[]>;
+  challengedByGame: Map<string, string[]>;
+} | null> {
   if (!pokesV2Enabled(viewer)) return null;
   const [rows, canSend] = await Promise.all([
     getDb()
-      .select({ gameId: gameNudges.gameId, recipientId: gameNudges.recipientId })
+      .select({
+        gameId: gameNudges.gameId,
+        recipientId: gameNudges.recipientId,
+        kind: gameNudges.kind,
+      })
       .from(gameNudges)
       .where(and(eq(gameNudges.senderId, viewer.id), eq(gameNudges.periodKey, periodKey))),
     hasDevice(viewer.id),
   ]);
   const nudgedByGame = new Map<string, string[]>();
+  const challengedByGame = new Map<string, string[]>();
   for (const row of rows) {
     const list = nudgedByGame.get(row.gameId) ?? [];
     list.push(row.recipientId);
     nudgedByGame.set(row.gameId, list);
+    if (row.kind === "challenge") {
+      const challenged = challengedByGame.get(row.gameId) ?? [];
+      challenged.push(row.recipientId);
+      challengedByGame.set(row.gameId, challenged);
+    }
   }
   const limit = isAdminUser(viewer) ? null : POKES_V2_DAILY_LIMIT;
   return {
@@ -229,6 +244,7 @@ export async function loadHomeNudges(
       canSend,
     },
     nudgedByGame,
+    challengedByGame,
   };
 }
 

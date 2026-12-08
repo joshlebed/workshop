@@ -240,7 +240,12 @@ gameRoutes.get("/", async (c) => {
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
       standings,
-      ...(pokes?.nudges ? { nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [] } : {}),
+      ...(pokes?.nudges
+        ? {
+            nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [],
+            challengedUserIds: pokes.nudges.challengedByGame.get(r.game.id) ?? [],
+          }
+        : {}),
     };
   });
 

@@ -522,6 +522,10 @@ Settings once iOS said no) from its own `onClosed`, then sends and reopens the m
 granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
 toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
 once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, menu footer, v2 board footer), dims
+the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
+(`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in
+`challengedUserIds` (board and home, plus the send's `kind` written into the caches).
 
 ## Feedback (`src/feedback/`) — one sheet, opened from anywhere
 

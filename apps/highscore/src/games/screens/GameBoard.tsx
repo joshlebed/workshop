@@ -70,7 +70,9 @@ import {
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
   nudgeRowStatus,
+  pokeAllowanceLabelV2,
   pokeBlockedMessage,
+  pokeHandLabel,
   pokeRowStatus,
   withNudgeSent,
 } from "../lib/nudges";
@@ -547,10 +549,10 @@ export default function GameBoard() {
   const isToday = date === today;
   const entries = boardQuery.data?.entries ?? [];
   const nudgeState = boardQuery.data?.nudges ?? null;
-  const nudgeLabel = nudgeAllowanceLabel(
-    nudgeState,
-    entries.filter((e) => e.userId !== user?.id).length,
-  );
+  const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
+  const nudgeLabel = pokesV2
+    ? pokeAllowanceLabelV2(nudgeState, friendsOnBoard)
+    : nudgeAllowanceLabel(nudgeState, friendsOnBoard);
   const myEntry = entries.find((e) => e.userId === user?.id);
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
@@ -891,6 +893,8 @@ export default function GameBoard() {
                       ? {
                           pokeV2: true,
                           nudge: pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId),
+                          nudgeChallenged:
+                            nudgeState?.challengedUserIds?.includes(entry.userId) ?? false,
                           nudgePending: pokes.isSending(gameId, entry.userId),
                           onNudge: () =>
                             pokes.send(
@@ -991,6 +995,8 @@ interface EntryRowProps {
   onNudge?: () => void;
   /** Pokes v2: the hand (and my pencil) is the small 16 glyph. */
   pokeV2?: boolean;
+  /** Pokes v2: a lit hand was a challenge (sent before they posted), not a poke. */
+  nudgeChallenged?: boolean;
   /** Pokes v2: other rows have hands, so a row without one (or a pencil) keeps the space. */
   handSlot?: boolean;
 }
@@ -1007,6 +1013,7 @@ function EntryRow({
   nudgePending = false,
   onNudge,
   pokeV2 = false,
+  nudgeChallenged = false,
   handSlot = false,
 }: EntryRowProps) {
   const name = entry.displayName ?? "Someone";
@@ -1029,7 +1036,13 @@ function EntryRow({
     nudge !== "hidden" ? (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={nudge === "sent" ? `Poked ${name}` : `Poke ${name}`}
+        accessibilityLabel={
+          pokeV2 && nudge !== "unreachable"
+            ? pokeHandLabel(name, nudge, nudgeChallenged)
+            : nudge === "sent"
+              ? `Poked ${name}`
+              : `Poke ${name}`
+        }
         aria-disabled={nudge === "sent" || nudgePending}
         onPress={onNudge}
         disabled={nudge === "sent" || nudgePending}
@@ -1043,11 +1056,14 @@ function EntryRow({
         {nudgePending ? (
           <ActivityIndicator size="small" color={tokens.text.secondary} />
         ) : (
-          <PixelIcon
-            name="poke"
-            size={pokeV2 ? 16 : 24}
-            color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
-          />
+          // v2 spent: dimmed so it no longer looks tappable (a tap still toasts).
+          <View style={pokeV2 && nudge === "spent" ? styles.handSpent : null}>
+            <PixelIcon
+              name="poke"
+              size={pokeV2 ? 16 : 24}
+              color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
+            />
+          </View>
         )}
       </Pressable>
     ) : null;
@@ -1501,6 +1517,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.sm,
   },
   editBtnHover: { backgroundColor: tokens.bg.elevated },
+  handSpent: { opacity: 0.35 },
   nudgeAllowance: {
     flexDirection: "row",
     alignItems: "center",

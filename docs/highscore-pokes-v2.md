@@ -109,6 +109,13 @@ What is gated how:
   senders keep today's `unreachable` refusal until the switch.
 - **Decided.** A poke goes from a row hand. A challenge goes from the challenge menu.
 - **Decided.** Out of pokes: the toast "You're out of pokes for today". Nothing about paying.
+  **Changed in review:** the same phrase is the menu footer and the board footer on a spent
+  day; row hands and menu icons are dimmed then (a tap still toasts), and a tap while that toast
+  shows adds no second one.
+- **Decided in review.** A lit hand or menu icon says what was sent: "Challenged {name}" or
+  "Poked {name}" (the board and home carry `challengedUserIds` beside `nudgedUserIds`).
+- **Decided in review.** A challenge sent inside the app opens the game with no banner (the
+  banner is for challenge links only).
 
 Push copy (title / body). `data.kind` is on every push so the client can clear them by kind.
 

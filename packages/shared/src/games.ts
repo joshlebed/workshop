@@ -217,6 +217,12 @@ export interface MyGame extends UserGame {
    * when `GamesResponse.nudges` is.
    */
   nudgedUserIds?: string[];
+  /**
+   * Pokes v2 only: the subset of `nudgedUserIds` that were challenges (the
+   * rest were pokes), so a lit hand can say which it was. Absent on older
+   * servers: read as pokes.
+   */
+  challengedUserIds?: string[];
 }
 
 /**
@@ -308,6 +314,11 @@ export interface GameNudgeState {
   remaining: number | null;
   /** Friends on this board the viewer has already nudged today. */
   nudgedUserIds: string[];
+  /**
+   * The subset of `nudgedUserIds` that were challenges (the rest were pokes).
+   * Absent on older servers.
+   */
+  challengedUserIds?: string[];
   /** Friends on this board who have a device that can receive one. */
   reachableUserIds: string[];
   /**

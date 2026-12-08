@@ -89,7 +89,7 @@ export function ChallengeMenuSheet({
     <CandidateRow
       key={c.id}
       candidate={c}
-      state={challengeRowState(c, sendingIds)}
+      state={challengeRowState(c, sendingIds, data?.allowance)}
       onPress={() => data && onSend(c, data.allowance)}
     />
   );
@@ -222,11 +222,14 @@ function CandidateRow({
         {state === "sending" ? (
           <ActivityIndicator size="small" color={tokens.text.secondary} />
         ) : (
-          <PixelIcon
-            name="poke"
-            size={16}
-            color={sent ? tokens.neon.yellow : tokens.text.secondary}
-          />
+          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
+          <View style={state === "spent" ? styles.spent : null}>
+            <PixelIcon
+              name="poke"
+              size={16}
+              color={sent ? tokens.neon.yellow : tokens.text.secondary}
+            />
+          </View>
         )}
       </View>
     </Pressable>
@@ -262,6 +265,7 @@ const styles = StyleSheet.create({
   rowHover: { backgroundColor: tokens.bg.surface },
   rowName: { flex: 1, minWidth: 0, color: tokens.text.primary },
   rowState: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  spent: { opacity: 0.35 },
   showAll: { alignSelf: "flex-start", paddingVertical: tokens.space.sm },
   showAllText: { ...uiType(10), color: tokens.neon.pinkTint },
   footer: { textAlign: "center" },
