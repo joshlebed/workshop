@@ -306,8 +306,8 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   token once per launch (`POST /v1/me/push-token`, device IANA zone — the reminder hour is
   interpreted in the latest token's zone server-side); never while impersonating. `signOut`
   DELETEs it best-effort (3s cap) before clearing credentials.
-- **Prompt moment**: never on launch. `usePostedScoreNotice` (every post surface) calls
-  `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
+- **Reminder prompt moment**: never on launch (the pokes v2 launch prompt below is the one
+  exception). `usePostedScoreNotice` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
   permission is `undetermined`, and `user_flags` `games.play-reminder-prompted` is unset. Any
   answer (incl. backdrop dismiss) writes the flag; we never re-ask automatically. "Turn on" →
   OS dialog (after the Sheet's `onClosed`) → token → `PUT` prefs at the stored hour else the
@@ -316,10 +316,28 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 - **Funnel telemetry**: every ask reports to `POST /v1/telemetry/push-prompt`
   (`reportPushPrompt`, `src/api/telemetry.ts`) for the admin push funnel — the pre-prompt
   reports `shown` / `accepted` / `declined` (trigger `post_score`); `enablePlayReminder` /
-  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `poke`) and report
-  `accepted` (no-pre-prompt triggers) plus `os_granted` / `os_denied`, only when the OS had not
-  been asked yet. A new place that asks for push passes its own trigger (add it to
-  `PUSH_PROMPT_TRIGGERS`).
+  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `poke` | `launch`) and
+  report `accepted` (triggers without a pre-prompt of ours; `post_score` and `launch` report
+  their own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
+  place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`).
+- **Pokes v2 (`usePokesV2()` viewers only; docs/highscore-pokes-v2.md → "Push").** The launch
+  prompt (`src/components/PokesLaunchPrompt.tsx`, mounted by `app/(tabs)/index.tsx`, rules in
+  the pure `src/lib/pokesLaunchPrompt.ts`) opens once per account on a Games-home focus, iOS +
+  push binary only, never while impersonating: never asked → Turn on (iOS dialog after the
+  Sheet's `onClosed`, `ensurePushRegistered(…, "launch")`, token only, **never** the daily
+  reminder); denied → Open Settings; granted → a note. Any answer, a backdrop close included,
+  writes `user_flags` `push.pokes-launch-prompt`; an account under a day old gets `skipped`
+  without seeing it. One self-opening thing at a time: the share walkthrough's auto-open waits
+  while it is due or took the current focus (`useLaunchPromptHold` in `useShareAnnouncement`),
+  the reminder pre-prompt is not offered in a session that showed it, and it waits for a later
+  launch once a score was posted this session. **Clearing**: on every foreground and every
+  refresh of today's games list (`useClearNotificationsOnForeground` in `_layout.tsx`; native
+  HighScore does not refetch on foreground, so a stale cache waits for that refresh) and after
+  every post (`usePostedScoreNotice`), delivered `nudge` and `reminder` pushes are dismissed, and
+  `challenge` ones whose game the player posted today (from the cached `GET /v1/games`, never a
+  request) or whose `periodKey` is an earlier day; everything else stays
+  (`src/lib/notificationClearing.ts`). Notifications → "Pokes and challenges" writes
+  `pokesEnabled` alone, independent of the reminder.
 - **Settings**: `/settings/notifications` (ProfileMenu → Notifications). Unsupported builds show
   the App Store message instead of controls. Taps route `data.url` (`highscore:///`, set by
   `apps/backend/src/jobs/playReminders.ts`) through `notificationPath`, cold start included.

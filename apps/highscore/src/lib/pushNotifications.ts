@@ -15,6 +15,7 @@ import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { Platform } from "react-native";
 import { compareReleaseVersions } from "./appRelease";
+import type { PresentedNotification } from "./notificationClearing";
 
 type NotificationsModule = typeof import("expo-notifications");
 
@@ -49,6 +50,13 @@ export interface PushNotifications {
    * Returns an unsubscribe.
    */
   addResponseListener(onUrl: (url: string | null) => void): () => void;
+  /**
+   * HighScore's notifications on the lock screen / in Notification Center,
+   * with each one's `data`. Empty when unsupported or on any error.
+   */
+  getPresentedNotifications(): Promise<PresentedNotification[]>;
+  /** Remove these delivered notifications. Never throws. */
+  dismissNotifications(ids: readonly string[]): Promise<void>;
 }
 
 /** True when this binary has the native module (pure gate; no require). */
@@ -86,6 +94,19 @@ function responseId(response: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+function presentedFrom(notification: unknown): PresentedNotification | null {
+  const request = (
+    notification as { request?: { identifier?: unknown; content?: { data?: unknown } } }
+  )?.request;
+  const id = request?.identifier;
+  if (typeof id !== "string" || !id) return null;
+  const data = request?.content?.data;
+  return {
+    id,
+    data: data && typeof data === "object" ? (data as Record<string, unknown>) : null,
+  };
+}
+
 function createFake(): PushNotifications {
   let status: PushPermissionStatus = "undetermined";
   return {
@@ -97,6 +118,8 @@ function createFake(): PushNotifications {
     },
     getPushToken: async () => null,
     addResponseListener: () => () => {},
+    getPresentedNotifications: async () => [],
+    dismissNotifications: async () => {},
   };
 }
 
@@ -206,6 +229,34 @@ export function createPushNotifications(env: PushEnv): PushNotifications {
         sub?.remove();
       };
     },
+
+    async getPresentedNotifications() {
+      const m = mod();
+      if (!m) return [];
+      try {
+        const presented = await m.getPresentedNotificationsAsync();
+        return presented.flatMap((n) => {
+          const p = presentedFrom(n);
+          return p ? [p] : [];
+        });
+      } catch {
+        return [];
+      }
+    },
+
+    async dismissNotifications(ids) {
+      const m = mod();
+      if (!m || ids.length === 0) return;
+      await Promise.all(
+        ids.map(async (id) => {
+          try {
+            await m.dismissNotificationAsync(id);
+          } catch {
+            /* already gone, or unsupported: nothing to do */
+          }
+        }),
+      );
+    },
   };
 }
 
@@ -256,6 +307,11 @@ export const requestPermissionAndToken = () => push.requestPermissionAndToken();
 export const getPushToken = (): Promise<string | null> => push.getPushToken();
 export const addResponseListener = (onUrl: (url: string | null) => void): (() => void) =>
   push.addResponseListener(onUrl);
+
+export const getPresentedNotifications = (): Promise<PresentedNotification[]> =>
+  push.getPresentedNotifications();
+export const dismissNotifications = (ids: readonly string[]): Promise<void> =>
+  push.dismissNotifications(ids);
 
 /** `ios` | `android` for `POST /v1/me/push-token`. */
 export const pushPlatform: "ios" | "android" = Platform.OS === "android" ? "android" : "ios";

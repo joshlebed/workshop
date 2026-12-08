@@ -1,4 +1,5 @@
-// `/settings/notifications` — the daily play reminder. Reads/writes
+// `/settings/notifications` — the daily play reminder and, for pokes v2
+// viewers, the "Pokes and challenges" push switch. Reads/writes
 // `GET|PUT /v1/me/notification-prefs`; OS permission comes from the
 // `pushNotifications` facade, so web and pre-1.2.0 binaries get the
 // "update from the App Store" message instead of controls.
@@ -14,12 +15,18 @@ import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } 
 import { fetchNotificationPrefs, saveNotificationPrefs } from "../api/notifications";
 import { openStoreUrl, useAppReleaseNudge } from "../hooks/useAppRelease";
 import { useAuth } from "../hooks/useAuth";
+import { usePokesV2 } from "../lib/pokesV2";
 import {
   getPermissionStatus,
   isPushSupported,
   type PushPermissionStatus,
 } from "../lib/pushNotifications";
-import { deviceTimezone, enablePlayReminder, formatReminderHour } from "../lib/pushRegistration";
+import {
+  deviceTimezone,
+  enablePlayReminder,
+  ensurePushRegistered,
+  formatReminderHour,
+} from "../lib/pushRegistration";
 import {
   Button,
   Card,
@@ -104,6 +111,7 @@ function ReminderControls() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [permission, refreshPermission] = usePermissionStatus();
+  const pokesV2 = usePokesV2();
 
   const prefsQuery = useQuery({
     queryKey: queryKeys.users.notificationPrefs,
@@ -150,6 +158,24 @@ function ReminderControls() {
     },
   });
 
+  // Pokes v2: the push for pokes and challenges, independent of the reminder.
+  // Turning it on asks iOS when iOS has never been asked.
+  const savePokes = useMutation({
+    mutationFn: async (next: boolean) => {
+      if (!token || !user) throw new Error("Not signed in");
+      if (next && permission === "undetermined") {
+        await ensurePushRegistered(token, user.id, "settings");
+        refreshPermission();
+      }
+      return saveNotificationPrefs(token, { pokesEnabled: next });
+    },
+    onSuccess: (saved) => setCached(saved),
+    onError: (e) => {
+      void prefsQuery.refetch();
+      showToast({ message: errorMessage(e, "Couldn't save"), tone: "danger" });
+    },
+  });
+
   if (!prefs) {
     return (
       <Card style={styles.card}>
@@ -177,9 +203,13 @@ function ReminderControls() {
           {permission === "granted"
             ? "Allowed"
             : denied
-              ? "Off for HighScore. Reminders can't reach you until you allow them in Settings."
+              ? pokesV2
+                ? "Off for HighScore. Nothing can reach you until you allow notifications in Settings."
+                : "Off for HighScore. Reminders can't reach you until you allow them in Settings."
               : permission === "undetermined"
-                ? "Not asked yet — turning on the reminder will ask."
+                ? pokesV2
+                  ? "Not asked yet — turning on a switch below will ask."
+                  : "Not asked yet — turning on the reminder will ask."
                 : "Checking…"}
         </Text>
         {denied ? (
@@ -191,6 +221,22 @@ function ReminderControls() {
           />
         ) : null}
       </Card>
+
+      {pokesV2 ? (
+        <Card style={styles.card}>
+          <ToggleRow
+            label="Pokes and challenges"
+            detail="Off stops the notifications. Pokes and challenges still show in your inbox."
+            value={prefs.pokesEnabled ?? true}
+            disabled={savePokes.isPending}
+            onChange={(next) => {
+              setCached({ pokesEnabled: next });
+              savePokes.mutate(next);
+            }}
+            testID="pokes-push-toggle"
+          />
+        </Card>
+      ) : null}
 
       <Card style={styles.card}>
         <ToggleRow
@@ -206,6 +252,7 @@ function ReminderControls() {
             setCached({ playReminderEnabled: next });
             save.mutate({ enabled: next, hour });
           }}
+          testID="play-reminder-toggle"
         />
         {enabled ? (
           <View style={styles.hours}>
@@ -246,12 +293,14 @@ function ToggleRow({
   value,
   disabled,
   onChange,
+  testID,
 }: {
   label: string;
   detail: string;
   value: boolean;
   disabled?: boolean;
   onChange: (next: boolean) => void;
+  testID: string;
 }) {
   return (
     <Pressable
@@ -260,7 +309,7 @@ function ToggleRow({
       // RNW drops `accessibilityState` (root CLAUDE.md); `aria-checked` reaches the DOM.
       aria-checked={value}
       accessibilityLabel={label}
-      testID="play-reminder-toggle"
+      testID={testID}
       onPress={
         disabled
           ? undefined
