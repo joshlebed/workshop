@@ -7,6 +7,19 @@ const { sendExpoPushMessages, getDb } = vi.hoisted(() => ({
 vi.mock("./expoPush.js", () => ({ sendExpoPushMessages }));
 vi.mock("../db/client.js", () => ({ getDb }));
 
+// The url rule follows the pokes v2 gate, so the test drives the gate itself
+// instead of depending on the constant's current value.
+const flags = vi.hoisted(() => ({ public: false }));
+vi.mock("@workshop/shared/constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
+  return {
+    ...actual,
+    get POKES_V2_PUBLIC() {
+      return flags.public;
+    },
+  };
+});
+
 import {
   buildFriendAcceptedPushMessages,
   buildFriendRequestPushMessages,
@@ -31,6 +44,17 @@ describe("buildFriendRequestPushMessages", () => {
       email: "player@example.test",
     });
     expect(v1?.data?.url).toBe("highscore:///friends");
+
+    // Once pokes v2 is public, every recipient has the requests on the You page.
+    flags.public = true;
+    try {
+      const [everyone] = buildFriendRequestPushMessages({ id: "u-1", displayName: "J" }, ["t"], {
+        email: "player@example.test",
+      });
+      expect(everyone?.data?.url).toBe("highscore:///profile");
+    } finally {
+      flags.public = false;
+    }
   });
 
   it("builds one message per token naming the inviter, with a routable data payload", () => {

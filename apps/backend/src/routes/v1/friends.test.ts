@@ -28,6 +28,15 @@ const { sendExpoPushMessages } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
+// These tests cover the rules from before pokes v2 went public (`POKES_V2_PUBLIC`
+// false): an invite link or a play link makes the friendship at once. That code is still in the tree until the
+// cleanup that removes the gate; the rules in force are covered by
+// `pokesV2.test.ts` and `challengeLinks.test.ts`.
+vi.mock("@workshop/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workshop/shared/constants")>()),
+  POKES_V2_PUBLIC: false,
+}));
+
 // Imported after the mock so both routers' `getDb` resolves to PGlite.
 import { __internal, friendRoutes } from "./friends.js";
 import { gameRoutes } from "./games.js";

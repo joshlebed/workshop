@@ -1,7 +1,8 @@
 # HighScore pokes v2: challenges, inbox, challenge links
 
-Status: in build (2026-12-08). Owner: @joshlebed. Delete this file in the PR that turns the
-gate on for everyone, after moving anything still true into `CLAUDE.md`.
+Status: on for everyone (`POKES_V2_PUBLIC = true`). Owner: @joshlebed. The gate and the code
+for the old behaviour are still in the tree; delete this file in the cleanup PR that removes
+them, after moving anything still true into `CLAUDE.md`.
 
 This is the agreed spec for one stack of PRs. It was settled with the operator question by
 question; where it says **decided**, do not reopen it. Where a detail is not covered, choose
