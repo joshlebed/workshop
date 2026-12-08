@@ -3,8 +3,8 @@
 // game and what is left today on one line under it. Then "Send a link" (the
 // only place a challenge link is made), then friends who have not posted this
 // game today in one list with no headers (friends with the game first, in the
-// server's order). A tap on a row sends at once: its hand button turns into a
-// yellow "Sent" while the sheet stays open.
+// server's order). A tap on a row sends at once: its hand button becomes the
+// same hand in yellow, with no button around it, while the sheet stays open.
 //
 // Thin: the candidates query lives here, every rule (row state, the one list
 // and its 20-row cut, the line under the title) is in `lib/nudges.ts`, and
@@ -224,27 +224,27 @@ function CandidateRow({
       <Text numberOfLines={1} style={styles.rowName}>
         {name}
       </Text>
-      {/* The action, drawn as a button: a hand, a spinner, then "Sent". */}
-      {sent ? (
-        <View style={styles.sent} testID={`challenge-menu-hand-${candidate.id}`}>
-          <PixelIcon name="poke" size={16} color={tokens.neon.yellow} />
-          <Text variant="caption" style={styles.sentText}>
-            Sent
-          </Text>
-        </View>
-      ) : (
-        <View
+      {/* The action: a hand drawn as a button, a spinner while sending, then
+          the same hand in the same place, yellow and with no button around it. */}
+      <View
+        style={[
+          styles.hand,
+          !sent && styles.handButton,
           // Spent: dimmed so it no longer looks tappable (a tap still toasts).
-          style={[styles.hand, state === "spent" && styles.spent]}
-          testID={`challenge-menu-hand-${candidate.id}`}
-        >
-          {state === "sending" ? (
-            <ActivityIndicator size="small" color={tokens.text.secondary} />
-          ) : (
-            <PixelIcon name="poke" size={24} color={tokens.text.primary} />
-          )}
-        </View>
-      )}
+          state === "spent" && styles.spent,
+        ]}
+        testID={`challenge-menu-hand-${candidate.id}`}
+      >
+        {state === "sending" ? (
+          <ActivityIndicator size="small" color={tokens.text.secondary} />
+        ) : (
+          <PixelIcon
+            name="poke"
+            size={24}
+            color={sent ? tokens.neon.yellow : tokens.text.primary}
+          />
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -282,6 +282,7 @@ const styles = StyleSheet.create({
   },
   rowHover: { backgroundColor: tokens.bg.surface },
   rowName: { flex: 1, minWidth: 0 },
+  // The border stays (transparent) once sent, so the hand does not move.
   hand: {
     width: 48,
     height: 40,
@@ -289,11 +290,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: tokens.radius.md,
     borderWidth: 1,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.raised,
+    borderColor: "transparent",
   },
-  sent: { height: 40, flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
-  sentText: { color: tokens.neon.yellow },
+  handButton: { borderColor: tokens.border.default, backgroundColor: tokens.bg.raised },
   spent: { opacity: 0.35 },
   showAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: tokens.space.sm },
 });
