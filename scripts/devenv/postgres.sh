@@ -12,10 +12,20 @@ set -euo pipefail
 
 NAME=workshop-pg
 
-# Amp orbs ship Docker Engine with the daemon stopped.
+# Amp orbs ship Docker Engine with the daemon stopped, and run commands
+# through `systemd-run --uid`, which drops supplementary groups: membership in
+# `docker` never applies, so the socket goes to the user's primary group.
 if ! docker info >/dev/null 2>&1; then
   if [ "${AMP_ORB:-0}" = 1 ]; then
-    sudo systemctl enable --now docker >/dev/null 2>&1
+    dropin=/etc/systemd/system/docker.socket.d/orb-user.conf
+    want="$(printf '[Socket]\nSocketGroup=%s\n' "$(id -gn)")"
+    if [ "$(cat "$dropin" 2>/dev/null)" != "$want" ]; then
+      sudo mkdir -p "$(dirname "$dropin")"
+      printf '%s\n' "$want" | sudo tee "$dropin" >/dev/null
+      sudo systemctl daemon-reload
+      sudo systemctl stop docker.service docker.socket >/dev/null 2>&1 || true
+    fi
+    sudo systemctl enable --now docker.socket docker >/dev/null 2>&1
   fi
   for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
 fi
