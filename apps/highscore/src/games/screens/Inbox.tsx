@@ -2,7 +2,8 @@
 // people did to you in the last `INBOX_DAYS`, as one plain list, newest
 // first: pokes, challenges, accepted friend requests, and people who joined
 // through your challenge link. Every row is the same compact shape: picture,
-// headline (with how long ago, muted, at its end), the kind's icon, the
+// headline (13, with how long ago at 12, muted, at its end), the kind's icon
+// (the hand, a lightning bolt, a person, a link), the
 // caret. No scores, no sections, no per-row state, no Remove (the profile has
 // it). Opening the screen marks the inbox opened, which clears the home badge.
 //
@@ -233,12 +234,13 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.border.default,
   },
   rowHover: { backgroundColor: tokens.bg.surface },
+  // One step below body (13): a two-line headline still fits a ~56pt row.
   headline: {
     ...bodyType(),
     flex: 1,
     minWidth: 0,
-    fontSize: tokens.font.size.md,
-    lineHeight: 20,
+    fontSize: tokens.font.size.sm,
+    lineHeight: 18,
     color: tokens.text.secondary,
   },
   headlineStrong: { ...bodyType("semibold"), color: tokens.text.primary },

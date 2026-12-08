@@ -47,12 +47,12 @@ export function inboxCopyText(item: InboxItem): string {
  * The small icon at a row's right, before the caret: what kind of thing it is
  * (pixelarticons names). The headline says the rest; there is no label.
  */
-export function inboxKindIcon(kind: InboxItem["kind"]): "poke" | "target" | "user" | "link" {
+export function inboxKindIcon(kind: InboxItem["kind"]): "poke" | "zap" | "user" | "link" {
   switch (kind) {
     case "poke":
       return "poke";
     case "challenge":
-      return "target";
+      return "zap";
     case "friend_accepted":
       return "user";
     case "link_joined":

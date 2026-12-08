@@ -229,7 +229,7 @@ Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, 
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
-headline with the muted time at its end, the kind's 16 icon from `inboxKindIcon`, caret); no
+13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link; caret); no
 sections, scores, labels or Remove. After the first read made for this visit
 (`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
 `inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
@@ -399,7 +399,7 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
 `SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
-"Add more games" button, one row from 3), the empty home (the same card as a hero: icons and
+"Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
 one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), Add game opening on
 the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`

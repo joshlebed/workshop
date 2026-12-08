@@ -182,7 +182,7 @@ hands it to the system share sheet (native) or copies it (web).
   - "{name} joined through your {game} challenge"
 - **Every row is the same compact shape (changed in review):** profile picture, the headline
   (how long ago, small and muted, at its end), a small icon for the kind (the poke hand, the
-  challenge target, a person, a link), the caret. About 56pt a row. No scores, no "Played", no
+  lightning bolt, a person, a link), the caret. About 56pt a row. No scores, no "Played", no
   kind label, no Remove (the profile has Remove friend). The inbox read carries no scores.
 - A poke or challenge row opens that game's detail for that day. The other two open the profile.
 - **Unread** is rows newer than the last time the inbox was opened (`user_flags` key

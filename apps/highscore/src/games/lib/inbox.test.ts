@@ -65,7 +65,7 @@ describe("inbox copy", () => {
 
   it("gives each kind its own icon and no label", () => {
     expect(inboxKindIcon("poke")).toBe("poke");
-    expect(inboxKindIcon("challenge")).toBe("target");
+    expect(inboxKindIcon("challenge")).toBe("zap");
     expect(inboxKindIcon("friend_accepted")).toBe("user");
     expect(inboxKindIcon("link_joined")).toBe("link");
   });

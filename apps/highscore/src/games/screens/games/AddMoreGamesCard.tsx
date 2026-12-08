@@ -96,6 +96,8 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
         label={addMoreGamesButtonLabel(hero ? "hero" : "large")}
         onPress={onPress}
         size={hero ? "lg" : "md"}
+        // As wide as its label, centred under the icons; never full width.
+        style={styles.fitButton}
         testID={hero ? "games-add-more-hero-browse" : "games-add-more-browse"}
       />
     </View>
@@ -124,7 +126,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.surface,
   },
   panelHero: { padding: tokens.space.xl, gap: tokens.space.xl, marginTop: 0 },
-  strip: { flexDirection: "row", gap: tokens.space.sm, flexWrap: "wrap" },
+  strip: {
+    flexDirection: "row",
+    gap: tokens.space.sm,
+    flexWrap: "wrap",
+    justifyContent: "center",
+  },
+  fitButton: { alignSelf: "center" },
   // Bare: the icon's own corners rounded like everything else, no frame.
   tile: { borderRadius: tokens.radius.sm },
 });
