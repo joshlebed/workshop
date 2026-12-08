@@ -35,6 +35,7 @@ import { ViewDayProvider } from "../src/games/state/viewDay";
 import { useAppReleaseNudge } from "../src/hooks/useAppRelease";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useClearNotificationsOnForeground } from "../src/hooks/useNotificationClearing";
+import { signedInAuthScreenAction } from "../src/lib/authGate";
 import { usePokesV2 } from "../src/lib/pokesV2";
 import { isPublicRoute } from "../src/lib/publicRoutes";
 import { addResponseListener, notificationPath } from "../src/lib/pushNotifications";
@@ -235,7 +236,15 @@ function AuthGate() {
       if (!onOnboarding) router.replace("/onboarding/display-name");
       return;
     }
-    if ((!onSignIn && !onOnboarding) || postSignInResolvedRef.current) return;
+    const action = signedInAuthScreenAction({
+      onAuthScreen: onSignIn || onOnboarding,
+      alreadyResolved: postSignInResolvedRef.current,
+    });
+    if (action === "none") return;
+    if (action === "home") {
+      router.replace("/");
+      return;
+    }
     postSignInResolvedRef.current = true;
     // A share payload is already being routed by `useShareIntentRedirect`
     // (same commit, declared first). Don't race it with a home redirect.

@@ -4,7 +4,7 @@ import { fetchFriendProfile } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { haptics } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { Button, Text, tokens, useToast } from "../../../theme";
@@ -75,11 +75,13 @@ export default function ChallengeLinkScreen() {
 
   // Leaving an account clears every link stash (a refused refresh included),
   // so a link still on screen when that happens stashes itself again and
-  // sign-in comes back to it.
+  // sign-in comes back to it. Only the screen in front: one left lower in the
+  // stack must not bring an old link back after a plain sign-out.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (linkToken && status === "signed-out")
+    if (linkToken && focused && status === "signed-out")
       setItem(PENDING_CHALLENGE_LINK_TOKEN_KEY, linkToken).catch(() => {});
-  }, [linkToken, status]);
+  }, [linkToken, focused, status]);
 
   // The viewer's local date, fixed for the life of the screen: the server
   // decides `current` (and sends the score) by it, and the landing reads it.

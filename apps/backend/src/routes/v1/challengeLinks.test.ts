@@ -793,6 +793,9 @@ describe("pre-ship fixes", () => {
     expect((await join(first, joiner)).body.status).toBe("accepted");
     const [low, high] = challenger < joiner ? [challenger, joiner] : [joiner, challenger];
     await rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [low, high]);
+    // The landing already says so: Add is a request for them, not for others.
+    expect((await resolve(second, joiner)).body.instant).toBe(false);
+    expect((await resolve(second)).body.instant).toBe(true);
     const res = await join(second, joiner);
     expect(res.body).toMatchObject({ status: "pending", instant: false });
     expect(await edge(challenger, joiner)).toBeNull();

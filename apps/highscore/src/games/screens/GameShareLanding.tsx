@@ -6,7 +6,7 @@ import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Avatar, Button, Card, Text, tokens } from "../../theme";
@@ -69,11 +69,13 @@ export default function GameShareLanding() {
 
   // Leaving an account clears every link stash (a refused refresh included),
   // so a link still on screen when that happens stashes itself again and
-  // sign-in comes back to it.
+  // sign-in comes back to it. Only the screen in front: one left lower in the
+  // stack must not bring an old link back after a plain sign-out.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (linkToken && status === "signed-out")
+    if (linkToken && focused && status === "signed-out")
       setItem(PENDING_GAME_SHARE_TOKEN_KEY, linkToken).catch(() => {});
-  }, [linkToken, status]);
+  }, [linkToken, focused, status]);
 
   // Signed-out → send through sign-in. AuthGate bounces back here once signed in.
   // Held while the in-app-browser prompt is up so the user sees it first.

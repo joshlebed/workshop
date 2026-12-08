@@ -181,6 +181,33 @@ async function liveChallengerScore(
 }
 
 type GameShapeRow = Parameters<typeof toGameShape>[0];
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/**
+ * Someone who already used this link, or ever joined at once through any of
+ * this challenger's links (and was removed since), can't re-add themselves:
+ * Add is an ordinary friend request for them, and the resolve says so
+ * (`instant: false`) so the landing's button reads "Send friend request".
+ */
+async function usedUpInstantJoin(
+  userId: string,
+  link: ChallengeLinkRow,
+  db: Tx | ReturnType<typeof getDb> = getDb(),
+): Promise<boolean> {
+  const [prior] = await db
+    .select({ linkId: challengeLinkJoins.linkId })
+    .from(challengeLinkJoins)
+    .innerJoin(challengeLinks, eq(challengeLinks.id, challengeLinkJoins.linkId))
+    .where(
+      and(
+        eq(challengeLinkJoins.userId, userId),
+        eq(challengeLinks.challengerId, link.challengerId),
+        or(eq(challengeLinkJoins.linkId, link.id), eq(challengeLinkJoins.friendshipCreated, true)),
+      ),
+    )
+    .limit(1);
+  return !!prior;
+}
 
 /**
  * What the preview card shows, by the server's rule (UTC today ±1; a crawler
@@ -250,6 +277,7 @@ challengeLinkRoutes.get(
 
     const viewerId: string | undefined = c.get("userId");
     let viewer: ChallengeLinkViewer | undefined;
+    let viewerUsedUp = false;
     if (viewerId) {
       if (await blockedEitherWay(viewerId, challenger.id)) {
         return err(c, "NOT_FOUND", "link not found");
@@ -265,6 +293,7 @@ challengeLinkRoutes.get(
         isSelf ? Promise.resolve(false) : hasPendingRequest(viewerId, challenger.id),
       ]);
       viewer = { isSelf, isFriend: !!edge, hasGame: !!owned, requestPending };
+      if (!isSelf && !edge && (await usedUpInstantJoin(viewerId, link))) viewerUsedUp = true;
     }
 
     const card = await cardState(link, game, challenger);
@@ -295,7 +324,7 @@ challengeLinkRoutes.get(
       current,
       score: current ? card.score : null,
       challengerPlayed: current ? card.played : false,
-      instant: isInstant(link.createdAt, uses),
+      instant: !viewerUsedUp && isInstant(link.createdAt, uses),
       ...(viewer ? { viewer } : {}),
       cardVersion: card.cardVersion,
     };
@@ -370,25 +399,12 @@ challengeLinkRoutes.post(
         .from(challengeLinks)
         .where(eq(challengeLinks.id, link.id))
         .for("update");
-      // Someone who already used this link, or ever joined at once through
-      // any of this challenger's links (and was removed since), can't re-add
-      // themselves; they send a request like anyone else.
-      const [prior] = await tx
-        .select({ linkId: challengeLinkJoins.linkId })
-        .from(challengeLinkJoins)
-        .innerJoin(challengeLinks, eq(challengeLinks.id, challengeLinkJoins.linkId))
-        .where(
-          and(
-            eq(challengeLinkJoins.userId, userId),
-            eq(challengeLinks.challengerId, challengerId),
-            or(
-              eq(challengeLinkJoins.linkId, link.id),
-              eq(challengeLinkJoins.friendshipCreated, true),
-            ),
-          ),
-        )
-        .limit(1);
-      if (prior || !isInstant(link.createdAt, await instantUses(link.id, tx))) return false;
+      if (
+        (await usedUpInstantJoin(userId, link, tx)) ||
+        !isInstant(link.createdAt, await instantUses(link.id, tx))
+      ) {
+        return false;
+      }
       const created = await insertFriendshipEdge(tx, userId, challengerId, {
         requestedBy: userId,
         source: "challenge_link",
