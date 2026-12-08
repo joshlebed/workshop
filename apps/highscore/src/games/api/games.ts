@@ -5,6 +5,7 @@
 import { apiRequest } from "@workshop/api-client/api";
 import type {
   AddGameResponse,
+  ClearGameScoreResponse,
   GameCatalogResponse,
   GameDiscoveryResponse,
   GameLeaderboardResponse,
@@ -164,8 +165,8 @@ export function clearGameScore(
   gameId: string,
   periodKey: string,
   token: string | null,
-): Promise<{ ok: true }> {
-  return apiRequest<{ ok: true }>({
+): Promise<ClearGameScoreResponse> {
+  return apiRequest<ClearGameScoreResponse>({
     method: "DELETE",
     path: `/v1/games/${gameId}/scores/${periodKey}`,
     token,

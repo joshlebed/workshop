@@ -227,7 +227,7 @@ export async function loadViewerStreaksByGame(
  */
 export async function loadGameStandings(
   viewerId: string,
-  game: DbGame,
+  game: Pick<DbGame, "id" | "scoreDirection">,
   periodKey: string,
 ): Promise<GameStandings> {
   const [standingsByGame, streaksByGame] = await Promise.all([

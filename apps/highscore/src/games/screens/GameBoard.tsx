@@ -78,7 +78,7 @@ import {
   pokeRowStatus,
   withNudgeSent,
 } from "../lib/nudges";
-import { writePostedScore } from "../lib/postedScore";
+import { writeBoardStandings, writePostedScore } from "../lib/postedScore";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   applyScoreNoteToBoard,
@@ -231,8 +231,9 @@ export default function GameBoard() {
           }),
           queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) }),
         ]);
-      // The home card shows the posted row from the cache at once (a past
-      // day's post is not on it); the board's own list refetches behind the toast.
+      // The board and the home card show the server's standings from the
+      // response at once (a past day's post is not on the home card); the
+      // refetch behind the toast only confirms them.
       writePostedScore(queryClient, data, user);
       void refresh();
       notifyPosted({
@@ -278,17 +279,18 @@ export default function GameBoard() {
       if (!gameId) throw new Error("missing game id");
       return clearGameScore(gameId, periodKey, token);
     },
-    onSuccess: async (_data, periodKey) => {
+    onSuccess: (data, periodKey) => {
       haptics.medium();
       setDraft("");
       setNoteDraft("");
       setEditingScore(false);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
-        }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) }),
-      ]);
+      // The board shows the server's standings from the response at once; the
+      // refetch behind the toast only confirms them.
+      if (gameId && data.standings) writeBoardStandings(queryClient, gameId, data.standings);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
       showToast({ message: "Score cleared", tone: "success" });
     },
     onError: (e) => {
