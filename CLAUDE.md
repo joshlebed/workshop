@@ -686,7 +686,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `@workshop/api-client` includes `X-Workshop-Client: workshop|highscore`, configured once in
   each app's root layout; old clients omit it. Friend invites map the validated value to the
   matching web origin (absent defaults to Workshop), while games-only `/g/:token` links always
-  use HighScore. Local links follow the web dev ports: Workshop `:8082`, HighScore `:8081`.
+  use HighScore. Local links follow the web dev ports: Workshop `:8082`, HighScore `:8083`.
 
 - **Auto-merge is on. `main` runs five gating-tier checks.** Four should be required:
   `Quality`, `Mobile Metro bundle`, `Mobile Metro bundle (highscore)`, and `Migrate smoke`.
@@ -1437,17 +1437,17 @@ pnpm dev   # first run creates apps/backend/.env, migrates the local DB
 
 ```bash
 pnpm dev              # postgres (docker) + backend (:8787) + workshop web (:8082)
-HIGHSCORE=1 pnpm dev  # …plus the HighScore web app on :8081
+HIGHSCORE=1 pnpm dev  # …plus the HighScore web app on :8083
 pnpm dev:backend      # backend only
 pnpm dev:mobile       # Workshop iOS/Expo Go — separate terminal (QR/keybinds)
-pnpm dev:highscore    # HighScore web only (:8081), against a running backend
+pnpm dev:highscore    # HighScore web only (:8083), against a running backend
 ```
 
 `pnpm dev` runs `scripts/dev.sh`: starts `workshop-pg` postgres, seeds `apps/backend/.env`
 on first run (generates `SESSION_SECRET`), applies migrations, runs dev seed, then
 `concurrently` runs backend + `expo start --web` with `[backend]`/`[web]` prefixes. Ctrl-C
 stops both. `app.json` points `apiUrl` at `http://localhost:8787`; the backend CORS allowlist
-includes `http://localhost:8082` (Workshop) and `http://localhost:8081` (HighScore).
+includes `http://localhost:8082` (Workshop) and `http://localhost:8083` (HighScore).
 `HIGHSCORE=1` is opt-in so the common Workshop loop doesn't pay for a third Metro server.
 
 ### Database in the Niteshift sandbox
@@ -1466,21 +1466,21 @@ same scrub to existing local databases. The legacy `prod.dump` key can contain l
 After retiring old snapshot writers, an authorized operator can remove that exact key, or
 let the bucket's seven-day lifecycle expire it. One dump a day reaches Neon, which keeps
 sandbox data up to a day old. Per-task dumps were about a fifth of Neon's monthly transfer allowance.
-`SNAPSHOT_FRESH=1 .niteshift/files/snapshot-prod.sh` takes a new dump. Any `DATABASE_URL` Niteshift injects (the Neon Database integration) is
+`SNAPSHOT_FRESH=1 scripts/devenv/snapshot-prod.sh` takes a new dump. Any `DATABASE_URL` Niteshift injects (the Neon Database integration) is
 **ignored** — turn that integration off in Settings → Repositories → `joshlebed/workshop` →
 Database so tasks stop minting Neon branches. `PROD_SNAPSHOT=0` skips the copy (falls back to
 the synthetic seed). Data persists in the `workshop-pg17-data` volume across suspend; it is
 not re-copied on resume. Re-copy (drops local data, re-syncs images) with:
 
 ```bash
-.niteshift/files/snapshot-prod.sh
+scripts/devenv/snapshot-prod.sh
 ```
 
 Prod is PG 17 — keep the local image on the same major, or `pg_dump` refuses the server.
 
 If the sandbox DB looks empty (one user, no games), the setup-time dump failed — Neon sometimes
 resets the TLS stream mid-`COPY`. The snapshot now retries and fails loudly (setup falls back to
-the synthetic seed); re-run `.niteshift/files/snapshot-prod.sh` to get the prod copy.
+the synthetic seed); re-run `scripts/devenv/snapshot-prod.sh` to get the prod copy.
 
 **PII caveat**: every sandbox gets a copy of real user data.
 
@@ -1491,7 +1491,7 @@ the synthetic seed); re-run `.niteshift/files/snapshot-prod.sh` to get the prod 
 `friend@workshop.local` (Alex) is added on a few shared lists, plus recent `game_scores`
 rows and a friend graph (Alex + Casey as friends, mutuals Sam/Riley/Quinn, a pending
 inbound request from Quinn) for the friends/mutuals/profile surfaces. Both `dev.sh` and
-`.niteshift/setup` run `pnpm --filter @workshop/backend run db:seed`. Idempotent,
+`scripts/devenv/setup.sh` run `pnpm --filter @workshop/backend run db:seed`. Idempotent,
 hard-guarded against non-local stages. `SEED_DEV_DATA=0` to skip. To re-seed, follow the
 header comment in `seed.ts` — a bare `DELETE FROM users …` fails on the non-cascade
 `activity_events.actor_id` FK; clear `activity_events` and `lists` for those users first.
@@ -1534,58 +1534,63 @@ root `mise.limrun.toml` (node + pnpm only), which Limrun reads instead of `.mise
 its versions in step. After a build: `rent_simulator` (bundleId `live.highscore.app`),
 `ns mobile login highscore`, then `lim ios tap-element --ax-label-contains …` to navigate.
 
-Committed config that Niteshift replays on every task. `.niteshift/setup` (finite: mise
-toolchain, `pnpm install`, Playwright chromium, `apps/backend/.env`, migrations, seed) runs
-once per fresh sandbox; `.niteshift/resume` runs on every resume; `.niteshift/services.yaml`
-declares the supervised processes. `ns services status` shows them; `ns services up`
+Committed config that Niteshift replays on every task. **The work itself lives in
+`scripts/devenv/`, shared with Amp orbs** (next section): `.niteshift/setup` just execs
+`scripts/devenv/setup.sh` (finite: mise toolchain, `workshop-pg`, `pnpm install`, Playwright
+chromium, `apps/backend/.env`, prod copy, migrations, seed) once per fresh sandbox;
+`.niteshift/resume` execs `scripts/devenv/resume.sh` on every resume; `.niteshift/services.yaml`
+declares the supervised processes, each a `scripts/devenv/` wrapper. `ns services status` shows them; `ns services up`
 re-applies the manifest after you edit it; `ns services validate` checks it.
 
-| Service     | Port | Autostart | Notes                                                                         |
-| ----------- | ---- | --------- | ----------------------------------------------------------------------------- |
-| `highscore` | 8081 | yes       | HighScore Expo web. Primary preview (listed first). `EXPO_PUBLIC_DEV_AUTH=1`. |
-| `workshop`  | 8082 | yes       | Workshop.dev Expo web against the same backend.                               |
-| `backend`   | 8787 | yes       | Hono API. Sources `apps/backend/.env` (written by setup).                     |
-| `postgres`  | —    | no        | Docker PG17, host networking, prod copy. Started by setup/resume.             |
+| Service         | Port | Autostart | Notes                                                                         |
+| --------------- | ---- | --------- | ----------------------------------------------------------------------------- |
+| `highscore`     | 8083 | yes       | HighScore Expo web. Primary preview (listed first). `EXPO_PUBLIC_DEV_AUTH=1`. |
+| `workshop`      | 8082 | yes       | Workshop.dev Expo web against the same backend.                               |
+| `backend`       | 8787 | yes       | Hono API. Sources `apps/backend/.env` (written by setup).                     |
+| `push-recorder` | —    | yes       | Loopback sink (127.0.0.1:9911) for `STAGE=local` pushes.                      |
+
+Postgres is not a service: `scripts/devenv/postgres.sh` runs the `workshop-pg` container
+(Docker PG17, host networking, prod copy, `--restart unless-stopped`) from setup and resume.
+Logs: `docker logs workshop-pg`.
 
 If a backend change seems ignored in the sandbox (the API answers with old behaviour),
 `ns services restart backend`: its `tsx watch` did not pick up edits once in UX pass phase 2.
 
 Gotchas: services get **platform env + manifest `environment` + `PORT` only**, never the
 repository variables setup sees — that's why `backend` goes through
-`.niteshift/files/backend.sh` and the dotenv. `dev-api-proxy.js` falls back to `$PORT` for
+`scripts/devenv/backend.sh` and the dotenv. The dotenv holds no third-party keys:
+`backend.sh` fills `OPENAI_API_KEY` / `TYPESAFE_API_KEY` from the service env or SSM at start. `dev-api-proxy.js` falls back to `$PORT` for
 the backend port, so the web services pin `DEV_API_PROXY_PORT=8787` (otherwise `/api` loops
 back into Metro). The same proxy passes the browser's origin to the backend as
 `X-Workshop-Public-Base` (read only when `STAGE=local`), which is how image URLs in API
-responses point at the preview instead of `localhost:8787`. `.niteshift/files/expo-web.sh` derives the per-port preview origin for
-Expo CLI's CORS allow-list from `NITESHIFT_PORT_<port>_URL` / the preview URL template and
+responses point at the preview instead of `localhost:8787`. `scripts/devenv/expo-web.sh` derives the per-port preview origin for
+Expo CLI's CORS allow-list from `NITESHIFT_PORT_<port>_URL` / the preview URL template (Amp:
+`PUBLIC_URL`) and
 exports it as `EXPO_DEV_SERVER_ALLOWED_ORIGIN` (read by each app's `app.config.ts`).
 
 `mise install` resolves pnpm/terraform/actionlint/gitleaks through the GitHub releases API,
 and the pinned mise only reads `MISE_GITHUB_TOKEN` / `GITHUB_TOKEN` — not the `GH_TOKEN` the
 sandbox injects. `toolchain.sh` bridges the two; without it, calls are anonymous and the
-shared egress IP's 60/hour limit fails setup with `403 rate limit exceeded`. **Don't re-run
-`.niteshift/setup` by hand from an agent shell**: the shell lacks setup's repository variables
-(`SESSION_SECRET`), so writing `apps/backend/.env` fails. Run the individual step instead.
+shared egress IP's 60/hour limit fails setup with `403 rate limit exceeded`.
+`scripts/devenv/setup.sh` is safe to re-run by hand: it keeps the existing `SESSION_SECRET`.
 
 ### Amp orb lifecycle — `.agents/` + `.amp/services.yaml`
 
-Amp orbs use their own files, separate from `.niteshift/` (they share only the checksum-pinned
-mise installer in `toolchain.sh`). `.agents/setup` installs Postgres 17 from apt as the
-systemd unit `postgresql@17-main` (no Docker; fsync off), the `.mise.toml` tools with mise shims
-on PATH ahead of the image's Node 26, `pnpm install`, Playwright Chromium, and
-`apps/backend/.env` from `.env.example` with a generated `SESSION_SECRET` and
-`DEV_AUTH_ENABLED=1`. **AWS:** `~/.aws/config` runs `scripts/amp-aws-credentials.sh` as its
-`credential_process`, which trades an `amp orb id-token --subject-scope project` for the
+An experimental second cloud dev environment beside Niteshift (Amp project
+`3fae4915-…`, private). **No drift by construction:** `.agents/setup` / `.agents/resume` exec the
+same `scripts/devenv/setup.sh` / `resume.sh` as Niteshift, and `.amp/services.yaml` runs the same
+wrappers, ports and env as `.niteshift/services.yaml`. `scripts/check-devenv-parity.mjs` (Lint
+job) fails CI when the manifests differ or an entry point stops delegating. **Change
+`scripts/devenv/`, not one platform's files.** The only Amp-only code is in `.agents/setup`:
+mise's Node 24 on PATH ahead of the image's Node, `systemctl enable --now docker` (installed but
+stopped in the image), and **AWS**: `~/.aws/config` runs `scripts/amp-aws-credentials.sh` as its
+`credential_process`, trading `amp orb id-token --subject-scope project` for the
 `workshop-prod-amp` role (`infra/amp.tf`, ARN in the project env var `WORKSHOP_AWS_ROLE_ARN`);
-no key is stored. Setup then loads the same sanitized prod copy Niteshift does (`db.sh`, which
-runs native Postgres when `AMP_ORB=1` and docker otherwise), falls back to the synthetic seed
-when AWS is unreachable (`PROD_SNAPSHOT=0` forces it), and migrates. The copy lands in the
-project snapshot. It is safe to re-run by hand. `.agents/resume` only restarts
-Postgres if it is down. `amp orb services ensure` starts `backend` (:8787), `push-recorder`
-(:9911, loopback sink for `STAGE=local` pushes), `workshop` (:8082) and `highscore`, and prints
-portal URLs. HighScore can't use :8081 in an orb, because the orb's
-SSH bridge holds that port, so Amp assigns it one. Portal hosts (`*.onamp.dev`) send API
-traffic to same-origin `/api` the same way Niteshift previews do.
+no key is stored. Setup's result is a **shared project snapshot**, so setup writes no secrets
+(the prod copy does land there, as in Niteshift sandboxes). HighScore web is on :8083 everywhere
+because the orb's SSH bridge holds Expo's default :8081. Portal hosts (`*.onamp.dev`) send API
+traffic to same-origin `/api` the same way Niteshift previews do. Logs:
+`~/.cache/amp/logs/{setup,resume}.log`; `amp orb service list|logs|restart <name>`.
 
 ### Known sandbox gotcha: CORS preflight via the preview proxy
 

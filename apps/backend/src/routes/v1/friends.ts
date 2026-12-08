@@ -82,7 +82,7 @@ const FRIEND_INVITE_BASE_URLS = {
     production: "https://workshop-a2v.pages.dev",
   },
   highscore: {
-    local: "http://localhost:8081",
+    local: "http://localhost:8083",
     production: "https://highscore.live",
   },
 } as const satisfies Record<WorkshopClient, { local: string; production: string }>;

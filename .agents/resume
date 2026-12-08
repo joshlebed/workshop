@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Runs after orb activation and on every wake. Postgres is a systemd service
-# and normally comes back on its own; start it if it did not.
+# Runs after orb activation and on every wake. Shared with Niteshift:
+# scripts/devenv/resume.sh (starts docker first if a wake left it stopped).
 set -euo pipefail
-
-if ! pg_isready -q -h 127.0.0.1 -p 5432; then
-  sudo systemctl start postgresql@17-main
-  pg_isready -t 8 -h 127.0.0.1 -p 5432
-fi
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/devenv/resume.sh"

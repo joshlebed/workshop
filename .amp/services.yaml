@@ -1,25 +1,15 @@
 # Dev services for Amp orbs. `amp orb services ensure` starts them and prints
-# the portal URLs. .agents/setup installs everything they need.
+# the portal URLs. Setup lives in scripts/devenv/setup.sh (via .agents/setup).
+#
+# Keep in step with .niteshift/services.yaml: same services, commands, ports
+# and env (scripts/check-devenv-parity.mjs fails CI otherwise). Change the
+# shared wrappers in scripts/devenv/, not one manifest. Postgres is not a
+# service: setup/resume run the `workshop-pg` container.
 services:
-  # Hono API. Reads apps/backend/.env (written by .agents/setup).
-  backend:
-    command: set -a && . apps/backend/.env && set +a && exec pnpm --filter @workshop/backend run dev
-    port: 8787
-    health: /health
-
-  # Loopback-only sink for pushes. The backend runs at STAGE=local, so it posts
-  # here (127.0.0.1:9911) with device tokens stripped; nothing reaches a phone.
-  push-recorder:
-    command: exec pnpm --filter @workshop/backend exec tsx scripts/local-push-recorder.ts
-    port: 9911
-
-  # Both web apps reach the backend through Metro's same-origin /api proxy
-  # (dev-api-proxy.js). EXPO_DEV_SERVER_ALLOWED_ORIGIN lets Expo CLI accept
-  # writes from the portal origin; DEV_API_PROXY_PORT stops the proxy from
-  # falling back to $PORT.
-  # Not on its usual :8081, which the orb's SSH bridge holds; Amp picks a port.
+  # HighScore web (:8083). Not Expo's default :8081, which the orb's SSH bridge holds.
   highscore:
-    command: EXPO_DEV_SERVER_ALLOWED_ORIGIN="$PUBLIC_URL" exec pnpm --filter highscore-app exec expo start --web --port "$PORT"
+    command: scripts/devenv/expo-web.sh highscore-app
+    port: 8083
     env:
       EXPO_PUBLIC_DEV_AUTH: "1"
       DEV_API_PROXY_PORT: "8787"
@@ -28,7 +18,7 @@ services:
       title: HighScore
 
   workshop:
-    command: EXPO_DEV_SERVER_ALLOWED_ORIGIN="$PUBLIC_URL" exec pnpm --filter workshop-app run web
+    command: scripts/devenv/expo-web.sh workshop-app
     port: 8082
     env:
       EXPO_PUBLIC_DEV_AUTH: "1"
@@ -36,3 +26,12 @@ services:
       EXPO_NO_TELEMETRY: "1"
     portal:
       title: Workshop.dev
+
+  # Loopback only (127.0.0.1:9911); no port, no portal.
+  push-recorder:
+    command: scripts/devenv/push-recorder.sh
+
+  backend:
+    command: scripts/devenv/backend.sh
+    port: 8787
+    health: /health

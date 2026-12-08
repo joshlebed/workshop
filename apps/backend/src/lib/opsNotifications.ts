@@ -430,7 +430,7 @@ export async function notifyFeedback(
   await safeNotify(async () =>
     buildFeedbackNotification(await loadUserLabel(userId), {
       ...feedback,
-      adminUrl: `${getConfig().isLocal ? "http://localhost:8081" : "https://highscore.live"}/admin?tab=feedback`,
+      adminUrl: `${getConfig().isLocal ? "http://localhost:8083" : "https://highscore.live"}/admin?tab=feedback`,
     }),
   );
 }

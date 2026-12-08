@@ -133,7 +133,7 @@ describe("POST /v1/friends/invite", () => {
 
   it.each([
     ["workshop", "http://localhost:8082", "https://workshop-a2v.pages.dev"],
-    ["highscore", "http://localhost:8081", "https://highscore.live"],
+    ["highscore", "http://localhost:8083", "https://highscore.live"],
   ] as const)("mints %s-branded invite URLs", async (client, localBase, productionBase) => {
     const res = await friendRoutes.request("/invite", {
       method: "POST",

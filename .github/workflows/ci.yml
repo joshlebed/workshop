@@ -104,6 +104,10 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: node scripts/check-redesign-plan-status.mjs
 
+      - name: Dev environment parity (Niteshift vs Amp)
+        if: steps.changes.outputs.code == 'true'
+        run: node scripts/check-devenv-parity.mjs
+
       # actionlint locates the project by walking up to a .git directory; the
       # tarball checkout has none, so give it an empty one.
 

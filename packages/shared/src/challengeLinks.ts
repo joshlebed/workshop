@@ -24,7 +24,7 @@ export type FriendshipSource = (typeof FRIENDSHIP_SOURCES)[number];
 /** `POST /v1/games/:id/challenge-link` — the caller's link for (game, day). */
 export interface ChallengeLinkResponse {
   token: string;
-  /** `https://highscore.live/c/<token>` (`http://localhost:8081/c/<token>` locally). */
+  /** `https://highscore.live/c/<token>` (`http://localhost:8083/c/<token>` locally). */
   url: string;
   /**
    * The link's preview image as the link's page names it right now

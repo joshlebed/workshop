@@ -50,9 +50,9 @@ const STATIC_ALLOWED_ORIGINS = new Set<string>([
   "http://localhost:8787",
   "http://127.0.0.1:8082",
   // HighScore's Expo web dev server (`pnpm dev:highscore` / `HIGHSCORE=1 pnpm dev`).
-  // It takes :8081 (Expo's default) so it sorts first in Niteshift's preview list.
-  "http://localhost:8081",
-  "http://127.0.0.1:8081",
+  // :8083, not Expo's default :8081, which Amp orbs reserve (same port everywhere).
+  "http://localhost:8083",
+  "http://127.0.0.1:8083",
 ]);
 
 // Cloudflare Pages gives each project a `<project>.pages.dev` apex plus a

@@ -2,15 +2,15 @@
 # Re-copy prod into the sandbox's local postgres (drops local data), then
 # apply any migrations on this branch and re-sync prod's uploaded images.
 # Run from an agent shell:
-#   .niteshift/files/snapshot-prod.sh                  # cached dump if < 24h old
-#   SNAPSHOT_FRESH=1 .niteshift/files/snapshot-prod.sh # dump prod now
+#   scripts/devenv/snapshot-prod.sh                  # cached dump if < 24h old
+#   SNAPSHOT_FRESH=1 scripts/devenv/snapshot-prod.sh # dump prod now
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
 # shellcheck disable=SC1091
-source "$REPO_DIR/.niteshift/files/toolchain.sh"
+source "$REPO_DIR/scripts/devenv/toolchain.sh"
 # shellcheck disable=SC1091
-source "$REPO_DIR/.niteshift/files/db.sh"
+source "$REPO_DIR/scripts/devenv/db.sh"
 # Migrations read config from apps/backend/.env (written by setup).
 set -a
 # shellcheck disable=SC1091

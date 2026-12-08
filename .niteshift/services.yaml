@@ -1,12 +1,17 @@
 # Supervised long-running processes. `highscore` is first so the preview panel
-# defaults to the HighScore web app. Setup lives in .niteshift/setup.
+# defaults to the HighScore web app. Setup lives in scripts/devenv/setup.sh.
+#
+# Keep in step with .amp/services.yaml: same services, commands, ports and
+# env (scripts/check-devenv-parity.mjs fails CI otherwise). Change the shared
+# wrappers in scripts/devenv/, not one manifest. Postgres is not a service:
+# setup/resume run the `workshop-pg` container (scripts/devenv/postgres.sh).
 services:
-  # HighScore web (:8081). Primary preview surface — first so the panel
+  # HighScore web (:8083). Primary preview surface — first so the panel
   # defaults to it. With EXPO_PUBLIC_DEV_AUTH=1 the bundle auto-signs-in as the
   # seeded joshlebed@gmail.com user on boot, so no preview `auth` block is needed.
   - name: highscore
-    command: .niteshift/files/expo-web.sh highscore-app
-    port: 8081
+    command: scripts/devenv/expo-web.sh highscore-app
+    port: 8083
     environment:
       - name: EXPO_PUBLIC_DEV_AUTH
         value: "1"
@@ -19,7 +24,7 @@ services:
 
   # Workshop.dev web (:8082) against the same backend.
   - name: workshop
-    command: .niteshift/files/expo-web.sh workshop-app
+    command: scripts/devenv/expo-web.sh workshop-app
     port: 8082
     environment:
       - name: EXPO_PUBLIC_DEV_AUTH
@@ -29,27 +34,11 @@ services:
       - name: EXPO_NO_TELEMETRY
         value: "1"
 
-  # Loopback only. Omitting the manifest port keeps this out of previews.
+  # Loopback only (127.0.0.1:9911). No manifest port keeps it out of previews.
   - name: push-recorder
-    command: |
-      source .niteshift/files/toolchain.sh
-      exec pnpm --filter @workshop/backend exec tsx scripts/local-push-recorder.ts
+    command: scripts/devenv/push-recorder.sh
 
   # Hono backend. Reads apps/backend/.env (written by setup) via the wrapper.
   - name: backend
-    command: .niteshift/files/backend.sh
+    command: scripts/devenv/backend.sh
     port: 8787
-
-  # Local Postgres 17 (matches prod's major so pg_dump/pg_restore from the
-  # same image work). Seeded with a copy of prod by .niteshift/setup.
-  # Started by .niteshift/setup / .niteshift/resume, not by `ns services up`.
-  # Host networking: Niteshift DinD bridge networking is broken.
-  - name: postgres
-    command: |
-      docker rm -f workshop-pg >/dev/null 2>&1 || true
-      exec docker run --rm --name workshop-pg --network=host \
-        -v workshop-pg17-data:/var/lib/postgresql/data \
-        -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=postgres -e POSTGRES_DB=workshop \
-        postgres:17
-    autostart: false
-    stopGracePeriod: 30s

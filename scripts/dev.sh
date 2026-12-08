@@ -2,7 +2,7 @@
 # Start postgres (Docker) + backend + Expo web app, with namespaced log output
 # via `concurrently`. Web runs at http://localhost:8082, backend at :8787.
 #
-# `HIGHSCORE=1 pnpm dev` additionally starts the HighScore web app on :8081
+# `HIGHSCORE=1 pnpm dev` additionally starts the HighScore web app on :8083
 # against the same backend. Off by default so the common Workshop loop keeps
 # booting two processes instead of three; `pnpm dev:highscore` runs it alone.
 #
@@ -71,7 +71,7 @@ RUN_HIGHSCORE="${HIGHSCORE:-0}"
 
 echo ""
 if [ "$RUN_HIGHSCORE" = "1" ]; then
-  echo "→ Starting backend (:8787), workshop web (:8082), highscore web (:8081). Ctrl-C stops all."
+  echo "→ Starting backend (:8787), workshop web (:8082), highscore web (:8083). Ctrl-C stops all."
 else
   echo "→ Starting backend (:8787) and web app (:8082). Ctrl-C stops both."
 fi
@@ -80,7 +80,7 @@ echo ""
 
 lsof -ti:8082 | xargs kill 2>/dev/null || true
 if [ "$RUN_HIGHSCORE" = "1" ]; then
-  lsof -ti:8081 | xargs kill 2>/dev/null || true
+  lsof -ti:8083 | xargs kill 2>/dev/null || true
 fi
 
 # Keep colors on the terminal (FORCE_COLOR=1 propagates through the pipe), but

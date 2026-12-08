@@ -62,7 +62,7 @@ live-server --background` and inject its `detect.js` from Playwright; URL scans 
 --web` start logs `[FATAL:electron/shell/app/electron_main_delegate.cc:290] Running as
 root without --no-sandbox is not supported`. The dev server still serves fine — DevTools
   is the only thing broken — but the `FATAL` line triggers false positives when grepping
-  `ns services logs web` for errors. **Fix:** in `.niteshift/files/expo-web.sh`, set an env var that
+  `ns services logs web` for errors. **Fix:** in `scripts/devenv/expo-web.sh`, set an env var that
   disables the DevTools auto-install before launching `expo start --web` (verify against
   Expo SDK 55 — candidates: `EXPO_NO_DEVTOOLS`, `CI=1`). If no such flag exists, file an
   `expo-cli` issue: in root/CI/sandbox environments the install attempt should silently
@@ -212,7 +212,7 @@ root without --no-sandbox is not supported`. The dev server still serves fine �
 --web` start logs `[FATAL:electron/shell/app/electron_main_delegate.cc:290] Running as
 root without --no-sandbox is not supported`. The dev server still serves fine — DevTools
   is the only thing broken — but the `FATAL` line triggers false positives when grepping
-  `ns services logs web` for errors. **Fix:** in `.niteshift/files/expo-web.sh`, set an env var that
+  `ns services logs web` for errors. **Fix:** in `scripts/devenv/expo-web.sh`, set an env var that
   disables the DevTools auto-install before launching `expo start --web` (verify against
   Expo SDK 55 — candidates: `EXPO_NO_DEVTOOLS`, `CI=1`). If no such flag exists, file an
   `expo-cli` issue: in root/CI/sandbox environments the install attempt should silently

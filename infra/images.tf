@@ -93,7 +93,7 @@ resource "aws_iam_role_policy" "lambda_images" {
 # Cache of the sandbox's copy of prod. Every Niteshift sandbox used to
 # `pg_dump` prod on start (~90 dumps a month, about a fifth of Neon's transfer
 # allowance); now the first sandbox of the day dumps and uploads, and the rest
-# download from here (.niteshift/files/db.sh). Holds the same user data the
+# download from here (scripts/devenv/db.sh). Holds the same user data the
 # sandboxes already hold, so it is private, and objects expire after a week.
 resource "aws_s3_bucket" "dev_snapshots" {
   bucket = "${local.prefix}-dev-snapshots-${data.aws_caller_identity.current.account_id}"

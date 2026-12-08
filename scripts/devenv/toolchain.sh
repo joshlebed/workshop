@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by .niteshift/setup, .niteshift/resume, and every service wrapper.
+# Sourced by every scripts/devenv/ entry point (Niteshift and Amp alike).
 # Puts the mise-pinned toolchain (node 24, pnpm 10.34 — see .mise.toml) on
 # PATH and installs mise itself on a fresh sandbox. The sandbox image ships
 # Node 22 in /usr/local/bin; without this, every pnpm invocation warns

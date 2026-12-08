@@ -41,9 +41,9 @@ export function oldLinksSendRequests(): boolean {
   return POKES_V2_PUBLIC;
 }
 
-/** Where a challenge link lands: HighScore web (`:8081` locally). */
+/** Where a challenge link lands: HighScore web (`:8083` locally). */
 function challengeLinkBase(isLocal: boolean): string {
-  return isLocal ? "http://localhost:8081" : "https://highscore.live";
+  return isLocal ? "http://localhost:8083" : "https://highscore.live";
 }
 
 export function challengeLinkUrl(token: string, isLocal = getConfig().isLocal): string {
