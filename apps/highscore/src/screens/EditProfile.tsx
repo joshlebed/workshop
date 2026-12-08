@@ -230,7 +230,7 @@ export default function EditProfile() {
  * dashboard link sits above Account because the operator opens it daily.
  * Everyone else gets nothing here.
  */
-function AdminGroup() {
+export function AdminGroup() {
   const { user, impersonation } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -301,7 +301,7 @@ function SettingsGroups() {
 }
 
 /** An overline plus its ruled rows. Groups are separated by the body gap; rows inside are tight. */
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+export function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.group}>
       <Text style={styles.sectionLabel}>{title}</Text>
@@ -311,7 +311,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** One quiet settings row: label, optional detail, chevron. Same shape as the Friends rows. */
-function LinkRow({
+export function LinkRow({
   label,
   detail,
   onPress,
@@ -345,7 +345,15 @@ function LinkRow({
 }
 
 /** Read-only fact: label left, value right. */
-function InfoRow({ label, value, testID }: { label: string; value: string; testID?: string }) {
+export function InfoRow({
+  label,
+  value,
+  testID,
+}: {
+  label: string;
+  value: string;
+  testID?: string;
+}) {
   return (
     <View style={styles.row} testID={testID}>
       <Text style={styles.rowText} numberOfLines={1}>
@@ -359,7 +367,7 @@ function InfoRow({ label, value, testID }: { label: string; value: string; testI
 }
 
 /** Small text-link action (photo actions). Pink = tappable, per DESIGN.md. */
-function TextAction({
+export function TextAction({
   label,
   onPress,
   testID,
@@ -386,7 +394,7 @@ function TextAction({
  * count that expands inline; Unblock per person. Unblocking does not restore
  * the friendship — they'd have to be re-added.
  */
-function BlockedUsersRow() {
+export function BlockedUsersRow() {
   const { token } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
@@ -477,7 +485,7 @@ const blockedStyles = StyleSheet.create({
  * rather than a modal: the consequences (including the shared Workshop.dev
  * account) stay on screen while the destructive button is visible.
  */
-function DeleteAccountSection() {
+export function DeleteAccountSection() {
   const { token, impersonation, deleteAccount } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();

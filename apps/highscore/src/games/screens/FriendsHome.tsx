@@ -16,10 +16,12 @@ import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import type { FriendSummary, MutualSummary } from "@workshop/shared/friends";
 import { confirm, formatRelative, haptics } from "@workshop/ui";
+import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
+import { usePokesV2 } from "../../lib/pokesV2";
 import {
   Avatar,
   Button,
@@ -64,6 +66,10 @@ export default function FriendsScreen() {
   const { showToast } = useToast();
   const livePoll = useLivePollingInterval();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  // Pokes v2: friends come from challenge links, so the invite card and the
+  // requests section (now on the You page) are gone. Everyone else: as before.
+  const pokesV2 = usePokesV2();
   // The last row scrolls clear of the floating Feedback button.
   const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
 
@@ -273,67 +279,69 @@ export default function FriendsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Invite — the share-link path for people outside the graph. */}
-        <View style={styles.inviteCard}>
-          <Text variant="heading" style={styles.inviteTitle}>
-            Add a friend
-          </Text>
-          <Text variant="caption" tone="muted">
-            {Platform.OS === "web"
-              ? "Generate a link and send it however you like. Whoever opens it and taps Accept becomes your friend."
-              : "Generate a link and share it. Whoever opens it and taps Accept becomes your friend."}
-          </Text>
-          <Button
-            label={Platform.OS === "web" ? "Create invite link" : "Invite a friend"}
-            onPress={() => inviteMutation.mutate()}
-            loading={inviteMutation.isPending}
-            disabled={inviteMutation.isPending}
-            testID="friends-invite-button"
-          />
-          {inviteUrl ? (
-            <>
-              <View style={styles.inviteUrlRow}>
-                <View style={styles.inviteUrlField}>
-                  <Text
-                    variant="caption"
-                    tone="secondary"
-                    numberOfLines={1}
-                    testID="friends-invite-url"
+        {pokesV2 ? null : (
+          <View style={styles.inviteCard}>
+            <Text variant="heading" style={styles.inviteTitle}>
+              Add a friend
+            </Text>
+            <Text variant="caption" tone="muted">
+              {Platform.OS === "web"
+                ? "Generate a link and send it however you like. Whoever opens it and taps Accept becomes your friend."
+                : "Generate a link and share it. Whoever opens it and taps Accept becomes your friend."}
+            </Text>
+            <Button
+              label={Platform.OS === "web" ? "Create invite link" : "Invite a friend"}
+              onPress={() => inviteMutation.mutate()}
+              loading={inviteMutation.isPending}
+              disabled={inviteMutation.isPending}
+              testID="friends-invite-button"
+            />
+            {inviteUrl ? (
+              <>
+                <View style={styles.inviteUrlRow}>
+                  <View style={styles.inviteUrlField}>
+                    <Text
+                      variant="caption"
+                      tone="secondary"
+                      numberOfLines={1}
+                      testID="friends-invite-url"
+                    >
+                      {inviteUrl}
+                    </Text>
+                  </View>
+                  <Button
+                    label="Copy"
+                    variant="secondary"
+                    size="md"
+                    onPress={onCopy}
+                    testID="friends-invite-copy"
+                  />
+                </View>
+                <View style={styles.resetRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Reset invite link"
+                    onPress={onReset}
+                    disabled={resetMutation.isPending}
+                    testID="friends-invite-reset"
+                    hitSlop={8}
+                    style={({ pressed }) => [pressed && styles.resetPressed]}
                   >
-                    {inviteUrl}
+                    <Text variant="caption" tone="muted" style={styles.resetLabel}>
+                      {resetMutation.isPending ? "Resetting…" : "Reset link"}
+                    </Text>
+                  </Pressable>
+                  <Text variant="caption" tone="muted">
+                    Makes the current link stop working.
                   </Text>
                 </View>
-                <Button
-                  label="Copy"
-                  variant="secondary"
-                  size="md"
-                  onPress={onCopy}
-                  testID="friends-invite-copy"
-                />
-              </View>
-              <View style={styles.resetRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Reset invite link"
-                  onPress={onReset}
-                  disabled={resetMutation.isPending}
-                  testID="friends-invite-reset"
-                  hitSlop={8}
-                  style={({ pressed }) => [pressed && styles.resetPressed]}
-                >
-                  <Text variant="caption" tone="muted" style={styles.resetLabel}>
-                    {resetMutation.isPending ? "Resetting…" : "Reset link"}
-                  </Text>
-                </Pressable>
-                <Text variant="caption" tone="muted">
-                  Makes the current link stop working.
-                </Text>
-              </View>
-            </>
-          ) : null}
-        </View>
+              </>
+            ) : null}
+          </View>
+        )}
 
-        {/* Pending inbound requests. */}
-        {inbound.length > 0 ? (
+        {/* Pending inbound requests (pokes v2: on the You page instead). */}
+        {!pokesV2 && inbound.length > 0 ? (
           <View style={styles.list} testID="friend-requests-section">
             <Text style={styles.listLabel}>
               {inbound.length === 1 ? "1 friend request" : `${inbound.length} friend requests`}
@@ -423,10 +431,25 @@ export default function FriendsScreen() {
           </View>
         ) : friends.length === 0 ? (
           <View style={styles.center}>
-            <EmptyState
-              title="No friends yet"
-              description="Share an invite link to start comparing daily scores with friends."
-            />
+            {pokesV2 ? (
+              <EmptyState
+                title="No friends yet"
+                description="Friends come from challenge links. Open one of your games and challenge someone to play it with you."
+                action={
+                  <Button
+                    label="Go to your games"
+                    variant="secondary"
+                    onPress={() => router.navigate(routes.home as Href)}
+                    testID="friends-empty-games"
+                  />
+                }
+              />
+            ) : (
+              <EmptyState
+                title="No friends yet"
+                description="Share an invite link to start comparing daily scores with friends."
+              />
+            )}
           </View>
         ) : (
           <View style={styles.list}>

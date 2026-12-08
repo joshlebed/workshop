@@ -167,7 +167,8 @@ hands it to the system share sheet (native) or copies it (web).
 
 ### Home header and the You page
 
-- Header, left to right: the wordmark; then **avatar, inbox, calendar**. Copy and friends are gone.
+- Header, left to right: the wordmark; then **calendar, inbox, avatar** (the avatar stays at the far
+  right, where it is today). Copy and friends are gone.
 - The avatar carries the pending friend-request badge. It stays until each request is accepted
   or declined.
 - "Copy today's scores" (the all-games recap) is **removed**. The per-game copy on the game
