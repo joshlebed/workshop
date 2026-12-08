@@ -211,6 +211,12 @@ export interface GameStandings {
 export interface MyGame extends UserGame {
   game: Game;
   standings: GameStandings;
+  /**
+   * Pokes v2 only: friends the viewer already poked or challenged in this
+   * game on `periodKey` (the home row hands' "sent" state). Present exactly
+   * when `GamesResponse.nudges` is.
+   */
+  nudgedUserIds?: string[];
 }
 
 /**
@@ -239,6 +245,13 @@ export interface GamesResponse {
   games: MyGame[];
   /** Absent from servers that predate capabilities — treat that as all off. */
   capabilities?: GamesCapabilities;
+  /**
+   * Pokes v2 only, on a current day: the viewer's poke and challenge
+   * allowance. Absent otherwise (older servers, past days, non-v2 viewers).
+   */
+  nudges?: GamesNudgeAllowance;
+  /** Pokes v2 only: the inbox badge (`InboxResponse.unreadCount`), so home needs no second request. */
+  inboxUnread?: number;
 }
 
 /** `GET /v1/games/:id/leaderboard?period=` */
@@ -312,6 +325,139 @@ export interface SendGameNudgeRequest {
 
 export interface SendGameNudgeResponse {
   nudges: GameNudgeState;
+  /**
+   * What the send was, decided by the server: `poke` when the friend had
+   * already posted that game that day, `challenge` when they had not (or do
+   * not have the game). Absent on older servers (a poke).
+   */
+  kind?: GameNudgeKind;
+  /**
+   * Whether a push was accepted for it. False = the friend has no device or
+   * turned poke pushes off: it waits in their inbox ("{name} will see it next
+   * time they open HighScore"). Absent on older servers (true).
+   */
+  pushed?: boolean;
+}
+
+/** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
+export type GameNudgeKind = "poke" | "challenge";
+
+/**
+ * Pokes v2 (docs/highscore-pokes-v2.md): the viewer's allowance for the day
+ * on the Games home, present only for a v2 viewer on a current day. Which
+ * friends were already nudged is per game (`MyGame.nudgedUserIds`).
+ */
+export interface GamesNudgeAllowance {
+  /** Daily allowance, pokes and challenges combined; null = unlimited (admin). */
+  limit: number | null;
+  /** Left today across every game; null = unlimited. */
+  remaining: number | null;
+  /** The viewer has a device registered for notifications (needed to send). */
+  canSend: boolean;
+}
+
+/** A person as the pokes v2 surfaces list them. */
+export interface PokesPerson {
+  id: string;
+  displayName: string | null;
+  /** Build the picture URL with `userAvatarImageUrl(id, avatarVersion)`; null = no picture. */
+  avatarVersion: string | null;
+}
+
+/** `GET /v1/games/:id/challenge-candidates?periodKey=` row. */
+export interface ChallengeCandidate extends PokesPerson {
+  /** The viewer already challenged them on this game that day. */
+  challenged: boolean;
+}
+
+/**
+ * `GET /v1/games/:id/challenge-candidates?periodKey=`: the viewer's friends
+ * who have not posted this game that day, in the challenge menu's two
+ * sections. Each is sorted by days they posted this game in the last 30, then
+ * days they posted any game in the last 30, then name.
+ */
+export interface ChallengeCandidatesResponse {
+  gameId: string;
+  periodKey: string;
+  /** Friends with the game in My Games. */
+  withGame: ChallengeCandidate[];
+  /** Friends without it (the client shows 20, then "Show all"). */
+  withoutGame: ChallengeCandidate[];
+  allowance: GamesNudgeAllowance;
+}
+
+/**
+ * `GET /v1/games/:id`: one game whether or not it is in the viewer's My
+ * Games, for the game detail's "not in My Games" state.
+ */
+export interface GameDetailResponse {
+  game: Game;
+  inLibrary: boolean;
+  /** The viewer's friends who have it in My Games (blocks excluded), by name. */
+  friendsWithGame: PokesPerson[];
+}
+
+/** A score as an inbox row shows it. */
+export interface InboxScore extends ScoreCodeFields {
+  scoreValue: number | null;
+  scoreRaw: string;
+}
+
+/** The game an inbox row is about. */
+export interface InboxGame {
+  id: string;
+  title: string;
+  iconUrl: string | null;
+  scoreUnit: GameScoreUnit | null;
+}
+
+interface InboxItemBase {
+  /** Stable across reads, for list keys. */
+  id: string;
+  /** When it happened (ISO). Rows newer than `openedAt` are unread. */
+  at: string;
+  /** Who sent it, accepted, or joined. */
+  user: PokesPerson;
+}
+
+/** A poke or challenge the viewer received. Opens the game for `periodKey`. */
+export interface InboxNudgeItem extends InboxItemBase {
+  kind: GameNudgeKind;
+  game: InboxGame;
+  periodKey: string;
+  /** The sender's score for that game and day; null if they cleared it. */
+  senderScore: InboxScore | null;
+  /** The viewer's own score for it: a challenge with one is "Played". */
+  viewerScore: InboxScore | null;
+}
+
+/** "{name} accepted your friend request". Opens their profile. */
+export interface InboxFriendAcceptedItem extends InboxItemBase {
+  kind: "friend_accepted";
+}
+
+/** "{name} joined through your {game} challenge". Opens their profile. */
+export interface InboxLinkJoinedItem extends InboxItemBase {
+  kind: "link_joined";
+  game: InboxGame;
+  periodKey: string;
+}
+
+export type InboxItem = InboxNudgeItem | InboxFriendAcceptedItem | InboxLinkJoinedItem;
+
+/** `GET /v1/inbox`: received items from the last `INBOX_DAYS`, newest first. */
+export interface InboxResponse {
+  items: InboxItem[];
+  /** Items newer than `openedAt` (all of them when it is null). */
+  unreadCount: number;
+  /** When the viewer last opened the inbox; null = never. */
+  openedAt: string | null;
+}
+
+/** `POST /v1/inbox/opened` */
+export interface InboxOpenedResponse {
+  /** The new stamp; while impersonating nothing is written and this is the stored one. */
+  openedAt: string | null;
 }
 
 /**

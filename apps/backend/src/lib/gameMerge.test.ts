@@ -88,7 +88,7 @@ describe("game merge", () => {
       main,
     ]);
     await rows(
-      "INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key) VALUES ($1, $2, $3, '2026-11-20')",
+      "INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, pushed) VALUES ($1, $2, $3, '2026-11-20', 'challenge', false)",
       [p[0], p[2], extra],
     );
 
@@ -125,7 +125,10 @@ describe("game merge", () => {
       [main],
     );
     expect(players.map((r) => r.user_id)).toEqual([p[0], p[1]]);
-    expect(await rows("SELECT 1 FROM game_nudges WHERE game_id = $1", [main])).toHaveLength(1);
+    // Moved in place, so pokes v2's kind and pushed survive.
+    expect(await rows("SELECT kind, pushed FROM game_nudges WHERE game_id = $1", [main])).toEqual([
+      { kind: "challenge", pushed: false },
+    ]);
 
     const [game] = await rows<{
       parse_code: string;

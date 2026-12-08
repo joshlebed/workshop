@@ -37,6 +37,12 @@ export interface DailyDigest {
   scores: number;
   gamesAdded: number;
   friendships: number;
+  /** Pokes sent (the friend had posted that game that day). */
+  pokes: number;
+  /** Challenges sent (pokes v2: the friend had not posted it). */
+  challenges: number;
+  /** Of `pokes + challenges`, how many had no push accepted (inbox only). */
+  nudgesInboxOnly: number;
   firstScores: number;
   firstFriends: number;
   listsCreated: number;
@@ -128,6 +134,12 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         WHERE added_at >= b.start_at AND added_at < b.end_at) AS "gamesAdded",
       (SELECT count(*)::int FROM friendships
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "friendships",
+      (SELECT count(*)::int FROM game_nudges
+        WHERE kind = 'poke' AND created_at >= b.start_at AND created_at < b.end_at) AS "pokes",
+      (SELECT count(*)::int FROM game_nudges
+        WHERE kind = 'challenge' AND created_at >= b.start_at AND created_at < b.end_at) AS "challenges",
+      (SELECT count(*)::int FROM game_nudges
+        WHERE NOT pushed AND created_at >= b.start_at AND created_at < b.end_at) AS "nudgesInboxOnly",
       (SELECT count(*)::int FROM (
         SELECT user_id FROM game_scores GROUP BY user_id
         HAVING min(created_at) >= b.start_at AND min(created_at) < b.end_at
@@ -169,6 +181,9 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
     scores: n(row.scores),
     gamesAdded: n(row.gamesAdded),
     friendships: n(row.friendships),
+    pokes: n(row.pokes),
+    challenges: n(row.challenges),
+    nudgesInboxOnly: n(row.nudgesInboxOnly),
     firstScores: n(row.firstScores),
     firstFriends: n(row.firstFriends),
     listsCreated: n(row.listsCreated),
@@ -208,6 +223,11 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
       plural(d.firstFriends, "first friend after signup", "first friends after signup"),
     ],
   ]);
+  const pokesLine = nonZero([
+    [d.pokes, plural(d.pokes, "poke")],
+    [d.challenges, plural(d.challenges, "challenge")],
+    [d.nudgesInboxOnly, `${d.nudgesInboxOnly} inbox only (no push)`],
+  ]);
   const listActivity = nonZero([
     [d.listsCreated, `${d.listsCreated} new`],
     [d.listsArchived, `${d.listsArchived} archived`],
@@ -224,6 +244,7 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     `**Never scored:** ${d.recentNeverScored} of ${d.recentSignups} signups in the last 30 days${neverPct}`,
     `**HighScore:** ${d.activeUsers} active (7-day avg ${d.activeUsersWeekAvg.toFixed(1)}) · ${plural(d.scores, "score")}`,
     social ? `**Activity:** ${social}` : null,
+    pokesLine ? `**Pokes:** ${pokesLine}` : null,
     listActivity ? `**Lists:** ${listActivity}` : null,
     feedbackLine ? `**Feedback:** ${feedbackLine}` : null,
   ]

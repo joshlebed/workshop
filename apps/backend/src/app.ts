@@ -18,6 +18,7 @@ import { friendRoutes } from "./routes/v1/friends.js";
 import { gameShareRoutes } from "./routes/v1/gameShare.js";
 import { gameRoutes } from "./routes/v1/games.js";
 import { imageRoutes } from "./routes/v1/images.js";
+import { inboxRoutes } from "./routes/v1/inbox.js";
 import { inviteRoutes, publicInviteRoutes } from "./routes/v1/invites.js";
 import { itemRoutes } from "./routes/v1/items.js";
 import { itemAcceptRoutes, listLetterboxdRoutes } from "./routes/v1/letterboxd.js";
@@ -163,6 +164,7 @@ export function buildApp() {
   app.route("/v1/game-share", gameShareRoutes);
   app.route("/v1/friends", friendRoutes);
   app.route("/v1/me", meRoutes);
+  app.route("/v1/inbox", inboxRoutes);
   app.route("/v1/search", searchRoutes);
   app.route("/v1/link-preview", linkPreviewRoutes);
   app.route("/v1/activity", activityRoutes);
