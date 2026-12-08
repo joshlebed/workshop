@@ -55,32 +55,34 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      STAGE                      = "prod"
-      DATABASE_URL               = aws_ssm_parameter.db_url.value
-      SESSION_SECRET             = random_password.session_secret.result
-      APPLE_BUNDLE_ID            = aws_ssm_parameter.apple_bundle_id.value
-      APPLE_SERVICES_ID          = aws_ssm_parameter.apple_services_id.value
-      APPLE_TEAM_ID              = aws_ssm_parameter.apple_team_id.value
-      APPLE_KEY_ID               = aws_ssm_parameter.apple_key_id.value
-      APPLE_PRIVATE_KEY          = aws_ssm_parameter.apple_private_key.value
-      GOOGLE_IOS_CLIENT_ID       = aws_ssm_parameter.google_ios_client_id.value
-      GOOGLE_WEB_CLIENT_ID       = aws_ssm_parameter.google_web_client_id.value
-      TMDB_API_KEY               = aws_ssm_parameter.tmdb_api_key.value
-      GOOGLE_BOOKS_API_KEY       = aws_ssm_parameter.google_books_api_key.value
-      TYPESAFE_API_KEY           = aws_ssm_parameter.typesafe_api_key.value
-      OPENAI_API_KEY             = aws_ssm_parameter.openai_api_key.value
-      ENABLE_GAMES               = "1"
-      GAME_RECOGNITION           = var.game_recognition
-      GAME_CODE_PARSING          = var.game_code_parsing
-      GAME_TEACH                 = var.game_teach
-      SPOTIFY_CLIENT_ID          = aws_ssm_parameter.spotify_client_id.value
-      SPOTIFY_CLIENT_SECRET      = aws_ssm_parameter.spotify_client_secret.value
-      DISCORD_NOTIFY_WEBHOOK_URL = aws_ssm_parameter.discord_notify_webhook_url.value
-      DISCORD_BOT_CONFIG_PARAM   = aws_ssm_parameter.discord_bot_config.name
-      NEON_API_KEY_PARAM         = local.neon_api_key_param
-      NEON_PROJECT_ID            = local.neon_project_id
-      IMAGE_BUCKET               = aws_s3_bucket.images.bucket
-      LOG_LEVEL                  = "info"
+      STAGE                                = "prod"
+      DATABASE_URL                         = aws_ssm_parameter.db_url.value
+      SESSION_SECRET                       = random_password.session_secret.result
+      APPLE_BUNDLE_ID                      = aws_ssm_parameter.apple_bundle_id.value
+      APPLE_SERVICES_ID                    = aws_ssm_parameter.apple_services_id.value
+      APPLE_TEAM_ID                        = aws_ssm_parameter.apple_team_id.value
+      APPLE_KEY_ID                         = aws_ssm_parameter.apple_key_id.value
+      APPLE_PRIVATE_KEY                    = aws_ssm_parameter.apple_private_key.value
+      GOOGLE_IOS_CLIENT_ID                 = aws_ssm_parameter.google_ios_client_id.value
+      GOOGLE_WEB_CLIENT_ID                 = aws_ssm_parameter.google_web_client_id.value
+      TMDB_API_KEY                         = aws_ssm_parameter.tmdb_api_key.value
+      GOOGLE_BOOKS_API_KEY                 = aws_ssm_parameter.google_books_api_key.value
+      TYPESAFE_API_KEY                     = aws_ssm_parameter.typesafe_api_key.value
+      OPENAI_API_KEY                       = aws_ssm_parameter.openai_api_key.value
+      ENABLE_GAMES                         = "1"
+      GAME_RECOGNITION                     = var.game_recognition
+      GAME_CODE_PARSING                    = var.game_code_parsing
+      GAME_TEACH                           = var.game_teach
+      SPOTIFY_CLIENT_ID                    = aws_ssm_parameter.spotify_client_id.value
+      SPOTIFY_CLIENT_SECRET                = aws_ssm_parameter.spotify_client_secret.value
+      DISCORD_NOTIFY_WEBHOOK_URL           = aws_ssm_parameter.discord_notify_webhook_url.value
+      DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL = aws_ssm_parameter.discord_highscore_alerts_webhook_url.value
+      DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL  = aws_ssm_parameter.discord_highscore_usage_webhook_url.value
+      DISCORD_BOT_CONFIG_PARAM             = aws_ssm_parameter.discord_bot_config.name
+      NEON_API_KEY_PARAM                   = local.neon_api_key_param
+      NEON_PROJECT_ID                      = local.neon_project_id
+      IMAGE_BUCKET                         = aws_s3_bucket.images.bucket
+      LOG_LEVEL                            = "info"
     }
   }
 

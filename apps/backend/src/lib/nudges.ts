@@ -47,6 +47,7 @@ import { type ExpoPushMessage, sendExpoPushMessages } from "./expoPush.js";
 import { friendsOf } from "./friends.js";
 import { gameScoreUnit, todayPeriodKey } from "./gameShapes.js";
 import { logger } from "./logger.js";
+import { notifyNudgeSent } from "./opsNotifications.js";
 import { pokesV2Enabled } from "./pokesV2.js";
 import { requestOriginColumns } from "./requestContext.js";
 
@@ -421,6 +422,7 @@ export async function sendGameNudge(
       await deleteNudgeRow(senderId, recipientId, game.id, periodKey);
       return { ok: false, reason: "push_failed" };
     }
+    await notifyNudgeSent(senderId, recipientId, { kind, gameTitle: game.title, pushed: true });
     return { ok: true, kind, pushed: true };
   }
 
@@ -455,5 +457,6 @@ export async function sendGameNudge(
       reason: tokens.length === 0 ? "no_device" : "pokes_off",
     });
   }
+  await notifyNudgeSent(senderId, recipientId, { kind, gameTitle: game.title, pushed });
   return { ok: true, kind, pushed };
 }

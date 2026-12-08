@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "../../db/client.js";
 import { pushPromptEvents } from "../../db/schema.js";
 import { logger } from "../../lib/logger.js";
+import { notifyPushPrompt } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { ok } from "../../lib/response.js";
@@ -100,6 +101,7 @@ telemetryRoutes.post(
           platform: origin.platform,
           appVersion: origin.appVersion,
         });
+      await notifyPushPrompt(userId, parsed.data.stage, parsed.data.trigger);
     }
     return ok(c, { ok: true });
   },

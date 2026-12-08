@@ -2,11 +2,14 @@
 # (vendor_alarms.tf): #workshop-admin via the API Lambda, plus the operator's
 # email. Adds no AWS service.
 #
-# The three signals don't overlap, so one failure is one ping:
+# The first three signals don't overlap, so one failure is one ping:
 #   api-5xx         a request answered 5xx (includes every unhandled route error)
 #   job-failures    a scheduled job failed (`job failed`, jobs/runJob.ts)
 #   lambda-errors   an invocation crashed or timed out. runJob doesn't rethrow and
 #                   Hono answers route errors itself, so neither counts here.
+# Three more watch a swallowed failure the operator asked to see: an OpenAI or
+# TypeSafe call that failed (the player got a fallback), and a Discord message
+# that was not delivered. Keep those `msg` strings stable.
 #
 # Burst handling: an alarm fires on the first bad 5-minute window and stays in
 # ALARM until six windows in a row (30 minutes) are clean, because the rule is
@@ -19,6 +22,21 @@ locals {
       pattern     = "{ $.kind = \"request\" && $.status >= 500 }"
       metric      = "api_5xx"
       description = "The API answered 5xx. Find it with ./scripts/logs.sh --since 1h --filter '\"unhandled error\"'."
+    }
+    openai-call-failed = {
+      pattern     = "{ $.msg = \"openai call failed\" }"
+      metric      = "openai_call_failed"
+      description = "A teach call to OpenAI failed or timed out; the player got the fallback. ./scripts/logs.sh --since 1h --filter '\"openai call failed\"'."
+    }
+    jev-call-failed = {
+      pattern     = "{ $.msg = \"jev call failed\" }"
+      metric      = "jev_call_failed"
+      description = "A game recognition call to TypeSafe failed or timed out. ./scripts/logs.sh --since 1h --filter '\"jev call failed\"'."
+    }
+    discord-notify-failed = {
+      pattern     = "{ $.msg = \"discord notify threw\" || $.msg = \"discord notify non-2xx\" }"
+      metric      = "discord_notify_failed"
+      description = "A Discord message was not delivered. The log line names its kind and channel: ./scripts/logs.sh --since 1h --filter '\"discord notify\"'."
     }
     job-failures = {
       pattern     = "{ $.msg = \"job failed\" }"

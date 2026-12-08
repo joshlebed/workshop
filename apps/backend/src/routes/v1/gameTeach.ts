@@ -44,6 +44,7 @@ import { todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { loadGameStandings } from "../../lib/gameStandings.js";
 import { logger } from "../../lib/logger.js";
 import { recordScoreMilestones } from "../../lib/milestones.js";
+import { notifyScoreInputRejected } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { scoreNoteInputSchema, validateScoreNote } from "../../lib/scoreNotes.js";
@@ -129,17 +130,19 @@ function logContext(c: Context, game?: DbGame, periodKey?: string): TeachLogCont
   };
 }
 
-function rejectInput(
+async function rejectInput(
   c: Context,
   context: TeachLogContext,
   reason: ScoreInputRejection,
   raw: string,
+  gameTitle: string | null = null,
 ) {
   logTeachEvent("score_input_rejected", context, {
     reason,
     raw_length: raw.length,
     raw: raw.slice(0, 2000),
   });
+  if (context.userId) await notifyScoreInputRejected(context.userId, { reason, gameTitle, raw });
   const details: ScoreInputRejectedDetails = { code: "SCORE_INPUT_REJECTED", reason };
   return err(c, "VALIDATION", `score text rejected: ${reason}`, details);
 }
@@ -178,7 +181,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
     today: todayPeriodKey(),
     games: [recognitionCandidate(game)],
   });
-  if (rejection) return rejectInput(c, context, rejection, scoreRaw);
+  if (rejection) return rejectInput(c, context, rejection, scoreRaw, game.title);
   // Guideline 1.2: the pasted share text is shown verbatim to friends.
   if (containsObjectionableContent(scoreRaw)) {
     return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
@@ -299,7 +302,7 @@ export async function handleScorePreviewV2(c: Context, gameId: string): Promise<
     today,
     games: [recognitionCandidate(game)],
   });
-  if (rejection) return rejectInput(c, context, rejection, scoreRaw);
+  if (rejection) return rejectInput(c, context, rejection, scoreRaw, game.title);
   // The share flow recognized this game on the device, with no request to
   // log one: record it here so recognition stays observable in one place.
   if (parsed.data.recognizedBy) {
@@ -429,7 +432,7 @@ export function registerGameTeachRoutes(router: Hono): void {
         today,
         games: [recognitionCandidate(game)],
       });
-      if (rejection) return rejectInput(c, context, rejection, scoreRaw);
+      if (rejection) return rejectInput(c, context, rejection, scoreRaw, game.title);
 
       const candidates = computeScoreFeatures(scoreRaw, {
         knownSymbols: await knownSymbolsFor(game.id),

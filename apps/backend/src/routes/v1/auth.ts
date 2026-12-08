@@ -21,7 +21,7 @@ import { logger } from "../../lib/logger.js";
 import { verifyAppleIdentityToken } from "../../lib/oauth/apple.js";
 import { verifyGoogleIdentityToken } from "../../lib/oauth/google.js";
 import { OAuthVerifyError, type VerifiedClaims } from "../../lib/oauth/jwks.js";
-import { notifyRefreshReplayRevoked } from "../../lib/opsNotifications.js";
+import { notifyRefreshReplayRevoked, quoteUserText } from "../../lib/opsNotifications.js";
 import { rememberAppleAuthorizationCode } from "../../lib/providerRevocation.js";
 import {
   clearRefreshCredential,
@@ -261,6 +261,17 @@ export function buildSignupNotification(
   return { content: `👋 new signup — ${userLabel(user)} via ${provider}${how}`, kind: "signup" };
 }
 
+/** A returning player signed in again (a new device, or after signing out). */
+function buildSignInNotification(
+  user: Pick<DbUser, "id" | "email" | "displayName">,
+  provider: AuthProvider,
+): { content: string; kind: string } {
+  return {
+    content: `🔑 sign-in — ${quoteUserText(userLabel(user), 80)} via ${provider}`,
+    kind: "sign_in",
+  };
+}
+
 export function buildImpersonationNotification(
   admin: Pick<DbUser, "id" | "email" | "displayName">,
   target: Pick<DbUser, "id" | "email" | "displayName">,
@@ -300,7 +311,8 @@ async function targetUserByInput(
   return { ok: true, user: user ?? null };
 }
 
-// Log every sign-in and ping the operator channel for a new signup only. The
+// Log every sign-in and ping the operator: a new signup with how they found
+// the app, a returning sign-in as one short line. The
 // auth event is logged independently of Discord so a missing admin message
 // stays traceable: the log line proves the signup happened and the notify was
 // attempted even if the Discord POST later fails (grep `discord notify` for the
@@ -325,7 +337,11 @@ async function notifySignIn(
         }
       : {}),
   });
-  if (!createdUser) return;
+  if (!createdUser) {
+    const returning = buildSignInNotification(user, provider);
+    await notifyDiscord(returning.content, { kind: returning.kind });
+    return;
+  }
   const { content, kind } = buildSignupNotification(user, provider, signup?.description);
   await notifyDiscord(content, { kind });
 }

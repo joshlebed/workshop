@@ -1,11 +1,13 @@
-// Instant operator-channel (#workshop-admin) notifications.
-//
-// This channel is for things a human may need to act on: safety and abuse
-// signals, global catalog writes (teach), and account-level security events.
-// Routine growth and activity (game adds, friendships, first scores, list
-// activity) are NOT pinged one by one: `jobs/dailyDigest.ts` counts them from
-// their tables once a day. Before adding a ping here, ask whether it belongs in
-// the digest instead.
+// Instant operator notifications. Which Discord channel each lands in is one
+// table, `lib/discordChannels.ts`: #highscore-alerts for things a human may
+// need to act on (safety and abuse signals, refused input, account security),
+// #highscore-usage for the social and growth events the operator chose to
+// watch one by one (signups, sign-ins, friend requests, pokes, challenge
+// links, the push prompt), #workshop-admin for anything from Workshop.
+// High-volume activity (scores, game adds, friendships, list activity) is NOT
+// pinged one by one: `jobs/dailyDigest.ts` counts it from its tables once a
+// day. Before adding a ping here, ask whether it belongs in the digest instead,
+// and add its kind to the channel table.
 //
 // Shape mirrors `buildSignInNotification`: a pure
 // `build*Notification(...) => { content, kind }` (exported, unit-tested in
@@ -23,6 +25,7 @@ import { lists, users } from "../db/schema.js";
 import { userLabel } from "./admin.js";
 import { getConfig } from "./config.js";
 import { notifyDiscord } from "./discord.js";
+import { anyDiscordWebhookConfigured } from "./discordChannels.js";
 import { logger } from "./logger.js";
 import type { DbClient } from "./sql.js";
 import { withoutHidden } from "./untrustedText.js";
@@ -236,6 +239,95 @@ export function buildFeedbackBuildNotification(
   };
 }
 
+// --- Usage pings (#highscore-usage) -----------------------------------------
+// Names and game titles are user-written, so every one is quoted.
+
+export function buildFriendRequestNotification(sender: string, target: string): Notification {
+  return {
+    content: `🤝 friend request — ${quoteUserText(sender, 80)} asked ${quoteUserText(target, 80)}`,
+    kind: "friend_request",
+  };
+}
+
+export function buildNudgeNotification(
+  sender: string,
+  recipient: string,
+  opts: { kind: "poke" | "challenge"; gameTitle: string; pushed: boolean },
+): Notification {
+  const who = `${quoteUserText(sender, 80)} → ${quoteUserText(recipient, 80)}`;
+  const game = `"${quoteUserText(opts.gameTitle, 80)}"`;
+  const reach = opts.pushed ? "push sent" : "inbox only";
+  return {
+    content:
+      opts.kind === "poke"
+        ? `👉 poke — ${who} on ${game} (${reach})`
+        : `⚔️ challenge — ${who} on ${game} (${reach})`,
+    kind: "nudge",
+  };
+}
+
+export function buildChallengeLinkMintedNotification(
+  user: string,
+  gameTitle: string,
+): Notification {
+  return {
+    content: `🔗 challenge link made — ${quoteUserText(user, 80)} for "${quoteUserText(gameTitle, 80)}"`,
+    kind: "challenge_link_minted",
+  };
+}
+
+/** `viewer` is null for someone signed out. */
+export function buildChallengeLinkOpenedNotification(
+  challenger: string,
+  gameTitle: string,
+  viewer: { label: string; relation: "friend" | "stranger" } | null,
+): Notification {
+  const by = viewer
+    ? `${quoteUserText(viewer.label, 80)} (${viewer.relation === "friend" ? "already a friend" : "not a friend yet"})`
+    : "someone signed out";
+  return {
+    content: `👀 challenge link opened — ${quoteUserText(challenger, 80)}'s "${quoteUserText(gameTitle, 80)}" link, by ${by}`,
+    kind: "challenge_link_opened",
+  };
+}
+
+const PUSH_PROMPT_STAGE_WORDS: Record<string, string> = {
+  shown: "saw the notification prompt",
+  accepted: "said yes to the notification prompt",
+  declined: "said not now to the notification prompt",
+  os_granted: "allowed notifications in iOS",
+  os_denied: "refused notifications in iOS",
+};
+
+export function buildPushPromptNotification(
+  user: string,
+  stage: string,
+  trigger: string,
+): Notification {
+  const did = PUSH_PROMPT_STAGE_WORDS[stage] ?? stage;
+  return {
+    content: `🔔 push prompt — ${quoteUserText(user, 80)} ${did} (asked by: ${trigger})`,
+    kind: "push_prompt",
+  };
+}
+
+/**
+ * A pasted score was refused before it reached a parser (empty, only a URL,
+ * only the game's title, too long, a future day). The text is quoted so the
+ * operator can tell a player's mistake from a rule that is too strict.
+ */
+export function buildScoreInputRejectedNotification(
+  user: string,
+  opts: { reason: string; gameTitle: string | null; raw: string },
+): Notification {
+  const game = opts.gameTitle ? ` on "${quoteUserText(opts.gameTitle, 80)}"` : "";
+  const text = quoteUserText(opts.raw, 300);
+  return {
+    content: `🚫 score refused — ${quoteUserText(user, 80)}${game} (${opts.reason})${text ? `\n> ${text}` : ""}`,
+    kind: "score_input_rejected",
+  };
+}
+
 // --- DB label helpers -------------------------------------------------------
 
 /** Resolve a friendly display label for a user id (display name → email → id). */
@@ -264,7 +356,7 @@ async function safeNotify(build: () => Promise<Notification>): Promise<void> {
   // Short-circuit before resolving any labels: with no webhook there's nothing
   // to deliver, so we skip the per-ping DB lookups entirely (notifyDiscord
   // would no-op anyway, but only after we'd paid for the labels).
-  if (!getConfig().discordNotifyWebhookUrl) return;
+  if (!anyDiscordWebhookConfigured(getConfig())) return;
   try {
     const { content, kind } = await build();
     await notifyDiscord(content, { kind });
@@ -389,5 +481,60 @@ export async function notifyFeedbackBuild(
 ): Promise<void> {
   await safeNotify(async () =>
     buildFeedbackBuildNotification(await loadUserLabel(adminUserId), opts),
+  );
+}
+
+export async function notifyFriendRequestSent(senderId: string, targetId: string): Promise<void> {
+  await safeNotify(async () =>
+    buildFriendRequestNotification(await loadUserLabel(senderId), await loadUserLabel(targetId)),
+  );
+}
+
+export async function notifyNudgeSent(
+  senderId: string,
+  recipientId: string,
+  opts: Parameters<typeof buildNudgeNotification>[2],
+): Promise<void> {
+  await safeNotify(async () =>
+    buildNudgeNotification(await loadUserLabel(senderId), await loadUserLabel(recipientId), opts),
+  );
+}
+
+export async function notifyChallengeLinkMinted(userId: string, gameTitle: string): Promise<void> {
+  await safeNotify(async () =>
+    buildChallengeLinkMintedNotification(await loadUserLabel(userId), gameTitle),
+  );
+}
+
+export async function notifyChallengeLinkOpened(
+  challengerId: string,
+  gameTitle: string,
+  viewer: { userId: string; relation: "friend" | "stranger" } | null,
+): Promise<void> {
+  await safeNotify(async () =>
+    buildChallengeLinkOpenedNotification(
+      await loadUserLabel(challengerId),
+      gameTitle,
+      viewer ? { label: await loadUserLabel(viewer.userId), relation: viewer.relation } : null,
+    ),
+  );
+}
+
+export async function notifyPushPrompt(
+  userId: string,
+  stage: string,
+  trigger: string,
+): Promise<void> {
+  await safeNotify(async () =>
+    buildPushPromptNotification(await loadUserLabel(userId), stage, trigger),
+  );
+}
+
+export async function notifyScoreInputRejected(
+  userId: string,
+  opts: Parameters<typeof buildScoreInputRejectedNotification>[1],
+): Promise<void> {
+  await safeNotify(async () =>
+    buildScoreInputRejectedNotification(await loadUserLabel(userId), opts),
   );
 }

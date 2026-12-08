@@ -104,8 +104,8 @@ describe("signup attribution through POST /v1/auth/google", () => {
   it("does not touch a returning user's attribution", async () => {
     const id = await googleSignIn("vienna", { gameShareToken: "philplay" });
     expect((await signupRow(id))?.signup_source).toBe("friend_invite");
-    // A returning sign-in is a log line, not a ping.
-    expect(pings).toEqual([]);
+    // A returning sign-in is its own short ping, with no attribution.
+    expect(pings).toEqual([{ content: "🔑 sign-in — Vienna Rinaldi via google", kind: "sign_in" }]);
   });
 
   it("records a play link", async () => {

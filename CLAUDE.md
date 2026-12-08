@@ -54,7 +54,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `AWS_ROLE_ARN_TF_APPLY`, `NITESHIFT_EXTERNAL_ID`, `EXPO_TOKEN`, `EXPO_PUBLIC_API_URL`,
   `ASC_API_KEY_CONTENT`/`ASC_API_KEY_ID`/`ASC_API_ISSUER_ID` (provision via
   `pnpm setup:asc-key`, see manual-setup.md §5), `DISCORD_NOTIFY_WEBHOOK_URL` (testflight
-  failure pings to `#workshop-admin`).
+  failure pings to `#workshop-admin`), `DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL` (HighScore
+  testflight failures to `#highscore-alerts`; unset = the first one).
 - **EAS Update** for JS-only OTA (~60s after merge), independently via `deploy-mobile.yml`
   (Workshop) and `deploy-mobile-highscore.yml` (HighScore). TestFlight builds trigger on native
   change via `@expo/fingerprint`; `testflight.yml` and `testflight-highscore.yml` run
@@ -614,9 +615,19 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   filter patterns match them verbatim. Reading an alarm and the per-vendor pre-emptive
   settings: `docs/vendor-credits-runbook.md`.
 
-- **Discord admin channel: agents can read and post `#workshop-admin`.** User feedback and
-  ops pings land there. Only events a human may act on ping instantly (in-app feedback
-  is one: a person wrote to the operator); routine activity is
+- **Discord has three operator channels, and one table routes to them:
+  `apps/backend/src/lib/discordChannels.ts`.** `#highscore-alerts` gets ops events that may need
+  a code fix or an operator action (alarms, reports, feedback, refused score text, HighScore
+  TestFlight failures); `#highscore-usage` gets the social and growth events the operator
+  watches one by one (signups, sign-ins, friend requests, pokes and challenges, challenge links
+  made and opened, push-prompt steps) and the daily digest; `#workshop-admin` gets anything a
+  Workshop client did, whatever its kind. `notifyDiscord` picks the webhook from the message's
+  `kind`; **a new ping needs its kind in that table** (an unlisted kind lands in alerts), and a
+  channel with no webhook set falls back to `#workshop-admin`'s. Each new usage ping is an
+  awaited webhook POST plus a name lookup in the request that caused it (~0.1–0.2s), so keep
+  them off hot paths (score posts are counted in the digest, never pinged). Agents can read and
+  post all three: `node scripts/discord.mjs read --channel highscore-alerts` (a name or an id;
+  no flag = `#workshop-admin`). High-volume activity is
   counted in one morning message (`{ "job": "daily-digest" }`, `jobs/dailyDigest.ts`; see
   `apps/backend/CLAUDE.md`). CI failure pings collapse a run of failures into one through
   `.github/actions/repeat-failure`. `node scripts/discord.mjs read --limit 30` (oldest first, with message
@@ -1096,7 +1107,8 @@ and `GAME_CODE_PARSING` (each `off` | `shadow` | `on`) and `GAME_TEACH` (`off` |
 **default to `on` since the 2026-10-08 rollout to everyone**; set `off` as a kill switch (see
 `apps/backend/CLAUDE.md`),
 `SPOTIFY_CLIENT_ID`,
-`SPOTIFY_CLIENT_SECRET`, `DISCORD_NOTIFY_WEBHOOK_URL`, `IMAGE_BUCKET`, `LOG_LEVEL` from env vars set by
+`SPOTIFY_CLIENT_SECRET`, `DISCORD_NOTIFY_WEBHOOK_URL`, `DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL`,
+`DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL`, `IMAGE_BUCKET`, `LOG_LEVEL` from env vars set by
 Terraform.
 `OPENAI_TEACH_TARGETS_MODEL` / `OPENAI_TEACH_CODEGEN_MODEL` and `OPENAI_TEACH_TARGETS_EFFORT` /
 `OPENAI_TEACH_CODEGEN_EFFORT` are optional overrides that Terraform does not set; `lib/config.ts`
