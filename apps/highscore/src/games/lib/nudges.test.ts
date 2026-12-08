@@ -171,14 +171,14 @@ describe("pokes v2: copy", () => {
     expect(nudgeRefusalMessageV2(undefined, "Couldn't send that")).toBe("Couldn't send that");
   });
 
-  it("shares the score to beat, or an invitation without one", () => {
+  it("shares a dare with a score, or an invitation without one", () => {
     expect(
       challengeShareText({
         gameTitle: "Daily Tens",
         url: "https://highscore.live/c/abc",
         score: "0:42",
       }),
-    ).toBe("I got 0:42 on today's Daily Tens. Beat me: https://highscore.live/c/abc");
+    ).toBe("Beat my Daily Tens score: https://highscore.live/c/abc");
     expect(
       challengeShareText({
         gameTitle: "Daily Tens",

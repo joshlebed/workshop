@@ -1638,10 +1638,10 @@ table, plus the friend-invite, challenge-link and play-link cards:
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
 6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
    `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: the card is "{game}" /
-   "{score} to beat" while the link's day is current, else "{game}" / "{name} invited you",
-   and the link title under it is "Can you beat {name}?" / "Play today and compare scores"
-   (message, card and title are read as one stack, so none repeats another; a wording change
-   bumps `CARD_LAYOUT` in `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
+   "{score} to beat" while the link's day is current, else "{game}" / "Today's game", and
+   the link title under it is always "Play and compare scores" (the app's message, the card
+   and the title are read as one stack, so none repeats another and none names the sender; a
+   wording change bumps `CARD_LAYOUT` in `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
    default. The AASA claims `/c/*`.
 7. **Play link** — `functions/g/[token].ts` and `functions/og/g/[token].ts` are **301s to
    the `highscore.live` equivalents** (same token, same paths). Play links have been minted

@@ -488,29 +488,31 @@ function challengerFirstName(preview: ChallengePreview): string | null {
 
 /**
  * The two card lines. A shared link shows three texts stacked: the sender's
- * message ("Play {game} with me" / "I got {score}… Beat me"), this card, and
- * the link title under it. Each says one thing the others do not: the card
- * names the game, with "{score} to beat" or "{name} invited you" under it;
- * the title (`buildChallengeOgTitle`) is what to do. Never repeat the
- * sender's sentence here. Unresolved: a generic challenge card (never the
- * default brand card).
+ * message ("Play {game} with me" / "Beat my {game} score",
+ * `challengeShareText` in the app), this card, and the link title under it.
+ * Each says one thing the others do not: the message is the ask, the card is
+ * the game with "{score} to beat" or "Today's game" under it, and the title
+ * (`buildChallengeOgTitle`) is what HighScore does. Never repeat the sender's
+ * sentence here, and no name: the message already has a sender. Unresolved:
+ * a generic challenge card (never the default brand card).
  */
 export function buildChallengeThumbnail(preview: ChallengePreview | null): {
   title: string;
   subtitle: string;
 } {
   if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
-  const title = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
-  if (preview.scoreDisplay) return { title, subtitle: `${preview.scoreDisplay} to beat` };
-  return { title, subtitle: `${challengerFirstName(preview) ?? "A friend"} invited you` };
+  return {
+    title: truncate(preview.gameTitle, CHALLENGE_GAME_MAX),
+    subtitle: preview.scoreDisplay ? `${preview.scoreDisplay} to beat` : "Today's game",
+  };
 }
 
-/** Link title under the thumbnail (also the page `<title>`): what to do, not the card again. */
+/** The link title under a resolved card (also the page `<title>`). */
+export const CHALLENGE_OG_TITLE = "Play and compare scores";
+
+/** Link title under the thumbnail: what HighScore does, not the card again. */
 export function buildChallengeOgTitle(preview: ChallengePreview | null): string {
-  if (!preview) return CHALLENGE_OG_FALLBACK_TITLE;
-  if (!preview.scoreDisplay) return "Play today and compare scores";
-  const name = challengerFirstName(preview);
-  return name ? `Can you beat ${name}?` : "Can you beat it?";
+  return preview ? CHALLENGE_OG_TITLE : CHALLENGE_OG_FALLBACK_TITLE;
 }
 
 export function buildChallengeOgDescription(preview: ChallengePreview | null): string {

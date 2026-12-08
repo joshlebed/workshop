@@ -129,7 +129,7 @@ describe("HighScore Open Graph helpers", () => {
       pageUrl: "https://highscore.live/c/AbCd1234",
       imageUrl: "https://highscore.live/og/c/AbCd1234.png",
     });
-    expect(tags).toContain('content="Can you beat Robin?"');
+    expect(tags).toContain('content="Play and compare scores"');
     expect(tags).toContain("937 to beat. Play today&#39;s MapTap on HighScore.");
     expect(tags).toContain('content="https://highscore.live/og/c/AbCd1234.png"');
     for (const selector of OG_META_SELECTORS) {
@@ -143,38 +143,27 @@ describe("HighScore Open Graph helpers", () => {
     expect(image).toContain(">937 to beat<");
   });
 
-  it("without a score: the game and who invited, and keeps apostrophes raw on the card", () => {
+  it("without a score: the game over a plain line, and keeps apostrophes raw on the card", () => {
     const preview = { challengerName: "Dee O'Neil", gameTitle: "Bo's Puzzle", scoreDisplay: null };
     expect(buildChallengeThumbnail(preview)).toEqual({
       title: "Bo's Puzzle",
-      subtitle: "Dee invited you",
+      subtitle: "Today's game",
     });
     // Satori prints `&#39;` literally, so the card keeps a raw apostrophe.
     expect(buildChallengeOgImageHtml(preview, ASSETS)).toContain(">Bo's Puzzle<");
-    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).subtitle).toBe(
-      "A friend invited you",
-    );
   });
 
   it("never says the same thing on the card and in the link title under it", () => {
     // The sender's message, the card and the title are read as one stack.
-    const messages = ["Play MapTap with me", "I got 937 on today's MapTap. Beat me"];
+    const messages = ["Play MapTap with me", "Beat my MapTap score"];
     for (const scoreDisplay of ["937", null]) {
-      for (const challengerName of ["Robin O'Hara", null]) {
-        const preview = { challengerName, gameTitle: "MapTap", scoreDisplay };
-        const { title, subtitle } = buildChallengeThumbnail(preview);
-        const linkTitle = buildChallengeOgTitle(preview);
-        expect(new Set([title, subtitle, linkTitle]).size).toBe(3);
-        expect(linkTitle).not.toContain("MapTap");
-        for (const line of [title, subtitle, linkTitle]) expect(messages).not.toContain(line);
-      }
+      const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay };
+      const { title, subtitle } = buildChallengeThumbnail(preview);
+      const linkTitle = buildChallengeOgTitle(preview);
+      expect(linkTitle).toBe("Play and compare scores");
+      expect(new Set([title, subtitle, linkTitle]).size).toBe(3);
+      for (const line of [title, subtitle, linkTitle]) expect(messages).not.toContain(line);
     }
-    expect(
-      buildChallengeOgTitle({ challengerName: null, gameTitle: "MapTap", scoreDisplay: "937" }),
-    ).toBe("Can you beat it?");
-    expect(
-      buildChallengeOgTitle({ challengerName: "Robin", gameTitle: "MapTap", scoreDisplay: null }),
-    ).toBe("Play today and compare scores");
   });
 
   it("falls back to a generic challenge card, never the brand default", () => {
