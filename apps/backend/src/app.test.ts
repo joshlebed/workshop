@@ -135,6 +135,7 @@ describe("anonymous /v1 routes", () => {
   // reach their own handler (here: slug validation → 404), never a 401.
   it.each([
     "/v1/game-share/not-a-valid-slug!",
+    "/v1/challenge-links/not-a-valid-slug!",
     "/v1/lists/by-slug/not-a-valid-slug!/preview",
     "/v1/friends/requests/not-a-valid-slug!",
     // Invalid query → 400 before any DB touch; the point is "not 401".

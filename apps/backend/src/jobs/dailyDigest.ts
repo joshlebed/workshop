@@ -53,6 +53,12 @@ export interface DailyDigest {
   feedbackReceived: number;
   /** Feedback still at status `new`, whenever it was sent. */
   feedbackUntriaged: number;
+  /** Challenge links minted (pokes v2). */
+  challengeLinksMinted: number;
+  /** Adds on a challenge link that made the friendship at once. */
+  challengeJoinsInstant: number;
+  /** Adds on a challenge link past its limits (an ordinary friend request). */
+  challengeJoinsRequest: number;
 }
 
 type DigestRow = Record<
@@ -86,6 +92,9 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         WHERE created_at >= week_start_at AND created_at < end_at
       UNION ALL
       SELECT sender_id, created_at FROM game_nudges, bounds
+        WHERE created_at >= week_start_at AND created_at < end_at
+      UNION ALL
+      SELECT challenger_id, created_at FROM challenge_links, bounds
         WHERE created_at >= week_start_at AND created_at < end_at
       UNION ALL
       SELECT user_low, created_at FROM friendships, bounds
@@ -163,7 +172,13 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         WHERE letterboxd_connected_at >= b.start_at AND letterboxd_connected_at < b.end_at) AS "letterboxdConnected",
       (SELECT count(*)::int FROM feedback
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "feedbackReceived",
-      (SELECT count(*)::int FROM feedback WHERE status = 'new') AS "feedbackUntriaged"
+      (SELECT count(*)::int FROM feedback WHERE status = 'new') AS "feedbackUntriaged",
+      (SELECT count(*)::int FROM challenge_links
+        WHERE created_at >= b.start_at AND created_at < b.end_at) AS "challengeLinksMinted",
+      (SELECT count(*)::int FROM challenge_link_joins
+        WHERE friendship_created AND created_at >= b.start_at AND created_at < b.end_at) AS "challengeJoinsInstant",
+      (SELECT count(*)::int FROM challenge_link_joins
+        WHERE NOT friendship_created AND created_at >= b.start_at AND created_at < b.end_at) AS "challengeJoinsRequest"
     FROM bounds b, funnel f
   `,
   );
@@ -192,6 +207,9 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
     letterboxdConnected: n(row.letterboxdConnected),
     feedbackReceived: n(row.feedbackReceived),
     feedbackUntriaged: n(row.feedbackUntriaged),
+    challengeLinksMinted: n(row.challengeLinksMinted),
+    challengeJoinsInstant: n(row.challengeJoinsInstant),
+    challengeJoinsRequest: n(row.challengeJoinsRequest),
   };
 }
 
@@ -238,6 +256,11 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     [d.feedbackReceived, `${d.feedbackReceived} received`],
     [d.feedbackUntriaged, `${d.feedbackUntriaged} waiting for triage`],
   ]);
+  const challengeLine = nonZero([
+    [d.challengeLinksMinted, `${d.challengeLinksMinted} minted`],
+    [d.challengeJoinsInstant, `${d.challengeJoinsInstant} joined`],
+    [d.challengeJoinsRequest, `${d.challengeJoinsRequest} sent a request`],
+  ]);
   return [
     `📊 **Daily digest** · ${day}`,
     `**Signups:** ${d.signups} → ${d.signupsScored} posted a score`,
@@ -247,6 +270,7 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     pokesLine ? `**Pokes:** ${pokesLine}` : null,
     listActivity ? `**Lists:** ${listActivity}` : null,
     feedbackLine ? `**Feedback:** ${feedbackLine}` : null,
+    challengeLine ? `**Challenge links:** ${challengeLine}` : null,
   ]
     .filter((line) => line !== null)
     .join("\n");

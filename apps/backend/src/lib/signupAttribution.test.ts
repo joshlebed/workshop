@@ -13,6 +13,7 @@ const PHILIP = "00000000-0000-4000-8000-0000000000bb";
 const owners: Record<string, string> = {
   "friend_invite:good": PHILIP,
   "play_link:play1": PHILIP,
+  "challenge_link:chal1": PHILIP,
   "list_invite:list1": PHILIP,
   "friend_invite:self": NEW_USER,
 };
@@ -73,6 +74,19 @@ describe("resolveSignupAttribution", () => {
     expect(got?.referredByUserId).toBe(PHILIP);
   });
 
+  it("records a challenge link ahead of a play link", async () => {
+    const got = await resolveSignupAttribution(
+      { challengeLinkToken: "chal1", gameShareToken: "play1" },
+      NEW_USER,
+      lookup,
+    );
+    expect(got).toEqual({
+      source: "challenge_link",
+      referredByUserId: PHILIP,
+      context: { linkResolved: true },
+    });
+  });
+
   it("keeps the link kind but no referrer when nothing resolves (or resolves to self)", async () => {
     expect(await resolveSignupAttribution({ friendInviteToken: "self" }, NEW_USER, lookup)).toEqual(
       { source: "friend_invite", referredByUserId: null, context: { linkResolved: false } },
@@ -111,7 +125,10 @@ describe("resolveSignupAttribution", () => {
 });
 
 describe("describeSignupAttribution", () => {
-  const link = (source: "friend_invite" | "play_link" | "list_invite", resolved = true) => ({
+  const link = (
+    source: "friend_invite" | "challenge_link" | "play_link" | "list_invite",
+    resolved = true,
+  ) => ({
     source,
     referredByUserId: resolved ? PHILIP : null,
     context: { linkResolved: resolved },
@@ -123,6 +140,9 @@ describe("describeSignupAttribution", () => {
     );
     expect(describeSignupAttribution(link("play_link"), "Philip", "ios")).toBe(
       "via Philip's play link",
+    );
+    expect(describeSignupAttribution(link("challenge_link"), "Philip", "ios")).toBe(
+      "via Philip's challenge link",
     );
     expect(describeSignupAttribution(link("list_invite"), "Philip", "web")).toBe(
       "invited by Philip (list invite)",

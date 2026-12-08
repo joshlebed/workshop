@@ -191,6 +191,16 @@ export function escapeXml(input: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Escape text that sits between tags in a card. Satori's HTML parser (via
+ * workers-og) decodes `&amp;` / `&lt;` / `&gt;` but prints numeric entities
+ * like `&#39;` literally, so an apostrophe ("O'Brien") must stay a raw `'`
+ * here. Quotes are harmless outside attributes.
+ */
+export function escapeCardText(input: string): string {
+  return input.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 export function truncate(input: string, max: number): string {
   const chars = Array.from(input);
   if (chars.length <= max) return input;
@@ -320,13 +330,13 @@ function fitTitleSize(text: string): number {
 }
 
 function renderImageHtml(variant: ImageVariant, assets: OgAssets): string {
-  const title = escapeXml(truncate(variant.title, variant.titleMax ?? 28));
+  const title = escapeCardText(truncate(variant.title, variant.titleMax ?? 28));
   // A two-line card has to leave room for the subtitle under a 300px icon.
   const titleSize = Math.min(fitTitleSize(title), variant.subtitle === undefined ? Infinity : 92);
   const subtitle =
     variant.subtitle === undefined
       ? ""
-      : `\n    <div style="display: flex; flex-shrink: 0; margin-top: 14px; font-size: 40px; font-weight: 500; color: #C9C4BF; line-height: 1.2;">${escapeXml(variant.subtitle)}</div>`;
+      : `\n    <div style="display: flex; flex-shrink: 0; margin-top: 14px; font-size: 40px; font-weight: 500; color: #C9C4BF; line-height: 1.2;">${escapeCardText(variant.subtitle)}</div>`;
 
   // The background is a pre-rendered raster (OKLab-blended, dithered) rather
   // than CSS gradients: Satori/resvg interpolate gradients in sRGB with no
@@ -412,6 +422,108 @@ export async function fetchGameSharePreview(
     const body = (await response.json()) as { user?: { displayName?: unknown } };
     const displayName = body.user?.displayName;
     return { sharerName: typeof displayName === "string" ? displayName : null };
+  } catch {
+    return null;
+  }
+}
+
+// --- Challenge links (`/c/:token`, pokes v2) ---
+
+export interface ChallengePreview {
+  challengerName: string | null;
+  gameTitle: string;
+  /**
+   * The challenger's score for the link's day, server-formatted (`937`,
+   * `0:42`), only while that day is current; null = no score to beat.
+   */
+  scoreDisplay: string | null;
+}
+
+/** The card when the link can't be resolved (API down, unknown token). */
+export const CHALLENGE_OG_FALLBACK_TITLE = "Take the challenge on HighScore";
+const CHALLENGE_GAME_MAX = 28;
+
+function challengerFirstName(preview: ChallengePreview): string {
+  return gameSharerFirstName({ sharerName: preview.challengerName }) ?? "A friend";
+}
+
+/**
+ * The two card lines. With a current score: "{name} challenged you to
+ * {game}" / "{score} to beat". Without one: "Play {game} with me" /
+ * "{name} on HighScore". Unresolved: a generic challenge card (never the
+ * default brand card).
+ */
+export function buildChallengeThumbnail(preview: ChallengePreview | null): {
+  title: string;
+  subtitle: string;
+} {
+  if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
+  const name = challengerFirstName(preview);
+  const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
+  return preview.scoreDisplay
+    ? { title: `${name} challenged you to ${game}`, subtitle: `${preview.scoreDisplay} to beat` }
+    : { title: `Play ${game} with me`, subtitle: `${name} on HighScore` };
+}
+
+/** Link title under the thumbnail (also the page `<title>`). */
+export function buildChallengeOgTitle(preview: ChallengePreview | null): string {
+  return buildChallengeThumbnail(preview).title;
+}
+
+export function buildChallengeOgDescription(preview: ChallengePreview | null): string {
+  if (!preview) return "Play today's daily game and compare scores with friends on HighScore.";
+  return preview.scoreDisplay
+    ? `${preview.scoreDisplay} to beat. Play today's ${preview.gameTitle} on HighScore.`
+    : `${challengerFirstName(preview)} wants you to play ${preview.gameTitle} on HighScore.`;
+}
+
+export function buildChallengeMetaTags(
+  preview: ChallengePreview | null,
+  opts: { pageUrl: string; imageUrl: string },
+): string {
+  return buildMetaTagsRaw({
+    title: buildChallengeOgTitle(preview),
+    description: buildChallengeOgDescription(preview),
+    url: opts.pageUrl,
+    image: opts.imageUrl,
+  });
+}
+
+export function buildChallengeOgImageHtml(
+  preview: ChallengePreview | null,
+  assets: OgAssets,
+): string {
+  const { title, subtitle } = buildChallengeThumbnail(preview);
+  return renderImageHtml({ title, subtitle, titleMax: 52 }, assets);
+}
+
+export async function fetchChallengePreview(
+  token: string,
+  env: PagesEnv,
+): Promise<ChallengePreview | null> {
+  const apiUrl = env.EXPO_PUBLIC_API_URL;
+  if (!apiUrl) return null;
+  try {
+    // `src=card` tags the backend's `challenge link resolved` funnel line.
+    const response = await fetch(
+      `${apiUrl.replace(/\/$/, "")}/v1/challenge-links/${encodeURIComponent(token)}?src=card`,
+      { headers: { Accept: "application/json" }, cf: { cacheTtl: 60 } } as RequestInit,
+    );
+    if (!response.ok) return null;
+    const body = (await response.json()) as {
+      challenger?: { displayName?: unknown };
+      game?: { title?: unknown };
+      score?: { display?: unknown } | null;
+    };
+    const gameTitle = body.game?.title;
+    if (typeof gameTitle !== "string") return null;
+    const displayName = body.challenger?.displayName;
+    const scoreDisplay = body.score?.display;
+    return {
+      challengerName: typeof displayName === "string" ? displayName : null,
+      gameTitle,
+      scoreDisplay: typeof scoreDisplay === "string" ? scoreDisplay : null,
+    };
   } catch {
     return null;
   }

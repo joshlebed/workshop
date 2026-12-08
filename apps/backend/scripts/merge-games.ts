@@ -62,6 +62,7 @@ function describe(plan: GameMergePlan): string {
     `  scores:   ${plan.scores.move} move, ${plan.scores.keepInto} dropped (same player and day already on the main game)`,
     `  players:  ${plan.players.move} move, ${plan.players.alreadyThere} already had the main game`,
     `  other:    ${plan.reactions} reactions, ${plan.pokes} pokes, ${plan.items} list items, ${plan.reports} reports`,
+    `  challenge links: ${plan.challengeLinks.move} move, ${plan.challengeLinks.fold} fold into the main row's link (that token stops resolving)`,
     `  code:     ${code}`,
   ].join("\n");
 }

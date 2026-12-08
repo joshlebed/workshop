@@ -1,9 +1,12 @@
-// Push the recipient of a fresh directed friend request
-// (`POST /v1/friends/requests`) so it doesn't sit unanswered behind the
-// operator's Discord ping. Delivery goes through the shared
-// `sendExpoPushMessages` (chunking, tickets, `DeviceNotRegistered` pruning,
-// `EXPO_PUSH_URL`). Best-effort: `sendFriendRequestPush` never throws and caps
-// the Expo round-trip, so a push problem can't fail or stall the request.
+// Friend-graph pushes: a fresh directed friend request
+// (`POST /v1/friends/requests`), a request accepted (pokes v2: the requester
+// hears "X accepted your friend request"), and someone joining through a
+// challenge link (the challenger hears "X joined through your … challenge").
+// Delivery goes through the shared `sendExpoPushMessages` (chunking, tickets,
+// `DeviceNotRegistered` pruning, `EXPO_PUSH_URL`; a local stage only ever posts
+// to the loopback recorder). Best-effort: every sender here never throws and
+// caps the Expo round-trip, so a push problem can't fail or stall the request.
+// All three log under the `friend_request` delivery category.
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
@@ -13,71 +16,181 @@ import { logger } from "./logger.js";
 import type { DbClient } from "./sql.js";
 
 /** Upper bound on the Expo request so a slow push can't hold the response. */
-const FRIEND_REQUEST_PUSH_TIMEOUT_MS = 3000;
+const FRIEND_PUSH_TIMEOUT_MS = 3000;
+
+/** Where the friend-request push opens: the You page, which lists pending requests. */
+const FRIEND_REQUESTS_URL = "highscore:///profile";
+
+/** A HighScore profile deep link (`app/friends/[userId]`). */
+function profileDeepLink(userId: string): string {
+  return `highscore:///friends/${userId}`;
+}
+
+type PushUser = { id: string; displayName: string | null };
+type PushCopy = Pick<ExpoPushMessage, "title" | "body" | "data">;
+
+function toMessages(copy: PushCopy, tokens: string[]): ExpoPushMessage[] {
+  return tokens.map((to) => ({ to, ...copy, sound: "default" }));
+}
 
 /** One message per registered device of the request's recipient. */
 export function buildFriendRequestPushMessages(
-  inviter: { id: string; displayName: string | null },
+  inviter: PushUser,
   tokens: string[],
 ): ExpoPushMessage[] {
   const name = inviter.displayName?.trim() || "Someone";
-  return tokens.map((to) => ({
-    to,
-    title: "New friend request",
-    body: `${name} wants to be friends on HighScore`,
-    data: { kind: "friend_request", userId: inviter.id },
-    sound: "default",
-  }));
+  return toMessages(
+    {
+      title: "New friend request",
+      body: `${name} wants to be friends on HighScore`,
+      data: { kind: "friend_request", userId: inviter.id, url: FRIEND_REQUESTS_URL },
+    },
+    tokens,
+  );
 }
 
-export async function sendFriendRequestPush(
-  inviterId: string,
-  targetId: string,
-  opts: { db?: DbClient; fetchFn?: typeof fetch } = {},
+/** To the person who asked: their directed request was accepted. */
+export function buildFriendAcceptedPushMessages(
+  accepter: PushUser,
+  tokens: string[],
+): ExpoPushMessage[] {
+  const name = accepter.displayName?.trim() || "A friend";
+  return toMessages(
+    {
+      title: `${name} accepted your friend request`,
+      body: "See what they play",
+      data: { kind: "friend_accepted", userId: accepter.id, url: profileDeepLink(accepter.id) },
+    },
+    tokens,
+  );
+}
+
+/** To a challenger: someone became their friend through the challenge link. */
+export function buildLinkJoinedPushMessages(
+  joiner: PushUser,
+  game: { id: string; title: string },
+  tokens: string[],
+): ExpoPushMessage[] {
+  const name = joiner.displayName?.trim() || "A friend";
+  return toMessages(
+    {
+      title: `${name} joined through your ${game.title} challenge`,
+      body: "You're friends now",
+      data: {
+        kind: "link_joined",
+        userId: joiner.id,
+        gameId: game.id,
+        url: profileDeepLink(joiner.id),
+      },
+    },
+    tokens,
+  );
+}
+
+interface PushOpts {
+  db?: DbClient;
+  fetchFn?: typeof fetch;
+}
+
+/**
+ * Look up `aboutUserId`'s name and `recipientId`'s devices, build, send. Never
+ * throws: every failure is one `<what> push failed` log line.
+ */
+async function sendFriendGraphPush(
+  what: string,
+  aboutUserId: string,
+  recipientId: string,
+  build: (about: PushUser, tokens: string[]) => ExpoPushMessage[],
+  opts: PushOpts,
 ): Promise<void> {
   try {
     const db = opts.db ?? getDb();
-    const [inviterRows, tokenRows] = await Promise.all([
+    const [aboutRows, tokenRows] = await Promise.all([
       db
         .select({ id: users.id, displayName: users.displayName })
         .from(users)
-        .where(eq(users.id, inviterId))
+        .where(eq(users.id, aboutUserId))
         .limit(1),
       db
         .select({ token: pushTokens.expoPushToken })
         .from(pushTokens)
-        .where(eq(pushTokens.userId, targetId))
+        .where(eq(pushTokens.userId, recipientId))
         .orderBy(pushTokens.expoPushToken),
     ]);
     if (tokenRows.length === 0) return;
-    const inviter = inviterRows[0] ?? { id: inviterId, displayName: null };
-    const messages = buildFriendRequestPushMessages(
-      inviter,
+    const about = aboutRows[0] ?? { id: aboutUserId, displayName: null };
+    const messages = build(
+      about,
       tokenRows.map((row) => row.token),
     );
     const delivery = await sendExpoPushMessages(
-      messages.map((message) => ({ ...message, recipientId: targetId })),
+      messages.map((message) => ({ ...message, recipientId })),
       {
         category: "friend_request",
         db,
         fetchFn: opts.fetchFn,
-        timeoutMs: FRIEND_REQUEST_PUSH_TIMEOUT_MS,
+        timeoutMs: FRIEND_PUSH_TIMEOUT_MS,
         onChunkError: (error, chunkIndex, tokenCount) =>
-          logger.error("friend request push chunk failed", {
+          logger.error(`${what} push chunk failed`, {
             error,
             chunk_index: chunkIndex,
             token_count: tokenCount,
           }),
       },
     );
-    logger.info("friend request push sent", {
-      target_id: targetId,
+    logger.info(`${what} push sent`, {
+      target_id: recipientId,
       tokens: messages.length,
       sent: delivery.sent,
       failed: delivery.failed,
       pruned: delivery.prunedTokens.length,
     });
   } catch (error) {
-    logger.error("friend request push failed", { error, target_id: targetId });
+    logger.error(`${what} push failed`, { error, target_id: recipientId });
   }
+}
+
+export function sendFriendRequestPush(
+  inviterId: string,
+  targetId: string,
+  opts: PushOpts = {},
+): Promise<void> {
+  return sendFriendGraphPush(
+    "friend request",
+    inviterId,
+    targetId,
+    buildFriendRequestPushMessages,
+    opts,
+  );
+}
+
+/** `accepterId` accepted the request `requesterId` sent. */
+export function sendFriendAcceptedPush(
+  accepterId: string,
+  requesterId: string,
+  opts: PushOpts = {},
+): Promise<void> {
+  return sendFriendGraphPush(
+    "friend accepted",
+    accepterId,
+    requesterId,
+    buildFriendAcceptedPushMessages,
+    opts,
+  );
+}
+
+/** `joinerId` became `challengerId`'s friend through their challenge link for `game`. */
+export function sendLinkJoinedPush(
+  joinerId: string,
+  challengerId: string,
+  game: { id: string; title: string },
+  opts: PushOpts = {},
+): Promise<void> {
+  return sendFriendGraphPush(
+    "link joined",
+    joinerId,
+    challengerId,
+    (joiner, tokens) => buildLinkJoinedPushMessages(joiner, game, tokens),
+    opts,
+  );
 }

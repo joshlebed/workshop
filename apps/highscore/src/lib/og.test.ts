@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildChallengeMetaTags,
+  buildChallengeOgImageHtml,
+  buildChallengeThumbnail,
   buildDefaultMetaTags,
   buildDefaultOgImageHtml,
   buildFriendMetaTags,
@@ -8,6 +11,7 @@ import {
   buildGameShareOgImageHtml,
   buildGameShareThumbnailTitle,
   buildMetaTagsRaw,
+  CHALLENGE_OG_FALLBACK_TITLE,
   HIGH_SCORE_OG_DESCRIPTION,
   HIGH_SCORE_OG_TITLE,
   OG_IMAGE_HEIGHT,
@@ -112,5 +116,55 @@ describe("HighScore Open Graph helpers", () => {
     expect(image).not.toContain("data-score-grid");
     expect(image).toContain("#0F0D14");
     expect(image).toContain('data-og-background src="https://highscore.live/og-bg.png"');
+  });
+
+  it("renders a challenge card with the score to beat, one tag per property", () => {
+    const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
+    expect(buildChallengeThumbnail(preview)).toEqual({
+      title: "Robin challenged you to MapTap",
+      subtitle: "937 to beat",
+    });
+    const tags = buildChallengeMetaTags(preview, {
+      pageUrl: "https://highscore.live/c/AbCd1234",
+      imageUrl: "https://highscore.live/og/c/AbCd1234.png",
+    });
+    expect(tags).toContain('content="Robin challenged you to MapTap"');
+    expect(tags).toContain("937 to beat. Play today&#39;s MapTap on HighScore.");
+    expect(tags).toContain('content="https://highscore.live/og/c/AbCd1234.png"');
+    for (const selector of OG_META_SELECTORS) {
+      const attr = selector.match(/\[(\w+)="([^"]+)"\]/);
+      expect(attr).not.toBeNull();
+      const needle = `${attr?.[1]}="${attr?.[2]}"`;
+      expect(tags.split(needle).length - 1).toBe(1);
+    }
+    const image = buildChallengeOgImageHtml(preview, ASSETS);
+    expect(image).toContain(">Robin challenged you to MapTap<");
+    expect(image).toContain(">937 to beat<");
+  });
+
+  it("says 'Play {game} with me' without a score, and keeps apostrophes raw on the card", () => {
+    const preview = { challengerName: "Dee O'Neil", gameTitle: "Bo's Puzzle", scoreDisplay: null };
+    expect(buildChallengeThumbnail(preview)).toEqual({
+      title: "Play Bo's Puzzle with me",
+      subtitle: "Dee on HighScore",
+    });
+    // Satori prints `&#39;` literally, so the card keeps a raw apostrophe.
+    expect(buildChallengeOgImageHtml(preview, ASSETS)).toContain(">Play Bo's Puzzle with me<");
+    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).subtitle).toBe(
+      "A friend on HighScore",
+    );
+  });
+
+  it("falls back to a generic challenge card, never the brand default", () => {
+    expect(buildChallengeThumbnail(null)).toEqual({
+      title: CHALLENGE_OG_FALLBACK_TITLE,
+      subtitle: HIGH_SCORE_OG_DESCRIPTION,
+    });
+    const tags = buildChallengeMetaTags(null, {
+      pageUrl: "https://highscore.live/c/x",
+      imageUrl: "https://highscore.live/og/c/x.png",
+    });
+    expect(tags).toContain(`content="${CHALLENGE_OG_FALLBACK_TITLE}"`);
+    expect(tags).not.toContain(`og:title" content="${HIGH_SCORE_OG_TITLE}"`);
   });
 });

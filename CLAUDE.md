@@ -516,6 +516,27 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it
   is registered last in `games.ts` so the literal one-segment GETs win.
 
+- **Challenge links (`/c/:token`) and friend news: `lib/challengeLinks.ts` +
+  `routes/v1/challengeLinks.ts`, types in `@workshop/shared/challengeLinks`.** One link per
+  (challenger, game, day) from `POST /v1/games/:id/challenge-link` (gated on `pokesV2Enabled`,
+  current day only, no score needed); `GET /v1/challenge-links/:token` (optional auth) reads the
+  challenger's score live and shows it only while the day is current, and never expires. Add is
+  `POST …/:token/join`: inside 7 days and the first 10 uses it forms the friendship at once
+  (`source = 'challenge_link'`, a `challenge_link_joins` row with `friendship_created`, a
+  `link_joined` push to the challenger); past either limit, or for someone who already used the
+  link and was removed since, it is an ordinary friend request. The link row is locked
+  (`FOR UPDATE`) so two people can't both take the last use. **Every path that forms a friendship
+  sets `friendships.requested_by` / `source`** (`FriendshipOrigin` on `addFriendship`); directed
+  requests go through `lib/friendRequests.ts`, which also sends the `friend_accepted` push to
+  whoever asked. **Old links flip with `POKES_V2_PUBLIC` only** (`oldLinksSendRequests()`): a play
+  token in `POST /v1/friends/requests { via }` and `POST /v1/friends/requests/:token/accept` then
+  send a pending request instead of forming the friendship (the accept answers `status: "pending"`
+  to a client that sent `?pending=1`, which `acceptFriendRequest` does from v2 on; older JS reads any
+  2xx as "friends now", so it gets a 409 whose message it shows); both tokens, and challenge tokens, still vouch `?via=` on a profile. Push
+  `data.kind`s: `friend_request` (now with `url: highscore:///profile`), `friend_accepted`,
+  `link_joined` (`url` = `highscore:///friends/<id>`). New accounts holding a challenge token send
+  `acquisition.challengeLinkToken` → `signup_source = 'challenge_link'`.
+
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,
   one line, NULL = none; CHECK in migration 0070). Written two ways: an optional `note` on either
@@ -1550,9 +1571,9 @@ with `git add -f .claude/skills/<name>`.
 ## Share-link Open Graph previews
 
 Every URL on the production domain renders an Open Graph + Twitter Card preview so iMessage,
-Slack, Facebook, etc. show a thumbnail instead of a dead link. Six routes — four layered
+Slack, Facebook, etc. show a thumbnail instead of a dead link. Seven routes — four layered
 around the per-list `share_slug` / `share_visibility` model owned by the backend `lists`
-table, plus the friend-invite card and the play-link card:
+table, plus the friend-invite, challenge-link and play-link cards:
 
 1. **Default** — `apps/workshop/public/index.html` ships a static set of OG tags pointing at
    `/og/default.png`. Applied to every URL with no more specific override (home, sign-in,
@@ -1577,7 +1598,12 @@ table, plus the friend-invite card and the play-link card:
    friend link always reads as a friend invite, so a null preview (API down / games flag
    off / bad token) still emits the generic "Add a friend" 👋 card. The page behind the card
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
-6. **Play link** — `functions/g/[token].ts` and `functions/og/g/[token].ts` are **301s to
+6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
+   `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: "{name} challenged you to
+   {game}" / "{score} to beat" while the link's day is current, else "Play {game} with me" /
+   "{name} on HighScore"; an unresolved token gets a generic challenge card, never the brand
+   default. The AASA claims `/c/*`.
+7. **Play link** — `functions/g/[token].ts` and `functions/og/g/[token].ts` are **301s to
    the `highscore.live` equivalents** (same token, same paths). Play links have been minted
    on HighScore since FIX-1; only pre-cutover iMessage history still points here. HighScore's
    `apps/highscore/functions/g/` owns the 🎮 card. An installed Workshop app intercepts the
@@ -1595,6 +1621,8 @@ GET /friends/accept/:token  → friends preview API → inviter-named friend tag
 GET /og/friend/:token.png   → workers-og  → 1200×630 friend PNG (inviter named, 👋 card)
 GET /g/:token               → 301 https://highscore.live/g/:token
 GET /og/g/:token.png        → 301 https://highscore.live/og/g/:token.png
+GET /c/:token (highscore)   → challenge-link preview API → challenger + game (+ score) tags
+GET /og/c/:token.png (hs)   → workers-og  → 1200×630 challenge PNG
 GET /og/:name.png           → workers-og  → 1200×630 static PNG (default, locked-list)
 ```
 

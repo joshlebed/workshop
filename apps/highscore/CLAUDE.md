@@ -46,7 +46,7 @@ but each app owns its screen implementation so either frontend can evolve indepe
 
 Shared links have two opening mechanisms: iOS Universal Links (the existing
 `applinks:highscore.live` entitlement + deployed AASA) and server-rendered App Links
-metadata in the Pages HTML for `/g/:token` and `/friends/accept/:token`. Meta browsers
+metadata in the Pages HTML for `/g/:token`, `/c/:token` and `/friends/accept/:token`. Meta browsers
 may keep either link on the web; `OpenInAppCard/impl.web.tsx` then attempts the iOS
 scheme once and keeps a real anchor for browsers requiring a tap. Never promise a
 forced handoff: Messenger controls it. Keep the exact token in each native target,
@@ -163,8 +163,8 @@ URL) and `/terms` is the EULA the sign-in screen links to (Guideline 1.2), so re
 a metadata change, not a refactor. Copy lives in `src/lib/legal.ts` and
 is pinned by `legal.test.ts`: every claim there about what HighScore stores, how long it keeps it,
 and what it never does must stay literally true of the shipped app. The screens are thin wrappers
-over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) only claims `/g/*` and
-`/friends/accept/*`, so iOS leaves these in the browser where a reviewer expects them.
+over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) only claims `/g/*`,
+`/c/*` and `/friends/accept/*`, so iOS leaves these in the browser where a reviewer expects them.
 
 ## App Review 1.0 (9) rejection fixes — don't regress
 
@@ -366,7 +366,8 @@ and keep the native long-press and the web `TouchSensor` delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
-Three cards — default, `/og/g/:token` (play link), `/og/friend/:token` — share one renderer in
+Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link),
+`/og/friend/:token` — share one renderer in
 `functions/_lib/og.ts`. Two things are deliberately **not** done at request time:
 
 - **The background is a pre-rendered raster**, `public/og-bg.png`, from

@@ -44,6 +44,13 @@ export interface FriendRequestPreview {
 /** `POST /v1/friends/requests/:token/accept` */
 export interface AcceptFriendRequestResponse {
   friend: FriendSummary;
+  /**
+   * Optional (absent from older servers = `accepted`). Accepting a directed
+   * request is always `accepted`. Opening a general invite link
+   * (`/friends/accept/:token`) is `pending` once pokes v2 is public: it sent the
+   * inviter a request, and `friend.friendsSince` is then the request's time.
+   */
+  status?: "accepted" | "pending";
 }
 
 /** A user reference on the friends surface (requests, mutuals, profile). */
