@@ -18,7 +18,7 @@ import type { MyGame } from "@workshop/shared/games";
 import { haptics, REORDER_ACTIVATION, REORDER_AUTOSCROLL } from "@workshop/ui";
 import { memo } from "react";
 import type { ListRenderItemInfo } from "react-native";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import ReorderableList, {
   type ReorderableListReorderEvent,
   useIsActive,
@@ -34,6 +34,7 @@ export function GameCardList({
   refreshing,
   onRefresh,
   bottomInset = 0,
+  footer = null,
 }: GameCardListProps) {
   return (
     <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
@@ -51,6 +52,7 @@ export function GameCardList({
           { paddingBottom: tokens.space.lg + bottomInset },
         ]}
         testID="games-home-list"
+        ListFooterComponent={footer ? <View>{footer}</View> : undefined}
         autoscrollThreshold={REORDER_AUTOSCROLL.threshold}
         autoscrollSpeedScale={REORDER_AUTOSCROLL.speedScale}
         shouldUpdateActiveItem

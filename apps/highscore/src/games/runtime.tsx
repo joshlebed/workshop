@@ -17,8 +17,11 @@ export interface GamesRoutes {
   share: string;
   /** Add-a-game screen: "Friends only" checkbox over the catalog + add-by-URL. */
   addGame: string;
-  /** Per-game board; `date` (YYYY-MM-DD) preselects that day on its rail. */
-  game: (gameId: string, date?: string) => string;
+  /**
+   * Per-game board; `date` (YYYY-MM-DD) preselects that day on its rail, and
+   * `challenge` (a `/c/:token` token) shows that challenge's banner / pinned score.
+   */
+  game: (gameId: string, date?: string, challenge?: string) => string;
   friendProfile: (userId: string, via?: string) => string;
   /** Head-to-head between the viewer and one friend. */
   headToHead: (userId: string) => string;

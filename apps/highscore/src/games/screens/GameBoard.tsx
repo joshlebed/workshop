@@ -90,6 +90,13 @@ import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { type ScorePostExtras, useScoreCheck, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
+import {
+  AddGameHeaderButton,
+  AlsoPlayLine,
+  ChallengeBanner,
+  PinnedChallengeScore,
+} from "./gameDetail/parts";
+import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
 
 /** The viewer can't poke until notifications are on for them; carries the toast. */
 class PokeBlocked extends Error {}
@@ -106,8 +113,9 @@ class PokeBlocked extends Error {}
  *   - Going past today on the day rail isn't offered.
  */
 export default function GameBoard() {
-  const params = useLocalSearchParams<{ id: string; date?: string }>();
+  const params = useLocalSearchParams<{ id: string; date?: string; challenge?: string }>();
   const gameId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const challengeToken = Array.isArray(params.challenge) ? params.challenge[0] : params.challenge;
   const { token, user, routes } = useGamesRuntime();
   const openProfile = useOpenProfile();
   const insets = useSafeAreaInsets();
@@ -140,22 +148,36 @@ export default function GameBoard() {
   const pokesV2 = usePokesV2();
   const pokes = usePokeSender();
 
-  // The catalog row (title / URL) comes from the My Games query — there's no
-  // standalone `GET /v1/games/:id`. Navigation always arrives from the home
-  // cards, so the row is in cache; a cold deep-link refetches the list.
+  // The game row (title / URL) comes from the My Games query when it is in
+  // My Games (home cards put it in cache); any other game is read on its own
+  // (`GET /v1/games/:id`, in `useGameDetailExtras`) and shows with an Add.
   const myGamesQuery = useQuery({
     queryKey: queryKeys.games.mine(today),
     queryFn: () => fetchMyGames(today, token),
     enabled: !!token,
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
-  const game = myGame?.game ?? null;
 
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
   });
+
+  // Pokes v2: a game outside My Games, and the challenge a link opened.
+  const extras = useGameDetailExtras({
+    gameId,
+    challengeToken,
+    token,
+    viewerId: user?.id ?? null,
+    myGamesReady: myGamesQuery.isSuccess,
+    inMyGames: !!myGame,
+    today,
+    date,
+    entries: boardQuery.data?.entries ?? [],
+  });
+  const game = myGame?.game ?? extras.detailGame;
+  const inLibrary = extras.inLibrary;
 
   const upsertMutation = useMutation({
     mutationFn: ({
@@ -439,12 +461,32 @@ export default function GameBoard() {
     );
   }
 
+  if (!game && extras.detailLoading) {
+    return (
+      <Screen style={styles.center}>
+        <ActivityIndicator color={tokens.accent.default} />
+      </Screen>
+    );
+  }
+
+  if (!game && extras.detailError) {
+    return (
+      <Screen style={styles.center}>
+        <EmptyState
+          title="Couldn't load game"
+          description={errorMessage(extras.detailError)}
+          action={<Button label="Retry" variant="secondary" onPress={extras.retryDetail} />}
+        />
+      </Screen>
+    );
+  }
+
   if (!game) {
     return (
       <Screen style={styles.center}>
         <EmptyState
           title="Game not found"
-          description="This game isn't in My Games."
+          description="There's no game at this link."
           action={
             <Button label="Back to Games" variant="secondary" onPress={() => goBack(routes.home)} />
           }
@@ -699,29 +741,37 @@ export default function GameBoard() {
               <PixelIcon name="copy" size={24} color={tokens.text.secondary} />
             </Pressable>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${game.title} from My Games`}
-            onPress={async () => {
-              const ok = await confirm({
-                title: `Remove ${game.title} from My Games?`,
-                message: "Your past scores stay — re-adding the game brings them back.",
-                confirmLabel: "Remove",
-                destructive: true,
-              });
-              if (ok && gameId) removeMutation.mutate(gameId);
-            }}
-            disabled={removeMutation.isPending}
-            testID="game-board-remove"
-            hitSlop={6}
-            style={({ pressed }) => [
-              styles.navButton,
-              pokesV2 && styles.navButtonTight,
-              pressed && styles.navButtonPressed,
-            ]}
-          >
-            <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
-          </Pressable>
+          {inLibrary ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${game.title} from My Games`}
+              onPress={async () => {
+                const ok = await confirm({
+                  title: `Remove ${game.title} from My Games?`,
+                  message: "Your past scores stay — re-adding the game brings them back.",
+                  confirmLabel: "Remove",
+                  destructive: true,
+                });
+                if (ok && gameId) removeMutation.mutate(gameId);
+              }}
+              disabled={removeMutation.isPending}
+              testID="game-board-remove"
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.navButton,
+                pokesV2 && styles.navButtonTight,
+                pressed && styles.navButtonPressed,
+              ]}
+            >
+              <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
+            </Pressable>
+          ) : (
+            <AddGameHeaderButton
+              title={game.title}
+              pending={extras.addPending}
+              onPress={() => extras.onAdd(game.url)}
+            />
+          )}
         </View>
 
         <ScrollView
@@ -729,6 +779,19 @@ export default function GameBoard() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
+          {extras.banner || extras.pinned ? (
+            <View style={styles.leaderboard}>
+              {extras.banner ? <ChallengeBanner text={extras.banner} /> : null}
+              {extras.pinned ? (
+                <PinnedChallengeScore
+                  pinned={extras.pinned}
+                  requested={extras.pinnedRequested}
+                  pending={extras.joinPending}
+                  onAdd={extras.onJoin}
+                />
+              ) : null}
+            </View>
+          ) : null}
           {boardQuery.isPending ? (
             <View style={styles.center}>
               <ActivityIndicator color={tokens.accent.default} />
@@ -825,6 +888,7 @@ export default function GameBoard() {
                   />
                 );
               })}
+              {extras.alsoPlay ? <AlsoPlayLine text={extras.alsoPlay} /> : null}
               {nudgeLabel ? (
                 <View style={styles.nudgeAllowance} testID="game-board-nudge-allowance">
                   <PixelIcon name="poke" size={16} color={tokens.text.muted} />
@@ -833,7 +897,7 @@ export default function GameBoard() {
                   </Text>
                 </View>
               ) : null}
-              {teachAvailable ? (
+              {teachAvailable && inLibrary ? (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>

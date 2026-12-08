@@ -472,7 +472,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   either server-made or goes inside the fence through `cleanUntrusted`.
 
 - **Pokes v2 is in build and admin-only: `docs/highscore-pokes-v2.md` is the spec.**
-  Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. Everything
+  Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
+  detail now renders a game outside My Games (with Add) and a `?challenge=<token>` banner for
+  everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
+  (`apps/highscore/CLAUDE.md` → "Game detail for any game"). Everything
   a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
   last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
   HighScore home. Migration 0071 added its tables and columns ahead of the code that uses them.

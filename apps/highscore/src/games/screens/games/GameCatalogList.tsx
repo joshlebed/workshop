@@ -17,6 +17,11 @@ interface GameCatalogListProps {
   onAdd: (row: CatalogRow) => void;
   /** Tap on a game already in My Games → its board. */
   onOpen: (gameId: string) => void;
+  /**
+   * Pokes v2: every row opens its game's detail, not just owned ones (a game
+   * you lack shows there with an Add). The row's Add button stays one tap.
+   */
+  openAny?: boolean;
   refreshing: boolean;
   onRefresh: () => void;
   /** Tail room so the last row clears the floating action bar. */
@@ -33,6 +38,7 @@ export function GameCatalogList({
   addedGameIds,
   onAdd,
   onOpen,
+  openAny = false,
   refreshing,
   onRefresh,
   bottomInset,
@@ -59,16 +65,17 @@ export function GameCatalogList({
           const adding = addingGameIds.includes(item.game.id);
           const added = addedGameIds.includes(item.game.id);
           const owned = item.inMyGames || added;
+          const opens = owned || openAny;
           return (
             <Pressable
               accessibilityLabel={item.game.title}
-              onPress={owned ? () => onOpen(item.game.id) : undefined}
-              disabled={!owned}
+              onPress={opens ? () => onOpen(item.game.id) : undefined}
+              disabled={!opens}
               testID={`${testIDPrefix}-row-${item.game.id}`}
               style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
                 styles.row,
                 added && styles.rowSelected,
-                owned && (pressed || hovered) && styles.rowHover,
+                opens && (pressed || hovered) && styles.rowHover,
               ]}
             >
               <View style={styles.cover}>

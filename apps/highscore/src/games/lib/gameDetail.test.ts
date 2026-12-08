@@ -1,0 +1,207 @@
+import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
+import type { Game } from "@workshop/shared/games";
+import { describe, expect, it } from "vitest";
+import {
+  addGameFriendsOnly,
+  addMoreGamesSize,
+  alsoPlayLine,
+  browseGamesLabel,
+  catalogTeaser,
+  challengeBannerText,
+  challengeDay,
+  challengeForGame,
+  pinnedAddState,
+  pinnedChallengeScore,
+} from "./gameDetail";
+
+const person = (id: string, displayName: string | null) => ({
+  id,
+  displayName,
+  avatarVersion: null,
+});
+
+function preview(over: Partial<ChallengeLinkPreview> = {}): ChallengeLinkPreview {
+  return {
+    token: "tok",
+    challenger: { userId: "sam", displayName: "Sam", avatarVersion: null },
+    game: { id: "g1", title: "Wordle" } as Game,
+    periodKey: "2026-12-08",
+    current: true,
+    score: { value: 3, display: "3" },
+    challengerPlayed: true,
+    instant: true,
+    viewer: { isSelf: false, isFriend: false, hasGame: false, requestPending: false },
+    ...over,
+  };
+}
+
+describe("alsoPlayLine", () => {
+  it("is null when nobody is left off the board", () => {
+    expect(alsoPlayLine([], new Set())).toBeNull();
+    expect(alsoPlayLine([person("a", "Sam")], new Set(["a"]))).toBeNull();
+  });
+
+  it("names one or two, then counts the rest", () => {
+    expect(alsoPlayLine([person("a", "Sam")], new Set())).toBe("Also play: Sam");
+    expect(alsoPlayLine([person("a", "Sam"), person("b", "Riley")], new Set())).toBe(
+      "Also play: Sam, Riley",
+    );
+    const five = ["Sam", "Riley", "Quinn", "Casey", "Alex"].map((n, i) => person(`${i}`, n));
+    expect(alsoPlayLine(five, new Set())).toBe("Also play: Sam, Riley +3");
+  });
+
+  it("leaves out people on the board and names the nameless", () => {
+    expect(alsoPlayLine([person("a", "Sam"), person("b", " ")], new Set(["a"]))).toBe(
+      "Also play: Someone",
+    );
+  });
+});
+
+describe("challengeForGame", () => {
+  it("keeps a challenge for this game from someone else", () => {
+    const p = preview();
+    expect(challengeForGame(p, "g1", "me")).toBe(p);
+  });
+
+  it("ignores a missing preview, another game, and the challenger's own link", () => {
+    expect(challengeForGame(null, "g1", "me")).toBeNull();
+    expect(challengeForGame(preview(), "g2", "me")).toBeNull();
+    expect(challengeForGame(preview(), "g1", "sam")).toBeNull();
+    expect(
+      challengeForGame(
+        preview({
+          viewer: { isSelf: true, isFriend: false, hasGame: true, requestPending: false },
+        }),
+        "g1",
+        "me",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("challengeBannerText", () => {
+  const base = { date: "2026-12-08", today: "2026-12-08", viewerPosted: false };
+
+  it("quotes the score to beat", () => {
+    expect(challengeBannerText({ ...base, challenge: preview() })).toBe(
+      "Sam challenged you. 3 to beat.",
+    );
+  });
+
+  it("names the game when there is no score", () => {
+    expect(challengeBannerText({ ...base, challenge: preview({ score: null }) })).toBe(
+      "Sam challenged you to Wordle.",
+    );
+  });
+
+  it("is gone once the viewer has posted, on another day, or with no challenge", () => {
+    expect(challengeBannerText({ ...base, challenge: preview(), viewerPosted: true })).toBeNull();
+    expect(challengeBannerText({ ...base, challenge: preview(), date: "2026-12-07" })).toBeNull();
+    expect(challengeBannerText({ ...base, challenge: null })).toBeNull();
+  });
+
+  it("follows today for a link whose day is over", () => {
+    const old = preview({ periodKey: "2026-11-01", current: false, score: null });
+    expect(challengeDay(old, "2026-12-08")).toBe("2026-12-08");
+    expect(challengeBannerText({ ...base, challenge: old })).toBe("Sam challenged you to Wordle.");
+  });
+});
+
+describe("pinnedChallengeScore", () => {
+  const base = { date: "2026-12-08", challengerOnBoard: false };
+
+  it("pins the challenger's score for a non-friend on the link's day", () => {
+    expect(pinnedChallengeScore({ ...base, challenge: preview() })).toEqual({
+      userId: "sam",
+      name: "Sam",
+      avatarVersion: null,
+      display: "3",
+    });
+  });
+
+  it("pins nothing for a friend, without a score, off the day, or once on the board", () => {
+    const friend = preview({
+      viewer: { isSelf: false, isFriend: true, hasGame: true, requestPending: false },
+    });
+    expect(pinnedChallengeScore({ ...base, challenge: friend })).toBeNull();
+    expect(pinnedChallengeScore({ ...base, challenge: preview({ score: null }) })).toBeNull();
+    expect(pinnedChallengeScore({ ...base, challenge: preview(), date: "2026-12-07" })).toBeNull();
+    expect(
+      pinnedChallengeScore({ ...base, challenge: preview(), challengerOnBoard: true }),
+    ).toBeNull();
+  });
+});
+
+describe("pinnedAddState", () => {
+  it("starts from the viewer's state and follows a join", () => {
+    expect(pinnedAddState(preview(), null)).toBe("add");
+    expect(
+      pinnedAddState(
+        preview({
+          viewer: { isSelf: false, isFriend: false, hasGame: false, requestPending: true },
+        }),
+        null,
+      ),
+    ).toBe("pending");
+    expect(pinnedAddState(preview(), "pending")).toBe("pending");
+    expect(pinnedAddState(preview(), "accepted")).toBe("accepted");
+  });
+});
+
+describe("addMoreGamesSize", () => {
+  it("fills the empty home, is large under three games, then one row", () => {
+    expect(addMoreGamesSize(0)).toBe("hero");
+    expect(addMoreGamesSize(1)).toBe("large");
+    expect(addMoreGamesSize(2)).toBe("large");
+    expect(addMoreGamesSize(3)).toBe("row");
+    expect(addMoreGamesSize(6)).toBe("row");
+  });
+});
+
+describe("catalogTeaser", () => {
+  const row = (
+    id: string,
+    playerCount: number,
+    inMyGames = false,
+    iconUrl: string | null = "x",
+  ) => ({
+    game: { id, title: id, iconUrl },
+    playerCount,
+    inMyGames,
+  });
+
+  it("keeps unowned games with an icon, most played first, up to the limit", () => {
+    const games = [
+      row("a", 1),
+      row("b", 9),
+      row("c", 5, true),
+      row("d", 7, false, null),
+      row("e", 3),
+    ];
+    expect(catalogTeaser(games, new Set(["e"]), 4).map((g) => g.id)).toEqual(["b", "a"]);
+    expect(catalogTeaser(games, new Set(), 1).map((g) => g.id)).toEqual(["b"]);
+  });
+});
+
+describe("addGameFriendsOnly", () => {
+  it("opens on the catalog for a v2 viewer with no friends", () => {
+    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: 0 })).toBe(false);
+  });
+
+  it("stays on Friends only otherwise, and the viewer's choice wins", () => {
+    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: null })).toBe(true);
+    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: 2 })).toBe(true);
+    expect(addGameFriendsOnly({ choice: null, pokesV2: false, friendCount: 0 })).toBe(true);
+    expect(addGameFriendsOnly({ choice: true, pokesV2: true, friendCount: 0 })).toBe(true);
+    expect(addGameFriendsOnly({ choice: false, pokesV2: false, friendCount: 3 })).toBe(false);
+  });
+});
+
+describe("browseGamesLabel", () => {
+  it("counts the catalog once it is known", () => {
+    expect(browseGamesLabel(35)).toBe("Browse 35 games");
+    expect(browseGamesLabel(null)).toBe("Browse games");
+    expect(browseGamesLabel(0)).toBe("Browse games");
+    expect(browseGamesLabel(1)).toBe("Browse games");
+  });
+});

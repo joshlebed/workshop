@@ -23,6 +23,7 @@ import { reportShareIntent, type ShareIntentTelemetry } from "../src/api/telemet
 import { PlayReminderPromptProvider } from "../src/components/PlayReminderPrompt";
 import { UpdateRequiredScreen } from "../src/components/UpdateRequiredScreen";
 import { FeedbackProvider } from "../src/feedback/FeedbackProvider";
+import { gameRoute } from "../src/games/lib/gameRoute";
 import {
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
@@ -60,8 +61,7 @@ const HIGHSCORE_GAMES_ROUTES: GamesRoutes = {
   friends: "/friends",
   share: "/share",
   addGame: "/games/add",
-  game: (gameId, date) =>
-    `/games/${encodeURIComponent(gameId)}${date ? `?date=${encodeURIComponent(date)}` : ""}`,
+  game: gameRoute,
   friendProfile: (userId, via) =>
     `/friends/${encodeURIComponent(userId)}${via ? `?via=${encodeURIComponent(via)}` : ""}`,
   headToHead: (userId) => `/friends/${encodeURIComponent(userId)}/versus`,

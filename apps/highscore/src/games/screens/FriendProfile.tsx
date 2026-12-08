@@ -18,6 +18,7 @@ import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { blockUser } from "../../api/moderation";
+import { usePokesV2 } from "../../lib/pokesV2";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Avatar,
@@ -75,6 +76,7 @@ export default function FriendProfileScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const livePoll = useLivePollingInterval();
+  const pokesV2 = usePokesV2();
 
   const todayKey = useToday();
   const [addingGameIds, setAddingGameIds] = useState<string[]>([]);
@@ -418,6 +420,8 @@ export default function FriendProfileScreen() {
                 <View>
                   {profile.games.map((pg) => {
                     const adding = addingGameIds.includes(pg.game.id);
+                    // v2: every row opens the game's detail (a game you lack has an Add there).
+                    const opens = pg.viewerHasGame || pokesV2;
                     const value = pg.score?.scoreValue;
                     const today =
                       typeof value === "number"
@@ -429,9 +433,7 @@ export default function FriendProfileScreen() {
                       <Pressable
                         key={pg.game.id}
                         onPress={
-                          pg.viewerHasGame
-                            ? () => router.push(routes.game(pg.game.id) as Href)
-                            : undefined
+                          opens ? () => router.push(routes.game(pg.game.id) as Href) : undefined
                         }
                         accessibilityLabel={pg.game.title}
                         accessibilityHint={
@@ -441,10 +443,10 @@ export default function FriendProfileScreen() {
                               ? `Today: ${today === "✓" ? "played" : today}`
                               : "Not played today"
                         }
-                        disabled={!pg.viewerHasGame}
+                        disabled={!opens}
                         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
                           styles.row,
-                          pg.viewerHasGame && (pressed || hovered) && styles.rowHover,
+                          opens && (pressed || hovered) && styles.rowHover,
                         ]}
                         testID={`friend-profile-game-${pg.game.id}`}
                       >
