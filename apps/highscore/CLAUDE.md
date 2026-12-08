@@ -292,8 +292,9 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 
 **`src/lib/contacts.ts` is the only module that may load `expo-contacts` or `expo-sms`**, both
 new in the **1.4.0** binary: one lazy `require` each, only after `runtimeHasContacts` says iOS ≥
-`1.4.0`, inside a try/catch — the same gate as push, so the 1.3.0 binary keeps getting OTAs and
-simply never shows the feature. `contacts.test.ts` pins it (loaders never called below 1.4.0; a
+`1.4.0` — the same gate as push (the version check is the protection, not the surrounding
+try/catch; see "Preloaded natives"), so the 1.3.0 binary keeps getting OTAs and simply never
+shows the feature. `contacts.test.ts` pins it (loaders never called below 1.4.0; a
 source scan fails if any other file under `src/` or `app/` names either package). `__DEV__` web
 accepts `?fakeContactsSupported=1` (three made-up contacts, limited access). Drop `1.3.0` from
 `supported-runtimes.json` only when you remove the gate.
