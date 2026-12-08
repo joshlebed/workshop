@@ -481,38 +481,45 @@ export function challengeCardCacheControl(
 export const CHALLENGE_OG_FALLBACK_TITLE = "Take the challenge on HighScore";
 const CHALLENGE_GAME_MAX = 28;
 
-function challengerFirstName(preview: ChallengePreview): string {
-  return gameSharerFirstName({ sharerName: preview.challengerName }) ?? "A friend";
+/** The challenger's first name, or null when the link carries none. */
+function challengerFirstName(preview: ChallengePreview): string | null {
+  return gameSharerFirstName({ sharerName: preview.challengerName });
 }
 
 /**
- * The two card lines. With a current score: "{name} challenged you to
- * {game}" / "{score} to beat". Without one: "Play {game} with me" /
- * "{name} on HighScore". Unresolved: a generic challenge card (never the
- * default brand card).
+ * The two card lines. A shared link shows three texts stacked: the sender's
+ * message (`challengeShareText` in the app), this card, and the link title
+ * under it (`buildChallengeOgTitle`), and none repeats another. With a
+ * current score: "{name} challenged you" / "Beat {score} in {game}"
+ * (operator's wording). Without one: the game / "Today's game". Unresolved:
+ * a generic challenge card (never the default brand card).
  */
 export function buildChallengeThumbnail(preview: ChallengePreview | null): {
   title: string;
   subtitle: string;
 } {
   if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
-  const name = challengerFirstName(preview);
   const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
-  return preview.scoreDisplay
-    ? { title: `${name} challenged you to ${game}`, subtitle: `${preview.scoreDisplay} to beat` }
-    : { title: `Play ${game} with me`, subtitle: `${name} on HighScore` };
+  if (!preview.scoreDisplay) return { title: game, subtitle: "Today's game" };
+  return {
+    title: `${challengerFirstName(preview) ?? "A friend"} challenged you`,
+    subtitle: `Beat ${preview.scoreDisplay} in ${game}`,
+  };
 }
 
-/** Link title under the thumbnail (also the page `<title>`). */
+/** The link title under a resolved card (also the page `<title>`). */
+export const CHALLENGE_OG_TITLE = "Play and compare scores";
+
+/** Link title under the thumbnail: what HighScore does, not the card again. */
 export function buildChallengeOgTitle(preview: ChallengePreview | null): string {
-  return buildChallengeThumbnail(preview).title;
+  return preview ? CHALLENGE_OG_TITLE : CHALLENGE_OG_FALLBACK_TITLE;
 }
 
 export function buildChallengeOgDescription(preview: ChallengePreview | null): string {
   if (!preview) return "Play today's daily game and compare scores with friends on HighScore.";
   return preview.scoreDisplay
     ? `${preview.scoreDisplay} to beat. Play today's ${preview.gameTitle} on HighScore.`
-    : `${challengerFirstName(preview)} wants you to play ${preview.gameTitle} on HighScore.`;
+    : `${challengerFirstName(preview) ?? "A friend"} wants you to play ${preview.gameTitle} on HighScore.`;
 }
 
 export function buildChallengeMetaTags(

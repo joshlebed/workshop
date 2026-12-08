@@ -64,6 +64,7 @@ import { formatGameDateLabel, resolveRailDate } from "../lib/gameDate";
 import { gameDetailHeaderButtons } from "../lib/gameDetail";
 import { goBack } from "../lib/navigation";
 import {
+  challengeShareScore,
   friendName,
   friendUnreachableMessage,
   gamesDaysStaleAfterSend,
@@ -581,8 +582,10 @@ export default function GameBoard() {
     gameId: game.id,
     gameTitle: game.title,
     periodKey: date,
-    score:
+    score: challengeShareScore(
+      myEntry ? summarizeGameScoreBody(game, myEntry) : null,
       myEntry?.scoreValue != null ? formatScoreValue(myEntry.scoreValue, game.scoreUnit) : null,
+    ),
   };
 
   // Copy my own result as pasted, plus a HighScore link to bring friends in.

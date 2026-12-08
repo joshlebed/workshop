@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildChallengeMetaTags,
   buildChallengeOgImageHtml,
+  buildChallengeOgTitle,
   buildChallengeThumbnail,
   buildDefaultMetaTags,
   buildDefaultOgImageHtml,
@@ -124,14 +125,17 @@ describe("HighScore Open Graph helpers", () => {
   it("renders a challenge card with the score to beat, one tag per property", () => {
     const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
     expect(buildChallengeThumbnail(preview)).toEqual({
-      title: "Robin challenged you to MapTap",
-      subtitle: "937 to beat",
+      title: "Robin challenged you",
+      subtitle: "Beat 937 in MapTap",
     });
+    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).title).toBe(
+      "A friend challenged you",
+    );
     const tags = buildChallengeMetaTags(preview, {
       pageUrl: "https://highscore.live/c/AbCd1234",
       imageUrl: "https://highscore.live/og/c/AbCd1234.png",
     });
-    expect(tags).toContain('content="Robin challenged you to MapTap"');
+    expect(tags).toContain('content="Play and compare scores"');
     expect(tags).toContain("937 to beat. Play today&#39;s MapTap on HighScore.");
     expect(tags).toContain('content="https://highscore.live/og/c/AbCd1234.png"');
     for (const selector of OG_META_SELECTORS) {
@@ -141,21 +145,31 @@ describe("HighScore Open Graph helpers", () => {
       expect(tags.split(needle).length - 1).toBe(1);
     }
     const image = buildChallengeOgImageHtml(preview, ASSETS);
-    expect(image).toContain(">Robin challenged you to MapTap<");
-    expect(image).toContain(">937 to beat<");
+    expect(image).toContain(">Robin challenged you<");
+    expect(image).toContain(">Beat 937 in MapTap<");
   });
 
-  it("says 'Play {game} with me' without a score, and keeps apostrophes raw on the card", () => {
+  it("without a score: the game over a plain line, and keeps apostrophes raw on the card", () => {
     const preview = { challengerName: "Dee O'Neil", gameTitle: "Bo's Puzzle", scoreDisplay: null };
     expect(buildChallengeThumbnail(preview)).toEqual({
-      title: "Play Bo's Puzzle with me",
-      subtitle: "Dee on HighScore",
+      title: "Bo's Puzzle",
+      subtitle: "Today's game",
     });
     // Satori prints `&#39;` literally, so the card keeps a raw apostrophe.
-    expect(buildChallengeOgImageHtml(preview, ASSETS)).toContain(">Play Bo's Puzzle with me<");
-    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).subtitle).toBe(
-      "A friend on HighScore",
-    );
+    expect(buildChallengeOgImageHtml(preview, ASSETS)).toContain(">Bo's Puzzle<");
+  });
+
+  it("never says the same thing on the card and in the link title under it", () => {
+    // The sender's message, the card and the title are read as one stack.
+    const messages = ["Play MapTap with me", "See if you can beat my MapTap score"];
+    for (const scoreDisplay of ["937", null]) {
+      const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay };
+      const { title, subtitle } = buildChallengeThumbnail(preview);
+      const linkTitle = buildChallengeOgTitle(preview);
+      expect(linkTitle).toBe("Play and compare scores");
+      expect(new Set([title, subtitle, linkTitle]).size).toBe(3);
+      for (const line of [title, subtitle, linkTitle]) expect(messages).not.toContain(line);
+    }
   });
 
   it("falls back to a generic challenge card, never the brand default", () => {
