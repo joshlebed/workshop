@@ -9,8 +9,8 @@ import {
   applyNudgeSentToCandidates,
   applyNudgeSentToGames,
   CHALLENGE_MENU_COLLAPSED,
-  challengeMenuFooter,
   challengeMenuRows,
+  challengeMenuSubtitle,
   challengeRowState,
   challengeShareText,
   friendName,
@@ -225,10 +225,11 @@ describe("pokes v2: the challenge menu", () => {
   });
 
   it("says how many are left today", () => {
-    expect(challengeMenuFooter({ remaining: 12 })).toBe("Challenge a friend · 12 left today");
-    expect(challengeMenuFooter({ remaining: 0 })).toBe("You're out of pokes for today");
-    expect(challengeMenuFooter({ remaining: null })).toBe("Challenge a friend · ∞ left today");
-    expect(challengeMenuFooter(undefined)).toBeNull();
+    expect(challengeMenuSubtitle("MapTap", { remaining: 12 })).toBe("MapTap · 12 left today");
+    expect(challengeMenuSubtitle("MapTap", { remaining: 0 })).toBe("You're out of pokes for today");
+    // Unlimited (an admin), or not loaded yet: the game alone, never "∞".
+    expect(challengeMenuSubtitle("MapTap", { remaining: null })).toBe("MapTap");
+    expect(challengeMenuSubtitle("MapTap", undefined)).toBe("MapTap");
   });
 });
 
@@ -272,7 +273,7 @@ describe("pokes v2: cache writes after a send", () => {
 describe("pokes v2: out of pokes and lit-hand labels (operator review)", () => {
   it("says one phrase for a spent day: toast, menu footer and board footer", () => {
     expect(OUT_OF_POKES_MESSAGE).toBe("You're out of pokes for today");
-    expect(challengeMenuFooter({ remaining: 0 })).toBe(OUT_OF_POKES_MESSAGE);
+    expect(challengeMenuSubtitle("MapTap", { remaining: 0 })).toBe(OUT_OF_POKES_MESSAGE);
     expect(pokeAllowanceLabelV2({ remaining: 0 }, 2)).toBe(OUT_OF_POKES_MESSAGE);
     expect(pokeAllowanceLabelV2({ remaining: 3 }, 2)).toBe("Poke a friend · 3 left today");
     expect(pokeAllowanceLabelV2({ remaining: 3 }, 0)).toBeNull();

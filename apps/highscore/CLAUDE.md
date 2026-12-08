@@ -525,11 +525,13 @@ viewer's own row keeps an empty slot), and its Play turns into the poke button (
 header icons), which opens the challenge menu; the board's hands are 16 and left of the score box
 too, with the viewer's edit pencil shrunk to 16 in the same place. The detail header's buttons
 come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today the poke button
-whether or not the viewer posted (the menu works before posting; its link icon mints a link with
+whether or not the viewer posted (the menu works before posting; its "Send a link" row mints a link with
 no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
-(`ChallengeMenuSheet`) is one list with no headers (`challengeMenuRows`: friends with the game,
-then the first 20 without it, then "Show all"), each row's action the bare hand. The menu's link
-icon is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
+(`ChallengeMenuSheet`) is titled "Challenge a friend" with the game and what is left today on
+one line under it (`challengeMenuSubtitle`; never the game's name as the title), then a "Send a
+link" row, then one list with no headers (`challengeMenuRows`: friends with the game, then the
+first 20 without it, then "Show N more"). Each row's action is the hand drawn as a button (48x40,
+hand at 24), which becomes a yellow "Challenged" once sent. The "Send a link" row is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
@@ -539,7 +541,7 @@ Settings once iOS said no) from its own `onClosed`, then sends and reopens the m
 granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
 toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
 once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
-A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, menu footer, v2 board footer), dims
+A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, v2 board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in
 `challengedUserIds` (board and home, plus the send's `kind` written into the caches).

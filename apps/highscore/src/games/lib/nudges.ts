@@ -279,13 +279,19 @@ export function pokeAllowanceLabelV2(
   return `Poke a friend · ${state.remaining ?? "∞"} left today`;
 }
 
-/** The challenge menu's footer: how many are left today (pokes and challenges share it). */
-export function challengeMenuFooter(
+/**
+ * The line under the challenge menu's title: the game, then how many sends
+ * are left today (pokes and challenges share the allowance). No count for an
+ * unlimited sender or before the allowance has loaded; a spent day says the
+ * one out-of-pokes phrase instead.
+ */
+export function challengeMenuSubtitle(
+  gameTitle: string,
   allowance: { remaining: number | null } | null | undefined,
-): string | null {
-  if (!allowance) return null;
-  if (allowance.remaining !== null && allowance.remaining <= 0) return OUT_OF_POKES_MESSAGE;
-  return `Challenge a friend · ${allowance.remaining ?? "∞"} left today`;
+): string {
+  if (!allowance || allowance.remaining === null) return gameTitle;
+  if (allowance.remaining <= 0) return OUT_OF_POKES_MESSAGE;
+  return `${gameTitle} · ${allowance.remaining} left today`;
 }
 
 /** The sheet a sender without push sees before their first poke or challenge. */
