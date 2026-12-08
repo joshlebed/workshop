@@ -2,7 +2,11 @@
 // a renderer. The server authors the state (`GameLeaderboardResponse.nudges`);
 // this only turns it into what a row and the footer show.
 
-import type { GameNudgeState } from "@workshop/shared/games";
+import type {
+  ChallengeCandidatesResponse,
+  GameNudgeState,
+  GamesResponse,
+} from "@workshop/shared/games";
 
 /**
  * Every friend on the board gets the hand once the viewer has played; what a
@@ -85,5 +89,187 @@ export function withNudgeSent(
     nudgedUserIds: state.nudgedUserIds.includes(userId)
       ? state.nudgedUserIds
       : [...state.nudgedUserIds, userId],
+  };
+}
+
+// --- Pokes v2 (docs/highscore-pokes-v2.md) -----------------------------------
+// The server decides whether a send is a poke or a challenge and never refuses
+// a v2 sender over the friend's device, so a row is only ever available, sent
+// or spent. Everything below is for `usePokesV2()` viewers only.
+
+/** A v2 row hand: no `unreachable`, the friend needs nothing. */
+export type PokeRowStatus = Exclude<NudgeRowStatus, "unreachable">;
+
+/** The toast for a tap when today's allowance is used up. */
+export const OUT_OF_POKES_MESSAGE = "You're out of pokes for today";
+
+/**
+ * A v2 row hand, on the home card or the board. `allowance` is present only
+ * on a current day (home: `GamesResponse.nudges`; board: `nudges`, which also
+ * needs the viewer to have posted), so no allowance means no hand.
+ */
+export function pokeRowStatus(
+  allowance: { remaining: number | null } | null | undefined,
+  nudgedUserIds: readonly string[] | null | undefined,
+  userId: string,
+): PokeRowStatus {
+  if (!allowance) return "hidden";
+  if (nudgedUserIds?.includes(userId)) return "sent";
+  if (allowance.remaining !== null && allowance.remaining <= 0) return "spent";
+  return "available";
+}
+
+/**
+ * The home card's hands show only once the viewer has posted that game for
+ * the day being viewed and that day is current (the server requires both).
+ */
+export function homePokeHandsShown(input: {
+  v2: boolean;
+  viewingToday: boolean;
+  viewerPosted: boolean;
+  allowance: unknown;
+}): boolean {
+  return input.v2 && input.viewingToday && input.viewerPosted && input.allowance != null;
+}
+
+/** The name a toast uses for a friend. */
+export function friendName(displayName: string | null | undefined): string {
+  return displayName?.trim() || "Your friend";
+}
+
+/**
+ * After a send: what it was and whether a push went out. `pushed: false`
+ * means it waits in their inbox. Absent fields are an older server: a poke,
+ * pushed.
+ */
+export function nudgeSentMessage(
+  name: string,
+  result: { kind?: "poke" | "challenge" | undefined; pushed?: boolean | undefined },
+): string {
+  if (result.pushed === false) return `${name} will see it next time they open HighScore`;
+  return result.kind === "challenge" ? `You challenged ${name}` : `You poked ${name}`;
+}
+
+/** The toast for a v2 send the server refused. Null = say nothing extra. */
+export function nudgeRefusalMessageV2(reason: unknown, fallback: string): string {
+  if (reason === "daily_limit") return OUT_OF_POKES_MESSAGE;
+  if (reason === "not_played") return "Post your score first";
+  if (reason === "already_nudged") return "Already sent today";
+  return fallback;
+}
+
+/**
+ * What the challenge link says when shared. With a readable score for the
+ * day: the score to beat. Without one (or before posting): an invitation.
+ */
+export function challengeShareText(input: {
+  gameTitle: string;
+  url: string;
+  /** The viewer's own already-formatted score for that day (`formatScoreValue`). */
+  score: string | null;
+}): string {
+  if (input.score) {
+    return `I got ${input.score} on today's ${input.gameTitle}. Beat me: ${input.url}`;
+  }
+  return `Play ${input.gameTitle} with me: ${input.url}`;
+}
+
+/** A challenge-menu row: idle until tapped, a spinner, then "Sent" for good. */
+export type ChallengeRowState = "idle" | "sending" | "sent";
+
+export function challengeRowState(
+  candidate: { id: string; challenged: boolean },
+  sending: ReadonlySet<string>,
+): ChallengeRowState {
+  if (candidate.challenged) return "sent";
+  if (sending.has(candidate.id)) return "sending";
+  return "idle";
+}
+
+/** The second section shows this many, then "Show all". */
+export const CHALLENGE_MENU_COLLAPSED = 20;
+
+export function visibleWithoutGame<T>(
+  rows: readonly T[],
+  showAll: boolean,
+): { rows: readonly T[]; hidden: number } {
+  if (showAll || rows.length <= CHALLENGE_MENU_COLLAPSED) return { rows, hidden: 0 };
+  return {
+    rows: rows.slice(0, CHALLENGE_MENU_COLLAPSED),
+    hidden: rows.length - CHALLENGE_MENU_COLLAPSED,
+  };
+}
+
+/** The challenge menu's footer: how many are left today (pokes and challenges share it). */
+export function challengeMenuFooter(
+  allowance: { remaining: number | null } | null | undefined,
+): string | null {
+  if (!allowance) return null;
+  if (allowance.remaining !== null && allowance.remaining <= 0) return "No pokes left today";
+  return `Challenge a friend · ${allowance.remaining ?? "∞"} left today`;
+}
+
+/** The sheet a sender without push sees before their first poke or challenge. */
+export function pushForPokesCopy(permission: "denied" | "undetermined"): {
+  message: string;
+  action: string;
+} {
+  return {
+    message: "Pokes go both ways. Turn on notifications to send them.",
+    action: permission === "denied" ? "Open Settings" : "Turn on",
+  };
+}
+
+/** The home allowance after a send, from the server's numbers. */
+export function withAllowanceSpent<T extends { remaining: number | null; limit: number | null }>(
+  allowance: T,
+  server: { limit: number | null; remaining: number | null },
+): T {
+  return { ...allowance, limit: server.limit, remaining: server.remaining };
+}
+
+/** `ids` with `userId` added once. */
+export function withUserId(ids: readonly string[] | null | undefined, userId: string): string[] {
+  const list = ids ?? [];
+  return list.includes(userId) ? [...list] : [...list, userId];
+}
+
+type ServerAllowance = { limit: number | null; remaining: number | null };
+
+/**
+ * The cached `GET /v1/games` after a send on `gameId`: the friend's hand
+ * lights and the day's allowance drops at once, before any refetch. Only a
+ * list that carries v2 state (`nudges`) changes.
+ */
+export function applyNudgeSentToGames(
+  list: GamesResponse | undefined,
+  gameId: string,
+  userId: string,
+  server: ServerAllowance,
+): GamesResponse | undefined {
+  if (!list?.nudges) return list;
+  return {
+    ...list,
+    nudges: withAllowanceSpent(list.nudges, server),
+    games: list.games.map((g) =>
+      g.gameId === gameId ? { ...g, nudgedUserIds: withUserId(g.nudgedUserIds, userId) } : g,
+    ),
+  };
+}
+
+/** The cached challenge menu after a send: the row stays "Sent". */
+export function applyNudgeSentToCandidates(
+  menu: ChallengeCandidatesResponse | undefined,
+  userId: string,
+  server: ServerAllowance,
+): ChallengeCandidatesResponse | undefined {
+  if (!menu) return menu;
+  const mark = (rows: ChallengeCandidatesResponse["withGame"]) =>
+    rows.map((r) => (r.id === userId ? { ...r, challenged: true } : r));
+  return {
+    ...menu,
+    withGame: mark(menu.withGame),
+    withoutGame: mark(menu.withoutGame),
+    allowance: withAllowanceSpent(menu.allowance, server),
   };
 }

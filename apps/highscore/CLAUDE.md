@@ -399,7 +399,7 @@ Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge li
 
 The remaining cold cost (~0.6s) is resvg PNG-encoding a full-entropy 1200x630 image and is not
 tunable from workers-og. So the cards carry a 1-day `s-maxage` + 30-day `stale-while-revalidate`
-(`OG_CARD_CACHE_CONTROL`), and the app **pre-warms** the play card the moment a link is minted
+(`OG_CARD_CACHE_CONTROL`), and the app **pre-warms** the play and challenge cards the moment a link is minted
 (`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). iMessage builds the preview on the sender's
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
@@ -426,6 +426,25 @@ plain "Score posted", or the advice with its action — **Move** (upsert to the 
 `wrongGame.choice: "there"`, then clear here) or **Undo** (clear). Copy lives in the pure
 `src/games/lib/postedCheck.ts`. A post that carried `previewSeen: true` has no `check`; the
 response's `standings` block, when present, replaces the card's block in the cache outright.
+
+## Pokes v2 client (`usePokesV2()`, admins until `POKES_V2_PUBLIC`)
+
+Both nudge clients exist until the switch; everything v2 is behind `usePokesV2()`
+(`src/lib/pokesV2.ts`) and everyone else keeps the v1 board (hands left of the score box, the
+`unreachable` toast, Play greyed after posting). v2: a home card shows a 16px poke hand after each
+friend's score once the viewer posted that game today (`homePokeHandsShown`; rows get 2px more
+padding so each 44pt target misses its neighbour), and its Play turns into the poke button, which
+opens the challenge menu; the board puts the hand right of the score box, and its header gets a
+link icon before posting (the challenge link with no score) or the poke button after, on today
+only (the row tightens to 36pt buttons so the title keeps its width). Rules, copy and cache writes
+are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
+screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
+push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
+menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
+Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
+granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
+toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
+once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
 
 ## Feedback (`src/feedback/`) — one sheet, opened from anywhere
 

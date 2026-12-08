@@ -27,7 +27,7 @@ import type { GameScoreUnit } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
 import { memo } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
   bodyType,
@@ -38,6 +38,7 @@ import {
   tokens,
   uiType,
 } from "../../theme";
+import type { PokeRowStatus } from "../lib/nudges";
 import { NoteBubble } from "./NoteBubble";
 
 const TOP_N = 5;
@@ -67,6 +68,11 @@ export interface StandingsRow {
   note?: string | null;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
+  /**
+   * Pokes v2: the poke hand at the row's far right, after the score. Set
+   * only on a friend's row, once the viewer has posted that game today.
+   */
+  poke?: { status: PokeRowStatus; pending: boolean; onPress: () => void };
 }
 
 export interface StandingsFace {
@@ -115,6 +121,11 @@ export interface StandingsCardProps {
   onLongPressBody?: () => void;
   /** Open the game externally + arm the paste-on-return prompt. */
   onPlay: () => void;
+  /**
+   * Pokes v2: once the viewer has posted today, the poke button takes Play's
+   * place and opens the challenge menu. Unset = Play, as before.
+   */
+  onPoke?: () => void;
 }
 
 export const StandingsCard = memo(function StandingsCard({
@@ -134,6 +145,7 @@ export const StandingsCard = memo(function StandingsCard({
   onPressBody,
   onLongPressBody,
   onPlay,
+  onPoke,
 }: StandingsCardProps) {
   const scored = rows;
   const playedCount = scored.length;
@@ -151,6 +163,9 @@ export const StandingsCard = memo(function StandingsCard({
 
   const ctaVisible = showCta && !loading;
   const emptyShown = !loading && playedCount === 0;
+  // Rows with a poke hand get a little more height, so each hand's 44pt
+  // target never reaches into the next row's.
+  const hands = rows.some((r) => r.poke && r.poke.status !== "hidden");
 
   // The card itself is the tap target for detail (and the native drag
   // handle). It carries no accessibilityRole so RN-Web renders a <div>, not a
@@ -221,7 +236,21 @@ export const StandingsCard = memo(function StandingsCard({
           </View>
         </View>
 
-        {ctaVisible ? (
+        {ctaVisible && onPoke ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Poke or challenge friends in ${title}`}
+            onPress={onPoke}
+            hitSlop={8}
+            testID={`game-card-poke-${cardId}`}
+            style={({ pressed, hovered }) => [
+              styles.playBtn,
+              (pressed || hovered) && styles.playBtnHover,
+            ]}
+          >
+            <PixelIcon name="poke" size={32} color={tokens.neon.pink} />
+          </Pressable>
+        ) : ctaVisible ? (
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={played ? `Play ${title} again` : `Play ${title}`}
@@ -254,12 +283,12 @@ export const StandingsCard = memo(function StandingsCard({
       ) : (
         <View style={styles.standings}>
           {topRows.map((row) => (
-            <PlayerRow key={row.userId} row={row} isMe={row.userId === selfId} />
+            <PlayerRow key={row.userId} row={row} isMe={row.userId === selfId} roomy={hands} />
           ))}
           {pinnedSelf ? (
             <>
               <View style={styles.pinnedDivider} />
-              <PlayerRow row={pinnedSelf} isMe />
+              <PlayerRow row={pinnedSelf} isMe roomy={hands} />
             </>
           ) : null}
           {overflow > 0 ? (
@@ -276,9 +305,11 @@ export const StandingsCard = memo(function StandingsCard({
 interface PlayerRowProps {
   row: StandingsRow;
   isMe: boolean;
+  /** The card shows poke hands: rows are spaced for their tap targets. */
+  roomy?: boolean;
 }
 
-function PlayerRow({ row, isMe }: PlayerRowProps) {
+function PlayerRow({ row, isMe, roomy }: PlayerRowProps) {
   const name = row.displayName ?? "Someone";
   const scoreValue =
     row.scoreValue != null && Number.isFinite(row.scoreValue) ? row.scoreValue : null;
@@ -288,7 +319,7 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
   // label so screen readers still announce who's who.
   return (
     <View
-      style={[styles.playerRowBox, isMe && styles.playerRowMe]}
+      style={[styles.playerRowBox, roomy && styles.playerRowRoomy, isMe && styles.playerRowMe]}
       testID={`game-card-row-${row.userId}`}
     >
       <View style={styles.playerRow}>
@@ -335,6 +366,12 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
             <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
           </View>
         ) : null}
+        {row.poke && row.poke.status !== "hidden" ? (
+          <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
+        ) : roomy ? (
+          // My own row has no hand: hold its place so the score boxes line up.
+          <View style={styles.pokeHand} />
+        ) : null}
       </View>
       {/* Under the share text, one line; the board shows it whole. */}
       {row.note ? (
@@ -343,6 +380,52 @@ function PlayerRow({ row, isMe }: PlayerRowProps) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Pokes v2 row hand: the 16 glyph (smaller than the card's other icons) in a
+ * 28pt box with an 8pt slop, so the target is 44pt. Its own Pressable, so a
+ * tap never reaches the card (detail) or its long-press (drag).
+ */
+function PokeHand({
+  name,
+  poke,
+  testID,
+}: {
+  name: string;
+  poke: NonNullable<StandingsRow["poke"]>;
+  testID: string;
+}) {
+  const sent = poke.status === "sent";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={sent ? `Poked ${name}` : `Poke ${name}`}
+      aria-disabled={sent || poke.pending}
+      aria-busy={poke.pending}
+      accessibilityState={{ disabled: sent || poke.pending, busy: poke.pending }}
+      // Never `disabled`: a disabled Pressable lets the tap through to the
+      // card, which would open the detail. A sent or sending hand just
+      // swallows it.
+      onPress={sent || poke.pending ? undefined : poke.onPress}
+      hitSlop={8}
+      testID={testID}
+      style={({ pressed, hovered }) => [
+        styles.pokeHand,
+        !sent && (pressed || hovered) && styles.pokeHandHover,
+      ]}
+    >
+      {poke.pending ? (
+        <ActivityIndicator size="small" color={tokens.text.secondary} />
+      ) : (
+        <PixelIcon
+          name="poke"
+          size={16}
+          color={sent ? tokens.neon.yellow : tokens.text.secondary}
+        />
+      )}
+    </Pressable>
   );
 }
 
@@ -537,6 +620,17 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   playerRowMe: { backgroundColor: tokens.accent.muted },
+  // 34pt rows + the 8pt gap would put two hands' 44pt targets 2pt into each
+  // other; 36pt rows make the pitch 44.
+  playerRowRoomy: { paddingVertical: 5 },
+  pokeHand: {
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.radius.sm,
+  },
+  pokeHandHover: { backgroundColor: tokens.bg.elevated },
   rankSlot: {
     width: RANK_SLOT,
     height: RANK_SLOT,

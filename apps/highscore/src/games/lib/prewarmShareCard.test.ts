@@ -11,6 +11,12 @@ describe("shareCardUrl", () => {
     );
   });
 
+  it("maps a challenge link to its OG card", () => {
+    expect(shareCardUrl("https://highscore.live/c/Tk9x")).toBe(
+      "https://highscore.live/og/c/Tk9x.png",
+    );
+  });
+
   it("returns null for anything that is not a play link", () => {
     expect(shareCardUrl("not a url")).toBeNull();
     expect(shareCardUrl("https://highscore.live/friends/accept/x")).toBeNull();
