@@ -380,6 +380,19 @@ friendRoutes.post(
     // docs/highscore-pokes-v2.md → "Links already sent".
     if (oldLinksSendRequests()) {
       const result = await sendDirectedRequest(userId, inviter.id);
+      // JS shipped before pokes v2 reads any 2xx here as "you are friends now".
+      // Only a client that says it understands a pending answer (`?pending=1`,
+      // sent by `acceptFriendRequest` from v2 on) gets one; an older client
+      // gets a refusal whose message it shows as-is. The request is sent
+      // either way.
+      if (result.status === "pending" && c.req.query("pending") !== "1") {
+        const name = inviter.displayName?.trim() || "they";
+        return err(
+          c,
+          "CONFLICT",
+          `Friend request sent. You'll see each other's scores once ${name} accepts.`,
+        );
+      }
       const since = result.status === "accepted" ? result.friendsSince : result.requestedAt;
       const response: AcceptFriendRequestResponse = {
         friend: {

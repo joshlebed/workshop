@@ -561,9 +561,22 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     const inviter = await user("Ivo Inviter");
     const opener = await user("Ora Opener");
     const invite = await call("POST", "/v1/friends/invite", inviter);
-    const accept = await call("POST", `/v1/friends/requests/${invite.body.token}/accept`, opener);
+    // JS from before v2 sends no `pending=1` and reads any 2xx as "friends
+    // now": it gets a refusal it shows as-is, and the request is still sent.
+    const legacy = await call("POST", `/v1/friends/requests/${invite.body.token}/accept`, opener);
+    expect(legacy.status).toBe(409);
+    expect(JSON.stringify(legacy.body)).toContain(
+      "Friend request sent. You'll see each other's scores once Ivo Inviter accepts.",
+    );
+    expect(await edge(inviter, opener)).toBeNull();
+
+    const accept = await call(
+      "POST",
+      `/v1/friends/requests/${invite.body.token}/accept?pending=1`,
+      opener,
+    );
     expect(accept.status).toBe(200);
-    // The shape shipped clients parse: `friend` with a `friendsSince`, plus `status`.
+    // A v2 client: `friend` with a `friendsSince` (the request's time), plus `status`.
     expect(accept.body).toEqual({
       friend: { userId: inviter, displayName: "Ivo Inviter", friendsSince: expect.any(String) },
       status: "pending",

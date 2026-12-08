@@ -530,8 +530,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   requests go through `lib/friendRequests.ts`, which also sends the `friend_accepted` push to
   whoever asked. **Old links flip with `POKES_V2_PUBLIC` only** (`oldLinksSendRequests()`): a play
   token in `POST /v1/friends/requests { via }` and `POST /v1/friends/requests/:token/accept` then
-  send a pending request instead of forming the friendship (the accept keeps its old response
-  shape plus `status`); both tokens, and challenge tokens, still vouch `?via=` on a profile. Push
+  send a pending request instead of forming the friendship (the accept answers `status: "pending"`
+  to a client that sent `?pending=1`, which `acceptFriendRequest` does from v2 on; older JS reads any
+  2xx as "friends now", so it gets a 409 whose message it shows); both tokens, and challenge tokens, still vouch `?via=` on a profile. Push
   `data.kind`s: `friend_request` (now with `url: highscore:///profile`), `friend_accepted`,
   `link_joined` (`url` = `highscore:///friends/<id>`). New accounts holding a challenge token send
   `acquisition.challengeLinkToken` → `signup_source = 'challenge_link'`.

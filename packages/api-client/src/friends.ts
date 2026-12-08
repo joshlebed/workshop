@@ -97,14 +97,19 @@ export async function fetchFriendRequestPreview(
   return friendRequestPreviewSchema.parse(raw);
 }
 
-/** `POST /v1/friends/requests/:token/accept` — form the symmetric edge. */
+/**
+ * `POST /v1/friends/requests/:token/accept` — open a general invite link.
+ * Forms the friendship today; once pokes v2 is public it sends a friend
+ * request instead and answers `status: "pending"`. `?pending=1` tells the
+ * server this client reads that status (older JS gets a refusal it can show).
+ */
 export async function acceptFriendRequest(
   inviteToken: string,
   token: string | null,
 ): Promise<AcceptFriendRequestResponse> {
   const raw = await apiRequest<unknown>({
     method: "POST",
-    path: `/v1/friends/requests/${encodeURIComponent(inviteToken)}/accept`,
+    path: `/v1/friends/requests/${encodeURIComponent(inviteToken)}/accept?pending=1`,
     token,
   });
   return acceptFriendRequestResponseSchema.parse(raw);
