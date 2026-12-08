@@ -120,6 +120,12 @@ export interface FriendProfileResponse {
   friendsSince: string | null;
   /** My friends who are also their friends. */
   mutualFriends: FriendUser[];
+  /**
+   * Accepted friends, alphabetically, including the viewer if connected.
+   * Blocks in either direction with the viewer are excluded. Null unless
+   * the viewer is friends/self; absent on older servers.
+   */
+  friends?: (FriendUser & { avatarVersion: string | null })[] | null;
   periodKey: string;
   /**
    * Their games, visible to every viewer who can see the profile. Always an

@@ -42,6 +42,8 @@ should list only those. Gotchas:
 Friends remain a shared product concept backed by the same graph and `@workshop/api-client/friends`,
 but each app owns its screen implementation so either frontend can evolve independently.
 
+The profile's Friends section reads `FriendProfileResponse.friends`: only accepted friends and self receive the list; mutuals, pending requests and link-vouched visitors receive null. Keep null/absent distinct from an empty list (older servers omit it). Rows open the existing profile/request flow, never auto-add a friend or grant access to another hop of the graph. The server filters viewer blocks in both directions before the client counts rows; `avatarVersion` keeps pictures fresh without fetching missing ones.
+
 ## Share flow
 
 Shared links have two opening mechanisms: iOS Universal Links (the existing

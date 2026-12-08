@@ -5,6 +5,7 @@
 // leaderboards, non-friends never visible, and discovery scoped to friends.
 
 import { PGlite } from "@electric-sql/pglite";
+import type { FriendProfileResponse } from "@workshop/shared/friends";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -805,25 +806,22 @@ describe("GET /v1/friends/users/:userId — profile", () => {
       headers: authHeaders(me),
     });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      user: { userId: string; displayName: string | null };
-      relationship: string;
-      friendsSince: string | null;
-      periodKey: string;
-      games: {
-        game: { title: string };
-        viewerHasGame: boolean;
-        score: { scoreValue: number | null } | null;
-      }[];
-    };
+    const body = (await res.json()) as FriendProfileResponse;
     expect(body.user).toEqual({ userId: friend, displayName: "Friendly" });
     expect(body.relationship).toBe("friends");
     expect(body.friendsSince).toBeTruthy();
     expect(body.periodKey).toBe(PERIOD);
+    // Both orientations of the edge; includes me and non-mutual friends,
+    // but no emails, scores, pending requests or friendship provenance.
+    expect(body.friends).toEqual([
+      { userId: alice, displayName: "Alice", avatarVersion: null },
+      { userId: bob, displayName: "Bob", avatarVersion: null },
+      { userId: me, displayName: "Me", avatarVersion: null },
+    ]);
     // Friend has Globle (scored 2, which I also have) and Wordle (unplayed).
     expect(body.games).toHaveLength(2);
-    const globle = body.games.find((g) => g.game.title === "Globle");
-    const wordle = body.games.find((g) => g.game.title === "Wordle");
+    const globle = body.games?.find((g) => g.game.title === "Globle");
+    const wordle = body.games?.find((g) => g.game.title === "Wordle");
     expect(globle).toMatchObject({ viewerHasGame: true, score: { scoreValue: 2 } });
     expect(wordle).toMatchObject({ viewerHasGame: false, score: null });
   });
@@ -831,9 +829,11 @@ describe("GET /v1/friends/users/:userId — profile", () => {
   it("my own profile reads as self with games attached", async () => {
     const res = await friendRoutes.request(`/users/${me}`, { headers: authHeaders(me) });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { relationship: string; games: unknown[] | null };
+    const body = (await res.json()) as FriendProfileResponse;
     expect(body.relationship).toBe("self");
     expect(Array.isArray(body.games)).toBe(true);
+    expect(body.friends?.map((person) => person.userId)).toEqual([dave, friend, reuser]);
+    expect(body.mutualFriends).toEqual([]);
   });
 
   it("a mutual's profile shows games but withholds scores", async () => {
@@ -847,10 +847,12 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       relationship: string;
+      friends: unknown;
       games: { game: { title: string }; viewerHasGame: boolean; score: unknown }[];
       mutualFriends: { displayName: string | null }[];
     };
     expect(body.relationship).toBe("none");
+    expect(body.friends).toBeNull();
     expect(body.games.map((g) => g.game.title)).toEqual(["Globle"]);
     expect(body.games[0]).toMatchObject({ viewerHasGame: true, score: null });
     expect(body.mutualFriends.map((f) => f.displayName).sort()).toEqual(["Friendly", "Reuser"]);
@@ -861,10 +863,10 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     expect(sent.status).toBe(201);
 
     const outbound = await friendRoutes.request(`/users/${alice}`, { headers: authHeaders(me) });
-    expect(((await outbound.json()) as { relationship: string }).relationship).toBe("outbound");
+    expect(await outbound.json()).toMatchObject({ relationship: "outbound", friends: null });
 
     const inbound = await friendRoutes.request(`/users/${me}`, { headers: authHeaders(alice) });
-    expect(((await inbound.json()) as { relationship: string }).relationship).toBe("inbound");
+    expect(await inbound.json()).toMatchObject({ relationship: "inbound", friends: null });
 
     // Clean up the pending request.
     const cancel = await friendRoutes.request(`/requests/user/${alice}`, {
@@ -887,6 +889,67 @@ describe("GET /v1/friends/users/:userId — profile", () => {
       headers: authHeaders(me),
     });
     expect(missing.status).toBe(404);
+  });
+
+  it("hides blocked people in both directions, even through a shared friend", async () => {
+    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2), ($3, $1)", [
+      me,
+      alice,
+      bob,
+    ]);
+    try {
+      const res = await friendRoutes.request(`/users/${friend}`, { headers: authHeaders(me) });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        friends: [{ userId: me, displayName: "Me", avatarVersion: null }],
+      });
+      for (const target of [alice, bob]) {
+        const blocked = await friendRoutes.request(`/users/${target}`, {
+          headers: authHeaders(me),
+        });
+        expect(blocked.status).toBe(404);
+      }
+    } finally {
+      await rows("DELETE FROM user_blocks WHERE blocker_id = $1 OR blocked_id = $1", [me]);
+    }
+  });
+
+  it("a link vouches for a profile, never its friend list", async () => {
+    const link = await findOrCreateGameShareLink(stranger, PERIOD);
+    const res = await friendRoutes.request(`/users/${stranger}?via=${link}`, {
+      headers: authHeaders(me),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ relationship: "none", friends: null });
+  });
+
+  it("revokes the list after unfriend even if a mutual still permits the profile", async () => {
+    await addEdge(friend, reuser);
+    try {
+      const removed = await friendRoutes.request(`/${friend}`, {
+        method: "DELETE",
+        headers: authHeaders(me),
+      });
+      expect(removed.status).toBe(200);
+      const res = await friendRoutes.request(`/users/${friend}`, { headers: authHeaders(me) });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ relationship: "none", friends: null });
+    } finally {
+      await addEdge(me, friend);
+      await rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [
+        friend,
+        reuser,
+      ]);
+    }
+  });
+
+  it("returns an empty list for yourself without friends, and requires authentication", async () => {
+    const res = await friendRoutes.request(`/users/${stranger}`, {
+      headers: authHeaders(stranger),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ relationship: "self", friends: [] });
+    expect((await friendRoutes.request(`/users/${friend}`)).status).toBe(401);
   });
 
   it("rejects an invalid period", async () => {

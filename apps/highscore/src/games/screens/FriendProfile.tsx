@@ -353,6 +353,19 @@ export default function FriendProfileScreen() {
               </View>
             ) : null}
 
+            {(isFriend || isSelf) && profile.friends != null ? (
+              <ProfileFriends
+                key={userId}
+                friends={profile.friends}
+                viewerId={user?.id}
+                mutualIds={profile.mutualFriends.map((friend) => friend.userId)}
+                isSelf={isSelf}
+                onOpen={(id) =>
+                  router.push(id === user?.id ? "/profile" : (routes.friendProfile(id) as Href))
+                }
+              />
+            ) : null}
+
             {/* Friends: the 30-day record, and the way into head to head. */}
             {isFriend && versusShown ? (
               <Pressable
@@ -552,6 +565,81 @@ export default function FriendProfileScreen() {
   );
 }
 
+/** Keep long friend lists from pushing the games out of reach. */
+function ProfileFriends({
+  friends,
+  viewerId,
+  mutualIds,
+  isSelf,
+  onOpen,
+}: {
+  friends: NonNullable<FriendProfileResponse["friends"]>;
+  viewerId: string | undefined;
+  mutualIds: string[];
+  isSelf: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View style={styles.group} testID="friend-profile-friends">
+      <View style={styles.groupHead}>
+        <Text style={styles.sectionLabel}>Friends</Text>
+        <Text style={styles.sectionLabel}>{friends.length}</Text>
+      </View>
+      {friends.length === 0 ? <Text tone="secondary">No friends to show.</Text> : null}
+      {(expanded ? friends : friends.slice(0, 5)).map((friend) => (
+        <Pressable
+          key={friend.userId}
+          accessibilityRole="button"
+          accessibilityLabel={`${friend.displayName?.trim() || "Someone"}${friend.userId === viewerId ? ", you" : ""}`}
+          accessibilityHint="View profile"
+          onPress={() => onOpen(friend.userId)}
+          testID={`profile-friend-${friend.userId}`}
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+            styles.row,
+            (pressed || hovered) && styles.rowHover,
+          ]}
+        >
+          <Avatar
+            name={friend.displayName}
+            imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
+          />
+          <Text numberOfLines={1} style={styles.friendName}>
+            {friend.displayName?.trim() || "Someone"}
+          </Text>
+          {friend.userId === viewerId ? (
+            <Text variant="caption" tone="secondary">
+              You
+            </Text>
+          ) : !isSelf && mutualIds.includes(friend.userId) ? (
+            <Text variant="caption" tone="secondary">
+              Mutual
+            </Text>
+          ) : null}
+          <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
+        </Pressable>
+      ))}
+      {friends.length > 5 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
+          onPress={() => setExpanded(!expanded)}
+          testID="friend-profile-friends-toggle"
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+            styles.row,
+            (pressed || hovered) && styles.rowHover,
+          ]}
+        >
+          <Text style={styles.addLabel}>
+            {expanded ? "Show fewer" : `Show all ${friends.length} friends`}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** A rare action as a ruled row: plain label, no chevron, nothing loud. */
 function QuietRow({
   label,
@@ -657,6 +745,7 @@ const styles = StyleSheet.create({
 
   group: { gap: tokens.space.xs },
   groupHead: { flexDirection: "row", justifyContent: "space-between" },
+  friendName: { flex: 1, minWidth: 0 },
   sectionLabel: { ...sectionLabelType(), color: tokens.text.secondary },
   row: {
     flexDirection: "row",

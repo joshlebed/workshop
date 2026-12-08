@@ -184,6 +184,10 @@ const friendProfileResponseSchema = z.object({
   relationship: z.enum(["self", "friends", "outbound", "inbound", "none"]),
   friendsSince: z.string().nullable(),
   mutualFriends: z.array(friendUserSchema),
+  friends: z
+    .array(friendUserSchema.extend({ avatarVersion: z.string().nullable() }))
+    .nullable()
+    .optional(),
   periodKey: z.string(),
   games: z.array(profileGameSchema).nullable(),
 });

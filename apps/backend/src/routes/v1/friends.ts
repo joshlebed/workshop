@@ -51,6 +51,7 @@ import { scoreCodeFields } from "../../lib/gameCodeService.js";
 import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { resolveGameShareLink } from "../../lib/gameShareLinks.js";
 import { anySharedGame, loadHeadToHead } from "../../lib/headToHead.js";
+import { avatarVersionSql } from "../../lib/images.js";
 import { isUniqueViolation } from "../../lib/pgErrors.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
@@ -750,21 +751,35 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
     }
   }
 
-  let mutualFriends: FriendUser[] = [];
-  if (targetId !== viewerId) {
-    const [mine, theirs] = await Promise.all([friendsOf(viewerId), friendsOf(targetId)]);
-    const theirSet = new Set(theirs);
-    const sharedIds = mine.filter((id) => theirSet.has(id));
-    if (sharedIds.length > 0) {
-      const rows = await db
-        .select({ id: users.id, displayName: users.displayName })
-        .from(users)
-        .where(inArray(users.id, sharedIds));
-      mutualFriends = rows
-        .map((u) => ({ userId: u.id, displayName: u.displayName }))
-        .sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""));
-    }
-  }
+  // Knowing someone through a mutual or a link lets you open their profile,
+  // not walk their entire network. Reuse the graph read for both lists.
+  const friendsVisible = relationship === "friends" || relationship === "self";
+  const [mine, theirs, blocked] = await Promise.all([
+    friendsOf(viewerId),
+    targetId === viewerId ? Promise.resolve(null) : friendsOf(targetId),
+    blockedIdsFor(viewerId),
+  ]);
+  const mineSet = new Set(mine);
+  const visibleIds = (theirs ?? mine).filter((id) => !blocked.has(id));
+  const nameIds = friendsVisible ? visibleIds : visibleIds.filter((id) => mineSet.has(id));
+  const people =
+    nameIds.length === 0
+      ? []
+      : await db
+          .select({
+            userId: users.id,
+            displayName: users.displayName,
+            avatarVersion: avatarVersionSql,
+          })
+          .from(users)
+          .where(inArray(users.id, nameIds))
+          .orderBy(asc(sql`lower(${users.displayName})`), asc(users.id));
+  const mutualFriends: FriendUser[] =
+    targetId === viewerId
+      ? []
+      : people
+          .filter((person) => mineSet.has(person.userId))
+          .map(({ userId, displayName }) => ({ userId, displayName }));
 
   if (relationship === "none" && mutualFriends.length === 0) {
     // A valid play link (`/g/:token`) or challenge link (`/c/:token`) for this
@@ -834,6 +849,7 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
     relationship,
     friendsSince,
     mutualFriends,
+    friends: friendsVisible ? people : null,
     periodKey,
     games: profileGames,
   };
