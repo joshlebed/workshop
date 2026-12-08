@@ -34,6 +34,8 @@ import { type GamesRoutes, GamesRuntimeProvider } from "../src/games/runtime";
 import { ViewDayProvider } from "../src/games/state/viewDay";
 import { useAppReleaseNudge } from "../src/hooks/useAppRelease";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
+import { useClearNotificationsOnForeground } from "../src/hooks/useNotificationClearing";
+import { usePokesV2 } from "../src/lib/pokesV2";
 import { isPublicRoute } from "../src/lib/publicRoutes";
 import { addResponseListener, notificationPath } from "../src/lib/pushNotifications";
 import { registerPushTokenIfGranted } from "../src/lib/pushRegistration";
@@ -173,10 +175,16 @@ function usePushNotifications(status: ReturnType<typeof useAuth>["status"]) {
   const router = useRouter();
   const { token, user, impersonation } = useAuth();
   const userId = user?.id ?? null;
+  const pokesV2 = usePokesV2();
   useEffect(() => {
     if (status !== "signed-in" || !token || !userId || impersonation) return;
     void registerPushTokenIfGranted(token, userId);
   }, [status, token, userId, impersonation]);
+  // Pokes v2: clear delivered pokes, reminders and finished challenges on every
+  // foreground (launch and notification taps included).
+  useClearNotificationsOnForeground(
+    pokesV2 && status === "signed-in" && !!token && impersonation === null,
+  );
   useEffect(() => {
     if (status !== "signed-in") return;
     return addResponseListener((url) => {

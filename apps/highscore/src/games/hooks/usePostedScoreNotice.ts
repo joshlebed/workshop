@@ -3,6 +3,9 @@ import { errorMessage } from "@workshop/api-client/api";
 import type { UpsertGameScoreResponse } from "@workshop/shared/games";
 import { useCallback } from "react";
 import { usePlayReminderOffer } from "../../components/PlayReminderPrompt";
+import { launchPromptShownThisSession, noteScorePosted } from "../../components/PokesLaunchPrompt";
+import { clearNotificationsAfterPost } from "../../hooks/useNotificationClearing";
+import { usePokesV2 } from "../../lib/pokesV2";
 import { useToast } from "../../theme";
 import { clearGameScore, upsertGameScore } from "../api/games";
 import { postedCheckNotice } from "../lib/postedCheck";
@@ -37,10 +40,15 @@ export function usePostedScoreNotice(): (input: PostedScoreInput) => void {
   // Every post surface lands here on success — the one place the daily-nudge
   // pre-prompt is offered (once per session; it decides whether to show).
   const offerReminder = usePlayReminderOffer();
+  const pokesV2 = usePokesV2();
 
   return useCallback(
     ({ result, gameId, periodKey, scoreRaw, today, posted }: PostedScoreInput) => {
-      offerReminder();
+      // One push ask per session: none after the pokes v2 launch prompt.
+      noteScorePosted();
+      if (!launchPromptShownThisSession()) offerReminder();
+      // Pokes v2: this game's poke and challenge notifications are done with.
+      if (pokesV2) clearNotificationsAfterPost(queryClient, { gameId, periodKey });
       const notice = postedCheckNotice(result.check, today);
       if (!notice) {
         showToast({ message: posted, tone: "success" });
@@ -89,6 +97,6 @@ export function usePostedScoreNotice(): (input: PostedScoreInput) => void {
         onAction: () => void onAction(),
       });
     },
-    [offerReminder, queryClient, showToast, token],
+    [offerReminder, pokesV2, queryClient, showToast, token],
   );
 }

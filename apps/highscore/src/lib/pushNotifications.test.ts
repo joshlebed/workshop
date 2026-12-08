@@ -36,6 +36,12 @@ function fakeModule(permission: { granted: boolean; status: string }) {
     getExpoPushTokenAsync: vi.fn(async () => ({ type: "expo", data: "ExponentPushToken[abc]" })),
     addNotificationResponseReceivedListener: vi.fn(() => ({ remove: vi.fn() })),
     getLastNotificationResponseAsync: vi.fn(async () => null),
+    getPresentedNotificationsAsync: vi.fn(async () => [
+      { request: { identifier: "a", content: { data: { kind: "nudge", gameId: "g1" } } } },
+      { request: { identifier: "b", content: { data: null } } },
+      { request: { content: { data: { kind: "nudge" } } } },
+    ]),
+    dismissNotificationAsync: vi.fn(async () => {}),
   } as unknown as Mod;
 }
 
@@ -64,6 +70,8 @@ describe("runtime gate", () => {
     expect(await push.requestPermissionAndToken()).toEqual({ status: "unsupported", token: null });
     expect(await push.getPushToken()).toBeNull();
     push.addResponseListener(() => {})();
+    expect(await push.getPresentedNotifications()).toEqual([]);
+    await push.dismissNotifications(["a"]);
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -104,6 +112,40 @@ describe("runtime gate", () => {
     );
     expect(await push.getPermissionStatus()).toBe("denied");
     expect(await push.getPushToken()).toBeNull();
+  });
+});
+
+describe("delivered notifications", () => {
+  it("lists presented notifications with their data, dropping ones without an id", async () => {
+    const push = createPushNotifications(
+      env("1.3.0", () => fakeModule({ granted: true, status: "granted" })),
+    );
+    expect(await push.getPresentedNotifications()).toEqual([
+      { id: "a", data: { kind: "nudge", gameId: "g1" } },
+      { id: "b", data: null },
+    ]);
+  });
+
+  it("dismisses each id and never throws, even when the module does", async () => {
+    const m = fakeModule({ granted: true, status: "granted" });
+    (m.dismissNotificationAsync as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (id: string) => {
+        if (id === "boom") throw new Error("sync throw");
+        return Promise.reject(new Error("async reject"));
+      },
+    );
+    const push = createPushNotifications(env("1.3.0", () => m));
+    await expect(push.dismissNotifications(["boom", "x"])).resolves.toBeUndefined();
+    expect(m.dismissNotificationAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns an empty list when listing fails", async () => {
+    const m = fakeModule({ granted: true, status: "granted" });
+    (m.getPresentedNotificationsAsync as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error("nope"),
+    );
+    const push = createPushNotifications(env("1.3.0", () => m));
+    expect(await push.getPresentedNotifications()).toEqual([]);
   });
 });
 
