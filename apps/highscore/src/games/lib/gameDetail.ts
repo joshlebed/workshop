@@ -162,20 +162,12 @@ export function catalogTeaser<T extends TeaserGame>(
     .map((g) => g.game);
 }
 
-/** The hero's one button: "Browse 35 games" once the catalog's size is known. */
-export function browseGamesLabel(catalogCount: number | null): string {
-  return catalogCount && catalogCount > 1 ? `Browse ${catalogCount} games` : "Browse games";
-}
-
 /**
- * The card's one button. The empty home's hero keeps "Browse 35 games"; the
- * card under 1–2 games is only icons and this button, "Add more games".
+ * The card's one button, and its only words: the empty home's hero is "Add
+ * some games", the card under 1–2 games "Add more games" (operator review).
  */
-export function addMoreGamesButtonLabel(
-  size: Exclude<AddMoreGamesSize, "row">,
-  catalogCount: number | null,
-): string {
-  return size === "hero" ? browseGamesLabel(catalogCount) : "Add more games";
+export function addMoreGamesButtonLabel(size: Exclude<AddMoreGamesSize, "row">): string {
+  return size === "hero" ? "Add some games" : "Add more games";
 }
 
 /** Which buttons the game detail's header shows, right of the title. */

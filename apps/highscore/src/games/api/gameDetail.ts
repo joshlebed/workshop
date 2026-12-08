@@ -10,6 +10,18 @@ import type {
 } from "@workshop/shared/challengeLinks";
 import type { GameDetailResponse } from "@workshop/shared/games";
 
+/**
+ * What a list row already knows about a game (inbox, profile rows): enough for
+ * the game detail to draw its header at once while the rest loads.
+ */
+export interface GamePreview {
+  title: string;
+  iconUrl: string | null;
+}
+
+/** Outside "games" on purpose: a broad invalidation must not drop it, and it has no fetch. */
+export const gamePreviewKey = (gameId: string) => ["game-preview", gameId] as const;
+
 export const gameDetailKeys = {
   detail: (gameId: string) => ["games", "detail", gameId] as const,
   challenge: (token: string) => ["games", "challenge-link", token] as const,

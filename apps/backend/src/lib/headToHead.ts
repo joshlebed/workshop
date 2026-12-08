@@ -9,11 +9,12 @@ import type {
   HeadToHeadOutcome,
   HeadToHeadRange,
 } from "@workshop/shared/friends";
-import { and, gte, inArray, lte } from "drizzle-orm";
+import { and, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { gameScores, games } from "../db/schema.js";
 import { gameShapeColumns, toGameShape } from "./gameShapes.js";
 import { rankEntries } from "./ranking.js";
+import { executeRows } from "./sql.js";
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -65,6 +66,31 @@ export function rangeStart(today: string, range: HeadToHeadRange): string | null
 function average(values: number[]): number | null {
   if (values.length === 0) return null;
   return values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+/**
+ * Whether the two have any game both posted to, on or before `today`: one
+ * boolean out of Postgres (an `EXISTS`, never the rows). Only asked when a
+ * bounded range came back empty; a non-empty range already answers it.
+ */
+export async function anySharedGame(
+  viewerId: string,
+  friendId: string,
+  today: string,
+): Promise<boolean> {
+  const [row] = await executeRows<{ shared: boolean }>(
+    getDb(),
+    sql`SELECT EXISTS (
+      SELECT 1 FROM game_scores a
+      WHERE a.user_id = ${viewerId}::uuid AND a.period_key <= ${today}
+        AND EXISTS (
+          SELECT 1 FROM game_scores b
+          WHERE b.game_id = a.game_id AND b.user_id = ${friendId}::uuid
+            AND b.period_key <= ${today}
+        )
+    ) AS shared`,
+  );
+  return row?.shared === true;
 }
 
 export async function loadHeadToHead(

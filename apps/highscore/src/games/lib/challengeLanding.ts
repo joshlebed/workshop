@@ -78,35 +78,27 @@ export function challengeHeadline(
 }
 
 /**
- * The landing's friend action, decided before any tap.
- * - `sent`: a request is already out — no button, "Request sent".
- * - `add` with `instant`: the tap makes them friends at once.
- * - `add` without: the tap sends a request; the note says so first.
+ * The landing's friend action, decided before any tap. No explanatory line:
+ * the button's words say it (operator review).
+ * - `sent`: a request is already out — no button, "Request sent" and nothing under it.
+ * - `add` with `instant`: the tap makes them friends at once ("Add {name}").
+ * - `add` without: the tap sends a request ("Send friend request").
  */
 export type ChallengeAddAction =
-  | { kind: "sent"; label: string; note: string }
-  | { kind: "add"; instant: boolean; label: string; note: string | null };
+  | { kind: "sent"; label: string }
+  | { kind: "add"; instant: boolean; label: string };
 
 export function challengeAddAction(
   preview: Pick<ChallengePreviewLike, "challenger" | "instant" | "viewer">,
 ): ChallengeAddAction {
   const name = challengerName(preview);
   if (preview.viewer?.requestPending) {
-    return {
-      kind: "sent",
-      label: "Request sent",
-      note: `You'll see each other's scores once ${name} accepts.`,
-    };
+    return { kind: "sent", label: "Request sent" };
   }
   if (preview.instant) {
-    return { kind: "add", instant: true, label: `Add ${name}`, note: null };
+    return { kind: "add", instant: true, label: `Add ${name}` };
   }
-  return {
-    kind: "add",
-    instant: false,
-    label: "Send friend request",
-    note: `This link no longer adds friends straight away. ${name} gets a friend request, and you'll see each other's scores once they accept.`,
-  };
+  return { kind: "add", instant: false, label: "Send friend request" };
 }
 
 /** What Add on a challenge landing did, from `POST /v1/challenge-links/:token/join`. */
@@ -200,18 +192,15 @@ export function signInContextLine(
   return `${challengerName(preview)} challenged you to ${preview.game.title}`;
 }
 
-/** The old-link request landing's copy (after the switch), before and after the tap. */
-export function oldLinkCopy(displayName: string | null) {
+/**
+ * The old-link request landing's result title (after the switch). Nothing
+ * under it: the title says it (operator review).
+ */
+export function oldLinkResultTitle(
+  displayName: string | null,
+  result: "requested" | "friends",
+): string {
+  if (result === "requested") return "Request sent";
   const name = displayName?.trim();
-  return {
-    note: `Adding sends ${name ?? "them"} a friend request. You'll see each other's scores once they accept.`,
-    requested: {
-      title: "Request sent",
-      body: `You'll see each other's scores once ${name ?? "they"} ${name ? "accepts" : "accept"}.`,
-    },
-    friends: {
-      title: name ? `You're friends with ${name}` : "You're friends now",
-      body: "You'll see each other's daily scores on the games you both play.",
-    },
-  };
+  return name ? `You're friends with ${name}` : "You're friends now";
 }

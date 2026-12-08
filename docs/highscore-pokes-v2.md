@@ -218,7 +218,10 @@ hands it to the system share sheet (native) or copies it (web).
   day, without the old score.
 - **Instant friendship, within limits (decided).** For 7 days after it is minted, and for its
   first 10 people, Add makes the friendship at once. After either limit, Add sends an ordinary
-  friend request, and the landing is the challenger's profile summary plus the game.
+  friend request, and the landing is the challenger's profile summary plus the game. The button
+  reads **Send friend request** and nothing explains it (changed in review). After any request
+  (the landing, the new-account screen, the pinned score, the old-link landings): **Request
+  sent** and nothing under it.
 - Every instant join tells the challenger: a push and an inbox row, which opens the person's
   profile (Remove friend is there).
 - A challenge link never adds the game by itself. The game detail has an Add button, and
@@ -285,8 +288,12 @@ profile, and from rows in the Add game list (the row opens it; the Add button st
   fewer than 3 games: a compact box with the row of bare game icons and one **Add more games**
   button, no title or body (changed in review); one quiet row from 3 on. It opens Add game
   (`/games/add`).
-- **No games.** The same card at full size with nothing above it. A player with no friends and
-  no games must have an obvious way into the catalog to start playing alone. The old
+- **Copy taste (changed in review, standing).** Where a new screen has a headline and a button,
+  an explanatory sentence that only restates them is dropped. Do not add explanatory copy.
+- **No games.** The same card at full size with nothing above it: the row of bare game icons
+  and one **Add some games** button, nothing else (changed in review: no title, line or hint).
+  A player with no friends and no games must have an obvious way into the catalog to start
+  playing alone. The old
   onboarding screen (invite button, friends' games) goes.
 - Home has no "people you may know" card. Friend suggestions are in the link flow's step 3
   and on the Friends screen.

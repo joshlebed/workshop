@@ -584,7 +584,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `wins + losses + ties` can be less than `sharedDays`. The client (`src/games/lib/headToHead.ts`,
   `screens/HeadToHead.tsx`) only sums and draws — plain views, no SVG — and never re-judges a
   score. The entry is the "Head to head" panel on a friend's profile (`FriendProfile.tsx`), which
-  shows the 30-day record from the same query the screen opens on. That profile is laid out
+  shows the 30-day record from the same query the screen opens on, and only when there is
+  something to compare in some range (`headToHeadPanelShown`: the 30-day games, else the
+  response's `anyShared`, one SQL `EXISTS` asked only when a bounded range came back empty;
+  hidden while loading). That profile is laid out
   like the You page: unboxed identity, ruled game rows, and remove / report / block as quiet
   rows at the bottom; keep it ruled, not boxed.
 

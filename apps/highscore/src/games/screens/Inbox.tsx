@@ -30,6 +30,7 @@ import {
   Text,
   tokens,
 } from "../../theme";
+import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { inboxCopy, inboxKindIcon, inboxRowLabel, inboxRowTarget } from "../lib/inbox";
 import { goBack } from "../lib/navigation";
@@ -77,11 +78,18 @@ export default function InboxScreen() {
 
   const onOpen = (item: InboxItem) => {
     const target = inboxRowTarget(item);
-    if (target.kind === "game") {
-      router.push(routes.game(target.gameId, target.periodKey) as Href);
-    } else {
+    if (target.kind === "profile") {
       openProfile(target.userId);
+      return;
     }
+    // The detail draws its header from this at once, before any read lands.
+    if ("game" in item) {
+      queryClient.setQueryData<GamePreview>(gamePreviewKey(item.game.id), {
+        title: item.game.title,
+        iconUrl: item.game.iconUrl,
+      });
+    }
+    router.push(routes.game(target.gameId, target.periodKey) as Href);
   };
 
   return (

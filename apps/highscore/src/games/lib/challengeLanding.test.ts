@@ -10,7 +10,7 @@ import {
   challengeLandingKind,
   friendsStepCopy,
   oldLinkAddOutcome,
-  oldLinkCopy,
+  oldLinkResultTitle,
   oldLinksSendRequests,
   profileSummaryLine,
   signInContextLine,
@@ -101,13 +101,14 @@ describe("challengeAddAction", () => {
       kind: "add",
       instant: true,
       label: "Add Sam",
-      note: null,
     });
   });
-  it("says the tap sends a request past the limits, before the tap", () => {
-    const action = challengeAddAction(preview({ instant: false }));
-    expect(action).toMatchObject({ kind: "add", instant: false, label: "Send friend request" });
-    expect(action.note).toContain("Sam gets a friend request");
+  it("says the tap sends a request past the limits, in the button alone", () => {
+    expect(challengeAddAction(preview({ instant: false }))).toEqual({
+      kind: "add",
+      instant: false,
+      label: "Send friend request",
+    });
   });
   it("shows Request sent when one is already out, whatever the limits", () => {
     for (const instant of [true, false]) {
@@ -116,7 +117,6 @@ describe("challengeAddAction", () => {
       ).toEqual({
         kind: "sent",
         label: "Request sent",
-        note: "You'll see each other's scores once Sam accepts.",
       });
     }
   });
@@ -189,20 +189,9 @@ describe("old links", () => {
     expect(oldLinkAddOutcome(true, { status: "pending", hasFriend: true })).toBe("requested");
     expect(oldLinkAddOutcome(true, { status: "accepted", hasFriend: true })).toBe("friends");
   });
-  it("say what happens next", () => {
-    expect(oldLinkCopy("Sam")).toEqual({
-      note: "Adding sends Sam a friend request. You'll see each other's scores once they accept.",
-      requested: {
-        title: "Request sent",
-        body: "You'll see each other's scores once Sam accepts.",
-      },
-      friends: {
-        title: "You're friends with Sam",
-        body: "You'll see each other's daily scores on the games you both play.",
-      },
-    });
-    expect(oldLinkCopy(null).requested.body).toBe(
-      "You'll see each other's scores once they accept.",
-    );
+  it("titles the result and says nothing under it", () => {
+    expect(oldLinkResultTitle("Sam", "requested")).toBe("Request sent");
+    expect(oldLinkResultTitle("Sam", "friends")).toBe("You're friends with Sam");
+    expect(oldLinkResultTitle(null, "friends")).toBe("You're friends now");
   });
 });

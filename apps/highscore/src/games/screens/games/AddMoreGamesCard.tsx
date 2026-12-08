@@ -1,9 +1,12 @@
 // "Add more games" (pokes v2, docs/highscore-pokes-v2.md → "Home"): the one
 // way from home into the catalog. Three sizes from `addMoreGamesSize`:
 //
-//   hero  — the whole empty home: what HighScore is for, and the way in.
+//   hero  — the whole empty home: the icons and one "Add some games" button.
 //   large — under the last card while the player has 1–2 games: the icons
-//           and one "Add more games" button, nothing else.
+//           and one "Add more games" button.
+//
+// No title, body or hint on either (operator review): the icons and the
+// button say it.
 //   row   — one quiet row from 3 games on.
 //
 // One action everywhere: open Add game. The icon strip is the catalog's most
@@ -89,29 +92,12 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
           <PixelIcon name="gamepad" size={hero ? 32 : 24} color={tokens.neon.pink} />
         )}
       </View>
-      {hero ? (
-        <View style={styles.copy}>
-          <Text variant="title">Pick your first game</Text>
-          <Text tone="secondary" style={styles.body}>
-            Choose a daily puzzle from the catalog, play it, and post your score. Your board for it
-            lives here.
-          </Text>
-        </View>
-      ) : null}
       <Button
-        label={addMoreGamesButtonLabel(
-          hero ? "hero" : "large",
-          catalogQuery.data ? catalog.length : null,
-        )}
+        label={addMoreGamesButtonLabel(hero ? "hero" : "large")}
         onPress={onPress}
         size={hero ? "lg" : "md"}
         testID={hero ? "games-add-more-hero-browse" : "games-add-more-browse"}
       />
-      {hero ? (
-        <Text variant="caption" tone="muted" style={styles.hint}>
-          Got a link to a game? Paste it there.
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -141,9 +127,6 @@ const styles = StyleSheet.create({
   strip: { flexDirection: "row", gap: tokens.space.sm, flexWrap: "wrap" },
   // Bare: the icon's own corners rounded like everything else, no frame.
   tile: { borderRadius: tokens.radius.sm },
-  copy: { gap: tokens.space.sm },
-  hint: { textAlign: "center", marginTop: -tokens.space.sm },
-  body: { lineHeight: 22 },
 });
 
 /**

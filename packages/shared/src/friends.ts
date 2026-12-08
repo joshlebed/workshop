@@ -179,4 +179,10 @@ export interface HeadToHeadResponse {
    * A game only one of them played is not a head-to-head and is left out.
    */
   games: HeadToHeadGame[];
+  /**
+   * Whether the two have any game both posted to, in any range (all time up
+   * to `to`): the profile hides its head-to-head panel when false. True
+   * whenever `games` is non-empty. Absent on older servers.
+   */
+  anyShared?: boolean;
 }

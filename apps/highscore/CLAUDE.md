@@ -79,7 +79,8 @@ list page); the token is stashed and `/sign-in` shows `SignInChallengeLine`
 straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the challenger; the
 link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
 non-friend gets Add / Go to {game} / View profile (`via` = the token); past the link's limits
-the button says "Send friend request" and the note says so before the tap. Add that formed the
+the button says "Send friend request", with no note (the button says it); after a request,
+"Request sent" with nothing under it, here, on the pinned score and on the old-link landings. Add that formed the
 friendship → `FriendsOfFriendStep` (the friend's friends, Request each; skipped when empty or
 failed) → the game. AuthGate lets `/c/*` mount signed out; its resolver adds `?new=1` for an
 account made within the hour, which is the landing's new-account form (Add, quiet Not now). Each
@@ -229,7 +230,9 @@ with `inboxUnread` from the home's own games query (so no extra request), then t
 headline with the muted time at its end, the kind's 16 icon from `inboxKindIcon`, caret); no
 sections, scores, labels or Remove. After the first read made for this visit
 (`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
-`inboxUnread: 0` into every cached games list so the badge clears without a refetch. The header
+`inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
+challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
+header on the tap and fills in when My Games / `GET /v1/games/:id` land. The header
 badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
 at the same height. The You page is `src/screens/YouPage.tsx`; its settings rows
 are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` hides
@@ -394,8 +397,8 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
 `SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
-"Add more games" button, one row from 3), the empty home (the same card as a hero with its own
-title, line and "Browse N games", replacing `GamesOnboarding` and its invite button), Add game opening on
+"Add more games" button, one row from 3), the empty home (the same card as a hero: icons and
+one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), Add game opening on
 the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested). Until the switch, everyone else keeps the old home, onboarding and rows.

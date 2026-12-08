@@ -186,6 +186,42 @@ describe("GET /v1/friends/users/:userId/head-to-head", () => {
     expect(highGame?.viewer.plays).toBe(5);
   });
 
+  it("says whether any game is shared in any range, for the profile's panel", async () => {
+    const read = async (asUser: string, target: string, q: string) =>
+      (await (await get(asUser, target, q)).json()) as HeadToHeadResponse;
+    // Recent shared games answer it.
+    expect((await read(me, friend, `?today=${TODAY}`)).anyShared).toBe(true);
+    // Only an older shared game: 30 days are empty, all time is not.
+    const older = await read(me, friend, "?today=2026-03-01");
+    expect(older.games).toEqual([]);
+    expect(older.anyShared).toBe(true);
+    // Before anything was shared, in any range.
+    expect((await read(me, friend, "?today=2026-01-04&range=7")).anyShared).toBe(false);
+
+    // A new friend who plays only a game I never posted to.
+    const newbie = "00000000-0000-4000-8000-000000000024";
+    const lone = "00000000-0000-4000-8000-0000000000a4";
+    await sql(
+      `INSERT INTO users (id, email, display_name) VALUES ($1, 'h2h-new@example.com', 'New')`,
+      [newbie],
+    );
+    await sql(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [me, newbie]);
+    await sql(
+      `INSERT INTO games (id, normalized_url, url, title) VALUES ($1, 'lone.example', 'https://lone.example', 'Lone')`,
+      [lone],
+    );
+    await score(lone, newbie, "2026-06-30", 3);
+    for (const range of ["7", "30", "all"]) {
+      const body = await read(me, newbie, `?today=${TODAY}&range=${range}`);
+      expect(body.games).toEqual([]);
+      expect(body.anyShared).toBe(false);
+    }
+    // A shared game dated after the viewer's today does not count yet.
+    await score(lone, me, "2026-07-01", 4);
+    expect((await read(me, newbie, `?today=${TODAY}`)).anyShared).toBe(false);
+    expect((await read(me, newbie, "?today=2026-07-01")).anyShared).toBe(true);
+  });
+
   it("404s for non-friends, yourself and a blocked pair; 400s a bad range", async () => {
     expect((await get(me, stranger)).status).toBe(404);
     expect((await get(stranger, me)).status).toBe(404);

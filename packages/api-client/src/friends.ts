@@ -302,6 +302,7 @@ const headToHeadResponseSchema = z.object({
       ),
     }),
   ),
+  anyShared: z.boolean().optional(),
 });
 
 /**

@@ -13,7 +13,11 @@ import { Avatar, Button, Card, Text, tokens } from "../../theme";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../hooks/useOpenProfile";
-import { oldLinkAddOutcome, oldLinkCopy, oldLinksSendRequests } from "../lib/challengeLanding";
+import {
+  oldLinkAddOutcome,
+  oldLinkResultTitle,
+  oldLinksSendRequests,
+} from "../lib/challengeLanding";
 import { OTHER_LINK_STASH_KEYS, PENDING_FRIEND_INVITE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
 import { LinkMessage } from "./challengeLink/parts";
@@ -173,11 +177,9 @@ export default function AcceptFriendInvite() {
   }
 
   if (result) {
-    const copy = oldLinkCopy(previewQuery.data?.inviter.displayName ?? null)[result];
     return (
       <LinkMessage
-        title={copy.title}
-        body={copy.body}
+        title={oldLinkResultTitle(previewQuery.data?.inviter.displayName ?? null, result)}
         actionLabel="Go home"
         onAction={() => router.replace(routes.root as Href)}
         testID={`friend-accept-${result}`}

@@ -7,7 +7,6 @@ import {
   addMoreGamesButtonLabel,
   addMoreGamesSize,
   alsoPlayLine,
-  browseGamesLabel,
   catalogTeaser,
   challengeBannerText,
   challengeDay,
@@ -209,21 +208,10 @@ describe("addGameFriendsOnly", () => {
   });
 });
 
-describe("browseGamesLabel", () => {
-  it("counts the catalog once it is known", () => {
-    expect(browseGamesLabel(35)).toBe("Browse 35 games");
-    expect(browseGamesLabel(null)).toBe("Browse games");
-    expect(browseGamesLabel(0)).toBe("Browse games");
-    expect(browseGamesLabel(1)).toBe("Browse games");
-  });
-});
-
 describe("addMoreGamesButtonLabel", () => {
-  it("keeps the hero's count and calls the small card's button Add more games", () => {
-    expect(addMoreGamesButtonLabel("hero", 35)).toBe("Browse 35 games");
-    expect(addMoreGamesButtonLabel("hero", null)).toBe("Browse games");
-    expect(addMoreGamesButtonLabel("large", 35)).toBe("Add more games");
-    expect(addMoreGamesButtonLabel("large", null)).toBe("Add more games");
+  it("is the card's only words: Add some games when empty, Add more games after", () => {
+    expect(addMoreGamesButtonLabel("hero")).toBe("Add some games");
+    expect(addMoreGamesButtonLabel("large")).toBe("Add more games");
   });
 });
 

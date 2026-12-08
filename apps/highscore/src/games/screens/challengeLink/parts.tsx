@@ -29,7 +29,8 @@ export function LinkMessage({
   testID,
 }: {
   title: string;
-  body: string;
+  /** Optional: most dead ends need only the title (operator review). */
+  body?: string;
   actionLabel: string;
   onAction: () => void;
   /** An optional quieter second action (e.g. "Try again" next to "Go home"). */
@@ -42,9 +43,11 @@ export function LinkMessage({
         <Text variant="title" accessibilityRole="header">
           {title}
         </Text>
-        <Text tone="secondary" testID={`${testID}-body`}>
-          {body}
-        </Text>
+        {body ? (
+          <Text tone="secondary" testID={`${testID}-body`}>
+            {body}
+          </Text>
+        ) : null}
         <Button label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
         {secondary ? (
           <Button

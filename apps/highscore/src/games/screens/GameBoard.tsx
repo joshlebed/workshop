@@ -41,6 +41,7 @@ import {
   tokens,
   useToast,
 } from "../../theme";
+import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
 import {
   clearGameScore,
   fetchGameLeaderboard,
@@ -436,6 +437,53 @@ export default function GameBoard() {
     return (
       <Screen style={styles.center}>
         <EmptyState title="Missing game id" />
+      </Screen>
+    );
+  }
+
+  // Still loading the game itself (My Games on a cold start, or a game
+  // outside it): draw the header at once from what the tapped row knew (the
+  // inbox seeds `gamePreviewKey`), so the screen changes on the tap and the
+  // board fills in after.
+  const loadingPreview = gameId
+    ? queryClient.getQueryData<GamePreview>(gamePreviewKey(gameId))
+    : undefined;
+  const loadingGame =
+    myGamesQuery.isPending || (!myGame && !extras.detailGame && extras.detailLoading);
+  if (loadingGame && loadingPreview) {
+    return (
+      <Screen testID="game-board-loading">
+        <View style={styles.headerNav}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={() => goBack(routes.home)}
+            testID="game-board-back"
+            hitSlop={10}
+            style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+          >
+            <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
+          </Pressable>
+          {loadingPreview.iconUrl ? (
+            <Image
+              source={{ uri: loadingPreview.iconUrl }}
+              style={styles.titleBadge}
+              accessibilityIgnoresInvertColors
+            />
+          ) : (
+            <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
+              <Text style={styles.titleBadgeGlyph}>🎮</Text>
+            </View>
+          )}
+          <View style={styles.titleText}>
+            <Text variant="game" numberOfLines={1} style={styles.titleLabel}>
+              {loadingPreview.title}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.center}>
+          <ActivityIndicator color={tokens.accent.default} />
+        </View>
       </Screen>
     );
   }

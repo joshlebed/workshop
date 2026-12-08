@@ -6,7 +6,7 @@ import { removeItem, setItem } from "@workshop/api-client/storage";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet } from "react-native";
+import { ActivityIndicator } from "react-native";
 import { Button, Text, tokens, useToast } from "../../../theme";
 import {
   type ChallengeLinkLanding,
@@ -344,15 +344,6 @@ function StrangerLanding({
           Request sent
         </Text>
       ) : null}
-      {action.note ? (
-        <Text tone="secondary" style={styles.note} testID="challenge-add-note">
-          {action.note}
-        </Text>
-      ) : null}
     </CenteredPage>
   );
 }
-
-const styles = StyleSheet.create({
-  note: { lineHeight: 21 },
-});
