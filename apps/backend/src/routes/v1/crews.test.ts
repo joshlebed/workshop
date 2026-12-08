@@ -205,6 +205,14 @@ describe("POST /v1/crews/:token/join", () => {
     ]);
   });
 
+  it("records the activation milestones a new friendship earns", async () => {
+    const rows = await sql<{ key: string }>(
+      `SELECT key FROM user_milestones WHERE user_id = $1 ORDER BY key`,
+      [cat],
+    );
+    expect(rows.map((r) => r.key)).toEqual(["first_friend", "second_friend"]);
+  });
+
   it("consumes a pending directed request the crew satisfied", async () => {
     const pending = await sql(
       `SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2`,

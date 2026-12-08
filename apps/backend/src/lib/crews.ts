@@ -288,7 +288,7 @@ export async function joinCrew(userId: string, token: string): Promise<JoinCrewR
         blockedSkipped += 1;
         continue;
       }
-      if (await addFriendship(userId, otherId)) friendshipsFormed += 1;
+      if (await addFriendship(userId, otherId, userId)) friendshipsFormed += 1;
     }
     const befriended = others.filter((id) => !blocked.has(id));
     if (befriended.length > 0) {
