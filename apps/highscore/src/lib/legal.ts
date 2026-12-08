@@ -11,7 +11,7 @@ export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURICompon
 export const PRIVACY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("HighScore privacy request")}`;
 
 /** Last time the privacy page's substance changed. Bump on every edit. */
-export const PRIVACY_EFFECTIVE_DATE = "December 6, 2026";
+export const PRIVACY_EFFECTIVE_DATE = "December 8, 2026";
 
 /** Last time the terms page's substance changed. Bump on every edit. */
 export const TERMS_EFFECTIVE_DATE = "September 15, 2026";
@@ -61,19 +61,21 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     bullets: [
       "Account identifiers — your email address, display name, user ID, and an optional profile picture.",
       "Game scores and submissions — the results you post, the game and day they belong to, the text you pasted to create them, and any note you add to one. Posting a score uploads it to HighScore's server and shows it, with your name and photo, to the friends you've added — that's the whole point of the leaderboard, and the sign-in screen says so before you start.",
-      "Friend relationships and invites — who you're connected to, plus pending requests and the invite links you create.",
-      "Reactions, pokes and share links — the reactions you leave on scores, the pokes you send friends (who, which game, which day), and the short links minted when you share.",
+      "Friend relationships and invites — who you're connected to, who asked whom and whether you connected through a link, plus pending requests and the invite links you create.",
+      "Reactions, pokes, challenges and share links — the reactions you leave on scores, the pokes and challenges you send friends (who, which game, which day, and whether the notification was delivered), and the short links minted when you share.",
+      "Your inbox — a poke or challenge a friend sends you is stored and listed in your inbox for 7 days whether or not you have notifications on, and the time you last opened the inbox is stored so new items can be marked.",
+      "Challenge links — a challenge link you share shows your display name, profile picture, the game and your score for that day to anyone who has the link. For 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them. After that it sends you a friend request instead. HighScore records who joined through each link.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
       "Feedback — what you write in the Feedback box and any images you attach (stored without their location and other metadata), with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform.",
       "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs.",
-      "Reminder settings — only if you allow notifications: your device's push token and time zone, and whether and at what hour you want the daily play reminder. Signing out removes that device's token.",
+      "Notification settings — only if you allow notifications: your device's push token and time zone, whether and at what hour you want the daily play reminder, and whether you want poke and challenge notifications (you can turn those off in Notifications). Signing out removes that device's token.",
     ],
   },
   {
     heading: "How it's used",
     body: [
       "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback, including attached images, is read by the developer and may be passed to the AI coding tools used to build HighScore.",
-      "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. Removing or blocking a friend stops them seeing your scores immediately.",
+      "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. The one exception is a challenge link you choose to share, which shows that game's score for that day to whoever has the link. Removing or blocking a friend stops them seeing your scores immediately.",
       "There is no other use. Your data isn't mined for profiling or shared to make a product better for someone else.",
     ],
   },
@@ -95,7 +97,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, friend connections, invites, blocks, feedback and share links are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
+      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],

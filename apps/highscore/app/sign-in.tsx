@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { AppleSignInButton } from "../src/components/AppleSignInButton";
 import { AppStoreBadge } from "../src/components/AppStoreBadge";
 import { Wordmark } from "../src/components/Wordmark";
+import { SignInChallengeLine } from "../src/games/screens/challengeLink/SignInChallengeLine";
 import { useAuth } from "../src/hooks/useAuth";
 import { PRIVACY_ROUTE, TERMS_ROUTE } from "../src/lib/publicRoutes";
 import { Button, Text, tokens, uiType } from "../src/theme";
@@ -71,6 +72,9 @@ export default function SignIn() {
         <Wordmark size="lg" />
         <Text tone="secondary">Compete in daily games</Text>
       </View>
+
+      {/* A challenge link brought them here: keep its line, with a way back. */}
+      <SignInChallengeLine />
 
       <View style={styles.actions}>
         {/* Apple's own button artwork (Guideline 4) — see AppleSignInButton. */}

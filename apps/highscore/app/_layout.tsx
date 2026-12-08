@@ -25,8 +25,10 @@ import { UpdateRequiredScreen } from "../src/components/UpdateRequiredScreen";
 import { FeedbackProvider } from "../src/feedback/FeedbackProvider";
 import { gameRoute } from "../src/games/lib/gameRoute";
 import {
+  PENDING_CHALLENGE_LINK_TOKEN_KEY,
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
+  pendingLinkRoute,
 } from "../src/games/lib/inviteStash";
 import { type GamesRoutes, GamesRuntimeProvider } from "../src/games/runtime";
 import { ViewDayProvider } from "../src/games/state/viewDay";
@@ -184,7 +186,8 @@ function usePushNotifications(status: ReturnType<typeof useAuth>["status"]) {
 }
 
 function AuthGate() {
-  const { status, refresh } = useAuth();
+  const { status, refresh, user } = useAuth();
+  const userCreatedAt = user?.createdAt ?? null;
   const shareIntentPending = useShareIntentRedirect(status);
   usePushNotifications(status);
   // Widen to `string[]` so index access typechecks without the typed-routes
@@ -209,11 +212,15 @@ function AuthGate() {
     const onOnboarding = first === "onboarding";
     const onFriendAccept = first === "friends" && segments[1] === "accept";
     const onGameShare = first === "g";
+    // Challenge links (`/c/:token`) show a public preview to someone with no account.
+    const onChallenge = first === "c";
 
     if (status !== "signed-in") postSignInResolvedRef.current = false;
 
     if (status === "signed-out") {
-      if (!onSignIn && !onFriendAccept && !onGameShare) router.replace("/sign-in");
+      if (!onSignIn && !onFriendAccept && !onGameShare && !onChallenge) {
+        router.replace("/sign-in");
+      }
       return;
     }
     if (status === "needs-display-name") {
@@ -226,19 +233,19 @@ function AuthGate() {
     // (same commit, declared first). Don't race it with a home redirect.
     if (shareIntentPending) return;
     void (async () => {
-      const friendToken = await getItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => null);
-      if (friendToken) {
-        router.replace(`/friends/accept/${encodeURIComponent(friendToken)}` as Href);
-        return;
-      }
-      const gameToken = await getItem(PENDING_GAME_SHARE_TOKEN_KEY).catch(() => null);
-      if (gameToken) {
-        router.replace(`/g/${encodeURIComponent(gameToken)}` as Href);
-        return;
-      }
-      router.replace("/");
+      const read = (key: string) => getItem(key).catch(() => null);
+      const [friendInvite, challenge, gameShare] = await Promise.all([
+        read(PENDING_FRIEND_INVITE_TOKEN_KEY),
+        read(PENDING_CHALLENGE_LINK_TOKEN_KEY),
+        read(PENDING_GAME_SHARE_TOKEN_KEY),
+      ]);
+      const route = pendingLinkRoute(
+        { friendInvite, challenge, gameShare },
+        { createdAt: userCreatedAt, now: Date.now() },
+      );
+      router.replace(route as Href);
     })();
-  }, [status, segments, router, onPublicRoute, shareIntentPending]);
+  }, [status, segments, router, onPublicRoute, shareIntentPending, userCreatedAt]);
 
   // Operator-set minimum version (admin dashboard only): below it, nothing but
   // the store. Checked before the auth interstitials — the release read is
@@ -296,6 +303,7 @@ function AuthGate() {
         <Stack.Screen name="friends/[userId]/versus" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="friends/accept/[token]" />
         <Stack.Screen name="g/[token]" />
+        <Stack.Screen name="c/[token]" />
         <Stack.Screen name="share/index" />
         <Stack.Screen name="share/pick-game" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />

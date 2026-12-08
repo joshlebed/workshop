@@ -81,7 +81,9 @@ describe("privacy page copy", () => {
     expect(privacyText).toContain(
       "the screen you sent it from (and the game and day on a game board), and your app version and platform",
     );
-    expect(privacyText).toContain("blocks, feedback and share links are removed");
+    expect(privacyText).toContain(
+      "blocks, feedback and share links (challenge links included) are removed",
+    );
     // Images: lib/feedbackImages.ts strips metadata before storing, and the
     // account-deletion route deletes the files.
     expect(privacyText).toContain(
@@ -144,6 +146,36 @@ describe("terms page copy (App Store Review Guideline 1.2)", () => {
     for (const phrase of ["report", "block", "filter", "within 24 hours", "ejected"]) {
       expect(termsText).toContain(phrase);
     }
+  });
+});
+
+describe("privacy page — pokes v2 (challenges, the inbox, challenge links)", () => {
+  it("says the inbox keeps what friends send, notifications or not", () => {
+    // `game_nudges` rows are written whether or not a push went out
+    // (lib/nudges.ts); the inbox reads INBOX_DAYS of them (lib/inbox.ts).
+    expect(privacyText).toContain(
+      "a poke or challenge a friend sends you is stored and listed in your inbox for 7 days whether or not you have notifications on",
+    );
+    // `inbox.opened` user flag.
+    expect(privacyText).toContain("the time you last opened the inbox is stored");
+    expect(privacyText).toContain("whether the notification was delivered");
+  });
+
+  it("says what a challenge link shows, and what it lets people do", () => {
+    // GET /v1/challenge-links/:token is public: name, picture, game, the day's score.
+    expect(privacyText).toContain(
+      "shows your display name, profile picture, the game and your score for that day to anyone who has the link",
+    );
+    // CHALLENGE_LINK_INSTANT_DAYS / CHALLENGE_LINK_INSTANT_USES, then a request.
+    expect(privacyText).toContain(
+      "for 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them",
+    );
+    expect(privacyText).toContain("after that it sends you a friend request instead");
+    expect(privacyText).toContain("the one exception is a challenge link you choose to share");
+  });
+
+  it("says poke and challenge notifications can be turned off", () => {
+    expect(privacyText).toContain("you can turn those off in notifications");
   });
 });
 

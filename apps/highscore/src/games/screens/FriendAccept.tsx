@@ -4,6 +4,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { acceptFriendRequest, fetchFriendRequestPreview } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
+import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -12,9 +13,12 @@ import { Avatar, Button, Card, Text, tokens } from "../../theme";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../hooks/useOpenProfile";
-import { PENDING_FRIEND_INVITE_TOKEN_KEY } from "../lib/inviteStash";
+import { oldLinkAddOutcome, oldLinkCopy, oldLinksSendRequests } from "../lib/challengeLanding";
+import { OTHER_LINK_STASH_KEYS, PENDING_FRIEND_INVITE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
+import { LinkMessage } from "./challengeLink/parts";
 import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
+import { RequestLanding } from "./friendAccept/RequestLanding";
 
 /**
  * Deep-link landing for a friend invite (`/friends/accept/:token`, minted by
@@ -34,6 +38,10 @@ import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPic
  *      clear the stash, refresh the friend + games caches, and show the
  *      post-accept picker of the new friend's games (G3) — so a brand-new user
  *      leaves onboarding with a populated home.
+ *
+ * Once `POKES_V2_PUBLIC` is on (docs/highscore-pokes-v2.md → "Links already
+ * sent") the invite no longer forms a friendship: step 3 is the inviter's
+ * request landing, and Add sends a request ("Request sent", no further steps).
  */
 export default function AcceptFriendInvite() {
   const params = useLocalSearchParams<{ token?: string }>();
@@ -50,12 +58,15 @@ export default function AcceptFriendInvite() {
     userId: string;
     displayName: string | null;
   } | null>(null);
+  const [result, setResult] = useState<"requested" | "friends" | null>(null);
 
   // Stash on mount so a redirect through /sign-in can recover the token. Gated
   // on the flag so a stale link can never strand a prod (flag-off) user.
   useEffect(() => {
     if (!inviteToken) return;
     setItem(PENDING_FRIEND_INVITE_TOKEN_KEY, inviteToken).catch(() => {});
+    // The link opened last wins over a challenge link opened before it.
+    for (const key of OTHER_LINK_STASH_KEYS.oldLink) removeItem(key).catch(() => {});
   }, [inviteToken]);
 
   // Signed-out → send through sign-in. AuthGate bounces back here once signed
@@ -69,7 +80,8 @@ export default function AcceptFriendInvite() {
   const previewQuery = useQuery({
     queryKey: queryKeys.friends.requestPreview(inviteToken ?? ""),
     queryFn: () => fetchFriendRequestPreview(inviteToken ?? "", authToken),
-    enabled: !!inviteToken && status === "signed-in" && !acceptedFriend && !showAppPrompt,
+    enabled:
+      !!inviteToken && status === "signed-in" && !acceptedFriend && !result && !showAppPrompt,
   });
 
   const acceptMutation = useMutation({
@@ -82,6 +94,16 @@ export default function AcceptFriendInvite() {
         // Friendship gates score visibility — refresh the social board.
         queryClient.invalidateQueries({ queryKey: ["games"] }),
       ]);
+      if (oldLinksSendRequests(POKES_V2_PUBLIC)) {
+        // After the switch the server sends a request (`pending`), unless they
+        // had already asked, which forms the friendship (`accepted`).
+        const outcome = oldLinkAddOutcome(POKES_V2_PUBLIC, {
+          status: data.status ?? "accepted",
+          hasFriend: true,
+        });
+        setResult(outcome === "friends" ? "friends" : "requested");
+        return;
+      }
       // Hand off to the post-accept picker instead of bouncing to /friends.
       setAcceptedFriend(data.friend);
     },
@@ -150,6 +172,19 @@ export default function AcceptFriendInvite() {
     );
   }
 
+  if (result) {
+    const copy = oldLinkCopy(previewQuery.data?.inviter.displayName ?? null)[result];
+    return (
+      <LinkMessage
+        title={copy.title}
+        body={copy.body}
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        testID={`friend-accept-${result}`}
+      />
+    );
+  }
+
   // Accepted — pick which of the new friend's games to add (skippable).
   if (acceptedFriend) {
     return (
@@ -208,6 +243,23 @@ export default function AcceptFriendInvite() {
           />
         </Card>
       </Centered>
+    );
+  }
+
+  if (oldLinksSendRequests(POKES_V2_PUBLIC)) {
+    return (
+      <RequestLanding
+        person={preview.inviter}
+        title={`${inviterName} wants to be friends`}
+        profileToken={inviteToken}
+        onAdd={() => acceptMutation.mutate()}
+        adding={acceptMutation.isPending}
+        onDecline={() => {
+          removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
+          router.replace(routes.root as Href);
+        }}
+        testIDPrefix="friend-accept"
+      />
     );
   }
 
