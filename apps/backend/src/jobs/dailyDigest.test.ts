@@ -39,6 +39,9 @@ const base: DailyDigest = {
   letterboxdConnected: 0,
   feedbackReceived: 0,
   feedbackUntriaged: 0,
+  crewsCreated: 1,
+  crewJoins: 2,
+  crewFriendships: 3,
 };
 
 describe("buildDailyDigestMessage", () => {
@@ -50,6 +53,7 @@ describe("buildDailyDigestMessage", () => {
         "**Never scored:** 25 of 56 signups in the last 30 days (45%)",
         "**HighScore:** 18 active (7-day avg 16.4) · 142 scores",
         "**Activity:** 12 games added · 3 friendships · 2 first scores · 1 first friend after signup",
+        "**Crews:** 1 created · 2 joins · 3 friendships from joins",
         "**Lists:** 1 new",
       ].join("\n"),
     );
@@ -70,6 +74,9 @@ describe("buildDailyDigestMessage", () => {
       firstScores: 0,
       firstFriends: 0,
       listsCreated: 0,
+      crewsCreated: 0,
+      crewJoins: 0,
+      crewFriendships: 0,
     });
     expect(quiet).toContain("**Never scored:** 0 of 0 signups in the last 30 days");
     expect(quiet).not.toContain("NaN");
@@ -166,6 +173,16 @@ describe("daily digest job", () => {
        ($3, 'workshop', 'planned', 'workshop', $4, $4)`,
       [id(3), id(4), id(5), IN_WINDOW],
     );
+    const crew = await client.query<{ id: string }>(
+      `INSERT INTO crews (name, created_by, token, created_at) VALUES ('C', $1, 'digestcrew', $2)
+       RETURNING id`,
+      [id(1), IN_WINDOW],
+    );
+    await client.query(
+      `INSERT INTO crew_members (crew_id, user_id, joined_at, friendships_formed) VALUES
+       ($1, $2, $4, 0), ($1, $3, $4, 1)`,
+      [crew.rows[0]?.id, id(1), id(4), IN_WINDOW],
+    );
   }, 60_000);
 
   it("counts the previous Eastern day and nothing outside it", async () => {
@@ -188,6 +205,9 @@ describe("daily digest job", () => {
       letterboxdConnected: 1,
       feedbackReceived: 2,
       feedbackUntriaged: 2,
+      crewsCreated: 1,
+      crewJoins: 1, // the creator's own row is not a join
+      crewFriendships: 1,
     });
   });
 

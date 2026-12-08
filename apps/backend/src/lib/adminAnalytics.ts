@@ -35,6 +35,7 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import {
   activityEvents,
+  crewMembers,
   feedback,
   friendships,
   gameNudges,
@@ -249,6 +250,13 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
         .from(feedback)
         .where(eq(feedback.client, "highscore"))
         .groupBy(feedback.userId, utcDayOf(feedback.createdAt)),
+    );
+    // Creating or joining a crew (the creator's own row counts as creating).
+    push(
+      await db
+        .select({ userId: crewMembers.userId, day: utcDayOf(crewMembers.joinedAt) })
+        .from(crewMembers)
+        .groupBy(crewMembers.userId, utcDayOf(crewMembers.joinedAt)),
     );
   } else {
     push(
