@@ -5,7 +5,8 @@
 //             operator action (alarms, watched errors, reports, feedback),
 //             plus new signups and account deletions.
 //   usage     #highscore-usage: product activity the operator watches
-//             (sign-ins, friend requests, pokes, challenge links, the digest).
+//             (sign-ins, friend requests, pokes, challenge links, each user's
+//             first friend / game / score, the digest).
 //   workshop  #workshop-admin: everything from the Workshop app.
 //
 // A message from a request the Workshop client made goes to `workshop`
@@ -50,6 +51,8 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
   challenge_link_minted: "usage",
   challenge_link_opened: "usage",
   push_prompt: "usage",
+  // A user's first friend, first game, first score (once each per user).
+  milestone: "usage",
 
   // Workshop only.
   ownership_transferred: "workshop",

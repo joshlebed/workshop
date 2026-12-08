@@ -23,7 +23,7 @@ export async function addToMyGames(
     .onConflictDoNothing()
     .returning();
   if (inserted) {
-    await recordGameMilestones(userId, db);
+    await recordGameMilestones(userId, gameId, db);
     return { position: inserted.position, addedAt: inserted.addedAt, created: true };
   }
 

@@ -16,8 +16,9 @@ import type { MilestoneKey } from "@workshop/shared/constants";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { logger } from "./logger.js";
+import { notifyMilestone } from "./opsNotifications.js";
 import { requestOriginColumns } from "./requestContext.js";
-import type { DbClient } from "./sql.js";
+import { type DbClient, executeRows } from "./sql.js";
 
 /**
  * Entry context stored on the row. `by_self` is false when another person's
@@ -38,11 +39,17 @@ function contextSql(userAlias: string, bySelf: boolean) {
   )`;
 }
 
-async function safely(what: string, userId: string, run: () => Promise<unknown>) {
+/** Runs one insert; returns the keys it newly recorded (none on a failure). */
+async function safely(
+  what: string,
+  userId: string,
+  run: () => Promise<{ key: string }[]>,
+): Promise<string[]> {
   try {
-    await run();
+    return (await run()).map((row) => row.key);
   } catch (error) {
     logger.warn("milestone write failed", { what, userId, error });
+    return [];
   }
 }
 
@@ -51,10 +58,12 @@ export async function recordMilestones(
   userId: string,
   keys: readonly MilestoneKey[],
   db: DbClient = getDb(),
-): Promise<void> {
-  if (keys.length === 0) return;
-  await safely(keys.join(","), userId, () =>
-    db.execute(sql`
+): Promise<string[]> {
+  if (keys.length === 0) return [];
+  return safely(keys.join(","), userId, () =>
+    executeRows<{ key: string }>(
+      db,
+      sql`
       INSERT INTO user_milestones (user_id, key, reached_at, context)
       SELECT u.id, k.key, now(), ${contextSql("u", true)}
       FROM users u
@@ -64,13 +73,16 @@ export async function recordMilestones(
       )}]::text[]) AS k(key)
       WHERE u.id = ${userId}
       ON CONFLICT DO NOTHING
-    `),
+      RETURNING key
+    `,
+    ),
   );
 }
 
 /**
  * After a new friendship: first / second friend for both people, from the
- * edges they have now. `actorId` is whoever's request formed the edge.
+ * edges they have now. `actorId` is whoever's request formed the edge. A
+ * newly reached first friend pings #highscore-usage (`notifyMilestone`).
  */
 export async function recordFriendMilestones(
   a: string,
@@ -78,9 +90,14 @@ export async function recordFriendMilestones(
   actorId: string | null,
   db: DbClient = getDb(),
 ): Promise<void> {
-  for (const userId of [a, b]) {
-    await safely("friends", userId, () =>
-      db.execute(sql`
+  for (const [userId, friendId] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const reached = await safely("friends", userId, () =>
+      executeRows<{ key: string }>(
+        db,
+        sql`
         INSERT INTO user_milestones (user_id, key, reached_at, context)
         SELECT u.id, k.key, now(), ${contextSql("u", userId === actorId)}
         FROM users u
@@ -91,15 +108,29 @@ export async function recordFriendMilestones(
         CROSS JOIN (VALUES ('first_friend', 1), ('second_friend', 2)) AS k(key, threshold)
         WHERE u.id = ${userId} AND c.n >= k.threshold
         ON CONFLICT DO NOTHING
-      `),
+        RETURNING key
+      `,
+      ),
     );
+    if (reached.includes("first_friend")) {
+      await notifyMilestone(userId, "first_friend", { friendId });
+    }
   }
 }
 
-/** After a game is newly added to My Games: first / third game, from the games they have now. */
-export async function recordGameMilestones(userId: string, db: DbClient = getDb()): Promise<void> {
-  await safely("games", userId, () =>
-    db.execute(sql`
+/**
+ * After `gameId` is newly added to My Games: first / third game, from the
+ * games they have now. A newly reached first game pings #highscore-usage.
+ */
+export async function recordGameMilestones(
+  userId: string,
+  gameId: string,
+  db: DbClient = getDb(),
+): Promise<void> {
+  const reached = await safely("games", userId, () =>
+    executeRows<{ key: string }>(
+      db,
+      sql`
       INSERT INTO user_milestones (user_id, key, reached_at, context)
       SELECT u.id, k.key, now(), ${contextSql("u", true)}
       FROM users u
@@ -107,21 +138,29 @@ export async function recordGameMilestones(userId: string, db: DbClient = getDb(
       CROSS JOIN (VALUES ('first_game', 1), ('third_game', 3)) AS k(key, threshold)
       WHERE u.id = ${userId} AND c.n >= k.threshold
       ON CONFLICT DO NOTHING
-    `),
+      RETURNING key
+    `,
+    ),
   );
+  if (reached.includes("first_game")) await notifyMilestone(userId, "first_game", { gameId });
 }
 
-/** After a score post (both write paths): first score, and first share-sheet score. */
+/**
+ * After a score post on `gameId` (both write paths): first score, and first
+ * share-sheet score. A newly reached first score pings #highscore-usage.
+ */
 export async function recordScoreMilestones(
   userId: string,
+  gameId: string,
   entrySource: string | null | undefined,
   db: DbClient = getDb(),
 ): Promise<void> {
-  await recordMilestones(
+  const reached = await recordMilestones(
     userId,
     entrySource === "share_extension"
       ? ["first_score", "first_share_extension_score"]
       : ["first_score"],
     db,
   );
+  if (reached.includes("first_score")) await notifyMilestone(userId, "first_score", { gameId });
 }

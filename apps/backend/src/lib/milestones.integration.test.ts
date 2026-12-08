@@ -16,6 +16,18 @@ vi.mock("../db/client.js", () => ({
   getDb: () => testDb,
 }));
 
+// Operator pings, captured instead of posted.
+const pings = vi.hoisted(() => [] as { content: string; kind: string | undefined }[]);
+vi.mock("./discord.js", () => ({
+  notifyDiscord: async (content: string, opts: { kind?: string } = {}) => {
+    pings.push({ content, kind: opts.kind });
+    return true;
+  },
+}));
+function takePings(): string[] {
+  return pings.splice(0).map((p) => `${p.kind}: ${p.content}`);
+}
+
 // Imported after the DB mock.
 import { meRoutes } from "../routes/v1/me.js";
 import { pushPromptSchema, telemetryRoutes } from "../routes/v1/telemetry.js";
@@ -53,6 +65,7 @@ beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
+  process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/admin";
   resetConfigForTesting();
   const pglite = new PGlite();
   testDb = drizzle(pglite);
@@ -72,8 +85,14 @@ beforeAll(async () => {
 
 describe("friend milestones", () => {
   it("records first and second friend for both people, with the actor's client", async () => {
+    takePings();
     await runWithRequestClientContext(ios, () => addFriendship(bob, ann, ann, REQ(ann)));
     expect((await milestonesOf(ann)).map((m) => m.key)).toEqual(["first_friend"]);
+    // Each side's first friend pings once, naming the other.
+    expect(takePings()).toEqual([
+      "milestone: 🌱 first friend — Bob and Ann · 10d after signing up",
+      "milestone: 🌱 first friend — Ann and Bob · 3d after signing up",
+    ]);
     const [annFirst] = await milestonesOf(ann);
     expect(annFirst?.context).toMatchObject({
       signup_source: "friend_invite",
@@ -96,12 +115,19 @@ describe("friend milestones", () => {
     const before = await milestonesOf(ann);
     expect(await addFriendship(cat, ann, cat, REQ(cat))).toBe(false);
     expect(await milestonesOf(ann)).toEqual(before);
+    // Ann's second friend is not announced; Cat's first friend is.
+    expect(takePings()).toEqual([
+      "milestone: 🌱 first friend — Cat and Ann · 10d after signing up",
+    ]);
   });
 });
 
 describe("game milestones", () => {
   it("records first game on the first add and third game on the third", async () => {
-    const games = await rows<{ id: string }>(`SELECT id FROM games ORDER BY id LIMIT 3`);
+    const games = await rows<{ id: string; title: string }>(
+      `SELECT id, title FROM games ORDER BY id LIMIT 3`,
+    );
+    takePings();
     const keys = async () =>
       (await milestonesOf(ann)).map((m) => m.key).filter((k) => k.includes("game"));
     await addToMyGames(ann, games[0]?.id ?? "");
@@ -111,15 +137,26 @@ describe("game milestones", () => {
     expect(await keys()).toEqual(["first_game"]);
     await addToMyGames(ann, games[2]?.id ?? "");
     expect(await keys()).toEqual(["first_game", "third_game"]);
+    expect(takePings()).toEqual([
+      `milestone: 🌱 first game — Ann added "${games[0]?.title}" · 3d after signing up`,
+    ]);
   });
 
   it("records first score (and the share-sheet one only for a share-sheet post)", async () => {
-    await recordScoreMilestones(ann, "paste");
+    const [game] = await rows<{ id: string; title: string }>(
+      `SELECT id, title FROM games ORDER BY id LIMIT 1`,
+    );
+    takePings();
+    await recordScoreMilestones(ann, game?.id ?? "", "paste");
     const keys = async () => (await milestonesOf(ann)).map((m) => m.key);
     expect(await keys()).toContain("first_score");
     expect(await keys()).not.toContain("first_share_extension_score");
-    await recordScoreMilestones(ann, "share_extension");
+    await recordScoreMilestones(ann, game?.id ?? "", "share_extension");
     expect(await keys()).toContain("first_share_extension_score");
+    // One ping for the first score; the later share-sheet post adds none.
+    expect(takePings()).toEqual([
+      `milestone: 🌱 first score — Ann posted "${game?.title}" · 3d after signing up`,
+    ]);
   });
 });
 
