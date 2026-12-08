@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// #workshop-admin from the command line, as the Niteshift bot.
+// The operator's Discord channels from the command line, as the Niteshift bot.
+// `--channel <name or id>` picks one (highscore-alerts, highscore-usage);
+// without it, #workshop-admin.
 //
-//   node scripts/discord.mjs read [--limit 20] [--json]   recent messages, oldest first
-//   node scripts/discord.mjs post [--thread <id> | --reply-to <id>] "text" (or stdin)
+//   node scripts/discord.mjs read [--channel <c>] [--limit 20] [--json]   recent messages, oldest first
+//   node scripts/discord.mjs post [--channel <c>] [--thread <id> | --reply-to <id>] "text" (or stdin)
 //   node scripts/discord.mjs setup --token-file <path> --channel <id> [--allow <userId,…>]
 //       one-time: derive app id / public key / guild, write SSM bot_config
 //   node scripts/discord.mjs register [--api-url <url>]
@@ -84,12 +86,26 @@ async function discord(token, path, { method = "GET", body } = {}) {
 
 const nameOf = (a) => a.global_name || a.username;
 
+// `--channel` takes a channel id or a name in the bot's server
+// (`highscore-alerts`, `#highscore-usage`); absent = #workshop-admin.
+async function resolveChannel(config, wanted) {
+  if (!wanted) return config.channelId;
+  if (/^\d+$/.test(wanted)) return wanted;
+  const name = wanted.replace(/^#/, "");
+  const channels = await discord(config.botToken, `/guilds/${config.guildId}/channels`);
+  const match = channels.find((c) => c.name === name);
+  if (!match) throw new Error(`no channel named #${name} that the bot can see`);
+  return match.id;
+}
+
 async function read(args) {
   const limit = Math.min(Number(arg(args, "--limit") ?? 20), 100);
   const json = flag(args, "--json");
+  const wanted = arg(args, "--channel");
   const config = loadConfig();
+  const channelId = await resolveChannel(config, wanted);
   const messages = (
-    await discord(config.botToken, `/channels/${config.channelId}/messages?limit=${limit}`)
+    await discord(config.botToken, `/channels/${channelId}/messages?limit=${limit}`)
   ).reverse();
   if (json) {
     console.log(JSON.stringify(messages, null, 2));
@@ -123,12 +139,13 @@ async function readStdin() {
 async function post(args) {
   const replyTo = arg(args, "--reply-to");
   const thread = arg(args, "--thread");
+  const wanted = arg(args, "--channel");
   const text = (args.join(" ") || (await readStdin())).trim();
   if (!text) throw new Error("nothing to post");
   const config = loadConfig();
   // A task thread's id is its starter message's id; post there when given.
   const inThread = thread && thread !== "none";
-  const channel = inThread ? thread : config.channelId;
+  const channel = inThread ? thread : await resolveChannel(config, wanted);
   const sent = await discord(config.botToken, `/channels/${channel}/messages`, {
     method: "POST",
     body: {

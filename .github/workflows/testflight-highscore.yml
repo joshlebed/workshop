@@ -408,12 +408,14 @@ jobs:
   # Wake the operator when a TestFlight run fails. Native iOS builds happen
   # ~5×/month on personal-project cadence, so a silent red run is easy to
   # miss — and we just spent 2 days in that state with the share extension
-  # build broken. Ping `#workshop-admin` via Discord webhook with the run
+  # build broken. Ping `#highscore-alerts` via Discord webhook with the run
   # URL and a self-help hint pointing at `pnpm setup:asc-key`. The
   # notification fires on `failure` only; a `skipped` build (fingerprint
   # unchanged, no native diff) is not a problem and stays silent.
   #
-  # Webhook URL lives in `DISCORD_NOTIFY_WEBHOOK_URL` GH Actions secret.
+  # Webhook URL lives in the `DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL` GH Actions
+  # secret; without it the ping goes to `DISCORD_NOTIFY_WEBHOOK_URL`
+  # (#workshop-admin).
   # Missing secret degrades to a CI warning rather than a hard failure —
   # the notification is best-effort, the underlying build status is the
   # source of truth.
@@ -442,7 +444,7 @@ jobs:
       - name: Post to Discord
         if: steps.repeat.outputs.repeat != 'true' || needs.fingerprint.outputs.is_canary == 'true'
         env:
-          WEBHOOK: ${{ secrets.DISCORD_NOTIFY_WEBHOOK_URL }}
+          WEBHOOK: ${{ secrets.DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL || secrets.DISCORD_NOTIFY_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}

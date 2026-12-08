@@ -206,7 +206,7 @@ describe("managed auth routes", () => {
     expect(rejected.status).toBe(401);
   });
 
-  it("re-issues a lost rotation response, and pings ops only on a real replay", async () => {
+  it("re-issues a lost rotation response, and revokes the session on a real replay", async () => {
     process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/webhooks/1/abc";
     resetConfigForTesting();
     try {
@@ -258,12 +258,8 @@ describe("managed auth routes", () => {
         body: JSON.stringify({ refreshToken: upgraded.refreshToken }),
       });
       expect(replayRes.status).toBe(401);
-      expect(notifyDiscord).toHaveBeenCalledWith(
-        expect.stringContaining(
-          "🚩 refresh replay — Other User's device session was revoked from ios",
-        ),
-        { kind: "refresh_replay_revoked" },
-      );
+      // A replay is a log line the daily digest counts (lib/logWatch.ts), not a ping.
+      expect(notifyDiscord).not.toHaveBeenCalled();
 
       // The session is gone for the legitimate holder too.
       const afterRes = await authRoutes.request("/refresh", {

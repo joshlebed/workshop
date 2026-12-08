@@ -40,6 +40,34 @@ describe("notifyDiscord", () => {
     });
   });
 
+  it("posts each kind to its channel's webhook", async () => {
+    process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/admin";
+    process.env.DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL = "https://discord.example/alerts";
+    process.env.DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL = "https://discord.example/usage";
+    const fetcher = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
+    const opts = { fetcher: fetcher as unknown as typeof fetch };
+    await notifyDiscord("a", { ...opts, kind: "nudge" });
+    await notifyDiscord("b", { ...opts, kind: "content_report" });
+    await notifyDiscord("c", { ...opts, kind: "source_webhook" });
+    await runWithRequestClientContext(
+      { client: "workshop", platform: "web", appVersion: "1.0.0" },
+      () => notifyDiscord("d", { ...opts, kind: "signup" }),
+    );
+    expect(fetcher.mock.calls.map((call) => call[0])).toEqual([
+      "https://discord.example/usage",
+      "https://discord.example/alerts",
+      "https://discord.example/admin",
+      "https://discord.example/admin",
+    ]);
+  });
+
+  it("uses the original webhook for a channel that has none", async () => {
+    process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/admin";
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await notifyDiscord("a", { fetcher: fetcher as unknown as typeof fetch, kind: "signup" });
+    expect(fetcher.mock.calls[0]![0]).toBe("https://discord.example/admin");
+  });
+
   it("retries once on a 429 rate-limit, then gives up", async () => {
     process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/webhooks/1/abc";
     const fetcher = vi

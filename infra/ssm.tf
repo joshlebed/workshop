@@ -211,6 +211,39 @@ resource "aws_ssm_parameter" "discord_notify_webhook_url" {
   }
 }
 
+# Webhooks for the two HighScore channels (apps/backend/src/lib/discordChannels.ts).
+# Created by hand with `aws ssm put-parameter` (SSM refuses an empty value), then
+# adopted here. Rotate with `put-parameter --overwrite`.
+resource "aws_ssm_parameter" "discord_highscore_alerts_webhook_url" {
+  name  = "/${local.prefix}/discord/highscore_alerts_webhook_url"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+import {
+  to = aws_ssm_parameter.discord_highscore_alerts_webhook_url
+  id = "/workshop-prod/discord/highscore_alerts_webhook_url"
+}
+
+resource "aws_ssm_parameter" "discord_highscore_usage_webhook_url" {
+  name  = "/${local.prefix}/discord/highscore_usage_webhook_url"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+import {
+  to = aws_ssm_parameter.discord_highscore_usage_webhook_url
+  id = "/workshop-prod/discord/highscore_usage_webhook_url"
+}
+
 # Discord bot for #workshop-admin (slash command / @mention → Niteshift task).
 # One JSON blob; shape in apps/backend/src/lib/discordBot.ts. Written by
 # `node scripts/discord.mjs setup`, never by Terraform (no var, no default):

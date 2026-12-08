@@ -13,6 +13,7 @@ import { friendRequests } from "../db/schema.js";
 import { sendFriendAcceptedPush, sendFriendRequestPush } from "./friendRequestPush.js";
 import { addFriendship, friendshipEdge } from "./friends.js";
 import { logger } from "./logger.js";
+import { notifyFriendRequestSent } from "./opsNotifications.js";
 import type { DbClient } from "./sql.js";
 
 /**
@@ -107,7 +108,8 @@ export async function sendDirectedRequest(
   // swallows its own failures.
   if (inserted[0]) {
     logger.info("friend request sent", { userId: senderId, targetId });
-    await sendFriendRequestPush(senderId, targetId);
+    const pushed = await sendFriendRequestPush(senderId, targetId);
+    await notifyFriendRequestSent(senderId, targetId, pushed);
     return { status: "pending", requestedAt: inserted[0].createdAt };
   }
   const [row] = await db

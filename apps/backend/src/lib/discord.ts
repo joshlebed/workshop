@@ -1,6 +1,8 @@
 // Discord webhook notifier for operator-facing events (signups, safety, jobs).
-// Posts to a single channel webhook configured via DISCORD_NOTIFY_WEBHOOK_URL.
-// The webhook URL is itself the secret — there's no separate auth header — so
+// Posts to one of three channel webhooks, chosen from the message's `kind`
+// (lib/discordChannels.ts): #highscore-alerts, #highscore-usage, or
+// #workshop-admin (DISCORD_NOTIFY_WEBHOOK_URL, also the fallback).
+// A webhook URL is itself the secret — there's no separate auth header — so
 // we keep it in SSM SecureString and read it from the Lambda env at runtime.
 //
 // We await the POST (rather than fire-and-forget) because Lambda freezes the
@@ -20,8 +22,9 @@
 // callers can sprinkle `await notifyDiscord(...)` without guards.
 
 import { getConfig } from "./config.js";
+import { channelForKind, webhookUrlForChannel } from "./discordChannels.js";
 import { logger } from "./logger.js";
-import { describeRequestClient } from "./requestContext.js";
+import { describeRequestClient, getRequestClientContext } from "./requestContext.js";
 
 const TIMEOUT_MS = 1500;
 // One retry, but only when the first attempt provably did NOT post: a 429 /
@@ -82,10 +85,11 @@ function isNotSentError(error: unknown): boolean {
 /** Resolves true when Discord accepted the message. Never throws. */
 export async function notifyDiscord(content: string, opts: NotifyOptions = {}): Promise<boolean> {
   const { kind = "generic", fetcher = fetch, withClient = true } = opts;
-  const url = getConfig().discordNotifyWebhookUrl;
+  const channel = channelForKind(kind, getRequestClientContext()?.client ?? null);
+  const url = webhookUrlForChannel(channel, getConfig());
   if (!url) {
     // Expected in local dev; a real clue in prod (webhook env unset/cleared).
-    logger.info("discord notify skipped: webhook not configured", { kind });
+    logger.info("discord notify skipped: webhook not configured", { kind, channel });
     return false;
   }
   const message = withClient ? withClientSuffix(content) : content;
@@ -102,13 +106,14 @@ export async function notifyDiscord(content: string, opts: NotifyOptions = {}): 
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (res.ok) {
-        logger.info("discord notify sent", { kind, status: res.status, attempt });
+        logger.info("discord notify sent", { kind, channel, status: res.status, attempt });
         return true;
       }
       const body = await res.text().catch(() => "");
       const retryable = isRetryableStatus(res.status) && attempt < MAX_ATTEMPTS;
       logger.warn("discord notify non-2xx", {
         kind,
+        channel,
         status: res.status,
         body,
         attempt,
@@ -117,7 +122,7 @@ export async function notifyDiscord(content: string, opts: NotifyOptions = {}): 
       if (!retryable) return false;
     } catch (error) {
       const willRetry = isNotSentError(error) && attempt < MAX_ATTEMPTS;
-      logger.warn("discord notify threw", { kind, error, attempt, willRetry });
+      logger.warn("discord notify threw", { kind, channel, error, attempt, willRetry });
       if (!willRetry) return false;
     }
     await sleep(RETRY_BACKOFF_MS);

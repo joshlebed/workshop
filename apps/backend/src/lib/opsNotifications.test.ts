@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildChallengeLinkMintedNotification,
+  buildChallengeLinkOpenedNotification,
   buildContentReportNotification,
   buildDirectionChangedNotification,
   buildFeedbackBuildNotification,
   buildFeedbackNotification,
+  buildFriendRequestNotification,
+  buildNudgeNotification,
   buildOwnershipTransferredNotification,
   buildParserTaughtNotification,
-  buildRefreshReplayRevokedNotification,
+  buildPushPromptNotification,
   buildScoreSpecTaughtNotification,
   buildSessionsRevokedNotification,
   buildSourceWebhookNotification,
@@ -129,17 +133,6 @@ describe("ops notification builders", () => {
     });
   });
 
-  it("builds the refresh-replay notification", () => {
-    expect(buildRefreshReplayRevokedNotification("Josh", "ios")).toEqual({
-      content:
-        "🚩 refresh replay — Josh's device session was revoked from ios (an already-rotated refresh token was presented again); they'll be asked to sign in",
-      kind: "refresh_replay_revoked",
-    });
-    expect(buildRefreshReplayRevokedNotification("Josh", null).content).toContain(
-      "was revoked (an already-rotated",
-    );
-  });
-
   it("sessions revoked", () => {
     expect(buildSessionsRevokedNotification("Josh")).toEqual({
       content: "🔒 all sessions signed out — Josh signed out of every device",
@@ -208,6 +201,52 @@ describe("teach v2 notifications", () => {
       kind: "direction_changed",
       content:
         '↕️ score direction changed — Josh set "Krillion" to lower is better (was higher is better)',
+    });
+  });
+});
+
+describe("usage and refused-input notifications", () => {
+  it("names both sides of a friend request", () => {
+    expect(buildFriendRequestNotification("Ana", "Ben", true)).toEqual({
+      content: "🤝 friend request — Ana asked Ben (push sent)",
+      kind: "friend_request",
+    });
+  });
+
+  it("tells a poke from a challenge and says whether a push went out", () => {
+    expect(
+      buildNudgeNotification("Ana", "Ben", { kind: "poke", gameTitle: "Wordle", pushed: true }),
+    ).toEqual({ content: '👉 poke — Ana → Ben on "Wordle" (push sent)', kind: "nudge" });
+    expect(
+      buildNudgeNotification("Ana", "Ben", {
+        kind: "challenge",
+        gameTitle: "Wordle",
+        pushed: false,
+      }).content,
+    ).toBe('⚔️ challenge — Ana → Ben on "Wordle" (inbox only)');
+  });
+
+  it("describes a challenge link made and opened", () => {
+    expect(buildChallengeLinkMintedNotification("Ana", "Wordle")).toEqual({
+      content: '🔗 challenge link made — Ana for "Wordle"',
+      kind: "challenge_link_minted",
+    });
+    expect(buildChallengeLinkOpenedNotification("Ana", "Wordle", null).content).toBe(
+      `👀 challenge link opened — Ana's "Wordle" link, by someone signed out`,
+    );
+    expect(
+      buildChallengeLinkOpenedNotification("Ana", "Wordle", { label: "Ben", relation: "stranger" }),
+    ).toEqual({
+      content: `👀 challenge link opened — Ana's "Wordle" link, by Ben (not a friend yet)`,
+      kind: "challenge_link_opened",
+    });
+  });
+
+  it("puts a push prompt step in words", () => {
+    expect(buildPushPromptNotification("Ana", "declined", "post_score")).toEqual({
+      content:
+        "🔔 push prompt — Ana said not now to the notification prompt (asked by: post_score)",
+      kind: "push_prompt",
     });
   });
 });

@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { callerIp } from "../lib/clientIp.js";
+import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
 import {
   requestClientContextFromHeaders,
@@ -88,5 +89,9 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       referer: truncate(c.req.header("referer"), MAX_URL),
       user_agent: truncate(userAgent, MAX_UA),
     });
+    // Watched failures this request logged and swallowed (lib/logAlerts.ts),
+    // sent before Lambda freezes the container. Inside the client context so
+    // a Workshop request's alert goes to the Workshop channel.
+    await runWithRequestClientContext(clientContext, () => flushLogAlerts());
   }
 };
