@@ -56,8 +56,11 @@ export const PUSH_PROMPT_STAGES = [
   "os_denied",
 ] as const;
 export type PushPromptStage = (typeof PUSH_PROMPT_STAGES)[number];
-/** What asked: the post-score pre-prompt, a poke tap, or the Notifications screen. */
-export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings"] as const;
+/**
+ * What asked: the post-score pre-prompt, a poke tap, the Notifications screen,
+ * or the one-time pokes v2 launch prompt.
+ */
+export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "launch"] as const;
 export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
 
 // Which surface a game-score write arrived from at PUT /v1/games/:id/scores
@@ -74,6 +77,7 @@ export type GameScoreEntrySource = (typeof GAME_SCORE_ENTRY_SOURCES)[number];
 export const SIGNUP_SOURCES = [
   "friend_invite",
   "play_link",
+  "challenge_link",
   "list_invite",
   "web_referral",
   "none",
@@ -99,7 +103,28 @@ export const USER_FLAG_KEYS = {
   // walkthrough finished. Server-side so a reinstall/second device never
   // re-blasts a user who already dealt with it.
   shareSheetAnnouncement: "games.share-sheet-announcement",
+  /** When the account last opened HighScore's inbox (`{ at }`): rows newer than it are unread. */
+  inboxOpened: "inbox.opened",
+  /**
+   * HighScore's one-time pokes v2 launch prompt was dealt with:
+   * `{ choice: "turn_on" | "not_now" | "seen" | "skipped", at }`.
+   */
+  pokesLaunchPrompt: "push.pokes-launch-prompt",
 } as const;
+
+// Pokes v2 (challenges, the inbox, challenge links, the new home header):
+// docs/highscore-pokes-v2.md. Everything a viewer sees of it is
+// admin-only until this is true; the server rules listed under "The gate" in
+// that doc flip with it. One PR changes it, at the top of the stack.
+export const POKES_V2_PUBLIC = false;
+/** Pokes and challenges a player may send per day, combined, once v2 is on for them. */
+export const POKES_V2_DAILY_LIMIT = 15;
+/** A challenge link makes friendships at once for this many days after it is minted… */
+export const CHALLENGE_LINK_INSTANT_DAYS = 7;
+/** …and for this many people, whichever runs out first. After that, Add is a request. */
+export const CHALLENGE_LINK_INSTANT_USES = 10;
+/** How far back the inbox shows received pokes, challenges and friend news. */
+export const INBOX_DAYS = 7;
 
 // Operator-set "update from the App Store" nudge (`client_releases`, read by
 // `GET /v1/client/release`, written ONLY by the operator through

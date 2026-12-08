@@ -225,6 +225,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   post_score: "After a score (pre-prompt)",
   poke: "Poke tap",
   settings: "Notifications screen",
+  launch: "Pokes launch prompt",
 };
 
 /**

@@ -1,0 +1,371 @@
+# HighScore pokes v2: challenges, inbox, challenge links
+
+Status: in build (2026-12-08). Owner: @joshlebed. Delete this file in the PR that turns the
+gate on for everyone, after moving anything still true into `CLAUDE.md`.
+
+This is the agreed spec for one stack of PRs. It was settled with the operator question by
+question; where it says **decided**, do not reopen it. Where a detail is not covered, choose
+the smallest thing consistent with the rest and say so in your PR.
+
+## What ships
+
+1. A **challenge**: ask a friend who has not played a game today (or does not have it) to play it.
+2. The **challenge menu**, opened by a poke button that replaces Play on a home card once you
+   have posted, and that also sits on the game detail.
+3. **Poke hands** on friend rows on the home cards as well as the game detail.
+4. An **inbox** for pokes and challenges, in the home header where the copy button was.
+5. Friend requests and the friend count on a redesigned **You page**; the friends icon leaves
+   the header.
+6. A **challenge link** (`/c/:token`), one per game per day, with four landings.
+7. **Game detail for a game you do not have**, with an Add button.
+8. An **"Add more games" card** on home, and a new empty home.
+9. A **launch prompt** for push, notification clearing, and a setting for poke pushes.
+
+Not in this work: pooled pokes, a Premium waitlist, an app icon badge, a new binary.
+
+## Words
+
+- **Poke**: sent to a friend who already posted that game that day. "Come and see the board."
+- **Challenge**: sent to a friend who has not posted that game that day, whether or not they
+  have the game. "Go and play it." The server decides which one a send is.
+- **Challenge link**: the shareable `/c/:token` URL. Reaches people who are not friends or not
+  on HighScore.
+- Code, tables and routes keep `nudge` for in-app pokes and challenges (`game_nudges.kind`).
+  Players never see the word nudge.
+
+## The gate
+
+`POKES_V2_PUBLIC` (`@workshop/shared/constants`) is `false` until the last PR in the stack.
+Until then v2 is on for admins only. Two helpers, with exactly this content, so that parallel
+branches that each add the file merge cleanly:
+
+`apps/backend/src/lib/pokesV2.ts`
+
+```ts
+import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
+import { isAdminUser } from "./admin.js";
+
+/**
+ * Pokes v2 is admin-only until `POKES_V2_PUBLIC` is flipped
+ * (docs/highscore-pokes-v2.md, "The gate").
+ */
+export function pokesV2Enabled(user: { email: string | null }): boolean {
+  return POKES_V2_PUBLIC || isAdminUser(user);
+}
+```
+
+`apps/highscore/src/lib/pokesV2.ts`
+
+```ts
+import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
+import { useAuth } from "../hooks/useAuth";
+
+/**
+ * Pokes v2 is admin-only until `POKES_V2_PUBLIC` is flipped
+ * (docs/highscore-pokes-v2.md, "The gate"). An impersonated account is
+ * the account, so an admin impersonating a player sees what that player sees.
+ */
+export function usePokesV2(): boolean {
+  const { user } = useAuth();
+  return POKES_V2_PUBLIC || !!user?.isAdmin;
+}
+```
+
+If `isAdminUser`'s parameter type does not accept `{ email: string | null }`, adapt the
+signature, and say so in your report so the other branch matches.
+
+What is gated how:
+
+| Thing                                                                                                                                                                                                                        | Rule until the switch                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New home header, inbox, You page redesign, poke hands on home, the poke button and challenge menu, "Add more games" card, new empty home, launch prompt, notification clearing, poke-push setting, removal of invite-link UI | Shown only when `usePokesV2()` is true. The old UI stays for everyone else, untouched.                                                             |
+| Sending a challenge, sending to a friend with no push, the 15-a-day allowance, minting a challenge link                                                                                                                      | Server allows only when `pokesV2Enabled(sender)`. Others keep today's rules (5 a day, both played, both have push).                                |
+| `/c/:token` landings, the new-account flow behind them, game detail for a game you do not have                                                                                                                               | **Not gated by the viewer.** A link an admin mints must work for whoever opens it, including a brand-new account.                                  |
+| Recording a nudge when the push fails, `kind`, `pushed`, inbox reads                                                                                                                                                         | Always on. Harmless for old clients.                                                                                                               |
+| Old links (`/g/:token`, `/friends/accept/:token`) stop making friendships at once                                                                                                                                            | Server flips on `POKES_V2_PUBLIC` only, for everyone at the same moment. Until then they behave as today.                                          |
+| Old JS in the wild (an app that has not reloaded since the OTA)                                                                                                                                                              | Every existing endpoint keeps accepting today's request shapes and returning today's fields. New fields are optional on the client (web persists). |
+
+## Decisions
+
+### Pokes and challenges
+
+- **Decided.** One allowance: 15 a day per sender, pokes and challenges combined
+  (`POKES_V2_DAILY_LIMIT`), counted per `period_key` as today. Admins stay unlimited.
+- **Decided.** Once per friend per game per day, for either kind. Friends only. Blocks apply.
+  Only a current day (`isNudgeablePeriod`).
+- **Decided.** The sender must have posted that game that day, for either kind.
+- **Decided.** The sender must have push on (a `push_tokens` row). Web can never send.
+- **Decided.** The recipient needs nothing. No device, or `pokes_enabled = false`, or Expo
+  refusing the push: the row is still written (`pushed = false`) and shows in their inbox. The
+  allowance is spent. The old `unreachable` and `push_failed` refusals are gone for v2 senders.
+- **Decided.** A poke goes from a row hand. A challenge goes from the challenge menu.
+- **Decided.** Out of pokes: the toast "You're out of pokes for today". Nothing about paying.
+
+Push copy (title / body). `data.kind` is on every push so the client can clear them by kind.
+
+| Push             | Title                                         | Body                                                                                          | `data`                                                                                 |
+| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Poke             | `{name} poked you in {game}`                  | `Tap to see the leaderboard`                                                                  | `kind: "nudge"`, `userId`, `gameId`, `periodKey`, `url` to the game detail for the day |
+| Challenge        | `{name} challenged you to {game}`             | `{name} got {score}. Can you beat it?` (no readable score: `{name} played today. Your turn.`) | `kind: "challenge"`, same fields                                                       |
+| Friend request   | unchanged                                     | unchanged                                                                                     | `kind: "friend_request"`, `userId`, and now `url: "highscore:///profile"`              |
+| Request accepted | `{name} accepted your friend request`         | `See what they play`                                                                          | `kind: "friend_accepted"`, `userId`, `url` to their profile                            |
+| Joined by link   | `{name} joined through your {game} challenge` | `You're friends now`                                                                          | `kind: "link_joined"`, `userId`, `gameId`, `url` to their profile                      |
+| Play reminder    | unchanged                                     | unchanged                                                                                     | add `kind: "reminder"`                                                                 |
+
+`{score}` goes through `formatScoreValue`. Names fall back to "A friend".
+
+### The challenge menu
+
+A sheet. Title: the game's name. A **link icon at the top right** mints the challenge link and
+hands it to the system share sheet (native) or copies it (web).
+
+- It lists only friends who have **not** posted this game today. Friends who have are on the
+  leaderboard and are poked from their rows.
+- Two sections: friends who have the game in My Games, then friends who do not.
+- Each section is sorted by how many days they posted **this game** in the last 30, then by
+  how many days they posted **any game** in the last 30, then by name.
+- The second section shows 20 people, then "Show all".
+- **A tap sends at once.** The row flips to "Sent" and the sheet stays open, so several can be
+  tapped. No confirm, no undo.
+- The footer says how many are left today.
+- A friend with no push is listed like anyone else. After the send, the toast says
+  `{name} will see it next time they open HighScore`. Otherwise `You challenged {name}`.
+- Nobody to list: say so in one line, and point at the link icon.
+
+### Where the buttons are
+
+- **Home card.** Before you post today: Play, as today. After you post: the **poke button**
+  takes Play's place and opens the challenge menu. Play again is on the game detail only. On a
+  past day neither shows, as today.
+- **Home rows.** Each friend's row on a home card gets a poke hand at the far right, after the
+  score. One tap pokes. States as on the board today: available, sent (lit), spent.
+- **Game detail.** Play is always there. Before you post: a **link icon** that shares the
+  challenge link without a score ("Play {game} with me"). After you post: the poke button,
+  which opens the challenge menu (the link icon is inside it). Row hands move to the right of
+  the score box.
+- **Sizes.** Row hands are smaller than the other icons (16) with a full-size tap target
+  (at least 44pt, by `hitSlop`). The poke button on a card or in the game detail header is the
+  same size as the other icons there.
+- **A sender with no push taps a hand or a menu row.** A HighScore sheet first: "Pokes go
+  both ways. Turn on notifications to send them." Turn on opens the iOS dialog. If iOS already
+  says denied, the sheet's button opens Settings. Web keeps today's "get the iPhone app" toast.
+
+### Inbox
+
+- A full screen at `/inbox`. The home header icon shows the unread count.
+- Rows, newest first, for the last 7 days (`INBOX_DAYS`), received only:
+  - a poke: "{name} poked you in {game}"
+  - a challenge: "{name} challenged you to {game}", with their score; once you post that game
+    for that day it stays, marked **Played**, showing both scores
+  - "{name} accepted your friend request"
+  - "{name} joined through your {game} challenge", with Remove one tap away
+- Pokes and challenges look different at a glance.
+- A poke or challenge row opens that game's detail for that day. The other two open the profile.
+- **Unread** is rows newer than the last time the inbox was opened (`user_flags` key
+  `inbox.opened`). Opening the inbox clears it. There is no per-row read state.
+- The count must not add a request to the home poll: carry it on a response home already makes.
+
+### Home header and the You page
+
+- Header, left to right: the wordmark; then **avatar, inbox, calendar**. Copy and friends are gone.
+- The avatar carries the pending friend-request badge. It stays until each request is accepted
+  or declined.
+- "Copy today's scores" (the all-games recap) is **removed**. The per-game copy on the game
+  detail stays; if it appends a play link today, it appends that game's challenge link instead.
+- **The You page is redesigned**, not patched: clear visual hierarchy, easy to navigate, in the
+  ruled (not boxed) style of the friend profile. It must show:
+  - who you are (photo, name), editable as today
+  - pending friend requests at the top, each with Accept and Decline
+  - **how many friends you have**, as the way into the friends list
+  - everything it has today (account, notifications, share sheet, blocked users, help, legal,
+    admin group, sign out, delete account), regrouped
+- The Friends screen (`/friends`) is reached from that count. It keeps the friends list and
+  people you may know. It loses the inbound-requests section and the **invite link card**.
+- **Decided.** The general friend invite link is retired. Nothing in v2 creates one.
+
+### Challenge links
+
+- One per (challenger, game, day): `challenge_links`. Minting needs no score. The score is
+  read live when the link is opened, and shown only while the link's day is still current.
+- **Never dead.** After its day it still opens the game with the challenger, on the current
+  day, without the old score.
+- **Instant friendship, within limits (decided).** For 7 days after it is minted, and for its
+  first 10 people, Add makes the friendship at once. After either limit, Add sends an ordinary
+  friend request, and the landing is the challenger's profile summary plus the game.
+- Every instant join tells the challenger: a push and an inbox row, with Remove one tap away.
+- A challenge link never adds the game by itself. The game detail has an Add button, and
+  posting a score adds it, as today.
+- A block either way: 404. Your own link: the game detail.
+- Signup attribution: `challenge_link`.
+
+The four landings:
+
+| Who opens it           | What they get                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Friend, has the game   | The game detail for the link's day (today if that day is over), with the challenge banner.                                                                                                       |
+| Friend, lacks the game | The same, in its "not in My Games" state: Add button, friends who play, today's scores.                                                                                                          |
+| Account, not a friend  | A landing: the challenger's profile summary, the game, the score. **Add {name}**, **View profile**, **Go to {game}**.                                                                            |
+| No account             | A public preview first (challenger's name and picture, the game, the score to beat, one button). Then sign-in, which keeps a line: "{name} challenged you to {game}". Then the new-account flow. |
+
+The new-account flow, which is the whole onboarding for someone who arrives by link:
+
+1. Display name, as today.
+2. One screen: "{name} challenged you to {game}. {score} to beat." One main button, **Add
+   {name}**. A quiet **Not now**.
+3. If Add made the friendship at once: one step listing **that friend's friends**, each with
+   a Request button; Skip or Continue. Skipped when there is nobody to list, or when Add only
+   sent a request.
+4. The game detail for the challenge, in its "not in My Games" state, which pushes Add and Play.
+
+The old "the sender's games" step is gone from every flow. An existing account that adds the
+challenger through a link also gets step 3, then the game detail.
+
+The existing onboarding beyond this is deliberately small. Home's "Add more games" card is where
+a new player finds more games.
+
+**Links already sent.** From the switch, `/g/:token` and `/friends/accept/:token` open the
+sender's landing (name, picture, Add, View profile) and **Add sends a request**. Nothing is
+dead and nothing is pre-approved. A play token still lets the holder view the sender's profile.
+
+### Game detail for a game you do not have
+
+Today `/games/:id` says "Game not found" unless the game is in My Games. In v2 it renders:
+
+- the header with **Add** where Remove would be, and Play
+- today's board (you and your friends who posted)
+- one line for friends who have the game but have not posted today: "Also play: Sam, Riley +3"
+- opened from a challenge: a one-line banner, "{name} challenged you. {score} to beat.", until
+  you post
+- opened from a challenge by someone who is not the challenger's friend: the challenger's one
+  shared score pinned on top, marked as from the challenge, with an Add friend button
+
+It opens from challenge links, challenge pushes and inbox rows, from game rows on a friend's
+profile, and from rows in the Add game list (the row opens it; the Add button stays one tap).
+
+### Home
+
+- **"Add more games" card**, under the last game card, for everyone. Large, clear and
+  attractive while the player has fewer than 3 games; one quiet row from 3 on. It opens Add
+  game (`/games/add`).
+- **No games.** The same card at full size with nothing above it. A player with no friends and
+  no games must have an obvious way into the catalog to start playing alone. The old
+  onboarding screen (invite button, friends' games) goes.
+- Home has no "people you may know" card. Friend suggestions are in the link flow's step 3
+  and on the Friends screen.
+- The share-sheet walkthrough and its card are unchanged.
+
+### Push
+
+- **Launch prompt.** Once per account (`user_flags` key `push.pokes-launch-prompt`), on the
+  first Games-home focus after the switch, never over a link or share flow, never while
+  impersonating, iOS only.
+  - iOS never asked: "Now you can poke people and invite friends", **Turn on** opens the iOS
+    dialog and registers the token. It does **not** turn on the daily reminder.
+  - iOS says denied: the same, and the button opens Settings.
+  - Push already on: a short what's-new note with no ask.
+  - An account less than a day old is not shown it; the flag is written as `skipped`. They are
+    asked at their first poke or first score, as today.
+  - Reports to the push funnel with trigger `launch`.
+- **Clearing.** Whenever the app comes to the front, and after you post a score, remove
+  delivered notifications that are pokes, play reminders, or challenges you have played or
+  that are from an earlier day. Keep unplayed challenges and friend requests.
+  `expo-notifications` stays behind `src/lib/pushNotifications.ts`, the only door.
+- **Setting.** Notifications gets a "Pokes and challenges" switch (`pokes_enabled`). Off stops
+  the pushes; they still arrive in the inbox.
+- The friend-request push now opens the You page.
+
+## Data model
+
+Migration `0071_pokes_v2` is already in this stack's first PR. **Do not add another migration
+unless you must**; if you do, say so in your report, because two branches each adding one
+collide in the drizzle journal.
+
+| Change                                           | For                                                                           |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `game_nudges.kind` (`poke` \| `challenge`)       | Which it was. Old rows are `poke`.                                            |
+| `game_nudges.pushed`                             | Whether a push was accepted. The sender's toast and the digest read it.       |
+| `notification_prefs.pokes_enabled`               | The setting.                                                                  |
+| `challenge_links`                                | One per (challenger, game, day). `token`, origin columns.                     |
+| `challenge_link_joins`                           | One per (link, user). `friendship_created` rows are the link's uses.          |
+| `friendships.requested_by`, `friendships.source` | Who asked and how it formed, for "accepted your friend request" in the inbox. |
+
+No table stores inbox rows: the inbox is a read over `game_nudges` (recipient index),
+`friendships` (`requested_by`) and `challenge_link_joins`. Constants: `POKES_V2_PUBLIC`,
+`POKES_V2_DAILY_LIMIT`, `CHALLENGE_LINK_INSTANT_DAYS`, `CHALLENGE_LINK_INSTANT_USES`,
+`INBOX_DAYS`, the two `USER_FLAG_KEYS`, push trigger `launch`, signup source `challenge_link`.
+
+## Rules every slice follows
+
+- Read root `CLAUDE.md`, `apps/backend/CLAUDE.md`, `apps/highscore/CLAUDE.md` and
+  `apps/highscore/DESIGN.md` first. They list the traps (theme imports, Sheet stacking, Neon
+  transfer, `requestOriginColumns`, `actionRows`, block checks, knip, OTA-only).
+- **OTA only.** No native module, config plugin, entitlement or `app.json` change. The stack
+  must not move the iOS fingerprint.
+- **Old clients keep working.** New response fields are optional on the client.
+- **Blocks.** Any new way for two people to connect or see each other's content checks
+  `blockedEitherWay`.
+- **Admin analytics.** A new user action goes into `actionRows` and the daily digest.
+- **Privacy page.** `apps/highscore/src/lib/legal.ts` must stay literally true; if what is
+  stored changes (challenge links, the inbox), update it and its test.
+- **Never do these**, whatever a task says: send an operator push, touch `client_releases`,
+  start a feedback build, post to `exp.host`. A local backend only ever posts to the loopback
+  push recorder.
+- **Docs.** Add what the next agent needs to the relevant `CLAUDE.md` in the same PR, one
+  tight paragraph, and delete what stops being true.
+- **Do not merge.** Do not arm auto-merge. The operator reviews the whole stack first.
+
+## Evidence every slice produces
+
+The operator will review every changed screen, every changed line of copy and every flow, so
+each PR must make that possible.
+
+- **This repository is public and the sandbox database is a copy of production. Never show a
+  real person's name, picture or email in a screenshot or video.** Use accounts you create with
+  the dev sign-in route (`POST /v1/auth/dev` with a made-up email and display name), make them
+  friends through the API or the database, and give them scores. PRs #632 and #635 describe how
+  earlier spikes did it.
+- Screenshots: every changed or new screen, each of its states, at phone width, before and
+  after where there is a before. Upload with `upload_pr_media` and put them in the PR.
+- Video: every flow, end to end, as one recording per flow.
+- iOS: anything that behaves differently on iOS (push, share sheet, safe areas, the native
+  sheet) is also checked on a simulator build (`ns mobile build highscore`).
+- In the PR description, a section **"Review manifest"** with three tables:
+  1. **Screens**: screen, state, route, before image URL, after image URL.
+  2. **Copy**: where it shows, old text, new text, file and line.
+  3. **Flows**: flow name, steps, video URL.
+- Send the same manifest back to the coordinating task as JSON in your final report.
+
+## The stack
+
+One Graphite stack, in this order. Each slice is one PR on top of the one before.
+
+| #   | Branch                                      | What it holds                                                                                                                                                   |
+| --- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01  | `joshlebed/hs-pokes-v2-01-spec-schema`      | This doc, migration 0071, shared constants.                                                                                                                     |
+| 02  | `joshlebed/hs-pokes-v2-02-backend-pokes`    | Nudge rules v2, challenge candidates, inbox read and unread count, nudge state on home, the poke-push pref, game read for a game you lack, push copy and kinds. |
+| 03  | `joshlebed/hs-pokes-v2-03-backend-links`    | Challenge link mint, resolve and join; friend-request news (`requested_by`, accepted push); old-link rule; OG card, AASA and Pages functions for `/c/*`.        |
+| 04  | `joshlebed/hs-pokes-v2-04-header-inbox-you` | Home header, inbox screen, You page redesign, Friends screen changes.                                                                                           |
+| 05  | `joshlebed/hs-pokes-v2-05-poke-menu`        | Row hands on home and detail, the poke button, the challenge menu, the sender-without-push sheet.                                                               |
+| 06  | `joshlebed/hs-pokes-v2-06-game-detail-home` | Game detail for a game you lack, the challenge banner and pinned score, "Add more games" card, the new empty home, the new entry points.                        |
+| 07  | `joshlebed/hs-pokes-v2-07-link-landings`    | `/c/:token` preview and landing, sign-in context line, the new-account flow, old links as request landings, privacy copy.                                       |
+| 08  | `joshlebed/hs-pokes-v2-08-push`             | Launch prompt, notification clearing, the Notifications setting.                                                                                                |
+| 09  | `joshlebed/hs-pokes-v2-09-switch`           | `POKES_V2_PUBLIC = true`, and this doc folded into `CLAUDE.md`.                                                                                                 |
+
+02 and 03 are built at the same time on top of 01, then put in line. 04 to 08 are built at the
+same time on top of 03, then put in line. So a slice must keep to its own files where it can:
+
+- 04 owns the header's right-hand cluster (move it into one component so the edit to
+  `GamesHome.tsx` is small), the inbox, `EditProfile.tsx`, `FriendsHome.tsx`.
+- 05 owns `StandingsCard.tsx`, the rows and header buttons of `GameBoard.tsx`, the new menu
+  sheet, `src/games/lib/nudges.ts`, and the card props in `GamesHome.tsx`'s `renderCard`.
+- 06 owns `GameBoard.tsx`'s "not in My Games" state, banner and pinned score (read the
+  challenge from a `?challenge=<token>` route param), the list footer and empty state of
+  `GamesHome.tsx`, `GamesOnboarding.tsx`, `AddGame.tsx` rows, `FriendProfile.tsx` game rows.
+- 07 owns `app/c/`, `GameShareLanding.tsx`, `FriendAccept.tsx`, `PostAcceptPicker.tsx`,
+  `sign-in.tsx`, the link parts of `app/_layout.tsx`, `inviteStash.ts`, `legal.ts`. It sends
+  people to `/games/:id?date=…&challenge=<token>` and relies on 06 for what shows there.
+- 08 owns `pushNotifications.ts`, `pushRegistration.ts`, `NotificationSettings.tsx`, the new
+  launch prompt, and the push parts of `app/_layout.tsx`.
+
+Use `gt` for every branch operation (`gt create`, `gt modify`, `gt submit --no-interactive`),
+never `gt submit --publish`; mark the PR ready with `gh pr ready`.
