@@ -15,14 +15,12 @@
 // only, for the Games home badge.
 
 import { INBOX_DAYS, USER_FLAG_KEYS } from "@workshop/shared/constants";
-import type { InboxGame, InboxItem, InboxResponse, InboxScore } from "@workshop/shared/games";
+import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { userFlags } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
-import { scoreCodeFields } from "./gameCodeService.js";
-import { gameScoreUnit } from "./gameShapes.js";
 import { executeRows } from "./sql.js";
 
 /** Per-source safety cap on rows read; a week of pokes is far below it. */
@@ -123,15 +121,6 @@ interface GameCols {
   game_id: string;
   game_title: string;
   game_icon_url: string | null;
-  game_score_unit: string | null;
-  game_key: string | null;
-}
-
-interface ScoreCols {
-  value: string | number | null;
-  raw: string | null;
-  status: string | null;
-  summary: string | null;
 }
 
 type NudgeRow = PersonCols &
@@ -139,14 +128,6 @@ type NudgeRow = PersonCols &
     kind: string;
     period_key: string;
     at: Date | string;
-    s_value: ScoreCols["value"];
-    s_raw: ScoreCols["raw"];
-    s_status: ScoreCols["status"];
-    s_summary: ScoreCols["summary"];
-    v_value: ScoreCols["value"];
-    v_raw: ScoreCols["raw"];
-    v_status: ScoreCols["status"];
-    v_summary: ScoreCols["summary"];
   };
 
 type AcceptedRow = PersonCols & { at: Date | string };
@@ -157,33 +138,14 @@ const personSql = (idCol: SQL) => sql`u.id AS user_id, u.display_name,
   left(md5(u.avatar_key), 8) AS avatar_version
   FROM users u WHERE u.id = ${idCol}`;
 
-const gameCols = sql`g.id AS game_id, g.title AS game_title, g.icon_url AS game_icon_url,
-  g.score_unit AS game_score_unit, g.game_key`;
+const gameCols = sql`g.id AS game_id, g.title AS game_title, g.icon_url AS game_icon_url`;
 
 function toPerson(row: PersonCols) {
   return { id: row.user_id, displayName: row.display_name, avatarVersion: row.avatar_version };
 }
 
 function toGame(row: GameCols): InboxGame {
-  return {
-    id: row.game_id,
-    title: row.game_title,
-    iconUrl: row.game_icon_url,
-    scoreUnit: gameScoreUnit({ scoreUnit: row.game_score_unit, gameKey: row.game_key }),
-  };
-}
-
-function toScore(cols: ScoreCols): InboxScore | null {
-  if (cols.raw === null) return null;
-  return {
-    scoreValue: cols.value === null ? null : Number(cols.value),
-    scoreRaw: cols.raw,
-    ...scoreCodeFields({
-      parseStatus: cols.status,
-      scoreSummary: cols.summary,
-      scoreRaw: cols.raw,
-    }),
-  };
+  return { id: row.game_id, title: row.game_title, iconUrl: row.game_icon_url };
 }
 
 export async function loadInbox(viewerId: string, now: Date = new Date()): Promise<InboxResponse> {
@@ -193,18 +155,10 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
     inboxOpenedAt(viewerId),
     executeRows<NudgeRow>(
       db,
-      sql`SELECT n.kind, n.period_key, n.created_at AS at, p.*, ${gameCols},
-          ss.score_value AS s_value, ss.score_raw AS s_raw, ss.parse_status AS s_status,
-          ss.score_summary AS s_summary,
-          vs.score_value AS v_value, vs.score_raw AS v_raw, vs.parse_status AS v_status,
-          vs.score_summary AS v_summary
+      sql`SELECT n.kind, n.period_key, n.created_at AS at, p.*, ${gameCols}
         FROM (SELECT n.* ${s.nudges} ORDER BY n.created_at DESC LIMIT ${INBOX_SOURCE_LIMIT}) n
         JOIN games g ON g.id = n.game_id
-        CROSS JOIN LATERAL (SELECT ${personSql(sql`n.sender_id`)}) p
-        LEFT JOIN game_scores ss
-          ON ss.game_id = n.game_id AND ss.user_id = n.sender_id AND ss.period_key = n.period_key
-        LEFT JOIN game_scores vs
-          ON vs.game_id = n.game_id AND vs.user_id = ${viewerId}::uuid AND vs.period_key = n.period_key`,
+        CROSS JOIN LATERAL (SELECT ${personSql(sql`n.sender_id`)}) p`,
     ),
     executeRows<AcceptedRow>(
       db,
@@ -235,18 +189,6 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         kind: r.kind === "challenge" ? "challenge" : "poke",
         game: toGame(r),
         periodKey: r.period_key,
-        senderScore: toScore({
-          value: r.s_value,
-          raw: r.s_raw,
-          status: r.s_status,
-          summary: r.s_summary,
-        }),
-        viewerScore: toScore({
-          value: r.v_value,
-          raw: r.v_raw,
-          status: r.v_status,
-          summary: r.v_summary,
-        }),
       }),
     ),
     ...acceptedRows.map(

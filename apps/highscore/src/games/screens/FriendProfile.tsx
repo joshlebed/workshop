@@ -35,7 +35,13 @@ import {
 } from "../../theme";
 import { addGame } from "../api/games";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
-import { friendsSinceLabel, mutualFriendsLabel, shortName, totals } from "../lib/headToHead";
+import {
+  friendsSinceLabel,
+  headToHeadPanelShown,
+  mutualFriendsLabel,
+  shortName,
+  totals,
+} from "../lib/headToHead";
 import { goBack } from "../lib/navigation";
 import { useGamesRuntime } from "../runtime";
 import { useToday } from "../state/viewDay";
@@ -239,6 +245,8 @@ export default function FriendProfileScreen() {
     enabled: !!token && !!userId && isFriend,
   });
   const versus = versusQuery.data ? totals(versusQuery.data.games) : null;
+  // Hidden until the read is in, and when there is nothing to compare in any range.
+  const versusShown = headToHeadPanelShown(versusQuery.data);
   const isSelf = profile?.relationship === "self" || (!!user?.id && user.id === userId);
   const scoresVisible = isSelf || profile?.relationship === "friends";
 
@@ -346,7 +354,7 @@ export default function FriendProfileScreen() {
             ) : null}
 
             {/* Friends: the 30-day record, and the way into head to head. */}
-            {isFriend ? (
+            {isFriend && versusShown ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`See how you and ${firstName} stack up`}

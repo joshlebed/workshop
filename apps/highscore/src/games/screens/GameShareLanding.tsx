@@ -14,12 +14,10 @@ import { fetchGameShareLink } from "../api/games";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../hooks/useOpenProfile";
-import { oldLinkAddOutcome, oldLinkCopy, oldLinksSendRequests } from "../lib/challengeLanding";
+import { oldLinkDestination } from "../lib/challengeLanding";
 import { OTHER_LINK_STASH_KEYS, PENDING_GAME_SHARE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
-import { LinkMessage } from "./challengeLink/parts";
 import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
-import { RequestLanding } from "./friendAccept/RequestLanding";
 
 /**
  * Deep-link landing for a play link (`/g/:token`, the Games-tab copy-scores
@@ -36,8 +34,8 @@ import { RequestLanding } from "./friendAccept/RequestLanding";
  * the stash in its post-sign-in bounce, and lets `/g/*` mount signed-out).
  *
  * Once `POKES_V2_PUBLIC` is on (docs/highscore-pokes-v2.md → "Links already
- * sent"), the non-friend card is the sender's request landing instead and Add
- * only sends a friend request: "Request sent", no friends or games step.
+ * sent") a resolved link replaces itself with the sharer's profile
+ * (`?via=` the token), whose Add sends a request; your own link goes home.
  *
  * In a third-party browser, pause web resolution while OpenInAppCard attempts
  * an iOS handoff. Browsers that block it still offer a real link and web fallback.
@@ -54,9 +52,6 @@ export default function GameShareLanding() {
     userId: string;
     displayName: string | null;
   } | null>(null);
-  // After the switch: what Add did (a request, or a friendship that formed
-  // because they had already asked).
-  const [result, setResult] = useState<"requested" | "friends" | null>(null);
 
   // Let the handoff card run before resolving or redirecting through sign-in.
   const { showAppPrompt, continueOnWeb } = useInAppBrowserPrompt(
@@ -102,9 +97,15 @@ export default function GameShareLanding() {
     if (!resolveQuery.isSuccess || decidedRef.current) return;
     decidedRef.current = true;
     removeItem(PENDING_GAME_SHARE_TOKEN_KEY).catch(() => {});
-    const { viewer } = resolveQuery.data;
+    const { viewer, user: sharer } = resolveQuery.data;
+    // After the pokes v2 switch the link is only a way to the sharer's
+    // profile (docs/highscore-pokes-v2.md → "Links already sent").
+    if (oldLinkDestination(POKES_V2_PUBLIC, { isSelf: !!viewer?.isSelf }) === "profile") {
+      router.replace(routes.friendProfile(sharer.userId, linkToken ?? undefined) as Href);
+      return;
+    }
     if (viewer?.isSelf || viewer?.isFriend) router.replace(routes.home as Href);
-  }, [resolveQuery.isSuccess, resolveQuery.data, router, routes]);
+  }, [resolveQuery.isSuccess, resolveQuery.data, router, routes, linkToken]);
 
   const acceptMutation = useMutation({
     mutationFn: () =>
@@ -117,18 +118,11 @@ export default function GameShareLanding() {
         queryClient.invalidateQueries({ queryKey: queryKeys.friends.all }),
         queryClient.invalidateQueries({ queryKey: ["games"] }),
       ]);
-      // Before the switch `accepted` is the vouched path, and `pending` can
-      // only happen if the token stopped resolving between the preview and
-      // the tap — then the request is real but not yet a friendship; say so
-      // instead of faking it. After the switch Add is a request.
-      const outcome = oldLinkAddOutcome(POKES_V2_PUBLIC, {
-        status: data.status,
-        hasFriend: !!data.friend,
-      });
-      if (outcome === "picker" && data.friend) {
+      // `accepted` is the vouched path. `pending` can only happen if the
+      // token stopped resolving between the preview and the tap — then the
+      // request is real but not yet a friendship; say so instead of faking it.
+      if (data.status === "accepted" && data.friend) {
         setAcceptedFriend({ userId: data.friend.userId, displayName: data.friend.displayName });
-      } else if (outcome === "requested" || outcome === "friends") {
-        setResult(outcome);
       } else {
         setError("Request sent — you'll see each other's scores once they accept.");
       }
@@ -200,19 +194,6 @@ export default function GameShareLanding() {
     );
   }
 
-  if (result) {
-    const copy = oldLinkCopy(resolveQuery.data?.user.displayName ?? null)[result];
-    return (
-      <LinkMessage
-        title={copy.title}
-        body={copy.body}
-        actionLabel="Go home"
-        onAction={() => router.replace(routes.root as Href)}
-        testID={`game-share-${result}`}
-      />
-    );
-  }
-
   // Friends now — pick which of the sharer's games to add (skippable).
   if (acceptedFriend) {
     return (
@@ -225,22 +206,20 @@ export default function GameShareLanding() {
   }
 
   const resolved = resolveQuery.isSuccess ? resolveQuery.data : null;
+  // After the switch a resolved link is on its way to the profile: no card.
+  if (
+    resolved &&
+    oldLinkDestination(POKES_V2_PUBLIC, { isSelf: !!resolved.viewer?.isSelf }) === "profile"
+  ) {
+    return (
+      <Centered testID="game-share-loading">
+        <ActivityIndicator color={tokens.accent.default} />
+      </Centered>
+    );
+  }
   if (resolved && !resolved.viewer?.isSelf && !resolved.viewer?.isFriend) {
     const sharer = resolved.user;
     const sharerName = sharer.displayName?.trim() || "Someone";
-    if (oldLinksSendRequests(POKES_V2_PUBLIC)) {
-      return (
-        <RequestLanding
-          person={sharer}
-          title={`${sharerName} wants to compare scores`}
-          profileToken={linkToken}
-          onAdd={() => acceptMutation.mutate()}
-          adding={acceptMutation.isPending}
-          onDecline={() => router.replace(routes.root as Href)}
-          testIDPrefix="game-share-accept"
-        />
-      );
-    }
     return (
       <Centered testID="game-share-accept">
         <Card style={styles.card} elevated>

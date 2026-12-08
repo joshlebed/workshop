@@ -209,10 +209,10 @@ describe("nudges", () => {
     const body = (await res.json()) as {
       nudges: { remaining: number | null; nudgedUserIds: string[] };
       kind: string;
-      pushed: boolean;
     };
     expect(body.kind).toBe("poke");
-    expect(body.pushed).toBe(true);
+    // The sender is never told whether a push went out.
+    expect(body).not.toHaveProperty("pushed");
     expect(
       await rows(
         `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,

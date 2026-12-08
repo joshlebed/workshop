@@ -141,7 +141,7 @@ function PeopleStep({
             </Text>
           </Pressable>
           <Text tone="secondary" style={styles.inviterCaption}>
-            People you both know — add anyone you play with.
+            Some more people you might know
           </Text>
         </View>
 

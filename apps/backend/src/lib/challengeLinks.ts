@@ -16,9 +16,14 @@ import {
   CHALLENGE_LINK_INSTANT_USES,
   POKES_V2_PUBLIC,
 } from "@workshop/shared/constants";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { challengeLinkJoins, challengeLinks, gameShareLinks } from "../db/schema.js";
+import {
+  challengeLinkJoins,
+  challengeLinks,
+  friendRequests,
+  gameShareLinks,
+} from "../db/schema.js";
 import { getConfig } from "./config.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { generateShareSlug, isValidShareSlug } from "./shareSlug.js";
@@ -144,7 +149,8 @@ export function isInstant(createdAt: Date, uses: number, now: Date = new Date())
 
 /**
  * Who a `via` token vouches for when viewing a profile: the owner of a play
- * link (`/g/:token`) or the challenger of a challenge link (`/c/:token`).
+ * link (`/g/:token`), the challenger of a challenge link (`/c/:token`), or the
+ * inviter of a general friend invite (`/friends/accept/:token`).
  * Either was handed over by that person, so showing them who it is (so the
  * holder can add them) is the intended flow. Never expires.
  */
@@ -158,5 +164,13 @@ export async function resolveVouchOwner(via: string | undefined): Promise<string
     .limit(1);
   if (play) return play.userId;
   const link = await resolveChallengeLink(via);
-  return link?.challengerId ?? null;
+  if (link) return link.challengerId;
+  // A general friend invite (`/friends/accept/:token`): after the pokes v2
+  // switch that link opens the inviter's profile, so it vouches like the rest.
+  const [invite] = await db
+    .select({ userId: friendRequests.inviterId })
+    .from(friendRequests)
+    .where(and(eq(friendRequests.token, via), isNull(friendRequests.inviteeId)))
+    .limit(1);
+  return invite?.userId ?? null;
 }

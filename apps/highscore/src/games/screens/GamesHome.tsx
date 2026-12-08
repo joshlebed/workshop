@@ -473,6 +473,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             ? {
                 poke: {
                   status: pokeRowStatus(pokeAllowance, mg.nudgedUserIds, entry.userId),
+                  challenged: mg.challengedUserIds?.includes(entry.userId) ?? false,
                   pending: pokes.isSending(mg.gameId, entry.userId),
                   onPress: () =>
                     pokes.send(

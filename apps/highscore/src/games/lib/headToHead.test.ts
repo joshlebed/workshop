@@ -4,6 +4,7 @@ import {
   currentStreak,
   emptyHeading,
   friendsSinceLabel,
+  headToHeadPanelShown,
   mutualFriendsLabel,
   recentForm,
   shortDate,
@@ -158,5 +159,19 @@ describe("shortDate", () => {
   it("formats a period key without shifting the day", () => {
     expect(shortDate("2026-06-30")).toBe("Jun 30");
     expect(shortDate("nope")).toBe("nope");
+  });
+});
+
+describe("headToHeadPanelShown", () => {
+  it("waits for the read, then shows only when some range has a game", () => {
+    expect(headToHeadPanelShown(undefined)).toBe(false);
+    expect(headToHeadPanelShown(null)).toBe(false);
+    expect(headToHeadPanelShown({ games: [{}], anyShared: true })).toBe(true);
+    // 30 days empty, an older shared game: shown.
+    expect(headToHeadPanelShown({ games: [], anyShared: true })).toBe(true);
+    // Nothing in any range: hidden.
+    expect(headToHeadPanelShown({ games: [], anyShared: false })).toBe(false);
+    // An older server that does not say: as before.
+    expect(headToHeadPanelShown({ games: [] })).toBe(true);
   });
 });

@@ -162,9 +162,53 @@ export function catalogTeaser<T extends TeaserGame>(
     .map((g) => g.game);
 }
 
-/** The card's one button: "Browse 35 games" once the catalog's size is known. */
-export function browseGamesLabel(catalogCount: number | null): string {
-  return catalogCount && catalogCount > 1 ? `Browse ${catalogCount} games` : "Browse games";
+/**
+ * The card's one button, and its only words: the empty home's hero is "Add
+ * some games", the card under 1–2 games "Add more games" (operator review).
+ */
+export function addMoreGamesButtonLabel(size: Exclude<AddMoreGamesSize, "row">): string {
+  return size === "hero" ? "Add some games" : "Add more games";
+}
+
+/** Which buttons the game detail's header shows, right of the title. */
+export interface GameDetailHeaderButtons {
+  /** Play (open the game). */
+  play: boolean;
+  dayPicker: boolean;
+  /** Pokes v2: the poke button, which opens the challenge menu. */
+  poke: boolean;
+  /** Copy your score: the old header only. */
+  copy: boolean;
+  /** Remove from My Games; false means Add takes its place. */
+  remove: boolean;
+}
+
+/**
+ * The game detail header (docs/highscore-pokes-v2.md → "Where the buttons
+ * are"). A game outside My Games: only Add, for everyone (Back, the icon and
+ * the title stay). In My Games, for a v2 viewer: the poke button on a current
+ * day whether or not they have posted, and no Copy (the menu's link icon is
+ * the one place a link is made). Everyone else: the header as before, Copy
+ * once they have posted.
+ */
+export function gameDetailHeaderButtons(input: {
+  inLibrary: boolean;
+  pokesV2: boolean;
+  /** The day shown is the current one. */
+  isToday: boolean;
+  /** The viewer has a score for the day shown. */
+  posted: boolean;
+}): GameDetailHeaderButtons {
+  if (!input.inLibrary) {
+    return { play: false, dayPicker: false, poke: false, copy: false, remove: false };
+  }
+  return {
+    play: true,
+    dayPicker: true,
+    poke: input.pokesV2 && input.isToday,
+    copy: !input.pokesV2 && input.posted,
+    remove: true,
+  };
 }
 
 /**

@@ -72,21 +72,26 @@ its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 viewer.** Rules are pure in `src/games/lib/challengeLanding.ts` (which landing, the day, the
 Add label by `instant` / `requestPending`, old-link outcomes) and `inviteStash.ts`
 (`pendingLinkRoute`). No account: a public preview (picture, name, game, "{score} to beat") with
-one "Sign in to play" button; the token is stashed and `/sign-in` shows `SignInChallengeLine`
+one "Sign in to play" button (the preview, the new-account form and the non-friend landing are
+one centred block, `CenteredPage` in `challengeLink/parts.tsx`; the friends step keeps the pinned
+list page); the token is stashed and `/sign-in` shows `SignInChallengeLine`
 ("{name} challenged you to {game}", "See the challenge"). The challenger or a friend goes
 straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the challenger; the
 link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
 non-friend gets Add / Go to {game} / View profile (`via` = the token); past the link's limits
-the button says "Send friend request" and the note says so before the tap. Add that formed the
+the button says "Send friend request", with no note (the button says it); after a request,
+"Request sent" with nothing under it, here and on the pinned score. Add that formed the
 friendship → `FriendsOfFriendStep` (the friend's friends, Request each; skipped when empty or
 failed) → the game. AuthGate lets `/c/*` mount signed out; its resolver adds `?new=1` for an
 account made within the hour, which is the landing's new-account form (Add, quiet Not now). Each
 landing clears the other link stashes when it stashes its own (the link opened last wins);
 precedence otherwise is friend invite > challenge > play link, as in signup attribution
 (`acquisition.challengeLinkToken`). **Old links flip on `POKES_V2_PUBLIC` itself, never the
-viewer** (`oldLinksSendRequests`): from then on `/g/` and `/friends/accept/` render
-`friendAccept/RequestLanding.tsx` and Add only sends a request ("Request sent", no friends or
-games step); until then they are exactly the flow above. Verify with synthetic accounts: the
+viewer** (`oldLinkDestination`): from then on `/g/` and `/friends/accept/` resolve the sender
+and replace the route with their profile (`/friends/<id>?via=<token>`; play, challenge and
+invite tokens all vouch, `resolveVouchOwner`), whose Add sends a request; your own link does what
+the old flow does. Until then they are exactly the flow above. Its people step says "Some more
+people you might know", like the challenge flow's. Verify with synthetic accounts: the
 sim build's dev auto-sign-in is the operator's real account, and `/sign-in` crashes natively in
 the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) is passed.
 
@@ -223,11 +228,15 @@ Gated by `usePokesV2()` (`src/lib/pokesV2.ts`); everyone else sees the old scree
 Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
-`src/games/lib/inbox.ts`. It snapshots `openedAt` from the first read made for this visit
-(`isFetchedAfterMount`, never a cached one), then `POST /v1/inbox/opened` and writes
-`inboxUnread: 0` into every cached games list so the badge clears without a refetch; rows newer
-than the snapshot sit under "New". A row with Remove keeps Remove _beside_ its button (a button
-in a button is invalid HTML on web). The You page is `src/screens/YouPage.tsx`; its settings rows
+`src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
+13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link; caret); no
+sections, scores, labels or Remove. After the first read made for this visit
+(`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
+`inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
+challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
+header on the tap and fills in when My Games / `GET /v1/games/:id` land. The header
+badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
+at the same height. The You page is `src/screens/YouPage.tsx`; its settings rows
 are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` hides
 the invite card and requests for v2 viewers.
 
@@ -380,7 +389,7 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
-found") and the header shows **Add** where Remove sits; reorder, streak, remove and the ranking
+found") and the header's right side is **only Add** (no Play, day picker, poke or Copy); reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
@@ -389,8 +398,9 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 (`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). None of this is gated by
 the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
-`SortableContext` on web, never a drag item; large under 3 games, one row from 3), the empty home
-(the same card as a hero, replacing `GamesOnboarding` and its invite button), Add game opening on
+`SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
+"Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
+one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), Add game opening on
 the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested). Until the switch, everyone else keeps the old home, onboarding and rows.
@@ -491,13 +501,20 @@ response's `standings` block, when present, replaces the card's block in the cac
 
 Both nudge clients exist until the switch; everything v2 is behind `usePokesV2()`
 (`src/lib/pokesV2.ts`) and everyone else keeps the v1 board (hands left of the score box, the
-`unreachable` toast, Play greyed after posting). v2: a home card shows a 16px poke hand after each
-friend's score once the viewer posted that game today (`homePokeHandsShown`; rows get 2px more
-padding so each 44pt target misses its neighbour), and its Play turns into the poke button, which
-opens the challenge menu; the board puts the hand right of the score box, and its header gets a
-link icon before posting (the challenge link with no score) or the poke button after, on today
-only (the row tightens to 36pt buttons so the title keeps its width). Rules, copy and cache writes
-are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
+`unreachable` toast, Play greyed after posting, Copy in the header). v2: a home card shows a 16px
+poke hand just left of each friend's score box once the viewer posted that game today
+(`homePokeHandsShown`; rows get 2px more padding so each 44pt target misses its neighbour; the
+viewer's own row keeps an empty slot), and its Play turns into the poke button (24, grey like the
+header icons), which opens the challenge menu; the board's hands are 16 and left of the score box
+too, with the viewer's edit pencil shrunk to 16 in the same place. The detail header's buttons
+come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today the poke button
+whether or not the viewer posted (the menu works before posting; its link icon mints a link with
+no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
+(`ChallengeMenuSheet`) is one list with no headers (`challengeMenuRows`: friends with the game,
+then the first 20 without it, then "Show all"), each row's action the bare hand. The menu's link
+icon is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
+`shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
+and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
 push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
@@ -505,6 +522,10 @@ Settings once iOS said no) from its own `onClosed`, then sends and reopens the m
 granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
 toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
 once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, menu footer, v2 board footer), dims
+the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
+(`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in
+`challengedUserIds` (board and home, plus the send's `kind` written into the caches).
 
 ## Feedback (`src/feedback/`) — one sheet, opened from anywhere
 

@@ -34,7 +34,6 @@ export default function DisplayName() {
       <View style={styles.form}>
         <View style={styles.brandBlock}>
           <Wordmark />
-          <Text tone="secondary">Pick a name for the leaderboard.</Text>
         </View>
         <Text variant="label" tone="secondary" style={styles.label}>
           Display name
@@ -43,8 +42,7 @@ export default function DisplayName() {
           testID="display-name-input"
           value={value}
           onChangeText={setValue}
-          placeholder="Ada Lovelace"
-          placeholderTextColor={tokens.text.secondary}
+          accessibilityLabel="Display name"
           autoFocus
           autoComplete="name"
           maxLength={40}

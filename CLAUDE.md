@@ -473,8 +473,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **Pokes v2 is in build and admin-only: `docs/highscore-pokes-v2.md` is the spec.**
   Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
-  detail now renders a game outside My Games (with Add) and a `?challenge=<token>` banner for
-  everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
+  detail now renders a game outside My Games (its header then shows only Add) and a
+  `?challenge=<token>` banner for everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
   (`apps/highscore/CLAUDE.md` → "Game detail for any game"). Everything
   a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
   last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
@@ -492,20 +492,24 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 - **Nudges (shown to players as a "poke" or a "challenge"; code, table and route keep `nudge`):
   one rule set per sender, both in `apps/backend/src/lib/nudges.ts`, until `POKES_V2_PUBLIC`
   flips.** `POST /v1/games/:id/nudges` (`{ userId, periodKey }`) for every sender: friends only (a
-  non-friend or a block 404s), the sender posted that game that day and has a `push_tokens` row
-  (409 `not_played` / `sender_unreachable`), once per friend per game per day (the `game_nudges`
+  non-friend or a block 404s), the sender has a `push_tokens` row (409 `sender_unreachable`) and
+  has posted that game that day (409 `not_played`; a v2 **challenge** is the exception, see
+  below), once per friend per game per day (the `game_nudges`
   primary key), a current day only (`isNudgeablePeriod`: UTC today ±1), admins unlimited. **v1**
   (senders `pokesV2Enabled` is false for): pokes only, the friend must have played
   (`friend_not_played`) and have a device (`unreachable`), `NUDGE_DAILY_LIMIT` (5), and if Expo
   does not take the push the row is deleted (500 `push_failed`), so nothing is spent. **v2**
   (`lib/pokesV2.ts`; admins until the switch): the server picks `kind` (the friend posted that
-  game that day → `poke`, otherwise → `challenge`, even without the game), `POKES_V2_DAILY_LIMIT`
+  game that day → `poke`, otherwise → `challenge`, even without the game), a challenge needs no
+  score from the sender (a poke still does), `POKES_V2_DAILY_LIMIT`
   (15) combined, and the recipient needs nothing: the row is always written (it is their inbox
   entry, `pushed = false`), the push goes only to a device whose owner has not set
   `notification_prefs.pokes_enabled = false`, `pushed` is set when Expo takes it, and the
-  allowance is spent either way. The response carries `kind` and `pushed`. Push `data.kind` is
+  allowance is spent either way. The response carries `kind` only: **a sender never learns
+  whether the friend has notifications** (no `pushed` in any response, the toast is always
+  "You poked / challenged {name}"; `pushed` is for the digest). Push `data.kind` is
   `nudge` or `challenge`; copy is in the spec's push table (a challenge quotes the sender's score
-  through `formatScoreValue`). The client never decides any of this:
+  through `formatScoreValue`, or says "Play it today and compare scores." without one). The client never decides any of this:
   `GET /v1/games/:id/leaderboard` carries `nudges` (`limit`, `remaining`, `nudgedUserIds`,
   `reachableUserIds` = every friend on the board for a v2 viewer, `canSend`) once the viewer has
   played; `GET /v1/games` carries `nudges` (the allowance), `MyGame.nudgedUserIds` and
@@ -526,8 +530,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   for (`requested_by`, `source = 'request'`) and `challenge_link_joins` with `friendship_created`
   on their links, dropping anyone no longer a friend or blocked either way. Unread = newer than the
   `inbox.opened` user flag (`POST /v1/inbox/opened`; a no-op while impersonating);
-  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. **A new
-  inbox source goes in `sources()` there, so the rows and the badge stay one rule.**
+  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. It reads
+  no scores (rows are a picture, a headline and a kind). **A new inbox source goes in
+  `sources()` there, so the rows and the badge stay one rule.**
   `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it
   is registered last in `games.ts` so the literal one-segment GETs win.
 
@@ -551,8 +556,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `data.kind`s: `friend_request` (now with `url: highscore:///profile`), `friend_accepted`,
   `link_joined` (`url` = `highscore:///friends/<id>`). New accounts holding a challenge token send
   `acquisition.challengeLinkToken` → `signup_source = 'challenge_link'`. The HighScore client (`/c/:token`
-  landings, the sign-in context line, the new-account flow, old links as request landings after
-  the switch) is described in `apps/highscore/CLAUDE.md` → "Share flow".
+  landings, the sign-in context line, the new-account flow, old links opening the sender's
+  profile after the switch) is described in `apps/highscore/CLAUDE.md` → "Share flow".
 
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,
@@ -579,7 +584,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `wins + losses + ties` can be less than `sharedDays`. The client (`src/games/lib/headToHead.ts`,
   `screens/HeadToHead.tsx`) only sums and draws — plain views, no SVG — and never re-judges a
   score. The entry is the "Head to head" panel on a friend's profile (`FriendProfile.tsx`), which
-  shows the 30-day record from the same query the screen opens on. That profile is laid out
+  shows the 30-day record from the same query the screen opens on, and only when there is
+  something to compare in some range (`headToHeadPanelShown`: the 30-day games, else the
+  response's `anyShared`, one SQL `EXISTS` asked only when a bounded range came back empty;
+  hidden while loading). That profile is laid out
   like the You page: unboxed identity, ruled game rows, and remove / report / block as quiet
   rows at the bottom; keep it ruled, not boxed.
 

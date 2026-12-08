@@ -28,7 +28,10 @@ describe("StandingsCard accessibility", () => {
   it("names the controls VoiceOver now reaches one by one", () => {
     expect(source).toMatch(/accessibilityLabel=\{`Open \$\{title\} leaderboard`\}/);
     expect(source).toMatch(/accessibilityLabel=\{`Poke or challenge friends in \$\{title\}`\}/);
-    expect(source).toMatch(/accessibilityLabel=\{sent \? `Poked \$\{name\}` : `Poke \$\{name\}`\}/);
+    // The hand's label says what was sent ("Challenged" / "Poked"): `pokeHandLabel`.
+    expect(source).toContain(
+      "accessibilityLabel={pokeHandLabel(name, poke.status, !!poke.challenged)}",
+    );
   });
 });
 

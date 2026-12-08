@@ -54,12 +54,14 @@ export function HomeHeaderActions({
         hitSlop={6}
         style={({ pressed, hovered }) => [styles.btn, (pressed || hovered) && styles.btnHover]}
       >
-        <PixelIcon name="inbox" size={24} color={tokens.text.secondary} />
-        {inboxBadge ? (
-          <View style={styles.badge} testID="home-inbox-badge">
-            <Text style={styles.badgeText}>{inboxBadge}</Text>
-          </View>
-        ) : null}
+        <View style={styles.glyph}>
+          <PixelIcon name="inbox" size={24} color={tokens.text.secondary} />
+          {inboxBadge ? (
+            <View style={[styles.badge, styles.iconBadge]} testID="home-inbox-badge">
+              <Text style={styles.badgeText}>{inboxBadge}</Text>
+            </View>
+          ) : null}
+        </View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -73,31 +75,42 @@ export function HomeHeaderActions({
           (pressed || hovered) && styles.btnHover,
         ]}
       >
-        <Avatar
-          name={user?.displayName ?? user?.email ?? null}
-          imageUrl={user?.avatarUrl ?? null}
-          size="md"
-        />
-        {requestBadge ? (
-          <View style={[styles.badge, styles.avatarBadge]} testID="home-requests-badge">
-            <Text style={styles.badgeText}>{requestBadge}</Text>
-          </View>
-        ) : null}
+        <View style={styles.glyph}>
+          <Avatar
+            name={user?.displayName ?? user?.email ?? null}
+            imageUrl={user?.avatarUrl ?? null}
+            size="md"
+          />
+          {requestBadge ? (
+            <View style={[styles.badge, styles.avatarBadge]} testID="home-requests-badge">
+              <Text style={styles.badgeText}>{requestBadge}</Text>
+            </View>
+          ) : null}
+        </View>
       </Pressable>
     </>
   );
 }
+
+/** The row the glyphs are centred in. */
+const HEADER_ROW = homeHeaderIcon.height;
+/** How far a badge reaches past its glyph's right edge. */
+const BADGE_OVERHANG = 8;
 
 const styles = StyleSheet.create({
   btn: { ...homeHeaderIcon, borderRadius: 0 },
   // The avatar is 32px, so its button never squeezes below that.
   avatarBtn: { minWidth: 32 },
   btnHover: { backgroundColor: tokens.bg.elevated },
+  // The badge hangs off its glyph (the 24 inbox icon, the 32 avatar), never
+  // the button, so both sit at the same height: their tops at the top of the
+  // 40pt row (the icon starts 8 down, the avatar 4), and both reach 8pt past
+  // their glyph's right edge.
+  glyph: { position: "relative" },
   // Same badge as the old friends icon: a pink count with a canvas ring.
   badge: {
     position: "absolute",
-    right: 2,
-    top: 2,
+    right: -BADGE_OVERHANG,
     minWidth: 17,
     height: 17,
     paddingHorizontal: 3,
@@ -107,7 +120,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: tokens.bg.canvas,
   },
-  // The avatar fills its button, so its badge sits on the picture's corner.
-  avatarBadge: { right: -4, top: -2 },
+  iconBadge: { top: -(HEADER_ROW - 24) / 2 },
+  avatarBadge: { top: -(HEADER_ROW - 32) / 2 },
   badgeText: { ...bodyType("bold"), fontSize: 9, lineHeight: 11, color: tokens.text.onAccent },
 });

@@ -217,6 +217,12 @@ export interface MyGame extends UserGame {
    * when `GamesResponse.nudges` is.
    */
   nudgedUserIds?: string[];
+  /**
+   * Pokes v2 only: the subset of `nudgedUserIds` that were challenges (the
+   * rest were pokes), so a lit hand can say which it was. Absent on older
+   * servers: read as pokes.
+   */
+  challengedUserIds?: string[];
 }
 
 /**
@@ -308,6 +314,11 @@ export interface GameNudgeState {
   remaining: number | null;
   /** Friends on this board the viewer has already nudged today. */
   nudgedUserIds: string[];
+  /**
+   * The subset of `nudgedUserIds` that were challenges (the rest were pokes).
+   * Absent on older servers.
+   */
+  challengedUserIds?: string[];
   /** Friends on this board who have a device that can receive one. */
   reachableUserIds: string[];
   /**
@@ -331,12 +342,9 @@ export interface SendGameNudgeResponse {
    * not have the game). Absent on older servers (a poke).
    */
   kind?: GameNudgeKind;
-  /**
-   * Whether a push was accepted for it. False = the friend has no device or
-   * turned poke pushes off: it waits in their inbox ("{name} will see it next
-   * time they open HighScore"). Absent on older servers (true).
-   */
-  pushed?: boolean;
+  // No `pushed`: a sender never learns whether the friend has notifications
+  // (docs/highscore-pokes-v2.md, "Pokes and challenges"). The server still
+  // records it on `game_nudges.pushed` for the operator's digest.
 }
 
 /** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
@@ -397,18 +405,11 @@ export interface GameDetailResponse {
   friendsWithGame: PokesPerson[];
 }
 
-/** A score as an inbox row shows it. */
-export interface InboxScore extends ScoreCodeFields {
-  scoreValue: number | null;
-  scoreRaw: string;
-}
-
 /** The game an inbox row is about. */
 export interface InboxGame {
   id: string;
   title: string;
   iconUrl: string | null;
-  scoreUnit: GameScoreUnit | null;
 }
 
 interface InboxItemBase {
@@ -425,10 +426,6 @@ export interface InboxNudgeItem extends InboxItemBase {
   kind: GameNudgeKind;
   game: InboxGame;
   periodKey: string;
-  /** The sender's score for that game and day; null if they cleared it. */
-  senderScore: InboxScore | null;
-  /** The viewer's own score for it: a challenge with one is "Played". */
-  viewerScore: InboxScore | null;
 }
 
 /** "{name} accepted your friend request". Opens their profile. */

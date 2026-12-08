@@ -34,6 +34,8 @@ import {
   nudgeRefusalMessageV2,
   nudgeSentMessage,
   OUT_OF_POKES_MESSAGE,
+  OUT_OF_POKES_TOAST_MS,
+  outOfPokesToastDue,
   pokeBlockedMessage,
   withNudgeSent,
 } from "../lib/nudges";
@@ -62,11 +64,11 @@ export interface PokeSender {
   send: (target: PokeTarget, allowance: PokeAllowance | null | undefined) => void;
   /** `${gameId}:${userId}` keys with a send in flight. */
   isSending: (gameId: string, userId: string) => boolean;
+  /**
+   * The challenge menu. Its link icon is the only place a challenge link is
+   * made (minted, then the share sheet on native or the clipboard on web).
+   */
   openMenu: (target: ChallengeMenuTarget) => void;
-  /** Mint the challenge link and hand it to the share sheet (native) or copy it (web). */
-  shareLink: (target: ChallengeMenuTarget) => void;
-  /** `${gameId}:${periodKey}` while that link is being minted. */
-  linkPendingFor: string | null;
   /** Mount once, anywhere in the screen. */
   sheets: ReactNode;
 }
@@ -91,6 +93,14 @@ export function usePokeSender(): PokeSender {
   const [pushVisible, setPushVisible] = useState(false);
   const [linkPendingFor, setLinkPendingFor] = useState<string | null>(null);
   const afterMenuClosed = useRef<(() => void) | null>(null);
+  // One out-of-pokes toast at a time: taps while it shows add none.
+  const outToastAt = useRef<number | null>(null);
+  const toastOutOfPokes = () => {
+    const now = Date.now();
+    if (!outOfPokesToastDue(outToastAt.current, now)) return;
+    outToastAt.current = now;
+    showToast({ message: OUT_OF_POKES_MESSAGE, durationMs: OUT_OF_POKES_TOAST_MS });
+  };
   const pushAnswer = useRef<"act" | "not_now" | null>(null);
 
   const setCanSend = useCallback(
@@ -129,13 +139,13 @@ export function usePokeSender(): PokeSender {
       const res = await sendGameNudge(gameId, { userId, periodKey }, token);
       haptics.medium();
       queryClient.setQueryData<GamesResponse>(queryKeys.games.mine(periodKey), (list) =>
-        applyNudgeSentToGames(list, gameId, userId, res.nudges),
+        applyNudgeSentToGames(list, gameId, userId, res.nudges, res.kind),
       );
       queryClient.setQueryData<GameLeaderboardResponse>(
         queryKeys.games.leaderboard(gameId, periodKey),
         (board) =>
           board?.nudges
-            ? { ...board, nudges: withNudgeSent(board.nudges, userId, res.nudges) }
+            ? { ...board, nudges: withNudgeSent(board.nudges, userId, res.nudges, res.kind) }
             : board,
       );
       queryClient.setQueryData<ChallengeCandidatesResponse>(
@@ -152,10 +162,14 @@ export function usePokeSender(): PokeSender {
         void askForPush(target, fromMenu);
         return;
       }
-      showToast({
-        message: nudgeRefusalMessageV2(reason, errorMessage(e, "Couldn't send that")),
-        tone: reason === "daily_limit" || reason === "already_nudged" ? "default" : "danger",
-      });
+      if (reason === "daily_limit") {
+        toastOutOfPokes();
+      } else {
+        showToast({
+          message: nudgeRefusalMessageV2(reason, errorMessage(e, "Couldn't send that")),
+          tone: reason === "already_nudged" ? "default" : "danger",
+        });
+      }
       refresh(gameId, periodKey);
     } finally {
       setSending((s) => {
@@ -215,12 +229,13 @@ export function usePokeSender(): PokeSender {
       return;
     }
     if (allowance.remaining !== null && allowance.remaining <= 0) {
-      showToast({ message: OUT_OF_POKES_MESSAGE });
+      toastOutOfPokes();
       return;
     }
     void deliver(target, fromMenu);
   };
 
+  // The menu's link icon: mint, then share (native) or copy (web).
   const shareLink = async (target: ChallengeMenuTarget) => {
     const key = `${target.gameId}:${target.periodKey}`;
     if (linkPendingFor) return;
@@ -311,8 +326,6 @@ export function usePokeSender(): PokeSender {
       setMenu(target);
       setMenuVisible(true);
     },
-    shareLink: (target) => void shareLink(target),
-    linkPendingFor,
     sheets,
   };
 }

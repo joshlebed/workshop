@@ -1,5 +1,5 @@
 // Nudges (shown to players as a "poke", after the old Facebook one, or a
-// "challenge"): after posting a score, a player calls a friend to a game.
+// "challenge"): a player calls a friend to a game.
 // `sendGameNudge` owns every rule; `loadNudgeState` / `loadNudgeAllowance`
 // are the same rules read-only, for the board and the home. Delivery goes
 // through the shared `sendExpoPushMessages`.
@@ -15,11 +15,13 @@
 //   `POKES_V2_DAILY_LIMIT` a day combined, and the recipient needs nothing: the
 //   row is always written (it is their inbox entry), the push goes only to a
 //   device whose owner has not turned poke pushes off, and `pushed` records
-//   whether Expo took it. The allowance is spent either way.
+//   whether Expo took it. The allowance is spent either way. A challenge
+//   needs no score from the sender (the push then has no score to beat); a
+//   poke still needs one (`not_played`).
 //
-// Both: friends only, blocks apply, the sender posted that game that day and
-// has a device, once per friend per game per day, a current day only, admins
-// unlimited.
+// Both: friends only, blocks apply, the sender has a device, once per friend
+// per game per day, a current day only, admins unlimited. A v1 sender must
+// have posted that game that day.
 
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import type {
@@ -78,9 +80,10 @@ function nudgePushCopy(
   }
   return {
     title: `${name} challenged you to ${game.title}`,
+    // No score (not posted yet, or a score nothing could read): an invitation.
     body:
       senderScoreValue === null
-        ? `${name} played today. Your turn.`
+        ? "Play it today and compare scores."
         : `${name} got ${formatScoreValue(senderScoreValue, gameScoreUnit(game))}. Can you beat it?`,
   };
 }
@@ -169,7 +172,7 @@ export async function loadNudgeState(
     candidateIds.length === 0
       ? []
       : db
-          .select({ userId: gameNudges.recipientId })
+          .select({ userId: gameNudges.recipientId, kind: gameNudges.kind })
           .from(gameNudges)
           .where(
             and(
@@ -189,6 +192,7 @@ export async function loadNudgeState(
     limit: rules.limit,
     remaining: rules.limit === null ? null : Math.max(0, rules.limit - sent),
     nudgedUserIds: nudged.map((row) => row.userId),
+    challengedUserIds: nudged.filter((row) => row.kind === "challenge").map((row) => row.userId),
     reachableUserIds: rules.v2 ? candidateIds : candidateIds.filter((id) => deviceIds.has(id)),
     canSend: deviceIds.has(senderId),
   };
@@ -203,20 +207,34 @@ export async function loadNudgeState(
 export async function loadHomeNudges(
   viewer: { id: string; email: string | null },
   periodKey: string,
-): Promise<{ allowance: GamesNudgeAllowance; nudgedByGame: Map<string, string[]> } | null> {
+): Promise<{
+  allowance: GamesNudgeAllowance;
+  nudgedByGame: Map<string, string[]>;
+  challengedByGame: Map<string, string[]>;
+} | null> {
   if (!pokesV2Enabled(viewer)) return null;
   const [rows, canSend] = await Promise.all([
     getDb()
-      .select({ gameId: gameNudges.gameId, recipientId: gameNudges.recipientId })
+      .select({
+        gameId: gameNudges.gameId,
+        recipientId: gameNudges.recipientId,
+        kind: gameNudges.kind,
+      })
       .from(gameNudges)
       .where(and(eq(gameNudges.senderId, viewer.id), eq(gameNudges.periodKey, periodKey))),
     hasDevice(viewer.id),
   ]);
   const nudgedByGame = new Map<string, string[]>();
+  const challengedByGame = new Map<string, string[]>();
   for (const row of rows) {
     const list = nudgedByGame.get(row.gameId) ?? [];
     list.push(row.recipientId);
     nudgedByGame.set(row.gameId, list);
+    if (row.kind === "challenge") {
+      const challenged = challengedByGame.get(row.gameId) ?? [];
+      challenged.push(row.recipientId);
+      challengedByGame.set(row.gameId, challenged);
+    }
   }
   const limit = isAdminUser(viewer) ? null : POKES_V2_DAILY_LIMIT;
   return {
@@ -226,6 +244,7 @@ export async function loadHomeNudges(
       canSend,
     },
     nudgedByGame,
+    challengedByGame,
   };
 }
 
@@ -349,7 +368,10 @@ export async function sendGameNudge(
   const tokens = deviceRows.filter((row) => row.userId === recipientId).map((row) => row.token);
   const senderScore = played.find((row) => row.userId === senderId);
   const recipientPlayed = played.some((row) => row.userId === recipientId);
-  if (!senderScore) return { ok: false, reason: "not_played" };
+  // A poke (the friend posted) needs the sender's score under either rule
+  // set; a v2 challenge does not (docs/highscore-pokes-v2.md, "Pokes and
+  // challenges").
+  if (!senderScore && (!rules.v2 || recipientPlayed)) return { ok: false, reason: "not_played" };
   if (!rules.v2 && !recipientPlayed) return { ok: false, reason: "friend_not_played" };
   // Sending needs a device of your own, under either rule set.
   if (!deviceRows.some((row) => row.userId === senderId)) {
@@ -384,7 +406,7 @@ export async function sendGameNudge(
   }
 
   const sender = { id: senderId, displayName: rules.displayName };
-  const scoreValue = senderScore.scoreValue === null ? null : Number(senderScore.scoreValue);
+  const scoreValue = senderScore?.scoreValue == null ? null : Number(senderScore.scoreValue);
   const log = { senderId, recipientId, gameId: game.id, kind };
 
   if (!rules.v2) {

@@ -1,6 +1,7 @@
 // Pure rules for the pokes v2 inbox screen and the home header badges
 // (docs/highscore-pokes-v2.md, "Inbox"). The server decides what is in the
-// inbox and what is unread; this only words and groups it.
+// inbox and what is unread; this only words it. One list, newest first, no
+// sections and no per-row read state.
 
 import type { InboxItem, InboxNudgeItem, PokesPerson } from "@workshop/shared/games";
 
@@ -42,27 +43,30 @@ export function inboxCopyText(item: InboxItem): string {
     .join("");
 }
 
-/** The small label over a row's sentence: what kind of thing it is, at a glance. */
-export function inboxKindLabel(item: InboxItem): string {
-  switch (item.kind) {
+/**
+ * The small icon at a row's right, before the caret: what kind of thing it is
+ * (pixelarticons names). The headline says the rest; there is no label.
+ */
+export function inboxKindIcon(kind: InboxItem["kind"]): "poke" | "zap" | "user" | "link" {
+  switch (kind) {
     case "poke":
-      return "Poke";
+      return "poke";
     case "challenge":
-      return "Challenge";
+      return "zap";
     case "friend_accepted":
-      return "New friend";
+      return "user";
     case "link_joined":
-      return "Joined by link";
+      return "link";
   }
+}
+
+/** The row's label for assistive tech: the headline and how long ago. */
+export function inboxRowLabel(item: InboxItem, ago: string): string {
+  return `${inboxCopyText(item)}, ${ago}`;
 }
 
 function isNudgeItem(item: InboxItem): item is InboxNudgeItem {
   return item.kind === "poke" || item.kind === "challenge";
-}
-
-/** A challenge the viewer has since posted that game for that day: it stays, marked Played. */
-export function isPlayedChallenge(item: InboxItem): boolean {
-  return item.kind === "challenge" && item.viewerScore !== null;
 }
 
 /** Where a tap on the row goes: a poke or challenge opens that game's day; the rest, the person. */
@@ -75,46 +79,6 @@ export function inboxRowTarget(item: InboxItem): InboxRowTarget {
     return { kind: "game", gameId: item.game.id, periodKey: item.periodKey };
   }
   return { kind: "profile", userId: item.user.id };
-}
-
-/** Rows newer than the last open are new. Never opened (`null`) = everything is new. */
-export function isNewInboxItem(item: Pick<InboxItem, "at">, openedAt: string | null): boolean {
-  if (openedAt === null) return true;
-  const at = Date.parse(item.at);
-  const opened = Date.parse(openedAt);
-  if (!Number.isFinite(at) || !Number.isFinite(opened)) return false;
-  return at > opened;
-}
-
-export interface InboxSection {
-  key: "new" | "earlier";
-  title: string;
-  items: InboxItem[];
-}
-
-/**
- * The screen's sections: what arrived since the last open under "New", the
- * rest under "Earlier" ("Last 7 days" when nothing is new, so the heading
- * never refers to a section that is not there). Order inside each is the
- * server's, newest first. Empty sections are dropped.
- *
- * `openedAt` is the stamp as it was when the screen opened: the screen marks
- * the inbox opened right after, and must not un-mark the rows it is showing.
- */
-export function groupInbox(items: InboxItem[], openedAt: string | null): InboxSection[] {
-  const fresh: InboxItem[] = [];
-  const earlier: InboxItem[] = [];
-  for (const item of items) (isNewInboxItem(item, openedAt) ? fresh : earlier).push(item);
-  const sections: InboxSection[] = [];
-  if (fresh.length > 0) sections.push({ key: "new", title: "New", items: fresh });
-  if (earlier.length > 0) {
-    sections.push({
-      key: "earlier",
-      title: fresh.length > 0 ? "Earlier" : "Last 7 days",
-      items: earlier,
-    });
-  }
-  return sections;
 }
 
 /** A header badge's text: nothing at zero, the count up to 9, then "9+". */

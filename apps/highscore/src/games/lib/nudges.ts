@@ -81,6 +81,8 @@ export function withNudgeSent(
   state: GameNudgeState,
   userId: string,
   server: Pick<GameNudgeState, "limit" | "remaining">,
+  /** What the server said the send was (v2); a challenge is remembered as one. */
+  kind?: "poke" | "challenge",
 ): GameNudgeState {
   return {
     ...state,
@@ -89,6 +91,9 @@ export function withNudgeSent(
     nudgedUserIds: state.nudgedUserIds.includes(userId)
       ? state.nudgedUserIds
       : [...state.nudgedUserIds, userId],
+    ...(kind === "challenge"
+      ? { challengedUserIds: withUserId(state.challengedUserIds, userId) }
+      : {}),
   };
 }
 
@@ -100,8 +105,28 @@ export function withNudgeSent(
 /** A v2 row hand: no `unreachable`, the friend needs nothing. */
 export type PokeRowStatus = Exclude<NudgeRowStatus, "unreachable">;
 
-/** The toast for a tap when today's allowance is used up. */
+/**
+ * Today's allowance is used up: the toast and the menu footer say this one
+ * phrase (operator review).
+ */
 export const OUT_OF_POKES_MESSAGE = "You're out of pokes for today";
+
+/** How long the out-of-pokes toast shows; a tap inside it adds no second one. */
+export const OUT_OF_POKES_TOAST_MS = 3500;
+
+/** Whether a tap with nothing left should toast again (never two identical at once). */
+export function outOfPokesToastDue(lastShownAt: number | null, now: number): boolean {
+  return lastShownAt === null || now - lastShownAt >= OUT_OF_POKES_TOAST_MS;
+}
+
+/**
+ * A hand's label for assistive tech: "Poke {name}" while it can be sent, and
+ * once lit, what was sent: "Challenged {name}" or "Poked {name}".
+ */
+export function pokeHandLabel(name: string, status: PokeRowStatus, challenged: boolean): string {
+  if (status === "sent") return challenged ? `Challenged ${name}` : `Poked ${name}`;
+  return `Poke ${name}`;
+}
 
 /**
  * A v2 row hand, on the home card or the board. `allowance` is present only
@@ -138,15 +163,14 @@ export function friendName(displayName: string | null | undefined): string {
 }
 
 /**
- * After a send: what it was and whether a push went out. `pushed: false`
- * means it waits in their inbox. Absent fields are an older server: a poke,
- * pushed.
+ * After a send: what it was, never whether a push went out (a sender does not
+ * learn whether the friend has notifications). No `kind` = an older server: a
+ * poke.
  */
 export function nudgeSentMessage(
   name: string,
-  result: { kind?: "poke" | "challenge" | undefined; pushed?: boolean | undefined },
+  result: { kind?: "poke" | "challenge" | undefined },
 ): string {
-  if (result.pushed === false) return `${name} will see it next time they open HighScore`;
   return result.kind === "challenge" ? `You challenged ${name}` : `You poked ${name}`;
 }
 
@@ -174,30 +198,54 @@ export function challengeShareText(input: {
   return `Play ${input.gameTitle} with me: ${input.url}`;
 }
 
-/** A challenge-menu row: idle until tapped, a spinner, then "Sent" for good. */
-export type ChallengeRowState = "idle" | "sending" | "sent";
+/**
+ * A challenge-menu row's hand: grey until tapped, a spinner, then lit for
+ * good; dimmed ("spent") while today's allowance is used up (a tap still
+ * toasts).
+ */
+export type ChallengeRowState = "idle" | "sending" | "sent" | "spent";
 
 export function challengeRowState(
   candidate: { id: string; challenged: boolean },
   sending: ReadonlySet<string>,
+  allowance?: { remaining: number | null } | null,
 ): ChallengeRowState {
   if (candidate.challenged) return "sent";
   if (sending.has(candidate.id)) return "sending";
+  if (allowance && allowance.remaining !== null && allowance.remaining <= 0) return "spent";
   return "idle";
 }
 
-/** The second section shows this many, then "Show all". */
+/** Friends without the game show this many, then "Show all". */
 export const CHALLENGE_MENU_COLLAPSED = 20;
 
-export function visibleWithoutGame<T>(
-  rows: readonly T[],
+/**
+ * The challenge menu's one list, no headers: friends who have the game, then
+ * friends who don't, each in the server's order. The second group shows
+ * `CHALLENGE_MENU_COLLAPSED` until "Show all"; `hidden` is how many more.
+ */
+export function challengeMenuRows<T>(
+  withGame: readonly T[],
+  withoutGame: readonly T[],
   showAll: boolean,
 ): { rows: readonly T[]; hidden: number } {
-  if (showAll || rows.length <= CHALLENGE_MENU_COLLAPSED) return { rows, hidden: 0 };
+  if (showAll || withoutGame.length <= CHALLENGE_MENU_COLLAPSED) {
+    return { rows: [...withGame, ...withoutGame], hidden: 0 };
+  }
   return {
-    rows: rows.slice(0, CHALLENGE_MENU_COLLAPSED),
-    hidden: rows.length - CHALLENGE_MENU_COLLAPSED,
+    rows: [...withGame, ...withoutGame.slice(0, CHALLENGE_MENU_COLLAPSED)],
+    hidden: withoutGame.length - CHALLENGE_MENU_COLLAPSED,
   };
+}
+
+/** The v2 board's footer: as v1, but a spent day says the one out-of-pokes phrase. */
+export function pokeAllowanceLabelV2(
+  state: { remaining: number | null } | null | undefined,
+  friendCount: number,
+): string | null {
+  if (!state || friendCount === 0) return null;
+  if (state.remaining !== null && state.remaining <= 0) return OUT_OF_POKES_MESSAGE;
+  return `Poke a friend · ${state.remaining ?? "∞"} left today`;
 }
 
 /** The challenge menu's footer: how many are left today (pokes and challenges share it). */
@@ -205,7 +253,7 @@ export function challengeMenuFooter(
   allowance: { remaining: number | null } | null | undefined,
 ): string | null {
   if (!allowance) return null;
-  if (allowance.remaining !== null && allowance.remaining <= 0) return "No pokes left today";
+  if (allowance.remaining !== null && allowance.remaining <= 0) return OUT_OF_POKES_MESSAGE;
   return `Challenge a friend · ${allowance.remaining ?? "∞"} left today`;
 }
 
@@ -246,13 +294,22 @@ export function applyNudgeSentToGames(
   gameId: string,
   userId: string,
   server: ServerAllowance,
+  kind?: "poke" | "challenge",
 ): GamesResponse | undefined {
   if (!list?.nudges) return list;
   return {
     ...list,
     nudges: withAllowanceSpent(list.nudges, server),
     games: list.games.map((g) =>
-      g.gameId === gameId ? { ...g, nudgedUserIds: withUserId(g.nudgedUserIds, userId) } : g,
+      g.gameId === gameId
+        ? {
+            ...g,
+            nudgedUserIds: withUserId(g.nudgedUserIds, userId),
+            ...(kind === "challenge"
+              ? { challengedUserIds: withUserId(g.challengedUserIds, userId) }
+              : {}),
+          }
+        : g,
     ),
   };
 }

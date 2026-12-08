@@ -137,7 +137,6 @@ async function reason(res: Response): Promise<string | undefined> {
 
 interface SendBody {
   kind: string;
-  pushed: boolean;
   nudges: { remaining: number | null; limit: number | null; nudgedUserIds: string[] };
 }
 
@@ -201,7 +200,8 @@ describe("v2 sending", () => {
   it("pokes a friend who played, with the poke copy and data", async () => {
     sendExpoPushMessages.mockClear();
     const body = await json<SendBody>(nudge(alice, bob, gameA), 201);
-    expect(body).toMatchObject({ kind: "poke", pushed: true });
+    expect(body).toMatchObject({ kind: "poke" });
+    expect(body).not.toHaveProperty("pushed");
     expect(body.nudges.limit).toBe(POKES_V2_DAILY_LIMIT);
     expect(lastPush()).toEqual([
       expect.objectContaining({
@@ -228,7 +228,8 @@ describe("v2 sending", () => {
   it("challenges a friend who has not played, quoting the sender's score", async () => {
     sendExpoPushMessages.mockClear();
     const body = await json<SendBody>(nudge(alice, carol, gameA), 201);
-    expect(body).toMatchObject({ kind: "challenge", pushed: true });
+    expect(body).toMatchObject({ kind: "challenge" });
+    expect(body).not.toHaveProperty("pushed");
     expect(lastPush()?.[0]).toMatchObject({
       title: "Alice challenged you to Alpha",
       body: "Alice got 3. Can you beat it?",
@@ -236,7 +237,7 @@ describe("v2 sending", () => {
     });
   });
 
-  it("formats a time score, and falls back when the score is unreadable", async () => {
+  it("formats a time score, and invites without one when the score is unreadable", async () => {
     await own(carol, timeGame);
     sendExpoPushMessages.mockClear();
     await json<SendBody>(nudge(alice, carol, timeGame), 201);
@@ -245,17 +246,18 @@ describe("v2 sending", () => {
     await score(alice, timeGame, TODAY, null);
     sendExpoPushMessages.mockClear();
     await json<SendBody>(nudge(alice, erin, timeGame), 201);
-    // Erin has pokes off, so nothing went out; Leo gets the fallback line.
+    // Erin has pokes off, so nothing went out; Leo gets the no-score line.
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
     await json<SendBody>(nudge(alice, leo, timeGame), 201);
-    expect(lastPush()?.[0]?.body).toBe("Alice played today. Your turn.");
+    expect(lastPush()?.[0]?.body).toBe("Play it today and compare scores.");
     await score(alice, timeGame, TODAY, 125);
   });
 
   it("challenges a friend without the game or a device, inbox only", async () => {
     sendExpoPushMessages.mockClear();
     const body = await json<SendBody>(nudge(alice, dave, gameA), 201);
-    expect(body).toMatchObject({ kind: "challenge", pushed: false });
+    expect(body).toMatchObject({ kind: "challenge" });
+    expect(body).not.toHaveProperty("pushed");
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
     expect(
       await rows(
@@ -265,10 +267,46 @@ describe("v2 sending", () => {
     ).toEqual([{ kind: "challenge", pushed: false }]);
   });
 
+  it("tells the sender nothing about whether the friend has notifications", async () => {
+    const sol = await makeUser("Sol", { v2: true });
+    const tia = await makeUser("Tia");
+    const una = await makeUser("Una", { device: false });
+    const vix = await makeUser("Vix", { pokesEnabled: false });
+    for (const f of [tia, una, vix]) await befriend(sol, f);
+    const g = await createGame("Quiet");
+    await score(sol, g);
+    const menu = await json<{ withoutGame: Record<string, unknown>[] }>(
+      gameRoutes.request(`/${g}/challenge-candidates?periodKey=${TODAY}`, {
+        headers: authHeaders(sol),
+      }),
+    );
+    // Same fields for each friend; nothing about a device or the setting.
+    expect(new Set(menu.withoutGame.map((c) => Object.keys(c).sort().join()))).toEqual(
+      new Set(["avatarVersion,challenged,displayName,id"]),
+    );
+    const sends = [];
+    for (const f of [tia, una, vix]) sends.push(await json<SendBody>(nudge(sol, f, g), 201));
+    for (const body of sends) {
+      expect(Object.keys(body).sort()).toEqual(["kind", "nudges"]);
+      expect(body.kind).toBe("challenge");
+    }
+    // Only Tia's push went out; the rows say so for the operator alone.
+    expect(
+      await rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [sol]),
+    ).toEqual(
+      expect.arrayContaining([
+        { recipient_id: tia, pushed: true },
+        { recipient_id: una, pushed: false },
+        { recipient_id: vix, pushed: false },
+      ]),
+    );
+  });
+
   it("records but does not push when the friend turned poke pushes off", async () => {
     sendExpoPushMessages.mockClear();
     const body = await json<SendBody>(nudge(alice, erin, gameA), 201);
-    expect(body).toMatchObject({ kind: "challenge", pushed: false });
+    expect(body).toMatchObject({ kind: "challenge" });
+    expect(body).not.toHaveProperty("pushed");
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
   });
 
@@ -287,7 +325,8 @@ describe("v2 sending", () => {
       )
     ).nudges.remaining;
     const body = await json<SendBody>(nudge(alice, leo, gameA), 201);
-    expect(body).toMatchObject({ kind: "poke", pushed: false });
+    expect(body).toMatchObject({ kind: "poke" });
+    expect(body).not.toHaveProperty("pushed");
     expect(body.nudges.remaining).toBe(before - 1);
     expect(
       await rows(
@@ -297,8 +336,69 @@ describe("v2 sending", () => {
     ).toEqual([{ pushed: false }]);
   });
 
-  it("still refuses: unplayed sender, sender without a device, repeats, blocks, strangers", async () => {
+  it("challenges before the sender has posted, with the no-score copy", async () => {
+    const uma = await makeUser("Uma", { v2: true });
+    const wes = await makeUser("Wes");
+    await befriend(uma, wes);
+    const fresh = await createGame("Fresh");
+    await own(wes, fresh);
+    sendExpoPushMessages.mockClear();
+    const body = await json<SendBody>(nudge(uma, wes, fresh), 201);
+    expect(body).toMatchObject({ kind: "challenge" });
+    expect(body).not.toHaveProperty("pushed");
+    expect(lastPush()?.[0]).toMatchObject({
+      recipientId: wes,
+      title: "Uma challenged you to Fresh",
+      body: "Play it today and compare scores.",
+      data: { kind: "challenge", userId: uma, gameId: fresh, periodKey: TODAY },
+    });
+    const [row] = await rows<{ kind: string }>(
+      `SELECT kind FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
+      [uma, wes],
+    );
+    expect(row?.kind).toBe("challenge");
+
+    // The menu works before posting too: candidates and a usable allowance.
+    const menu = await json<{
+      withGame: { id: string; challenged: boolean }[];
+      allowance: { remaining: number; canSend: boolean };
+    }>(
+      gameRoutes.request(`/${fresh}/challenge-candidates?periodKey=${TODAY}`, {
+        headers: authHeaders(uma),
+      }),
+    );
+    expect(menu.withGame).toEqual([expect.objectContaining({ id: wes, challenged: true })]);
+    expect(menu.allowance).toMatchObject({
+      remaining: POKES_V2_DAILY_LIMIT - 1,
+      canSend: true,
+    });
+  });
+
+  it("keeps a poke and a v1 send behind the sender's own score", async () => {
+    const uli = await makeUser("Uli", { v2: true });
+    const pol = await makeUser("Quill");
+    const v1 = await makeUser("Vee");
+    for (const f of [pol, v1]) await befriend(uli, f);
+    await befriend(v1, pol);
+    const g = await createGame("Gated");
+    for (const u of [uli, pol, v1]) await own(u, g);
+    await score(pol, g);
+    // Quill posted, so it would be a poke: Uli needs a score first.
+    const poke = await nudge(uli, pol, g);
+    expect(poke.status).toBe(409);
+    expect(await reason(poke)).toBe("not_played");
+    // A v1 sender is unchanged: no score, no send of either kind.
+    const v1Send = await nudge(v1, uli, g);
+    expect(v1Send.status).toBe(409);
+    expect(await reason(v1Send)).toBe("not_played");
+    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id IN ($1, $2)`, [uli, v1])).toEqual(
+      [],
+    );
+  });
+
+  it("still refuses: unposted poke, sender without a device, repeats, blocks, strangers", async () => {
     const other = await createGame("Other");
+    await score(bob, other);
     const notPlayed = await nudge(alice, bob, other);
     expect(notPlayed.status).toBe(409);
     expect(await reason(notPlayed)).toBe("not_played");
@@ -361,7 +461,12 @@ describe("v2 allowance", () => {
 describe("board and home state", () => {
   it("offers a v2 viewer every friend on the board, with the v2 limit", async () => {
     const board = await json<{
-      nudges: { limit: number; reachableUserIds: string[]; nudgedUserIds: string[] };
+      nudges: {
+        limit: number;
+        reachableUserIds: string[];
+        nudgedUserIds: string[];
+        challengedUserIds?: string[];
+      };
     }>(
       gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(alice) }),
     );
@@ -370,6 +475,8 @@ describe("board and home state", () => {
     // fixture keeps the friendship a real block drops; a send to him 404s.)
     expect([...board.nudges.reachableUserIds].sort()).toEqual([bob, gus, hank, ivy, leo].sort());
     expect(board.nudges.nudgedUserIds).toEqual(expect.arrayContaining([bob, leo]));
+    // Bob and Leo were poked (they had posted): no challenge among the lit hands.
+    expect(board.nudges.challengedUserIds).toEqual([]);
   });
 
   it("leaves a v1 viewer's board as it was", async () => {
@@ -390,7 +497,7 @@ describe("board and home state", () => {
     const home = await json<{
       nudges?: { limit: number; remaining: number; canSend: boolean };
       inboxUnread?: number;
-      games: { gameId: string; nudgedUserIds?: string[] }[];
+      games: { gameId: string; nudgedUserIds?: string[]; challengedUserIds?: string[] }[];
     }>(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(alice) }));
     const sentToday = await rows(
       `SELECT 1 FROM game_nudges WHERE sender_id = $1 AND period_key = $2`,
@@ -404,6 +511,13 @@ describe("board and home state", () => {
     expect(home.inboxUnread).toBe(1);
     const a = home.games.find((g) => g.gameId === gameA);
     expect([...(a?.nudgedUserIds ?? [])].sort()).toEqual([bob, carol, dave, erin, leo].sort());
+    // Which of those were challenges, so a lit hand can say "Challenged".
+    expect([...(a?.challengedUserIds ?? [])].sort()).toEqual([carol, dave, erin].sort());
+    // Carol was challenged, then posted: her hand on the board is lit as a challenge.
+    const board = await json<{ nudges: { challengedUserIds?: string[] } }>(
+      gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(alice) }),
+    );
+    expect(board.nudges.challengedUserIds).toEqual([carol]);
     const t = home.games.find((g) => g.gameId === timeGame);
     expect([...(t?.nudgedUserIds ?? [])].sort()).toEqual([carol, erin, leo].sort());
   });
@@ -501,43 +615,40 @@ interface InboxBody {
     kind: string;
     at: string;
     user: { id: string; displayName: string };
-    game?: { id: string; title: string; scoreUnit: string | null };
+    game?: { id: string; title: string };
     periodKey?: string;
-    senderScore?: { scoreValue: number | null } | null;
-    viewerScore?: { scoreValue: number | null } | null;
   }[];
   unreadCount: number;
   openedAt: string | null;
 }
 
 describe("inbox", () => {
-  it("shows a challenge, then marks it played once the viewer posts", async () => {
+  it("shows a challenge with no scores, before and after the viewer posts", async () => {
     const box = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(dave) }));
     expect(box.items).toEqual([
-      expect.objectContaining({
+      {
+        id: expect.any(String),
+        at: expect.any(String),
         kind: "challenge",
         user: { id: alice, displayName: "Alice", avatarVersion: null },
-        game: { id: gameA, title: "Alpha", iconUrl: null, scoreUnit: null },
+        game: { id: gameA, title: "Alpha", iconUrl: null },
         periodKey: TODAY,
-        senderScore: expect.objectContaining({ scoreValue: 3 }),
-        viewerScore: null,
-      }),
+      },
     ]);
     expect(box.unreadCount).toBe(1);
     expect(box.openedAt).toBeNull();
 
     await score(dave, gameA, TODAY, 5);
     const after = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(dave) }));
-    expect(after.items[0]?.viewerScore).toEqual(expect.objectContaining({ scoreValue: 5 }));
+    expect(after.items).toEqual(box.items);
   });
 
-  it("carries time units, and pokes and challenges newest first", async () => {
+  it("lists pokes and challenges newest first", async () => {
     const box = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(carol) }));
     expect(box.items.map((i) => [i.kind, i.game?.title])).toEqual([
       ["challenge", "Clocky"],
       ["challenge", "Alpha"],
     ]);
-    expect(box.items[0]?.game?.scoreUnit).toBe("seconds");
   });
 
   it("adds accepted requests and link joins, and drops ex-friends and blocks", async () => {

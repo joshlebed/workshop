@@ -1,7 +1,8 @@
 // Frames for the challenge-link landings and the old-link request landing.
 // Lifted from the ruled-page rebuild of the friend-link flow (PR #648): a
-// single framed panel for a dead end with one way out, and a full ruled page
-// with its actions pinned at the bottom for everything else (DESIGN.md:
+// single framed panel for a dead end with one way out, a centred block for
+// the challenge landings (picture, headline, game, buttons together), and a
+// full ruled page with its actions pinned at the bottom for lists (DESIGN.md:
 // ruled, not boxed).
 
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
@@ -28,7 +29,8 @@ export function LinkMessage({
   testID,
 }: {
   title: string;
-  body: string;
+  /** Optional: most dead ends need only the title (operator review). */
+  body?: string;
   actionLabel: string;
   onAction: () => void;
   /** An optional quieter second action (e.g. "Try again" next to "Go home"). */
@@ -41,9 +43,11 @@ export function LinkMessage({
         <Text variant="title" accessibilityRole="header">
           {title}
         </Text>
-        <Text tone="secondary" testID={`${testID}-body`}>
-          {body}
-        </Text>
+        {body ? (
+          <Text tone="secondary" testID={`${testID}-body`}>
+            {body}
+          </Text>
+        ) : null}
         <Button label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
         {secondary ? (
           <Button
@@ -83,6 +87,40 @@ export function PinnedPage({
           {footer}
         </View>
       ) : null}
+    </Screen>
+  );
+}
+
+/**
+ * The challenge landings' frame: the picture, headline, game row and buttons
+ * as one block in the middle of the screen (not content up top and actions
+ * pinned at the bottom). Scrolls when it does not fit.
+ */
+export function CenteredPage({
+  children,
+  actions,
+  testID,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+  testID: string;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Screen testID={testID}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.centeredScroll,
+          { paddingBottom: Math.max(insets.bottom, tokens.space.lg) },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.centeredBlock}>
+          {children}
+          {actions ? <View style={styles.centeredActions}>{actions}</View> : null}
+        </View>
+      </ScrollView>
     </Screen>
   );
 }
@@ -202,6 +240,14 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space.lg,
     gap: tokens.space.lg,
   },
+  centeredScroll: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: tokens.space.lg,
+    paddingTop: tokens.space.xl,
+  },
+  centeredBlock: { gap: tokens.space.lg, width: "100%", maxWidth: 480, alignSelf: "center" },
+  centeredActions: { gap: tokens.space.sm, marginTop: tokens.space.sm },
   footer: {
     paddingHorizontal: tokens.space.lg,
     paddingTop: tokens.space.md,
@@ -220,16 +266,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: tokens.border.default,
   },
+  // Bare: no tile behind the icon (or the 🎮 when there is none).
   gameIcon: {
     width: 48,
     height: 48,
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.bg.elevated,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
   },
-  gameIconImage: { width: 48, height: 48 },
+  gameIconImage: { width: 48, height: 48, borderRadius: tokens.radius.sm },
   gameGlyph: { fontSize: 24 },
   gameText: { flex: 1, gap: tokens.space.sm },
   scoreLine: { flexDirection: "row", alignItems: "baseline", gap: tokens.space.sm },

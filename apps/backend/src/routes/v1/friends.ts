@@ -50,7 +50,7 @@ import { addFriendship, friendshipEdge, friendsOf, removeFriendship } from "../.
 import { scoreCodeFields } from "../../lib/gameCodeService.js";
 import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { resolveGameShareLink } from "../../lib/gameShareLinks.js";
-import { loadHeadToHead } from "../../lib/headToHead.js";
+import { anySharedGame, loadHeadToHead } from "../../lib/headToHead.js";
 import { isUniqueViolation } from "../../lib/pgErrors.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
@@ -881,12 +881,21 @@ friendRoutes.get("/users/:userId/head-to-head", requireAuth, async (c) => {
     query.data.range,
     today,
   );
+  // The profile's panel shows only when there is something to compare in any
+  // range; a non-empty range or "all" answers that without another query.
+  const anyShared =
+    h2hGames.length > 0
+      ? true
+      : query.data.range === "all"
+        ? false
+        : await anySharedGame(viewerId, targetId, today);
   const response: HeadToHeadResponse = {
     friend: { userId: target.id, displayName: target.displayName },
     range: query.data.range,
     from,
     to: today,
     games: h2hGames,
+    anyShared,
   };
   return ok(c, response);
 });

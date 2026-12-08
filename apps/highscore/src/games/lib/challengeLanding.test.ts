@@ -8,8 +8,8 @@ import {
   challengeHeadline,
   challengeJoinOutcome,
   challengeLandingKind,
-  oldLinkAddOutcome,
-  oldLinkCopy,
+  friendsStepCopy,
+  oldLinkDestination,
   oldLinksSendRequests,
   profileSummaryLine,
   signInContextLine,
@@ -100,13 +100,14 @@ describe("challengeAddAction", () => {
       kind: "add",
       instant: true,
       label: "Add Sam",
-      note: null,
     });
   });
-  it("says the tap sends a request past the limits, before the tap", () => {
-    const action = challengeAddAction(preview({ instant: false }));
-    expect(action).toMatchObject({ kind: "add", instant: false, label: "Send friend request" });
-    expect(action.note).toContain("Sam gets a friend request");
+  it("says the tap sends a request past the limits, in the button alone", () => {
+    expect(challengeAddAction(preview({ instant: false }))).toEqual({
+      kind: "add",
+      instant: false,
+      label: "Send friend request",
+    });
   });
   it("shows Request sent when one is already out, whatever the limits", () => {
     for (const instant of [true, false]) {
@@ -115,7 +116,6 @@ describe("challengeAddAction", () => {
       ).toEqual({
         kind: "sent",
         label: "Request sent",
-        note: "You'll see each other's scores once Sam accepts.",
       });
     }
   });
@@ -144,6 +144,16 @@ describe("profileSummaryLine", () => {
   });
 });
 
+describe("friendsStepCopy", () => {
+  it("names the new friend and invites the rest without naming them", () => {
+    expect(friendsStepCopy("Ava")).toEqual({
+      title: "You're friends with Ava",
+      line: "Some more people you might know",
+    });
+    expect(friendsStepCopy("  ").title).toBe("You're friends with your friend");
+  });
+});
+
 describe("alsoFriendsWithLine", () => {
   const p = (...names: string[]) => ({
     mutualFriends: [
@@ -166,32 +176,12 @@ describe("old links", () => {
     expect(oldLinksSendRequests(false)).toBe(false);
     expect(oldLinksSendRequests(true)).toBe(true);
   });
-  it("keep today's steps before the switch", () => {
-    expect(oldLinkAddOutcome(false, { status: "accepted", hasFriend: true })).toBe("picker");
-    expect(oldLinkAddOutcome(false, { status: "pending", hasFriend: false })).toBe(
-      "legacy-pending",
-    );
+  it("keep today's flow, step for step, before the switch", () => {
+    expect(oldLinkDestination(false, { isSelf: false })).toBe("flow");
+    expect(oldLinkDestination(false, { isSelf: true })).toBe("flow");
   });
-  it("never claim a friendship after the switch unless one formed", () => {
-    expect(oldLinkAddOutcome(true, { status: "pending", hasFriend: false })).toBe("requested");
-    // The invite accept answers `pending` with the inviter in `friend`.
-    expect(oldLinkAddOutcome(true, { status: "pending", hasFriend: true })).toBe("requested");
-    expect(oldLinkAddOutcome(true, { status: "accepted", hasFriend: true })).toBe("friends");
-  });
-  it("say what happens next", () => {
-    expect(oldLinkCopy("Sam")).toEqual({
-      note: "Adding sends Sam a friend request. You'll see each other's scores once they accept.",
-      requested: {
-        title: "Request sent",
-        body: "You'll see each other's scores once Sam accepts.",
-      },
-      friends: {
-        title: "You're friends with Sam",
-        body: "You'll see each other's daily scores on the games you both play.",
-      },
-    });
-    expect(oldLinkCopy(null).requested.body).toBe(
-      "You'll see each other's scores once they accept.",
-    );
+  it("open the sender's profile after it, except your own link", () => {
+    expect(oldLinkDestination(true, { isSelf: false })).toBe("profile");
+    expect(oldLinkDestination(true, { isSelf: true })).toBe("own");
   });
 });

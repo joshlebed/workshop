@@ -38,7 +38,7 @@ import {
   tokens,
   uiType,
 } from "../../theme";
-import type { PokeRowStatus } from "../lib/nudges";
+import { type PokeRowStatus, pokeHandLabel } from "../lib/nudges";
 import { NoteBubble } from "./NoteBubble";
 
 const TOP_N = 5;
@@ -69,10 +69,16 @@ export interface StandingsRow {
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
   /**
-   * Pokes v2: the poke hand at the row's far right, after the score. Set
-   * only on a friend's row, once the viewer has posted that game today.
+   * Pokes v2: the poke hand, just left of the score box. Set only on a
+   * friend's row, once the viewer has posted that game today.
    */
-  poke?: { status: PokeRowStatus; pending: boolean; onPress: () => void };
+  poke?: {
+    status: PokeRowStatus;
+    pending: boolean;
+    onPress: () => void;
+    /** A lit hand was a challenge (sent before they posted), not a poke. */
+    challenged?: boolean;
+  };
 }
 
 export interface StandingsFace {
@@ -256,7 +262,8 @@ export const StandingsCard = memo(function StandingsCard({
               (pressed || hovered) && styles.playBtnHover,
             ]}
           >
-            <PixelIcon name="poke" size={32} color={tokens.neon.pink} />
+            {/* Grey and 24, like the header's icons: it is not Play. */}
+            <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
           </Pressable>
         ) : ctaVisible ? (
           <Pressable
@@ -369,16 +376,16 @@ function PlayerRow({ row, isMe, roomy }: PlayerRowProps) {
             <Text style={styles.fixLinkText}>Fix score</Text>
           </Pressable>
         ) : null}
+        {row.poke && row.poke.status !== "hidden" ? (
+          <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
+        ) : roomy ? (
+          // My own row has no hand: hold its place so every row reads the same.
+          <View style={styles.pokeHand} />
+        ) : null}
         {scoreValue !== null ? (
           <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
             <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
           </View>
-        ) : null}
-        {row.poke && row.poke.status !== "hidden" ? (
-          <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
-        ) : roomy ? (
-          // My own row has no hand: hold its place so the score boxes line up.
-          <View style={styles.pokeHand} />
         ) : null}
       </View>
       {/* Under the share text, one line; the board shows it whole. */}
@@ -392,8 +399,8 @@ function PlayerRow({ row, isMe, roomy }: PlayerRowProps) {
 }
 
 /**
- * Pokes v2 row hand: the 16 glyph (smaller than the card's other icons) in a
- * 28pt box with an 8pt slop, so the target is 44pt. Its own Pressable, so a
+ * Pokes v2 row hand, left of the score box: the 16 glyph (smaller than the
+ * card's other icons) in a 28pt box with an 8pt slop, so the target is 44pt. Its own Pressable, so a
  * tap never reaches the card (detail) or its long-press (drag).
  */
 function PokeHand({
@@ -409,7 +416,7 @@ function PokeHand({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={sent ? `Poked ${name}` : `Poke ${name}`}
+      accessibilityLabel={pokeHandLabel(name, poke.status, !!poke.challenged)}
       aria-disabled={sent || poke.pending}
       aria-busy={poke.pending}
       accessibilityState={{ disabled: sent || poke.pending, busy: poke.pending }}
@@ -421,17 +428,20 @@ function PokeHand({
       testID={testID}
       style={({ pressed, hovered }) => [
         styles.pokeHand,
-        !sent && (pressed || hovered) && styles.pokeHandHover,
+        !sent && poke.status !== "spent" && (pressed || hovered) && styles.pokeHandHover,
       ]}
     >
       {poke.pending ? (
         <ActivityIndicator size="small" color={tokens.text.secondary} />
       ) : (
-        <PixelIcon
-          name="poke"
-          size={16}
-          color={sent ? tokens.neon.yellow : tokens.text.secondary}
-        />
+        // Spent: dimmed so it no longer looks tappable (a tap still toasts).
+        <View style={poke.status === "spent" ? styles.pokeHandSpent : null}>
+          <PixelIcon
+            name="poke"
+            size={16}
+            color={sent ? tokens.neon.yellow : tokens.text.secondary}
+          />
+        </View>
       )}
     </Pressable>
   );
@@ -639,6 +649,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.sm,
   },
   pokeHandHover: { backgroundColor: tokens.bg.elevated },
+  pokeHandSpent: { opacity: 0.35 },
   rankSlot: {
     width: RANK_SLOT,
     height: RANK_SLOT,

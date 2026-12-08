@@ -78,35 +78,27 @@ export function challengeHeadline(
 }
 
 /**
- * The landing's friend action, decided before any tap.
- * - `sent`: a request is already out — no button, "Request sent".
- * - `add` with `instant`: the tap makes them friends at once.
- * - `add` without: the tap sends a request; the note says so first.
+ * The landing's friend action, decided before any tap. No explanatory line:
+ * the button's words say it (operator review).
+ * - `sent`: a request is already out — no button, "Request sent" and nothing under it.
+ * - `add` with `instant`: the tap makes them friends at once ("Add {name}").
+ * - `add` without: the tap sends a request ("Send friend request").
  */
 export type ChallengeAddAction =
-  | { kind: "sent"; label: string; note: string }
-  | { kind: "add"; instant: boolean; label: string; note: string | null };
+  | { kind: "sent"; label: string }
+  | { kind: "add"; instant: boolean; label: string };
 
 export function challengeAddAction(
   preview: Pick<ChallengePreviewLike, "challenger" | "instant" | "viewer">,
 ): ChallengeAddAction {
   const name = challengerName(preview);
   if (preview.viewer?.requestPending) {
-    return {
-      kind: "sent",
-      label: "Request sent",
-      note: `You'll see each other's scores once ${name} accepts.`,
-    };
+    return { kind: "sent", label: "Request sent" };
   }
   if (preview.instant) {
-    return { kind: "add", instant: true, label: `Add ${name}`, note: null };
+    return { kind: "add", instant: true, label: `Add ${name}` };
   }
-  return {
-    kind: "add",
-    instant: false,
-    label: "Send friend request",
-    note: `This link no longer adds friends straight away. ${name} gets a friend request, and you'll see each other's scores once they accept.`,
-  };
+  return { kind: "add", instant: false, label: "Send friend request" };
 }
 
 /** What Add on a challenge landing did, from `POST /v1/challenge-links/:token/join`. */
@@ -134,34 +126,32 @@ export function profileSummaryLine(profile: {
 }
 
 /**
- * Old links (`/g/:token`, `/friends/accept/:token`) after the switch: the
- * sender's landing, and Add only sends a request. Flips on `POKES_V2_PUBLIC`
- * itself (passed in so both values are testable), never on the viewer: the
- * server flips the same rule for everyone at the same moment.
+ * Old links (`/g/:token`, `/friends/accept/:token`) after the switch: no
+ * landing of their own, they open the sender's profile, whose Add sends a
+ * request. Flips on `POKES_V2_PUBLIC` itself (passed in so both values are
+ * testable), never on the viewer: the server flips the same rule for
+ * everyone at the same moment.
  */
 export function oldLinksSendRequests(pokesV2Public: boolean): boolean {
   return pokesV2Public;
 }
 
 /**
- * What the screen shows after Add on an old link.
- * - `picker`: before the switch, a formed friendship goes on to today's
- *   post-accept steps (friends, then games), exactly as before.
- * - `requested`: a request was sent; nothing claims a friendship.
- * - `friends`: after the switch the request met one of theirs, so the
- *   friendship did form; say so, with no further steps.
- * - `legacy-pending`: before the switch, a pending answer (the token stopped
- *   vouching) keeps today's "Request sent — …" message.
+ * Where an old link goes once its sender is resolved (signed in).
+ * - `flow`: before the switch, exactly today's flow, step for step.
+ * - `profile`: after it, the sender's profile (`?via=` the token, which
+ *   vouches a stranger in), friend or not.
+ * - `own`: your own link, after it: what today's flow does with one (home
+ *   for a play link, the "your invite link" card for an invite).
  */
-export type OldLinkAddOutcome = "picker" | "requested" | "friends" | "legacy-pending";
+export type OldLinkDestination = "flow" | "profile" | "own";
 
-export function oldLinkAddOutcome(
+export function oldLinkDestination(
   pokesV2Public: boolean,
-  result: { status: "accepted" | "pending"; hasFriend: boolean },
-): OldLinkAddOutcome {
-  const formed = result.status === "accepted" && result.hasFriend;
-  if (!oldLinksSendRequests(pokesV2Public)) return formed ? "picker" : "legacy-pending";
-  return formed ? "friends" : "requested";
+  viewer: { isSelf: boolean },
+): OldLinkDestination {
+  if (!oldLinksSendRequests(pokesV2Public)) return "flow";
+  return viewer.isSelf ? "own" : "profile";
 }
 
 /**
@@ -184,25 +174,18 @@ export function alsoFriendsWithLine(
   return `Also friends with ${first}, ${second} and ${names.length - 2} more`;
 }
 
+/**
+ * The friends step after a link made a friendship: "You're friends with
+ * {name}" over this line, then the friend's friends, each with Request.
+ */
+export function friendsStepCopy(displayName: string | null): { title: string; line: string } {
+  const name = displayName?.trim() || "your friend";
+  return { title: `You're friends with ${name}`, line: "Some more people you might know" };
+}
+
 /** The sign-in screen's context line while a challenge link is stashed. */
 export function signInContextLine(
   preview: Pick<ChallengePreviewLike, "challenger" | "game">,
 ): string {
   return `${challengerName(preview)} challenged you to ${preview.game.title}`;
-}
-
-/** The old-link request landing's copy (after the switch), before and after the tap. */
-export function oldLinkCopy(displayName: string | null) {
-  const name = displayName?.trim();
-  return {
-    note: `Adding sends ${name ?? "them"} a friend request. You'll see each other's scores once they accept.`,
-    requested: {
-      title: "Request sent",
-      body: `You'll see each other's scores once ${name ?? "they"} ${name ? "accepts" : "accept"}.`,
-    },
-    friends: {
-      title: name ? `You're friends with ${name}` : "You're friends now",
-      body: "You'll see each other's daily scores on the games you both play.",
-    },
-  };
 }

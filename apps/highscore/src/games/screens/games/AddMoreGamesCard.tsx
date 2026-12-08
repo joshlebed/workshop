@@ -1,20 +1,29 @@
 // "Add more games" (pokes v2, docs/highscore-pokes-v2.md → "Home"): the one
 // way from home into the catalog. Three sizes from `addMoreGamesSize`:
 //
-//   hero  — the whole empty home: what HighScore is for, and the way in.
-//   large — under the last card while the player has 1–2 games.
+//   hero  — the whole empty home: the icons and one "Add some games" button.
+//   large — under the last card while the player has 1–2 games: the icons
+//           and one "Add more games" button.
+//
+// No title, body or hint on either (operator review): the icons and the
+// button say it.
 //   row   — one quiet row from 3 games on.
 //
 // One action everywhere: open Add game. The icon strip is the catalog's most
 // played games the player doesn't have (the same cached query as Add game's
 // catalog view), so the card shows what is waiting rather than describing it.
+// Icons are bare: no frame or tile behind them.
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, homeLayout, PixelIcon, Text, tokens } from "../../../theme";
 import { fetchGameCatalog } from "../../api/games";
-import { type AddMoreGamesSize, browseGamesLabel, catalogTeaser } from "../../lib/gameDetail";
+import {
+  type AddMoreGamesSize,
+  addMoreGamesButtonLabel,
+  catalogTeaser,
+} from "../../lib/gameDetail";
 import { useGamesRuntime } from "../../runtime";
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
@@ -60,7 +69,7 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
   });
   const catalog = catalogQuery.data?.games ?? [];
   const teaser = catalogTeaser(catalog, EMPTY_IDS, hero ? 10 : 5);
-  const tile = hero ? 52 : 40;
+  const tile = hero ? 52 : 36;
 
   return (
     <View
@@ -80,32 +89,17 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
             ) : null,
           )
         ) : (
-          <View style={[styles.tile, styles.tileGlyph, { width: tile, height: tile }]}>
-            <PixelIcon name="gamepad" size={hero ? 32 : 24} color={tokens.neon.pink} />
-          </View>
+          <PixelIcon name="gamepad" size={hero ? 32 : 24} color={tokens.neon.pink} />
         )}
       </View>
-      <View style={styles.copy}>
-        <Text variant={hero ? "title" : "heading"}>
-          {hero ? "Pick your first game" : "Add more games"}
-        </Text>
-        <Text tone="secondary" style={styles.body}>
-          {hero
-            ? "Choose a daily puzzle from the catalog, play it, and post your score. Your board for it lives here."
-            : "Browse the catalog and add a daily in one tap. Each game gets its own board here."}
-        </Text>
-      </View>
       <Button
-        label={browseGamesLabel(catalogQuery.data ? catalog.length : null)}
+        label={addMoreGamesButtonLabel(hero ? "hero" : "large")}
         onPress={onPress}
         size={hero ? "lg" : "md"}
+        // As wide as its label, centred under the icons; never full width.
+        style={styles.fitButton}
         testID={hero ? "games-add-more-hero-browse" : "games-add-more-browse"}
       />
-      {hero ? (
-        <Text variant="caption" tone="muted" style={styles.hint}>
-          Got a link to a game? Paste it there.
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -123,29 +117,24 @@ const styles = StyleSheet.create({
   rowHover: { backgroundColor: tokens.bg.elevated },
   rowLabel: { color: tokens.text.secondary },
   panel: {
-    gap: tokens.space.lg,
+    gap: tokens.space.md,
     marginTop: tokens.space.md,
-    padding: tokens.space.lg,
+    padding: tokens.space.md,
     borderRadius: tokens.radius.sm,
     borderWidth: tokens.bezel,
     borderColor: tokens.border.default,
     backgroundColor: tokens.bg.surface,
   },
   panelHero: { padding: tokens.space.xl, gap: tokens.space.xl, marginTop: 0 },
-  strip: { flexDirection: "row", gap: tokens.space.sm, flexWrap: "wrap" },
-  tile: {
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-  },
-  tileGlyph: {
-    alignItems: "center",
+  strip: {
+    flexDirection: "row",
+    gap: tokens.space.sm,
+    flexWrap: "wrap",
     justifyContent: "center",
-    backgroundColor: tokens.bg.elevated,
   },
-  copy: { gap: tokens.space.sm },
-  hint: { textAlign: "center", marginTop: -tokens.space.sm },
-  body: { lineHeight: 22 },
+  fitButton: { alignSelf: "center" },
+  // Bare: the icon's own corners rounded like everything else, no frame.
+  tile: { borderRadius: tokens.radius.sm },
 });
 
 /**

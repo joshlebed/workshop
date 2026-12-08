@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import { challengeAddAction } from "./challengeLanding";
 import {
   addGameFriendsOnly,
+  addMoreGamesButtonLabel,
   addMoreGamesSize,
   alsoPlayLine,
-  browseGamesLabel,
   catalogTeaser,
   challengeBannerText,
   challengeDay,
   challengeForGame,
+  gameDetailHeaderButtons,
   pinnedAddState,
   pinnedChallengeScore,
 } from "./gameDetail";
@@ -207,11 +208,44 @@ describe("addGameFriendsOnly", () => {
   });
 });
 
-describe("browseGamesLabel", () => {
-  it("counts the catalog once it is known", () => {
-    expect(browseGamesLabel(35)).toBe("Browse 35 games");
-    expect(browseGamesLabel(null)).toBe("Browse games");
-    expect(browseGamesLabel(0)).toBe("Browse games");
-    expect(browseGamesLabel(1)).toBe("Browse games");
+describe("addMoreGamesButtonLabel", () => {
+  it("is the card's only words: Add some games when empty, Add more games after", () => {
+    expect(addMoreGamesButtonLabel("hero")).toBe("Add some games");
+    expect(addMoreGamesButtonLabel("large")).toBe("Add more games");
+  });
+});
+
+describe("gameDetailHeaderButtons", () => {
+  const base = { inLibrary: true, pokesV2: true, isToday: true, posted: false };
+
+  it("shows only Add for a game outside My Games, v2 or not, posted or not", () => {
+    const none = { play: false, dayPicker: false, poke: false, copy: false, remove: false };
+    expect(gameDetailHeaderButtons({ ...base, inLibrary: false })).toEqual(none);
+    expect(
+      gameDetailHeaderButtons({ ...base, inLibrary: false, pokesV2: false, posted: true }),
+    ).toEqual(none);
+  });
+
+  it("gives a v2 viewer the poke button today before and after posting, and never Copy", () => {
+    const expected = { play: true, dayPicker: true, poke: true, copy: false, remove: true };
+    expect(gameDetailHeaderButtons(base)).toEqual(expected);
+    expect(gameDetailHeaderButtons({ ...base, posted: true })).toEqual(expected);
+    expect(gameDetailHeaderButtons({ ...base, isToday: false, posted: true })).toEqual({
+      ...expected,
+      poke: false,
+    });
+  });
+
+  it("leaves everyone else's header as it was: Copy once posted, no poke button", () => {
+    const old = { ...base, pokesV2: false };
+    expect(gameDetailHeaderButtons(old)).toEqual({
+      play: true,
+      dayPicker: true,
+      poke: false,
+      copy: false,
+      remove: true,
+    });
+    expect(gameDetailHeaderButtons({ ...old, posted: true }).copy).toBe(true);
+    expect(gameDetailHeaderButtons({ ...old, posted: true, isToday: false }).copy).toBe(true);
   });
 });

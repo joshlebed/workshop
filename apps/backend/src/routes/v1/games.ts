@@ -240,7 +240,12 @@ gameRoutes.get("/", async (c) => {
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
       standings,
-      ...(pokes?.nudges ? { nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [] } : {}),
+      ...(pokes?.nudges
+        ? {
+            nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [],
+            challengedUserIds: pokes.nudges.challengedByGame.get(r.game.id) ?? [],
+          }
+        : {}),
     };
   });
 
@@ -923,8 +928,10 @@ const NUDGE_REFUSALS: Record<GameNudgeRefusal, string> = {
 
 /**
  * POST /v1/games/:id/nudges — poke a friend who has also played this game on
- * `periodKey`; they get a push. Rules live in `lib/nudges.ts`. A non-friend
- * 404s like a missing user so the endpoint can't probe.
+ * `periodKey` (or, for a pokes v2 sender, challenge one who has not, with or
+ * without a score of your own); they get a push. Rules live in
+ * `lib/nudges.ts`. A non-friend 404s like a missing user so the endpoint
+ * can't probe.
  */
 gameRoutes.post("/:id/nudges", async (c) => {
   const userId = c.get("userId");
@@ -965,7 +972,6 @@ gameRoutes.post("/:id/nudges", async (c) => {
   const response: SendGameNudgeResponse = {
     nudges: await loadNudgeState(userId, game.id, periodKey, [recipientId]),
     kind: result.kind,
-    pushed: result.pushed,
   };
   return ok(c, response, 201);
 });
