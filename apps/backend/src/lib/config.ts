@@ -148,6 +148,11 @@ const configSchema = z.object({
   discordNotifyWebhookUrl: z.string().optional().default(""),
   // Local overrides are checked at send time so a bad URL only fails push.
   expoPushUrl: z.string().trim().optional(),
+  // Pepper for "Let friends find me" handle hashes (lib/contactHandles.ts).
+  // Optional: unset, the pepper is derived from SESSION_SECRET (HKDF, its own
+  // purpose string). Changing either makes stored handles unmatchable until
+  // `rehashAllContactHandles` recomputes them from users.email.
+  contactHashPepper: z.string().optional().default(""),
   // S3 bucket for user-uploaded images (lib/imageStorage.ts). Set by
   // Terraform in prod; unset locally, where images go to `imageStorageDir`.
   imageBucket: z.string().optional().default(""),
@@ -170,6 +175,7 @@ export function getConfig(): Config {
     stage: process.env.STAGE,
     databaseUrl: process.env.DATABASE_URL,
     sessionSecret: process.env.SESSION_SECRET,
+    contactHashPepper: process.env.CONTACT_HASH_PEPPER,
     awsRegion: process.env.AWS_REGION,
     logLevel: process.env.LOG_LEVEL,
     appleBundleIds: process.env.APPLE_BUNDLE_ID,
