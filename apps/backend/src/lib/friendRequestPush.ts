@@ -102,8 +102,9 @@ interface PushOpts {
 }
 
 /**
- * Look up `aboutUserId`'s name and `recipientId`'s devices, build, send. Never
- * throws: every failure is one `<what> push failed` log line.
+ * Look up `aboutUserId`'s name and `recipientId`'s devices, build, send.
+ * Resolves true when Expo took at least one message. Never throws: every
+ * failure is one `<what> push failed` log line.
  */
 async function sendFriendGraphPush(
   what: string,
@@ -111,7 +112,7 @@ async function sendFriendGraphPush(
   recipientId: string,
   build: (about: PushUser, tokens: string[], recipient: PushRecipient) => ExpoPushMessage[],
   opts: PushOpts,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const db = opts.db ?? getDb();
     const [aboutRows, tokenRows, recipientRows] = await Promise.all([
@@ -127,7 +128,7 @@ async function sendFriendGraphPush(
         .orderBy(pushTokens.expoPushToken),
       db.select({ email: users.email }).from(users).where(eq(users.id, recipientId)).limit(1),
     ]);
-    if (tokenRows.length === 0) return;
+    if (tokenRows.length === 0) return false;
     const about = aboutRows[0] ?? { id: aboutUserId, displayName: null };
     const messages = build(
       about,
@@ -156,8 +157,10 @@ async function sendFriendGraphPush(
       failed: delivery.failed,
       pruned: delivery.prunedTokens.length,
     });
+    return delivery.sent > 0;
   } catch (error) {
     logger.error(`${what} push failed`, { error, target_id: recipientId });
+    return false;
   }
 }
 
@@ -165,7 +168,7 @@ export function sendFriendRequestPush(
   inviterId: string,
   targetId: string,
   opts: PushOpts = {},
-): Promise<void> {
+): Promise<boolean> {
   return sendFriendGraphPush(
     "friend request",
     inviterId,
@@ -180,7 +183,7 @@ export function sendFriendAcceptedPush(
   accepterId: string,
   requesterId: string,
   opts: PushOpts = {},
-): Promise<void> {
+): Promise<boolean> {
   return sendFriendGraphPush(
     "friend accepted",
     accepterId,
@@ -196,7 +199,7 @@ export function sendLinkJoinedPush(
   challengerId: string,
   game: { id: string; title: string },
   opts: PushOpts = {},
-): Promise<void> {
+): Promise<boolean> {
   return sendFriendGraphPush(
     "link joined",
     joinerId,

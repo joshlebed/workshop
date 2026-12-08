@@ -9,21 +9,15 @@
 // tick and the job is safe to invoke by hand. Logs Insights is the source of
 // truth; nothing here runs on a user request's path.
 
-import {
-  CloudWatchLogsClient,
-  GetQueryResultsCommand,
-  StartQueryCommand,
-} from "@aws-sdk/client-cloudwatch-logs";
 import { and, gte, lt } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { requestRollups } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
+import { runLogsInsightsQuery } from "../lib/logsInsights.js";
 import type { DbClient } from "../lib/sql.js";
 
-const LOG_GROUP = process.env.REQUEST_LOG_GROUP ?? "/aws/lambda/workshop-prod-api";
 const LOOKBACK_HOURS = 8;
 const HOUR_MS = 3_600_000;
-const POLL_MS = 400;
 const QUERY_TIMEOUT_MS = 11_000;
 
 /** The Logs Insights query; every dimension is coalesced so the PK is never NULL. */
@@ -48,38 +42,9 @@ interface RollupRow {
 /** Runs the query for [start, end) and returns the raw result rows as field maps. */
 type RollupQueryRunner = (args: { start: Date; end: Date }) => Promise<Record<string, string>[]>;
 
-function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-/** Real runner: StartQuery + poll GetQueryResults until complete. */
-const cloudWatchRollupQuery: RollupQueryRunner = async ({ start, end }) => {
-  const client = new CloudWatchLogsClient({});
-  const started = await client.send(
-    new StartQueryCommand({
-      logGroupName: LOG_GROUP,
-      startTime: Math.floor(start.getTime() / 1000),
-      endTime: Math.floor(end.getTime() / 1000),
-      queryString: ROLLUP_QUERY,
-    }),
-  );
-  const queryId = started.queryId;
-  if (!queryId) throw new Error("StartQuery returned no queryId");
-  const deadline = Date.now() + QUERY_TIMEOUT_MS;
-  for (;;) {
-    const res = await client.send(new GetQueryResultsCommand({ queryId }));
-    if (res.status === "Complete") {
-      return (res.results ?? []).map((fields) =>
-        Object.fromEntries(fields.map((f) => [f.field ?? "", f.value ?? ""])),
-      );
-    }
-    if (res.status === "Failed" || res.status === "Cancelled" || res.status === "Timeout") {
-      throw new Error(`Logs Insights query ${res.status}`);
-    }
-    if (Date.now() > deadline) throw new Error("Logs Insights query timed out");
-    await sleep(POLL_MS);
-  }
-};
+/** Real runner: the request log, through Logs Insights. */
+const cloudWatchRollupQuery: RollupQueryRunner = ({ start, end }) =>
+  runLogsInsightsQuery({ queryString: ROLLUP_QUERY, start, end, timeoutMs: QUERY_TIMEOUT_MS });
 
 /** Logs Insights renders `bin(1h)` as `YYYY-MM-DD HH:mm:ss.SSS` in UTC. */
 export function parseInsightsTimestamp(value: string): Date | null {

@@ -13,9 +13,11 @@
 import { sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { withDbRetry } from "../db/retry.js";
+import { getConfig } from "../lib/config.js";
 import { notifyDiscord } from "../lib/discord.js";
 import { logger } from "../lib/logger.js";
 import { type DbClient, executeRows } from "../lib/sql.js";
+import { type DigestLogCounts, type LogCount, loadDigestLogCounts } from "./digestLogCounts.js";
 
 const DIGEST_TIMEZONE = "America/New_York";
 
@@ -222,8 +224,18 @@ function nonZero(parts: [number, string][]): string | null {
   return shown.length > 0 ? shown.join(" · ") : null;
 }
 
-/** Pure, so the exact wording is unit-tested. Holds only counts, never a name. */
-export function buildDailyDigestMessage(d: DailyDigest): string {
+const logCountLine = (counts: LogCount[]) =>
+  counts.map((row) => `${row.count} ${row.label.replaceAll("_", " ")}`).join(" · ");
+
+/**
+ * Pure, so the exact wording is unit-tested. Holds only counts, never a name.
+ * `logCounts` is the part read from the log: absent = not asked for, null =
+ * the log could not be read.
+ */
+export function buildDailyDigestMessage(
+  d: DailyDigest,
+  logCounts?: DigestLogCounts | null,
+): string {
   const day = new Intl.DateTimeFormat("en-US", {
     timeZone: DIGEST_TIMEZONE,
     weekday: "short",
@@ -271,6 +283,9 @@ export function buildDailyDigestMessage(d: DailyDigest): string {
     listActivity ? `**Lists:** ${listActivity}` : null,
     feedbackLine ? `**Feedback:** ${feedbackLine}` : null,
     challengeLine ? `**Challenge links:** ${challengeLine}` : null,
+    logCounts?.failures.length ? `**Failures logged:** ${logCountLine(logCounts.failures)}` : null,
+    logCounts?.refused.length ? `**Refused requests:** ${logCountLine(logCounts.refused)}` : null,
+    logCounts === null ? "**Log counts:** unavailable (the log could not be read)" : null,
   ]
     .filter((line) => line !== null)
     .join("\n");
@@ -280,6 +295,8 @@ interface DailyDigestJobArgs {
   now?: Date;
   db?: DbClient;
   notify?: (content: string) => Promise<boolean>;
+  /** Reads the log-derived counts for the digest's day. */
+  logCounts?: (window: { start: Date; end: Date }) => Promise<DigestLogCounts>;
 }
 
 export async function runDailyDigestJob(
@@ -291,7 +308,16 @@ export async function runDailyDigestJob(
     args.notify ??
     ((content: string) => notifyDiscord(content, { kind: "daily_digest", withClient: false }));
   const digest = await withDbRetry(() => loadDailyDigest(db, now));
-  const delivered = await notify(buildDailyDigestMessage(digest));
+  // Best effort: a log that cannot be read costs two lines, not the digest.
+  // A local stage has no log group, so it skips them unless a reader is given.
+  const readLogCounts = args.logCounts ?? (getConfig().isLocal ? null : loadDigestLogCounts);
+  const logCounts = readLogCounts
+    ? await readLogCounts({ start: digest.windowStart, end: digest.windowEnd }).catch((error) => {
+        logger.warn("digest log counts failed", { error });
+        return null;
+      })
+    : undefined;
+  const delivered = await notify(buildDailyDigestMessage(digest, logCounts));
   // Counts only: this line is the digest's record if Discord dropped it.
   logger.info("daily digest", { ...digest, delivered });
   if (!delivered) logger.error("job failed", { job: "daily-digest", reason: "not delivered" });

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { callerIpKey } from "./lib/clientIp.js";
+import { installLogAlerts } from "./lib/logAlerts.js";
 import { logger } from "./lib/logger.js";
 import { err } from "./lib/response.js";
 import { rateLimit } from "./middleware/rate-limit.js";
@@ -85,6 +86,7 @@ export function isAllowedOrigin(origin: string): boolean {
 
 export function buildApp() {
   const app = new Hono();
+  installLogAlerts();
 
   // First so it wraps every other middleware and captures status + userId
   // after downstream handlers (and the global onError handler) run.

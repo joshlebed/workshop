@@ -617,17 +617,25 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **Discord has three operator channels, and one table routes to them:
   `apps/backend/src/lib/discordChannels.ts`.** `#highscore-alerts` gets ops events that may need
-  a code fix or an operator action (alarms, reports, feedback, refused score text, HighScore
-  TestFlight failures); `#highscore-usage` gets the social and growth events the operator
-  watches one by one (signups, sign-ins, friend requests, pokes and challenges, challenge links
-  made and opened, push-prompt steps) and the daily digest; `#workshop-admin` gets anything a
+  a code fix or an operator action (alarms, watched errors, reports, feedback, HighScore
+  TestFlight failures) plus new signups and account deletions; `#highscore-usage` gets the
+  social and growth events the operator watches one by one (sign-ins, friend requests, pokes
+  and challenges, challenge links made and opened, push-prompt steps, parser teaches) and the
+  daily digest; `#workshop-admin` gets anything a
   Workshop client did, whatever its kind. `notifyDiscord` picks the webhook from the message's
   `kind`; **a new ping needs its kind in that table** (an unlisted kind lands in alerts), and a
   channel with no webhook set falls back to `#workshop-admin`'s. Each new usage ping is an
   awaited webhook POST plus a name lookup in the request that caused it (~0.1–0.2s), so keep
   them off hot paths (score posts are counted in the digest, never pinged). Agents can read and
   post all three: `node scripts/discord.mjs read --channel highscore-alerts` (a name or an id;
-  no flag = `#workshop-admin`). High-volume activity is
+  no flag = `#workshop-admin`). **What a swallowed failure does beyond CloudWatch is two lists in
+  `apps/backend/src/lib/logWatch.ts`, matched on the exact `msg`:** a warn/error in
+  `ALERT_LOG_MESSAGES` pings alerts (`lib/logAlerts.ts`: queued by the logger, sent when the
+  request or job ends, once per message per 30 minutes per container), and one in
+  `DIGEST_LOG_MESSAGES` is counted in the digest's "Failures logged" line, read from the log
+  with Logs Insights (`jobs/digestLogCounts.ts`, with a "Refused requests" line for chosen
+  4xx routes). **Rename a logged message and you must rename it there**; a new failure worth
+  hearing about goes in one of the lists. High-volume activity is
   counted in one morning message (`{ "job": "daily-digest" }`, `jobs/dailyDigest.ts`; see
   `apps/backend/CLAUDE.md`). CI failure pings collapse a run of failures into one through
   `.github/actions/repeat-failure`. `node scripts/discord.mjs read --limit 30` (oldest first, with message

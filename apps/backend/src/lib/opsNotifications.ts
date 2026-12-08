@@ -97,25 +97,6 @@ export function buildDirectionChangedNotification(
   };
 }
 
-/**
- * Tier 3 (security): a refresh credential that had already been rotated — and
- * whose successor had already been used — was presented again, so the device
- * session was revoked and the user will be asked to sign in. After the
- * lost-response re-issue path (`rotateDeviceSession`), this only fires when
- * two parties really hold the same credential, so it reads as a theft signal
- * and the user's next sign-in is expected.
- */
-export function buildRefreshReplayRevokedNotification(
-  user: string,
-  platform: string | null,
-): Notification {
-  const where = platform ? ` from ${platform}` : "";
-  return {
-    content: `🚩 refresh replay — ${user}'s device session was revoked${where} (an already-rotated refresh token was presented again); they'll be asked to sign in`,
-    kind: "refresh_replay_revoked",
-  };
-}
-
 /** Tier 3: a user signed out of every device (session revocation). */
 export function buildSessionsRevokedNotification(user: string): Notification {
   return {
@@ -242,9 +223,14 @@ export function buildFeedbackBuildNotification(
 // --- Usage pings (#highscore-usage) -----------------------------------------
 // Names and game titles are user-written, so every one is quoted.
 
-export function buildFriendRequestNotification(sender: string, target: string): Notification {
+export function buildFriendRequestNotification(
+  sender: string,
+  target: string,
+  pushed: boolean,
+): Notification {
+  const reach = pushed ? "push sent" : "no push";
   return {
-    content: `🤝 friend request — ${quoteUserText(sender, 80)} asked ${quoteUserText(target, 80)}`,
+    content: `🤝 friend request — ${quoteUserText(sender, 80)} asked ${quoteUserText(target, 80)} (${reach})`,
     kind: "friend_request",
   };
 }
@@ -311,23 +297,6 @@ export function buildPushPromptNotification(
   };
 }
 
-/**
- * A pasted score was refused before it reached a parser (empty, only a URL,
- * only the game's title, too long, a future day). The text is quoted so the
- * operator can tell a player's mistake from a rule that is too strict.
- */
-export function buildScoreInputRejectedNotification(
-  user: string,
-  opts: { reason: string; gameTitle: string | null; raw: string },
-): Notification {
-  const game = opts.gameTitle ? ` on "${quoteUserText(opts.gameTitle, 80)}"` : "";
-  const text = quoteUserText(opts.raw, 300);
-  return {
-    content: `🚫 score refused — ${quoteUserText(user, 80)}${game} (${opts.reason})${text ? `\n> ${text}` : ""}`,
-    kind: "score_input_rejected",
-  };
-}
-
 // --- DB label helpers -------------------------------------------------------
 
 /** Resolve a friendly display label for a user id (display name → email → id). */
@@ -390,15 +359,6 @@ export async function notifyDirectionChanged(
 ): Promise<void> {
   await safeNotify(async () =>
     buildDirectionChangedNotification(await loadUserLabel(userId), opts),
-  );
-}
-
-export async function notifyRefreshReplayRevoked(
-  userId: string,
-  platform: string | null,
-): Promise<void> {
-  await safeNotify(async () =>
-    buildRefreshReplayRevokedNotification(await loadUserLabel(userId), platform),
   );
 }
 
@@ -484,9 +444,17 @@ export async function notifyFeedbackBuild(
   );
 }
 
-export async function notifyFriendRequestSent(senderId: string, targetId: string): Promise<void> {
+export async function notifyFriendRequestSent(
+  senderId: string,
+  targetId: string,
+  pushed: boolean,
+): Promise<void> {
   await safeNotify(async () =>
-    buildFriendRequestNotification(await loadUserLabel(senderId), await loadUserLabel(targetId)),
+    buildFriendRequestNotification(
+      await loadUserLabel(senderId),
+      await loadUserLabel(targetId),
+      pushed,
+    ),
   );
 }
 
@@ -527,14 +495,5 @@ export async function notifyPushPrompt(
 ): Promise<void> {
   await safeNotify(async () =>
     buildPushPromptNotification(await loadUserLabel(userId), stage, trigger),
-  );
-}
-
-export async function notifyScoreInputRejected(
-  userId: string,
-  opts: Parameters<typeof buildScoreInputRejectedNotification>[1],
-): Promise<void> {
-  await safeNotify(async () =>
-    buildScoreInputRejectedNotification(await loadUserLabel(userId), opts),
   );
 }

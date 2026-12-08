@@ -46,7 +46,7 @@ describe("notifyDiscord", () => {
     process.env.DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL = "https://discord.example/usage";
     const fetcher = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
     const opts = { fetcher: fetcher as unknown as typeof fetch };
-    await notifyDiscord("a", { ...opts, kind: "signup" });
+    await notifyDiscord("a", { ...opts, kind: "nudge" });
     await notifyDiscord("b", { ...opts, kind: "content_report" });
     await notifyDiscord("c", { ...opts, kind: "source_webhook" });
     await runWithRequestClientContext(

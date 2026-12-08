@@ -20,8 +20,9 @@ describe("channelForKind", () => {
   it("sends ops events to alerts and product activity to usage", () => {
     expect(channelForKind("backend-alarm", null)).toBe("alerts");
     expect(channelForKind("content_report", "highscore")).toBe("alerts");
-    expect(channelForKind("score_input_rejected", "highscore")).toBe("alerts");
-    expect(channelForKind("signup", "highscore")).toBe("usage");
+    expect(channelForKind("error_log", null)).toBe("alerts");
+    expect(channelForKind("signup", "highscore")).toBe("alerts");
+    expect(channelForKind("sign_in", "highscore")).toBe("usage");
     expect(channelForKind("nudge", "highscore")).toBe("usage");
     expect(channelForKind("daily_digest", null)).toBe("usage");
   });

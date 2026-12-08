@@ -2,9 +2,10 @@
 // does this ping land" is answered in one place.
 //
 //   alerts    #highscore-alerts: ops events that may need a code fix or an
-//             operator action (alarms, reports, feedback, refused input).
+//             operator action (alarms, watched errors, reports, feedback),
+//             plus new signups and account deletions.
 //   usage     #highscore-usage: product activity the operator watches
-//             (signups, friend requests, pokes, challenge links, the digest).
+//             (sign-ins, friend requests, pokes, challenge links, the digest).
 //   workshop  #workshop-admin: everything from the Workshop app.
 //
 // A message from a request the Workshop client made goes to `workshop`
@@ -31,17 +32,18 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
   feedback: "alerts",
   feedback_build: "alerts",
   impersonation: "alerts",
-  refresh_replay_revoked: "alerts",
   sessions_revoked: "alerts",
   direction_changed: "alerts",
-  score_input_rejected: "alerts",
+  // A watched warning or error was logged (lib/logAlerts.ts).
+  error_log: "alerts",
+  // The operator chose to see these three with the ops events.
+  signup: "alerts",
+  account_deleted: "alerts",
+  score_spec_taught: "alerts",
 
   // Product activity.
-  signup: "usage",
   sign_in: "usage",
-  account_deleted: "usage",
   parser_taught: "usage",
-  score_spec_taught: "usage",
   daily_digest: "usage",
   friend_request: "usage",
   nudge: "usage",

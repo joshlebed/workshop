@@ -21,7 +21,7 @@ import { logger } from "../../lib/logger.js";
 import { verifyAppleIdentityToken } from "../../lib/oauth/apple.js";
 import { verifyGoogleIdentityToken } from "../../lib/oauth/google.js";
 import { OAuthVerifyError, type VerifiedClaims } from "../../lib/oauth/jwks.js";
-import { notifyRefreshReplayRevoked, quoteUserText } from "../../lib/opsNotifications.js";
+import { quoteUserText } from "../../lib/opsNotifications.js";
 import { rememberAppleAuthorizationCode } from "../../lib/providerRevocation.js";
 import {
   clearRefreshCredential,
@@ -555,11 +555,11 @@ authRoutes.post("/refresh", async (c) => {
     if (!(error instanceof DeviceSessionError)) throw error;
     if (error.reason === "reused") {
       const platform = c.req.header("X-Workshop-Platform") ?? null;
+      // Counted in the daily digest (lib/logWatch.ts); keep the message stable.
       logger.warn("refresh token replay revoked device session", {
         platform,
         userId: error.sessionUserId,
       });
-      if (error.sessionUserId) await notifyRefreshReplayRevoked(error.sessionUserId, platform);
     }
     clearRefreshCredential(c);
     return err(c, "UNAUTHORIZED", "invalid or expired session");

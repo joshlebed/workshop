@@ -108,8 +108,8 @@ export async function sendDirectedRequest(
   // swallows its own failures.
   if (inserted[0]) {
     logger.info("friend request sent", { userId: senderId, targetId });
-    await sendFriendRequestPush(senderId, targetId);
-    await notifyFriendRequestSent(senderId, targetId);
+    const pushed = await sendFriendRequestPush(senderId, targetId);
+    await notifyFriendRequestSent(senderId, targetId, pushed);
     return { status: "pending", requestedAt: inserted[0].createdAt };
   }
   const [row] = await db

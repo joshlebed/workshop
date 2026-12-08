@@ -11,8 +11,6 @@ import {
   buildOwnershipTransferredNotification,
   buildParserTaughtNotification,
   buildPushPromptNotification,
-  buildRefreshReplayRevokedNotification,
-  buildScoreInputRejectedNotification,
   buildScoreSpecTaughtNotification,
   buildSessionsRevokedNotification,
   buildSourceWebhookNotification,
@@ -135,17 +133,6 @@ describe("ops notification builders", () => {
     });
   });
 
-  it("builds the refresh-replay notification", () => {
-    expect(buildRefreshReplayRevokedNotification("Josh", "ios")).toEqual({
-      content:
-        "🚩 refresh replay — Josh's device session was revoked from ios (an already-rotated refresh token was presented again); they'll be asked to sign in",
-      kind: "refresh_replay_revoked",
-    });
-    expect(buildRefreshReplayRevokedNotification("Josh", null).content).toContain(
-      "was revoked (an already-rotated",
-    );
-  });
-
   it("sessions revoked", () => {
     expect(buildSessionsRevokedNotification("Josh")).toEqual({
       content: "🔒 all sessions signed out — Josh signed out of every device",
@@ -220,8 +207,8 @@ describe("teach v2 notifications", () => {
 
 describe("usage and refused-input notifications", () => {
   it("names both sides of a friend request", () => {
-    expect(buildFriendRequestNotification("Ana", "Ben")).toEqual({
-      content: "🤝 friend request — Ana asked Ben",
+    expect(buildFriendRequestNotification("Ana", "Ben", true)).toEqual({
+      content: "🤝 friend request — Ana asked Ben (push sent)",
       kind: "friend_request",
     });
   });
@@ -261,17 +248,5 @@ describe("usage and refused-input notifications", () => {
         "🔔 push prompt — Ana said not now to the notification prompt (asked by: post_score)",
       kind: "push_prompt",
     });
-  });
-
-  it("quotes refused score text and breaks mentions in it", () => {
-    const { content, kind } = buildScoreInputRejectedNotification("Ana", {
-      reason: "url_only",
-      gameTitle: "Wordle",
-      raw: "@everyone https://example.com\nline two",
-    });
-    expect(kind).toBe("score_input_rejected");
-    expect(content).toContain('🚫 score refused — Ana on "Wordle" (url_only)');
-    expect(content).not.toContain("@everyone");
-    expect(content.split("\n")).toHaveLength(2);
   });
 });
