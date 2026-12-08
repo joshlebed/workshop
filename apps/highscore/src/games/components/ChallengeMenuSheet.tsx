@@ -1,12 +1,14 @@
 // Pokes v2: the challenge menu (docs/highscore-pokes-v2.md → "The challenge
-// menu"). Friends who have not posted this game today, in one list with no
-// headers (friends with the game first, in the server's order); a tap sends at
-// once and the row's hand lights while the sheet stays open. The link icon top
-// right shares the challenge link, the only place one is made.
+// menu"). The title says what the sheet does ("Challenge a friend"), with the
+// game and what is left today on one line under it. Then "Send a link" (the
+// only place a challenge link is made), then friends who have not posted this
+// game today in one list with no headers (friends with the game first, in the
+// server's order). A tap on a row sends at once: its hand button becomes the
+// same hand in yellow, with no button around it, while the sheet stays open.
 //
 // Thin: the candidates query lives here, every rule (row state, the one list
-// and its 20-row cut, the footer) is in `lib/nudges.ts`, and sending is
-// `usePokeSender`'s.
+// and its 20-row cut, the line under the title) is in `lib/nudges.ts`, and
+// sending is `usePokeSender`'s.
 
 import { useQuery } from "@tanstack/react-query";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
@@ -20,12 +22,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Avatar, Button, PixelIcon, Sheet, Text, tokens, uiType } from "../../theme";
+import { Avatar, Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import {
   type ChallengeRowState,
-  challengeMenuFooter,
   challengeMenuRows,
+  challengeMenuSubtitle,
   challengeRowState,
 } from "../lib/nudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
@@ -84,7 +86,7 @@ export function ChallengeMenuSheet({
   const data = query.data;
   const list = challengeMenuRows(data?.withGame ?? [], data?.withoutGame ?? [], showAll);
   const nobody = !!data && list.rows.length === 0;
-  const footer = challengeMenuFooter(data?.allowance);
+  const subtitle = challengeMenuSubtitle(target?.gameTitle ?? "", data?.allowance);
 
   const row = (c: ChallengeCandidate) => (
     <CandidateRow
@@ -103,35 +105,38 @@ export function ChallengeMenuSheet({
       testID="challenge-menu"
     >
       <View style={styles.header}>
-        <Text
-          variant="game"
-          numberOfLines={1}
-          style={styles.title}
-          accessibilityRole="header"
-          testID="challenge-menu-title"
-        >
-          {target?.gameTitle ?? ""}
+        <Text variant="title" accessibilityRole="header" testID="challenge-menu-title">
+          Challenge a friend
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Share a challenge link for ${target?.gameTitle ?? "this game"}`}
-          aria-busy={linkPending}
-          onPress={onShareLink}
-          disabled={linkPending}
-          hitSlop={6}
-          testID="challenge-menu-link"
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.linkBtn,
-            (pressed || hovered) && styles.linkBtnHover,
-          ]}
-        >
-          {linkPending ? (
-            <ActivityIndicator size="small" color={tokens.text.secondary} />
-          ) : (
-            <PixelIcon name="link" size={24} color={tokens.text.secondary} />
-          )}
-        </Pressable>
+        <Text tone="secondary" numberOfLines={1} testID="challenge-menu-subtitle">
+          {subtitle}
+        </Text>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Send a challenge link for ${target?.gameTitle ?? "this game"}`}
+        aria-busy={linkPending}
+        onPress={onShareLink}
+        disabled={linkPending}
+        testID="challenge-menu-link"
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.linkRow,
+          (pressed || hovered) && styles.linkRowHover,
+        ]}
+      >
+        <View style={styles.linkGlyph}>
+          {linkPending ? (
+            <ActivityIndicator size="small" color={tokens.neon.pink} />
+          ) : (
+            <PixelIcon name="link" size={24} color={tokens.neon.pink} />
+          )}
+        </View>
+        <Text numberOfLines={1} style={styles.linkLabel}>
+          Send a link
+        </Text>
+        <PixelIcon name="chevron-right" size={16} color={tokens.text.muted} />
+      </Pressable>
 
       {query.isPending ? (
         <View style={styles.center} testID="challenge-menu-loading">
@@ -152,7 +157,7 @@ export function ChallengeMenuSheet({
         </View>
       ) : nobody ? (
         <Text tone="secondary" style={styles.empty} testID="challenge-menu-empty">
-          No friends left to challenge today. Share a link with the link icon to challenge anyone.
+          No friends left to challenge today.
         </Text>
       ) : (
         <ScrollView
@@ -165,22 +170,23 @@ export function ChallengeMenuSheet({
             <Pressable
               accessibilityRole="button"
               onPress={() => setShowAll(true)}
-              hitSlop={6}
               style={styles.showAll}
               testID="challenge-menu-show-all"
             >
-              <Text style={styles.showAllText}>Show all ({list.hidden} more)</Text>
+              <Text variant="label" tone="link">
+                Show {list.hidden} more
+              </Text>
             </Pressable>
           ) : null}
         </ScrollView>
       )}
 
-      {footer && !nobody && !query.isPending && !query.isError ? (
-        <Text variant="caption" tone="muted" style={styles.footer} testID="challenge-menu-footer">
-          {footer}
-        </Text>
-      ) : null}
-      <Button label="Done" variant="ghost" onPress={onRequestClose} testID="challenge-menu-done" />
+      <Button
+        label="Done"
+        variant="secondary"
+        onPress={onRequestClose}
+        testID="challenge-menu-done"
+      />
     </Sheet>
   );
 }
@@ -199,7 +205,7 @@ function CandidateRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={sent ? `Challenged ${name}` : `Challenge ${name}`}
+      accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
       aria-disabled={sent || state === "sending"}
       aria-busy={state === "sending"}
       onPress={onPress}
@@ -213,24 +219,30 @@ function CandidateRow({
       <Avatar
         name={candidate.displayName}
         imageUrl={userAvatarImageUrl(candidate.id, candidate.avatarVersion)}
-        size="sm"
+        size="md"
       />
-      <Text variant="label" numberOfLines={1} style={styles.rowName}>
+      <Text numberOfLines={1} style={styles.rowName}>
         {name}
       </Text>
-      {/* The poke hand alone, like a row hand: grey, a spinner, then lit. */}
-      <View style={styles.rowState} testID={`challenge-menu-hand-${candidate.id}`}>
+      {/* The action: a hand drawn as a button, a spinner while sending, then
+          the same hand in the same place, yellow and with no button around it. */}
+      <View
+        style={[
+          styles.hand,
+          !sent && styles.handButton,
+          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
+          state === "spent" && styles.spent,
+        ]}
+        testID={`challenge-menu-hand-${candidate.id}`}
+      >
         {state === "sending" ? (
           <ActivityIndicator size="small" color={tokens.text.secondary} />
         ) : (
-          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
-          <View style={state === "spent" ? styles.spent : null}>
-            <PixelIcon
-              name="poke"
-              size={16}
-              color={sent ? tokens.neon.yellow : tokens.text.secondary}
-            />
-          </View>
+          <PixelIcon
+            name="poke"
+            size={24}
+            color={sent ? tokens.neon.yellow : tokens.text.primary}
+          />
         )}
       </View>
     </Pressable>
@@ -238,36 +250,49 @@ function CandidateRow({
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
-  title: { flex: 1, minWidth: 0 },
-  linkBtn: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: tokens.radius.sm,
-  },
-  linkBtnHover: { backgroundColor: tokens.bg.surface },
-  center: { alignItems: "center", gap: tokens.space.md, paddingVertical: tokens.space.lg },
-  centerText: { textAlign: "center" },
-  empty: { paddingVertical: tokens.space.md },
-  // The rows' hover fill bleeds past the text column; the scroll view makes
-  // room for it so nothing overflows sideways.
-  scroll: { marginHorizontal: -tokens.space.xs },
-  list: { gap: tokens.space.xs, paddingHorizontal: tokens.space.xs },
-  row: {
-    minHeight: 44,
+  header: { gap: tokens.space.xs },
+  linkRow: {
+    minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
-    paddingHorizontal: tokens.space.xs,
-    borderRadius: tokens.radius.sm,
+    paddingHorizontal: tokens.space.sm,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: tokens.border.default,
+    backgroundColor: tokens.bg.raised,
+  },
+  linkRowHover: { opacity: 0.8 },
+  linkGlyph: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  linkLabel: { flex: 1, minWidth: 0, color: tokens.neon.pink },
+  center: { alignItems: "center", gap: tokens.space.md, paddingVertical: tokens.space.lg },
+  centerText: { textAlign: "center" },
+  empty: { paddingVertical: tokens.space.md, textAlign: "center" },
+  // The rows' press fill bleeds past the text column; the scroll view makes
+  // room for it so nothing overflows sideways.
+  scroll: { marginHorizontal: -tokens.space.sm },
+  list: { paddingHorizontal: tokens.space.sm },
+  row: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    paddingHorizontal: tokens.space.sm,
+    borderRadius: tokens.radius.md,
   },
   rowHover: { backgroundColor: tokens.bg.surface },
-  rowName: { flex: 1, minWidth: 0, color: tokens.text.primary },
-  rowState: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  rowName: { flex: 1, minWidth: 0 },
+  // The border stays (transparent) once sent, so the hand does not move.
+  hand: {
+    width: 48,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  handButton: { borderColor: tokens.border.default, backgroundColor: tokens.bg.raised },
   spent: { opacity: 0.35 },
-  showAll: { alignSelf: "flex-start", paddingVertical: tokens.space.sm },
-  showAllText: { ...uiType(10), color: tokens.neon.pinkTint },
-  footer: { textAlign: "center" },
+  showAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: tokens.space.sm },
 });

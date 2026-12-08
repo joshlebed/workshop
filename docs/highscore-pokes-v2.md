@@ -133,7 +133,8 @@ Push copy (title / body). `data.kind` is on every push so the client can clear t
 
 ### The challenge menu
 
-A sheet. Title: the game's name. A **link icon at the top right** mints the challenge link and
+A sheet. Title: **Challenge a friend**, with the game and what is left today on one line under
+it (redesigned 2026-12-08; it was the game's name alone). A **"Send a link" row above the list** mints the challenge link and
 hands it to the system share sheet (native) or copies it (web).
 
 - It lists only friends who have **not** posted this game today. Friends who have are on the
@@ -142,17 +143,19 @@ hands it to the system share sheet (native) or copies it (web).
   first, then friends who do not, each group sorted by how many days they posted **this game**
   in the last 30, then by how many days they posted **any game** in the last 30, then by name.
 - The friends without the game show 20 people, then "Show all".
-- Each row's action is the **poke hand alone**, no word (changed in review): grey when it can
-  be sent, a spinner while sending, lit yellow once sent, like a row hand. The labels for
-  assistive tech stay "Challenge {name}" / "Challenged {name}"; the whole row is the 44pt target.
+- Each row's action is the **poke hand drawn as a button** (a 48x40 box, hand at 24; redesigned
+  2026-12-08, it was a bare 16px grey hand): a spinner while sending, then the same hand in the same place, yellow
+  and with no button around it. No word, before or after the send. The labels for
+  assistive tech stay "Challenge {name}" / "Challenge sent to {name}"; the whole row is the 44pt target.
 - **A tap sends at once.** The row's hand lights and the sheet stays open, so several can be
   tapped. No confirm, no undo.
-- It opens before you have posted too (from the game detail): the same list, and the link icon
+- It opens before you have posted too (from the game detail): the same list, and "Send a link"
   mints the link with no score ("Play {game} with me").
-- The footer says how many are left today.
+- The line under the title says how many are left today ("{game} · 12 left today"); an
+  unlimited sender sees the game alone.
 - A friend with no push is listed and treated like anyone else. After the send, the toast
   says `You challenged {name}` (or `You poked {name}`), whatever happened to the push.
-- Nobody to list: say so in one line, and point at the link icon.
+- Nobody to list: say so in one line; "Send a link" is right above it.
 
 ### Where the buttons are
 
