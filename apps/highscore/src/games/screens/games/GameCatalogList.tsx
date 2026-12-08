@@ -4,8 +4,9 @@
 // mutation live at the call site (GamesHome); this file only renders.
 
 import type { ReactNode } from "react";
-import { ActivityIndicator, Image, Pressable, SectionList, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, SectionList, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
+import { GameIcon } from "../../components/GameIcon";
 import type { CatalogRow, CatalogSection } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
@@ -79,15 +80,11 @@ export function GameCatalogList({
               ]}
             >
               <View style={styles.cover}>
-                {item.game.iconUrl ? (
-                  <Image
-                    source={{ uri: item.game.iconUrl }}
-                    style={styles.coverImage}
-                    accessibilityIgnoresInvertColors
-                  />
-                ) : (
-                  <Text style={styles.coverGlyph}>🎮</Text>
-                )}
+                <GameIcon
+                  gameId={item.game.id}
+                  style={styles.coverImage}
+                  fallback={<Text style={styles.coverGlyph}>🎮</Text>}
+                />
               </View>
               <View style={styles.text}>
                 <Text variant="game" numberOfLines={1} style={styles.title}>

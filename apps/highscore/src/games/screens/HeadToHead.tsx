@@ -7,7 +7,7 @@ import type { HeadToHeadDay, HeadToHeadGame, HeadToHeadRange } from "@workshop/s
 import { formatScoreValue } from "@workshop/shared/games";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   Avatar,
   Button,
@@ -20,6 +20,7 @@ import {
   Text,
   tokens,
 } from "../../theme";
+import { GameIcon } from "../components/GameIcon";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
 import {
   emptyHeading,
@@ -248,15 +249,11 @@ function GameCard({ row, friendName }: { row: HeadToHeadGame; friendName: string
     <View style={styles.card} testID={`h2h-game-${row.game.id}`}>
       <View style={styles.gameHead}>
         <View style={styles.gameCover}>
-          {row.game.iconUrl ? (
-            <Image
-              source={{ uri: row.game.iconUrl }}
-              style={styles.gameCoverImage}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <Text style={styles.gameCoverGlyph}>🎮</Text>
-          )}
+          <GameIcon
+            gameId={row.game.id}
+            style={styles.gameCoverImage}
+            fallback={<Text style={styles.gameCoverGlyph}>🎮</Text>}
+          />
         </View>
         <View style={styles.gameHeadText}>
           <Text variant="game" numberOfLines={1}>

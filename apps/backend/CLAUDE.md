@@ -965,6 +965,10 @@ Lambda env refresh — not a code or Terraform change.
 - `postgres` (the pg driver) is bundled because there's no built-in.
 - A second entry, `dist/gameCodeWorker.cjs`, is the game-code sandbox's worker thread (see
   "Game code sandbox" above). It is loaded lazily on first use, so it adds nothing to init.
+- A third file, `dist/resvg.wasm`, is the icon rasterizer's binary (`lib/iconRaster.ts`, root
+  CLAUDE.md → game icons): copied from `@resvg/resvg-wasm`, located through an esbuild `define`
+  like the worker, read on first use. `initWasm` may be called once per process, so nothing
+  else may initialise resvg. `bundle.test.ts` checks the file ships.
 - The build shells out to `zip`; the Niteshift sandbox image doesn't ship it
   (`apt-get install -y zip`). `--out-dir=<dir> --no-zip` builds without it.
 - Cold start ~300–500ms for a bundled Node.js 20 Hono handler.

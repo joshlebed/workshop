@@ -16,7 +16,7 @@ import { formatScoreValue } from "@workshop/shared/games";
 import { confirm, haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { blockUser } from "../../api/moderation";
 import { usePokesV2 } from "../../lib/pokesV2";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
@@ -35,6 +35,7 @@ import {
 } from "../../theme";
 import { addGame } from "../api/games";
 import { FriendList } from "../components/FriendList";
+import { GameIcon } from "../components/GameIcon";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
 import {
   friendsSinceLabel,
@@ -470,15 +471,11 @@ export default function FriendProfileScreen() {
                         testID={`friend-profile-game-${pg.game.id}`}
                       >
                         <View style={styles.gameCover}>
-                          {pg.game.iconUrl ? (
-                            <Image
-                              source={{ uri: pg.game.iconUrl }}
-                              style={styles.gameCoverImage}
-                              accessibilityIgnoresInvertColors
-                            />
-                          ) : (
-                            <Text style={styles.gameCoverGlyph}>🎮</Text>
-                          )}
+                          <GameIcon
+                            gameId={pg.game.id}
+                            style={styles.gameCoverImage}
+                            fallback={<Text style={styles.gameCoverGlyph}>🎮</Text>}
+                          />
                         </View>
                         <Text variant="game" numberOfLines={1} style={styles.gameTitle}>
                           {pg.game.title}

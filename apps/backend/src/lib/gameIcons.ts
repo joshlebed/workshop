@@ -2,6 +2,14 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { withDbRetry } from "../db/retry.js";
 import { games } from "../db/schema.js";
+import {
+  type IconCandidate,
+  manifestIconCandidates,
+  measureIcon,
+  pageIconCandidates,
+  rankIcons,
+} from "./gameIconPicker.js";
+import { prepareIcon } from "./iconRaster.js";
 import { getImageObject, imageStorageAvailable, putImageObject } from "./imageStorage.js";
 import type { Image } from "./images.js";
 import { googleFaviconUrl } from "./link-preview/image-validation.js";
@@ -9,47 +17,75 @@ import { logger } from "./logger.js";
 import { assertHostnameSafe, parseAndValidateUrl } from "./ssrf-guard.js";
 
 /**
- * Our own copy of each game's icon, for surfaces that must not wait on (or
- * fail with) the game's site: the challenge link preview card draws it.
+ * Our own copy of each game's icon. Every surface draws this copy, never the
+ * game's site: the HighScore app (`GameIcon`) and the challenge link preview
+ * card, through the public `GET /v1/game-icons/:gameId`.
  *
- * `games.icon_url` points at a third party (the game's own site, or Google's
- * favicon service). `readGameIcon` keeps a copy in image storage under
- * `game-icons/<game id>.json` and goes to the third party only when there is
- * no copy or the copy is over a week old. A fresh copy is served without a
- * database query.
+ * `readGameIcon` keeps the copy in image storage under
+ * `game-icons/<game id>.json` and goes out to the internet only when there is
+ * no copy, the copy is over a week old, or it was chosen by an older picker
+ * (`PICKER_VERSION`). A fresh copy is served without a database query.
  *
- * - Only PNG and JPEG are kept (checked by their first bytes, never the
- *   label): they are what every renderer draws. Anything else (SVG, ICO, an
- *   HTML error page) falls through to Google's favicon for the game's host,
- *   which is always a PNG.
- * - A refresh that fails keeps serving the old copy and tries again in an
- *   hour; with no old copy, "no icon" is remembered for that hour, so a dead
- *   site costs one timeout an hour, not one per request.
- * - The icon URL can come from a page a user linked, so every hop goes
- *   through the SSRF guard.
+ * - **Choosing** (`pickIcon`): the game's page is read for the icons it
+ *   advertises (`<link>` tags, its web app manifest, a square share image),
+ *   `games.icon_url` and Google's favicon for the host are added, every
+ *   candidate is fetched and measured by its real pixels, and
+ *   `lib/gameIconPicker.ts` ranks them.
+ * - **Storing**: always a PNG or JPEG of at most 512px. `lib/iconRaster.ts`
+ *   rasterizes an SVG, scales down an oversized picture and puts dark art
+ *   with a see-through background on a light tile.
+ * - A refresh that finds nothing keeps serving the old copy and tries again in
+ *   an hour; with no old copy, "no icon" is remembered for that hour, so a
+ *   dead site costs one round of timeouts an hour, not one per request.
+ * - Page and icon URLs can come from a page a user linked, so every hop of
+ *   every fetch goes through the SSRF guard.
  */
 
 export const GAME_ICON_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const GAME_ICON_RETRY_MS = 60 * 60 * 1000;
-const MAX_ICON_BYTES = 512 * 1024;
+/**
+ * Raise when the picker or the stored picture's form changes, so copies an
+ * older version chose are replaced on their next read instead of in a week.
+ */
+const PICKER_VERSION = 2;
+const MAX_ICON_BYTES = 1024 * 1024;
+const MAX_PAGE_BYTES = 1024 * 1024;
+const MAX_MANIFEST_BYTES = 256 * 1024;
 const FETCH_TIMEOUT_MS = 2500;
+const PAGE_TIMEOUT_MS = 3000;
 const MAX_REDIRECTS = 3;
+/** Candidates fetched per refresh; a page listing forty sizes gets the first of each kind. */
+const MAX_CANDIDATES = 12;
+// Sites serve their full `<head>` to a browser; several answer a bot with a
+// challenge page or a 403.
+const USER_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 type IconContentType = "image/png" | "image/jpeg";
 
 interface StoredIcon {
-  /** When the third party was last asked. */
+  /** `PICKER_VERSION` that wrote this copy; absent on the first version's. */
+  v?: number;
+  /** When the internet was last asked. */
   checkedAt: string;
   /** Whether that last ask produced a picture. */
   ok: boolean;
   contentType: IconContentType | null;
   /** Base64 of the newest picture we got; null = never got one. */
   body: string | null;
+  /** Where the picture came from, for whoever debugs a bad icon. */
+  from?: { source: string; url: string } | null;
+}
+
+interface FetchOptions {
+  accept: string;
+  maxBytes: number;
+  timeoutMs: number;
 }
 
 export interface GameIconDeps {
   /** The bytes at a URL, or null when they could not be had. */
-  fetchBytes?: (url: string) => Promise<Buffer | null>;
+  fetchBytes?: (url: string, options: FetchOptions) => Promise<Buffer | null>;
   now?: () => number;
 }
 
@@ -57,26 +93,25 @@ function storageKey(gameId: string): string {
   return `game-icons/${gameId}.json`;
 }
 
-/** PNG or JPEG by magic bytes; null for anything else. */
-export function rasterIconType(bytes: Uint8Array): IconContentType | null {
-  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (bytes.length > png.length && png.every((b, i) => bytes[i] === b)) return "image/png";
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  return null;
-}
-
 function parseStored(body: Buffer): StoredIcon | null {
   try {
     const value: unknown = JSON.parse(body.toString("utf8"));
     if (typeof value !== "object" || value === null) return null;
-    const { checkedAt, ok, contentType, body: picture } = value as Record<string, unknown>;
+    const { v, checkedAt, ok, contentType, body: picture, from } = value as Record<string, unknown>;
     if (typeof checkedAt !== "string" || typeof ok !== "boolean") return null;
-    if (picture === null) return { checkedAt, ok, contentType: null, body: null };
+    const version = typeof v === "number" ? v : 1;
+    if (picture === null) return { v: version, checkedAt, ok, contentType: null, body: null };
     if (typeof picture !== "string") return null;
     if (contentType !== "image/png" && contentType !== "image/jpeg") return null;
-    return { checkedAt, ok, contentType, body: picture };
+    const { source, url } = (from ?? {}) as { source?: unknown; url?: unknown };
+    return {
+      v: version,
+      checkedAt,
+      ok,
+      contentType,
+      body: picture,
+      from: typeof source === "string" && typeof url === "string" ? { source, url } : null,
+    };
   } catch {
     return null;
   }
@@ -112,19 +147,19 @@ function imageOf(stored: StoredIcon | null): Image | null {
 
 /**
  * GETs `url`, re-checking the host on every redirect hop, and returns at most
- * `MAX_ICON_BYTES`. Null on any failure: a block, a non-2xx, a timeout, a
- * body over the cap.
+ * `maxBytes`. Null on any failure: a block, a non-2xx, a timeout, a body over
+ * the cap.
  */
-async function fetchIconBytes(url: string): Promise<Buffer | null> {
+async function fetchGuarded(url: string, options: FetchOptions): Promise<Buffer | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
   try {
     let current = parseAndValidateUrl(url);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       await assertHostnameSafe(current.hostname);
       const res = await fetch(current.toString(), {
         redirect: "manual",
-        headers: { Accept: "image/png,image/jpeg,image/*;q=0.8" },
+        headers: { Accept: options.accept, "User-Agent": USER_AGENT },
         signal: controller.signal,
       });
       if (res.status >= 300 && res.status < 400) {
@@ -141,7 +176,7 @@ async function fetchIconBytes(url: string): Promise<Buffer | null> {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.byteLength;
-        if (total > MAX_ICON_BYTES) {
+        if (total > options.maxBytes) {
           await reader.cancel().catch(() => undefined);
           return null;
         }
@@ -157,27 +192,109 @@ async function fetchIconBytes(url: string): Promise<Buffer | null> {
   }
 }
 
-/** Where to ask for a game's icon, best first. */
-function iconSources(game: { url: string; iconUrl: string | null }): string[] {
-  const sources = game.iconUrl ? [game.iconUrl] : [];
+const IMAGE_FETCH: FetchOptions = {
+  accept: "image/png,image/jpeg,image/svg+xml,image/*;q=0.8",
+  maxBytes: MAX_ICON_BYTES,
+  timeoutMs: FETCH_TIMEOUT_MS,
+};
+
+/** Every icon worth fetching for a game: what its page advertises, what we stored, Google's. */
+async function gatherCandidates(
+  game: { url: string; iconUrl: string | null },
+  fetchBytes: NonNullable<GameIconDeps["fetchBytes"]>,
+): Promise<IconCandidate[]> {
+  const candidates: IconCandidate[] = [];
+  let pageUrl: URL | null = null;
   try {
-    sources.push(googleFaviconUrl(new URL(game.url).hostname));
+    pageUrl = new URL(game.url);
   } catch {
-    // A game URL that does not parse has no host to ask Google about.
+    // A game URL that does not parse has no page to read and no host to ask about.
   }
-  return [...new Set(sources)];
+
+  if (pageUrl) {
+    const html = await fetchBytes(pageUrl.href, {
+      accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+      maxBytes: MAX_PAGE_BYTES,
+      timeoutMs: PAGE_TIMEOUT_MS,
+    });
+    if (html) {
+      const page = pageIconCandidates(html.toString("utf8"), pageUrl);
+      candidates.push(...page.candidates);
+      if (page.manifestUrl) {
+        const manifest = await fetchBytes(page.manifestUrl, {
+          accept: "application/manifest+json,application/json,*/*;q=0.8",
+          maxBytes: MAX_MANIFEST_BYTES,
+          timeoutMs: FETCH_TIMEOUT_MS,
+        });
+        if (manifest) {
+          candidates.push(
+            ...manifestIconCandidates(manifest.toString("utf8"), new URL(page.manifestUrl)),
+          );
+        }
+      }
+    }
+  }
+  if (game.iconUrl) {
+    const fromGoogle = game.iconUrl.startsWith("https://www.google.com/s2/favicons");
+    if (!fromGoogle) candidates.push({ url: game.iconUrl, source: "stored" });
+  }
+  if (pageUrl) {
+    candidates.push({ url: googleFaviconUrl(pageUrl.hostname, 256), source: "google" });
+  }
+
+  // One fetch per URL, and never so many that a page listing every size it
+  // has costs us dozens of requests: the last entries of a kind are dropped
+  // first, and Google's (the one that always answers) is always kept.
+  const seen = new Set<string>();
+  const unique = candidates.filter((c) => !seen.has(c.url) && seen.add(c.url));
+  const google = unique.filter((c) => c.source === "google");
+  return [...unique.filter((c) => c.source !== "google").slice(0, MAX_CANDIDATES - 1), ...google];
+}
+
+interface PickedIcon {
+  contentType: IconContentType;
+  body: Buffer;
+  from: { source: string; url: string };
+}
+
+/** The best icon the internet has for a game right now, ready to store; null = none. */
+async function pickIcon(
+  game: { url: string; iconUrl: string | null },
+  fetchBytes: NonNullable<GameIconDeps["fetchBytes"]>,
+): Promise<PickedIcon | null> {
+  const candidates = await gatherCandidates(game, fetchBytes);
+  const fetched = await Promise.all(
+    candidates.map(async (candidate) => {
+      const bytes = await fetchBytes(candidate.url, IMAGE_FETCH);
+      const icon = bytes ? measureIcon(bytes) : null;
+      return icon ? { ...candidate, icon } : null;
+    }),
+  );
+  // Best first; one that turns out to draw nothing (an SVG of text with no
+  // font) gives way to the next.
+  for (const choice of rankIcons(fetched.filter((c) => c !== null))) {
+    const prepared = await prepareIcon(choice.icon);
+    if (!prepared) continue;
+    return {
+      contentType: prepared.contentType,
+      body: prepared.body,
+      from: { source: choice.source, url: choice.url },
+    };
+  }
+  return null;
 }
 
 /**
- * A game's icon from our copy, refreshed from its source when the copy is
- * missing or over a week old. Null = no such game, or no drawable icon.
+ * A game's icon from our copy, refreshed from the internet when the copy is
+ * missing, over a week old, or from an older picker. Null = no such game, or
+ * no drawable icon.
  */
 export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Promise<Image | null> {
   const now = (deps.now ?? Date.now)();
-  const fetchBytes = deps.fetchBytes ?? fetchIconBytes;
+  const fetchBytes = deps.fetchBytes ?? fetchGuarded;
 
   const stored = await readStored(gameId);
-  if (stored) {
+  if (stored && stored.v === PICKER_VERSION) {
     const age = now - Date.parse(stored.checkedAt);
     if (age >= 0 && age < (stored.ok ? GAME_ICON_TTL_MS : GAME_ICON_RETRY_MS)) {
       return imageOf(stored);
@@ -194,21 +311,29 @@ export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Pro
   if (!game) return null;
 
   const checkedAt = new Date(now).toISOString();
-  for (const source of iconSources(game)) {
-    const bytes = await fetchBytes(source);
-    const contentType = bytes ? rasterIconType(bytes) : null;
-    if (!bytes || !contentType) continue;
-    await writeStored(gameId, { checkedAt, ok: true, contentType, body: bytes.toString("base64") });
-    return { contentType, body: bytes };
+  const picked = await pickIcon(game, fetchBytes);
+  if (picked) {
+    await writeStored(gameId, {
+      v: PICKER_VERSION,
+      checkedAt,
+      ok: true,
+      contentType: picked.contentType,
+      body: picked.body.toString("base64"),
+      from: picked.from,
+    });
+    logger.info("game icon refreshed", { gameId, ...picked.from, bytes: picked.body.byteLength });
+    return { contentType: picked.contentType, body: picked.body };
   }
 
   logger.warn("game icon refresh failed", { gameId, hadCopy: !!stored?.body });
   // Keep the old picture (if any) and ask again in an hour.
   await writeStored(gameId, {
+    v: PICKER_VERSION,
     checkedAt,
     ok: false,
     contentType: stored?.contentType ?? null,
     body: stored?.body ?? null,
+    from: stored?.from ?? null,
   });
   return imageOf(stored);
 }

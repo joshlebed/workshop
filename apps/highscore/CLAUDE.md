@@ -524,6 +524,16 @@ it: `npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhos
 `apps/highscore`, then `GET /og/c/<token>.png`; a browser render of the same HTML is not proof
 (Satori supports a subset of CSS).
 
+## Game icons (`src/games/components/GameIcon.tsx`)
+
+Every game icon in the app is `<GameIcon gameId style fallback />`, which loads the backend's
+copy (`GET /v1/game-icons/:gameId`, root CLAUDE.md) and draws `fallback` when there is no game
+or the picture fails. Never put `Game.iconUrl` in an `Image`: it is a third-party URL, often
+blurry, sometimes an SVG (which React Native's `Image` does not draw on iOS) or dead. The route
+always answers with a PNG or JPEG, so nothing here needs an SVG renderer; `react-native-svg` is
+in the 1.3.0 binary (see "Preloaded natives") for the day something does. `iconUrl` is still on
+the API shapes for old JS and for "does this game have an icon at all" (`catalogTeaser`).
+
 ## Posting a score never waits on a round trip
 
 The Post button is open the moment there is text. The server dry run (`useScoreCheck`) is

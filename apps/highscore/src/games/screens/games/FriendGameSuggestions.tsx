@@ -6,8 +6,9 @@
 // only renders rows and reports taps.
 
 import type { DiscoveryGame } from "@workshop/shared/games";
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, Text, tokens } from "../../../theme";
+import { GameIcon } from "../../components/GameIcon";
 import { friendsPlayLine } from "../../lib/catalogSections";
 
 interface FriendGameSuggestionsProps {
@@ -46,15 +47,11 @@ export function FriendGameSuggestions({
         return (
           <View key={dg.game.id} style={styles.row} testID={`${testIDPrefix}-row-${dg.game.id}`}>
             <View style={styles.cover}>
-              {dg.game.iconUrl ? (
-                <Image
-                  source={{ uri: dg.game.iconUrl }}
-                  style={styles.coverImage}
-                  accessibilityIgnoresInvertColors
-                />
-              ) : (
-                <Text style={styles.coverGlyph}>🎮</Text>
-              )}
+              <GameIcon
+                gameId={dg.game.id}
+                style={styles.coverImage}
+                fallback={<Text style={styles.coverGlyph}>🎮</Text>}
+              />
             </View>
             <View style={styles.text}>
               <Text variant="game" numberOfLines={1} style={styles.title}>

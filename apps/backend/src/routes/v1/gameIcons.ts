@@ -5,9 +5,11 @@ import { err } from "../../lib/response.js";
 
 /**
  * `GET /v1/game-icons/:gameId` — a game's icon from our own copy
- * (`lib/gameIcons.ts`), so a caller never waits on the game's site. Public
- * and unauthenticated: icons are public, and the preview card renderer has no
- * session. Its own mount because `/v1/games` requires auth.
+ * (`lib/gameIcons.ts`), so a caller never waits on the game's site. Read by
+ * the HighScore app for every game icon and by the preview card renderer.
+ * Public and unauthenticated: icons are public, and neither an `<Image>` nor
+ * the card renderer sends a session. Its own mount because `/v1/games`
+ * requires auth.
  */
 export const gameIconRoutes = new Hono();
 
@@ -21,6 +23,10 @@ gameIconRoutes.get("/:gameId", async (c) => {
     return err(c, "NOT_FOUND", "game icon not found");
   }
   return new Response(icon.body, {
-    headers: { "Cache-Control": "public, max-age=86400", "Content-Type": icon.contentType },
+    headers: {
+      // A day fresh, then shown from the client's copy while it re-checks.
+      "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+      "Content-Type": icon.contentType,
+    },
   });
 });

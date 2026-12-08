@@ -512,7 +512,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           key={mg.gameId}
           cardId={mg.gameId}
           title={mg.game.title}
-          coverImageUrl={mg.game.iconUrl}
+          coverGameId={mg.gameId}
           coverGlyph="🎮"
           accent={tokens.accent.default}
           isDragging={isDragging}

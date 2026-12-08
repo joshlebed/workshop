@@ -16,9 +16,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, homeLayout, PixelIcon, Text, tokens } from "../../../theme";
 import { fetchGameCatalog } from "../../api/games";
+import { GameIcon } from "../../components/GameIcon";
 import {
   type AddMoreGamesSize,
   addMoreGamesButtonLabel,
@@ -80,11 +81,11 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
         {teaser.length > 0 ? (
           teaser.map((g) =>
             g.iconUrl ? (
-              <Image
+              <GameIcon
                 key={g.id}
-                source={{ uri: g.iconUrl }}
+                gameId={g.id}
                 style={[styles.tile, { width: tile, height: tile }]}
-                accessibilityIgnoresInvertColors
+                fallback={null}
               />
             ) : null,
           )

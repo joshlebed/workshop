@@ -314,7 +314,7 @@ export function buildProxyUrl(image: string | null): string | null {
  * generic globe glyph for hosts Google doesn't know). Used when the page
  * advertised no apple-touch-icon and no usable `<link rel="icon">`.
  */
-export function googleFaviconUrl(host: string): string {
+export function googleFaviconUrl(host: string, size = 128): string {
   const cleaned = host.replace(/^[\s.]+|[\s.]+$/g, "");
-  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleaned)}&sz=128`;
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleaned)}&sz=${size}`;
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -13,6 +14,11 @@ const projectRoot = resolve(__dirname, "..");
 // embedded in the JS (the "singlefile" variant), so this one file is the whole
 // sandbox — nothing else to copy into the zip.
 const GAME_CODE_WORKER_FILE = "gameCodeWorker.cjs";
+
+// The icon rasterizer (src/lib/iconRaster.ts) is resvg compiled to
+// WebAssembly. Its JS is bundled into the handler; the .wasm binary is copied
+// beside it and read from disk on first use.
+const RESVG_WASM_FILE = "resvg.wasm";
 
 // `--out-dir=<dir>` builds somewhere other than dist/ and `--no-zip` skips
 // lambda.zip — the bundle test (src/lib/gameCode/bundle.test.ts) uses both to
@@ -49,7 +55,10 @@ async function run() {
     // Tells gameCode/runtime.ts to start the prebuilt worker instead of
     // bundling it from source (a branch that reads `import.meta.url`, which
     // CommonJS output doesn't have — hence the silenced warning).
-    define: { __GAME_CODE_WORKER_FILE__: JSON.stringify(GAME_CODE_WORKER_FILE) },
+    define: {
+      __GAME_CODE_WORKER_FILE__: JSON.stringify(GAME_CODE_WORKER_FILE),
+      __RESVG_WASM_FILE__: JSON.stringify(RESVG_WASM_FILE),
+    },
     logOverride: { "empty-import-meta": "silent" },
     logLevel: "info",
   });
@@ -65,6 +74,11 @@ async function run() {
     minify: false,
     logLevel: "info",
   });
+
+  await copyFile(
+    createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm"),
+    resolve(outDir, RESVG_WASM_FILE),
+  );
 
   // Include the drizzle migrations alongside the handler so a one-shot
   // Lambda invocation can run them from production.
@@ -82,7 +96,6 @@ async function run() {
 async function copyDir(src, dest) {
   await mkdir(dest, { recursive: true });
   const entries = await readdir(src, { withFileTypes: true });
-  const { copyFile } = await import("node:fs/promises");
   for (const entry of entries) {
     const s = resolve(src, entry.name);
     const d = resolve(dest, entry.name);

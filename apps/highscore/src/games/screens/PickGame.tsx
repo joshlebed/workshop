@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import type { Game, MyGame } from "@workshop/shared/games";
+import type { MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +26,7 @@ import {
   useToast,
 } from "../../theme";
 import { addGame, fetchMyGames, upsertGameScore } from "../api/games";
+import { GameIcon } from "../components/GameIcon";
 import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
@@ -296,11 +296,6 @@ export default function PickGame() {
           <DetectedScoreSuggestion
             label={detected.gameLabel}
             suggestion={suggestion}
-            iconUrl={
-              (suggestion?.gameId
-                ? myGames.find((g) => g.gameId === suggestion.gameId)?.game.iconUrl
-                : null) ?? null
-            }
             loading={suggestionLoading}
             pending={submitScore.isPending}
             resultless={resultlessDraft || serverResultless}
@@ -364,7 +359,7 @@ export default function PickGame() {
                   key={mg.gameId}
                   title={mg.game.title}
                   subtitle={shortHost(mg.game.url) ?? "Game"}
-                  iconUrl={mg.game.iconUrl}
+                  gameId={mg.gameId}
                   testID={`share-game-row-${mg.gameId}`}
                   {...rowState(target)}
                   onPress={() => postScore(target)}
@@ -385,7 +380,6 @@ export default function PickGame() {
 function DetectedScoreSuggestion({
   label,
   suggestion,
-  iconUrl,
   loading,
   pending,
   resultless,
@@ -394,7 +388,6 @@ function DetectedScoreSuggestion({
 }: {
   label: string;
   suggestion: ShareGameTarget | null;
-  iconUrl: string | null;
   loading: boolean;
   pending: boolean;
   resultless: boolean;
@@ -437,13 +430,15 @@ function DetectedScoreSuggestion({
   return (
     <View style={styles.suggestionBox} testID="share-game-detection-suggestion">
       <View style={styles.suggestionHeader}>
-        {iconUrl ? (
-          <Image source={{ uri: iconUrl }} style={styles.suggestionIcon} />
-        ) : (
-          <View style={[styles.suggestionIcon, styles.gameThumbPlaceholder]}>
-            <Text style={styles.suggestionGlyph}>🎮</Text>
-          </View>
-        )}
+        <GameIcon
+          gameId={suggestion?.gameId}
+          style={styles.suggestionIcon}
+          fallback={
+            <View style={[styles.suggestionIcon, styles.gameThumbPlaceholder]}>
+              <Text style={styles.suggestionGlyph}>🎮</Text>
+            </View>
+          }
+        />
         <View style={styles.suggestionText}>
           <Text variant="game" numberOfLines={1}>
             {suggestion.title}
@@ -490,7 +485,7 @@ function targetKey(target: ShareGameTarget | undefined): string | null {
 function GameRow({
   title,
   subtitle,
-  iconUrl,
+  gameId,
   disabled,
   loading,
   onPress,
@@ -498,7 +493,7 @@ function GameRow({
 }: {
   title: string;
   subtitle: string;
-  iconUrl: Game["iconUrl"];
+  gameId: string;
   disabled: boolean;
   loading: boolean;
   onPress: () => void;
@@ -518,17 +513,15 @@ function GameRow({
         disabled && !loading && styles.disabledRow,
       ]}
     >
-      {iconUrl ? (
-        <Image
-          source={{ uri: iconUrl }}
-          style={styles.gameThumb}
-          accessibilityIgnoresInvertColors
-        />
-      ) : (
-        <View style={[styles.gameThumb, styles.gameThumbPlaceholder]}>
-          <Text style={styles.gameThumbGlyph}>🏆</Text>
-        </View>
-      )}
+      <GameIcon
+        gameId={gameId}
+        style={styles.gameThumb}
+        fallback={
+          <View style={[styles.gameThumb, styles.gameThumbPlaceholder]}>
+            <Text style={styles.gameThumbGlyph}>🏆</Text>
+          </View>
+        }
+      />
       <View style={styles.rowBody}>
         <Text variant="game" numberOfLines={1} style={styles.rowTitle}>
           {title}

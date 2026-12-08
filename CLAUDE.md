@@ -670,17 +670,26 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   refuses uploads with a 503. The old inline columns (`users.avatar_url`,
   `lists.cover_photo_url`) were dropped in migration 0063 after a one-off backfill.
 
-- **A game's icon has a copy in our image storage: `apps/backend/src/lib/gameIcons.ts`.**
-  `games.icon_url` points at a third party (the game's site, or Google's favicon service). The
-  public `GET /v1/game-icons/:gameId` serves our copy (`game-icons/<game id>.json` in image
-  storage: the bytes plus when the source was last asked) and goes to the source only when
-  there is no copy or it is over a week old; a fresh copy costs no database query. Only PNG
-  and JPEG are kept (checked by their bytes); anything else falls through to Google's favicon
-  for the game's host. A failed refresh keeps serving the old copy and retries in an hour.
-  Every hop of the fetch goes through the SSRF guard, since an icon URL can come from a page
-  a user linked. The challenge link's picture card is the one reader today; **a server-side
-  surface that draws a game icon should read this route, not `icon_url`**, so a slow or dead
-  game site cannot slow or break it. Clients still load `Game.iconUrl` directly.
+- **Every game icon is drawn from our own copy: `apps/backend/src/lib/gameIcons.ts`.** The
+  HighScore app (`GameIcon`) and the challenge link's picture card load the public
+  `GET /v1/game-icons/:gameId`, never `games.icon_url` (a third-party URL chosen once, when the
+  game was added, and often a blurry Google favicon). The copy lives in image storage
+  (`game-icons/<game id>.json`: the picture, when the internet was last asked, and where the
+  picture came from) and is refreshed when missing, over a week old, or chosen by an older
+  picker (`PICKER_VERSION`); a fresh copy costs no database query. A refresh reads the game's
+  page for the icons it advertises (`<link>` tags, the web app manifest, a square share image),
+  adds `icon_url` and Google's favicon, fetches every candidate and ranks them by their **real
+  pixels** (`lib/gameIconPicker.ts`: a 180px+ `apple-touch-icon` first, because it is drawn as
+  a tile; then the site's largest icon; Google last). What is stored is always a PNG or JPEG of
+  at most 512px: `lib/iconRaster.ts` (resvg as WebAssembly, `resvg.wasm` beside the Lambda
+  handler) rasterizes an SVG, scales down an oversized picture, puts dark art with a see-through
+  background on a light tile, and refuses a picture that draws nothing. A failed refresh keeps
+  the old copy and retries in an hour. Every hop of every fetch goes through the SSRF guard.
+  Known gaps (Dec 2026 audit of the 79 played games: 46 → 72 at 180px or more): multi-game
+  publishers show the publisher's logo (LinkedIn's nine games, playdaily.org, Britannica) and
+  need hand-set artwork; WebP and GIF candidates are skipped; never guess file paths (one
+  site's `/logo512.png` was the default React logo). To see why a game has the icon it has,
+  read `from` in its stored object. **A new surface that draws a game icon uses this route.**
 
 - **Profile pictures are fetched by URL, so the URL must change when the picture does.**
   `GET /v1/users/:id/avatar` is the same path forever and `Avatar` latches a failed load

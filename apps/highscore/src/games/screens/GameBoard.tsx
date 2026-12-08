@@ -15,7 +15,6 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -53,6 +52,7 @@ import {
 } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
+import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
 import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
@@ -479,17 +479,15 @@ export default function GameBoard() {
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
-          {loadingPreview.iconUrl ? (
-            <Image
-              source={{ uri: loadingPreview.iconUrl }}
-              style={styles.titleBadge}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
-              <Text style={styles.titleBadgeGlyph}>🎮</Text>
-            </View>
-          )}
+          <GameIcon
+            gameId={gameId}
+            style={styles.titleBadge}
+            fallback={
+              <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
+                <Text style={styles.titleBadgeGlyph}>🎮</Text>
+              </View>
+            }
+          />
           <View style={styles.titleText}>
             <Text variant="game" numberOfLines={1} style={styles.titleLabel}>
               {loadingPreview.title}
@@ -710,17 +708,15 @@ export default function GameBoard() {
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
-          {game.iconUrl ? (
-            <Image
-              source={{ uri: game.iconUrl }}
-              style={styles.titleBadge}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
-              <Text style={styles.titleBadgeGlyph}>🎮</Text>
-            </View>
-          )}
+          <GameIcon
+            gameId={game.id}
+            style={styles.titleBadge}
+            fallback={
+              <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
+                <Text style={styles.titleBadgeGlyph}>🎮</Text>
+              </View>
+            }
+          />
           <View style={styles.titleText}>
             <Text variant="game" numberOfLines={1} style={styles.titleLabel}>
               {game.title}

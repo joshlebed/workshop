@@ -27,7 +27,7 @@ import type { GameScoreUnit } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
 import { memo } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
   bodyType,
@@ -39,6 +39,7 @@ import {
   uiType,
 } from "../../theme";
 import { type PokeRowStatus, pokeHandLabel } from "../lib/nudges";
+import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 
 const TOP_N = 5;
@@ -91,7 +92,8 @@ export interface StandingsCardProps {
   /** Stable id for testIDs (`game-card-${cardId}` etc.). */
   cardId: string;
   title: string;
-  coverImageUrl: string | null;
+  /** The game whose icon is the cover (`GameIcon`); null = the glyph. */
+  coverGameId: string | null;
   coverGlyph: string;
   /** Surface accent — tints the cover placeholder only (identity, per DESIGN.md). */
   accent: string;
@@ -137,7 +139,7 @@ export interface StandingsCardProps {
 export const StandingsCard = memo(function StandingsCard({
   cardId,
   title,
-  coverImageUrl,
+  coverGameId,
   coverGlyph,
   accent,
   isDragging,
@@ -201,23 +203,21 @@ export const StandingsCard = memo(function StandingsCard({
           <PixelIcon name="grip" size={16} color={tokens.text.secondary} />
         </View>
         <View style={styles.cover} testID={`game-card-cover-${cardId}`}>
-          {coverImageUrl ? (
-            <Image
-              source={{ uri: coverImageUrl }}
-              style={styles.coverImage}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View
-              style={[
-                styles.coverImage,
-                styles.coverPlaceholder,
-                { backgroundColor: `${accent}1F` },
-              ]}
-            >
-              <Text style={styles.coverGlyph}>{coverGlyph}</Text>
-            </View>
-          )}
+          <GameIcon
+            gameId={coverGameId}
+            style={styles.coverImage}
+            fallback={
+              <View
+                style={[
+                  styles.coverImage,
+                  styles.coverPlaceholder,
+                  { backgroundColor: `${accent}1F` },
+                ]}
+              >
+                <Text style={styles.coverGlyph}>{coverGlyph}</Text>
+              </View>
+            }
+          />
         </View>
 
         <View style={styles.headerText}>

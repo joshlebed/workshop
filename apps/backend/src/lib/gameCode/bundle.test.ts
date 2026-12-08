@@ -35,7 +35,8 @@ describe("Lambda bundle", () => {
     // The QuickJS binary (~500 KB) is inlined as a string, so there is no
     // .wasm file to ship and nothing left to resolve from node_modules.
     expect(statSync(workerPath).size).toBeGreaterThan(500_000);
-    expect(readdirSync(outDir).filter((f) => f.endsWith(".wasm"))).toEqual([]);
+    // The only .wasm beside the handler is the icon rasterizer's.
+    expect(readdirSync(outDir).filter((f) => f.endsWith(".wasm"))).toEqual(["resvg.wasm"]);
     expect(worker).not.toMatch(/require\(["']quickjs-emscripten-core["']\)/);
     expect(worker).not.toMatch(/require\(["']@jitl\//);
   });
@@ -47,6 +48,14 @@ describe("Lambda bundle", () => {
     const handler = readFileSync(join(outDir, "lambda.js"), "utf8");
     expect(handler).toContain('"gameCodeWorker.cjs"');
     expect(handler).not.toContain("__GAME_CODE_WORKER_FILE__");
+  });
+
+  it("ships the icon rasterizer's binary and points the handler at it", () => {
+    const handler = readFileSync(join(outDir, "lambda.js"), "utf8");
+    expect(statSync(join(outDir, "resvg.wasm")).size).toBeGreaterThan(1_000_000);
+    expect(handler).toContain('"resvg.wasm"');
+    expect(handler).not.toContain("__RESVG_WASM_FILE__");
+    expect(handler).not.toMatch(/require\(["']@resvg\//);
   });
 
   it("runs a parse job in the bundled worker", async () => {

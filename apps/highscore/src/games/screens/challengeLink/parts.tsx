@@ -7,9 +7,10 @@
 
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { ReactNode } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, Button, Card, Screen, Text, tokens } from "../../../theme";
+import { GameIcon } from "../../components/GameIcon";
 
 export function Centered({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
@@ -183,7 +184,7 @@ export function ChallengeGameRow({
   score,
   testID,
 }: {
-  game: { title: string; iconUrl: string | null };
+  game: { id: string; title: string };
   /** Server-formatted (`score.display`); null = no score to show. */
   score: string | null;
   testID: string;
@@ -191,15 +192,11 @@ export function ChallengeGameRow({
   return (
     <View style={styles.gameRow} testID={testID}>
       <View style={styles.gameIcon}>
-        {game.iconUrl ? (
-          <Image
-            source={{ uri: game.iconUrl }}
-            style={styles.gameIconImage}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Text style={styles.gameGlyph}>🎮</Text>
-        )}
+        <GameIcon
+          gameId={game.id}
+          style={styles.gameIconImage}
+          fallback={<Text style={styles.gameGlyph}>🎮</Text>}
+        />
       </View>
       <View style={styles.gameText}>
         <Text variant="game" numberOfLines={2}>

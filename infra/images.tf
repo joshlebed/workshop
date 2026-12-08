@@ -9,7 +9,7 @@
 # The bucket also holds one small non-image object, `state/play-reminder-slots.json`
 # (apps/backend/src/lib/reminderSlots.ts): state the hourly reminder job reads
 # so it can skip waking the database.
-# It also holds the backend's copies of third-party game icons, `game-icons/*.json`
+# It also holds the backend's copy of every game's icon, `game-icons/*.json`
 # (apps/backend/src/lib/gameIcons.ts), rewritten when over a week old.
 #
 # The bucket is private. Images are served by the API (`GET /v1/images/*`,
