@@ -4,7 +4,7 @@
 // only place a challenge link is made), then friends who have not posted this
 // game today in one list with no headers (friends with the game first, in the
 // server's order). A tap on a row sends at once: its hand button turns into a
-// yellow "Challenged" while the sheet stays open.
+// yellow "Sent" while the sheet stays open.
 //
 // Thin: the candidates query lives here, every rule (row state, the one list
 // and its 20-row cut, the line under the title) is in `lib/nudges.ts`, and
@@ -205,7 +205,7 @@ function CandidateRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={sent ? `Challenged ${name}` : `Challenge ${name}`}
+      accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
       aria-disabled={sent || state === "sending"}
       aria-busy={state === "sending"}
       onPress={onPress}
@@ -224,12 +224,12 @@ function CandidateRow({
       <Text numberOfLines={1} style={styles.rowName}>
         {name}
       </Text>
-      {/* The action, drawn as a button: a hand, a spinner, then "Challenged". */}
+      {/* The action, drawn as a button: a hand, a spinner, then "Sent". */}
       {sent ? (
         <View style={styles.sent} testID={`challenge-menu-hand-${candidate.id}`}>
           <PixelIcon name="poke" size={16} color={tokens.neon.yellow} />
           <Text variant="caption" style={styles.sentText}>
-            Challenged
+            Sent
           </Text>
         </View>
       ) : (

@@ -531,7 +531,7 @@ no score), no Copy, and a game outside My Games gets only Add, for everyone. The
 one line under it (`challengeMenuSubtitle`; never the game's name as the title), then a "Send a
 link" row, then one list with no headers (`challengeMenuRows`: friends with the game, then the
 first 20 without it, then "Show N more"). Each row's action is the hand drawn as a button (48x40,
-hand at 24), which becomes a yellow "Challenged" once sent. The "Send a link" row is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
+hand at 24), which becomes a yellow "Sent" once sent. The "Send a link" row is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without

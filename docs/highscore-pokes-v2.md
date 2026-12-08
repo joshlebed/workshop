@@ -145,8 +145,8 @@ hands it to the system share sheet (native) or copies it (web).
 - The friends without the game show 20 people, then "Show all".
 - Each row's action is the **poke hand drawn as a button** (a 48x40 box, hand at 24; redesigned
   2026-12-08, it was a bare 16px grey hand): a spinner while sending, then a yellow hand and
-  the word "Challenged" once sent. No word before the send. The labels for
-  assistive tech stay "Challenge {name}" / "Challenged {name}"; the whole row is the 44pt target.
+  the word "Sent" once sent. No word before the send. The labels for
+  assistive tech stay "Challenge {name}" / "Challenge sent to {name}"; the whole row is the 44pt target.
 - **A tap sends at once.** The row's hand lights and the sheet stays open, so several can be
   tapped. No confirm, no undo.
 - It opens before you have posted too (from the game detail): the same list, and "Send a link"
