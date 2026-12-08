@@ -174,7 +174,7 @@ export function challengeShareText(input: {
   return `Play ${input.gameTitle} with me: ${input.url}`;
 }
 
-/** A challenge-menu row: idle until tapped, a spinner, then "Sent" for good. */
+/** A challenge-menu row's hand: grey until tapped, a spinner, then lit for good. */
 export type ChallengeRowState = "idle" | "sending" | "sent";
 
 export function challengeRowState(
@@ -186,17 +186,25 @@ export function challengeRowState(
   return "idle";
 }
 
-/** The second section shows this many, then "Show all". */
+/** Friends without the game show this many, then "Show all". */
 export const CHALLENGE_MENU_COLLAPSED = 20;
 
-export function visibleWithoutGame<T>(
-  rows: readonly T[],
+/**
+ * The challenge menu's one list, no headers: friends who have the game, then
+ * friends who don't, each in the server's order. The second group shows
+ * `CHALLENGE_MENU_COLLAPSED` until "Show all"; `hidden` is how many more.
+ */
+export function challengeMenuRows<T>(
+  withGame: readonly T[],
+  withoutGame: readonly T[],
   showAll: boolean,
 ): { rows: readonly T[]; hidden: number } {
-  if (showAll || rows.length <= CHALLENGE_MENU_COLLAPSED) return { rows, hidden: 0 };
+  if (showAll || withoutGame.length <= CHALLENGE_MENU_COLLAPSED) {
+    return { rows: [...withGame, ...withoutGame], hidden: 0 };
+  }
   return {
-    rows: rows.slice(0, CHALLENGE_MENU_COLLAPSED),
-    hidden: rows.length - CHALLENGE_MENU_COLLAPSED,
+    rows: [...withGame, ...withoutGame.slice(0, CHALLENGE_MENU_COLLAPSED)],
+    hidden: withoutGame.length - CHALLENGE_MENU_COLLAPSED,
   };
 }
 

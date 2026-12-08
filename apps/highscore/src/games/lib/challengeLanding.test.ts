@@ -8,6 +8,7 @@ import {
   challengeHeadline,
   challengeJoinOutcome,
   challengeLandingKind,
+  friendsStepCopy,
   oldLinkAddOutcome,
   oldLinkCopy,
   oldLinksSendRequests,
@@ -141,6 +142,16 @@ describe("profileSummaryLine", () => {
   });
   it("is null with nothing to say", () => {
     expect(profileSummaryLine({ games: [], mutualFriends: [] })).toBeNull();
+  });
+});
+
+describe("friendsStepCopy", () => {
+  it("names the new friend and invites the rest without naming them", () => {
+    expect(friendsStepCopy("Ava")).toEqual({
+      title: "You're friends with Ava",
+      line: "Some more people you might know",
+    });
+    expect(friendsStepCopy("  ").title).toBe("You're friends with your friend");
   });
 });
 

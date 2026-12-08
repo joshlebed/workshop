@@ -184,6 +184,15 @@ export function alsoFriendsWithLine(
   return `Also friends with ${first}, ${second} and ${names.length - 2} more`;
 }
 
+/**
+ * The friends step after a link made a friendship: "You're friends with
+ * {name}" over this line, then the friend's friends, each with Request.
+ */
+export function friendsStepCopy(displayName: string | null): { title: string; line: string } {
+  const name = displayName?.trim() || "your friend";
+  return { title: `You're friends with ${name}`, line: "Some more people you might know" };
+}
+
 /** The sign-in screen's context line while a challenge link is stashed. */
 export function signInContextLine(
   preview: Pick<ChallengePreviewLike, "challenger" | "game">,

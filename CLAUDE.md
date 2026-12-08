@@ -473,8 +473,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **Pokes v2 is in build and admin-only: `docs/highscore-pokes-v2.md` is the spec.**
   Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
-  detail now renders a game outside My Games (with Add) and a `?challenge=<token>` banner for
-  everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
+  detail now renders a game outside My Games (its header then shows only Add) and a
+  `?challenge=<token>` banner for everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
   (`apps/highscore/CLAUDE.md` → "Game detail for any game"). Everything
   a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
   last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
@@ -492,20 +492,22 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 - **Nudges (shown to players as a "poke" or a "challenge"; code, table and route keep `nudge`):
   one rule set per sender, both in `apps/backend/src/lib/nudges.ts`, until `POKES_V2_PUBLIC`
   flips.** `POST /v1/games/:id/nudges` (`{ userId, periodKey }`) for every sender: friends only (a
-  non-friend or a block 404s), the sender posted that game that day and has a `push_tokens` row
-  (409 `not_played` / `sender_unreachable`), once per friend per game per day (the `game_nudges`
+  non-friend or a block 404s), the sender has a `push_tokens` row (409 `sender_unreachable`) and
+  has posted that game that day (409 `not_played`; a v2 **challenge** is the exception, see
+  below), once per friend per game per day (the `game_nudges`
   primary key), a current day only (`isNudgeablePeriod`: UTC today ±1), admins unlimited. **v1**
   (senders `pokesV2Enabled` is false for): pokes only, the friend must have played
   (`friend_not_played`) and have a device (`unreachable`), `NUDGE_DAILY_LIMIT` (5), and if Expo
   does not take the push the row is deleted (500 `push_failed`), so nothing is spent. **v2**
   (`lib/pokesV2.ts`; admins until the switch): the server picks `kind` (the friend posted that
-  game that day → `poke`, otherwise → `challenge`, even without the game), `POKES_V2_DAILY_LIMIT`
+  game that day → `poke`, otherwise → `challenge`, even without the game), a challenge needs no
+  score from the sender (a poke still does), `POKES_V2_DAILY_LIMIT`
   (15) combined, and the recipient needs nothing: the row is always written (it is their inbox
   entry, `pushed = false`), the push goes only to a device whose owner has not set
   `notification_prefs.pokes_enabled = false`, `pushed` is set when Expo takes it, and the
   allowance is spent either way. The response carries `kind` and `pushed`. Push `data.kind` is
   `nudge` or `challenge`; copy is in the spec's push table (a challenge quotes the sender's score
-  through `formatScoreValue`). The client never decides any of this:
+  through `formatScoreValue`, or says "Play it today and compare scores." without one). The client never decides any of this:
   `GET /v1/games/:id/leaderboard` carries `nudges` (`limit`, `remaining`, `nudgedUserIds`,
   `reachableUserIds` = every friend on the board for a v2 viewer, `canSend`) once the viewer has
   played; `GET /v1/games` carries `nudges` (the allowance), `MyGame.nudgedUserIds` and

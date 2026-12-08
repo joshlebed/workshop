@@ -10,6 +10,7 @@ import {
   applyNudgeSentToGames,
   CHALLENGE_MENU_COLLAPSED,
   challengeMenuFooter,
+  challengeMenuRows,
   challengeRowState,
   challengeShareText,
   friendName,
@@ -23,7 +24,6 @@ import {
   pokeBlockedMessage,
   pokeRowStatus,
   pushForPokesCopy,
-  visibleWithoutGame,
   withNudgeSent,
 } from "./nudges";
 
@@ -211,11 +211,22 @@ describe("pokes v2: the challenge menu", () => {
   });
 
   it("shows 20 friends without the game, then the rest on Show all", () => {
-    const rows = Array.from({ length: 23 }, (_, i) => i);
+    const rows = Array.from({ length: 23 }, (_, i) => `w${i}`);
     expect(CHALLENGE_MENU_COLLAPSED).toBe(20);
-    expect(visibleWithoutGame(rows, false)).toEqual({ rows: rows.slice(0, 20), hidden: 3 });
-    expect(visibleWithoutGame(rows, true)).toEqual({ rows, hidden: 0 });
-    expect(visibleWithoutGame(rows.slice(0, 20), false).hidden).toBe(0);
+    const withGame = ["h1", "h2"];
+    // One list: everyone with the game first, then the first 20 without it.
+    expect(challengeMenuRows(withGame, rows, false)).toEqual({
+      rows: [...withGame, ...rows.slice(0, 20)],
+      hidden: 3,
+    });
+    expect(challengeMenuRows(withGame, rows, true)).toEqual({
+      rows: [...withGame, ...rows],
+      hidden: 0,
+    });
+    expect(challengeMenuRows(withGame, rows.slice(0, 20), false).hidden).toBe(0);
+    // The cut never touches friends with the game, however many.
+    const many = Array.from({ length: 30 }, (_, i) => `h${i}`);
+    expect(challengeMenuRows(many, [], false)).toEqual({ rows: many, hidden: 0 });
   });
 
   it("says how many are left today", () => {

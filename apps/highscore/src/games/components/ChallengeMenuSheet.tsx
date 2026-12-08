@@ -1,10 +1,12 @@
 // Pokes v2: the challenge menu (docs/highscore-pokes-v2.md → "The challenge
-// menu"). Friends who have not posted this game today, in the server's two
-// sections and order; a tap sends at once and the row flips to "Sent" while
-// the sheet stays open. The link icon top right shares the challenge link.
+// menu"). Friends who have not posted this game today, in one list with no
+// headers (friends with the game first, in the server's order); a tap sends at
+// once and the row's hand lights while the sheet stays open. The link icon top
+// right shares the challenge link, the only place one is made.
 //
-// Thin: the candidates query lives here, every rule (row state, the 20-row
-// cut, the footer) is in `lib/nudges.ts`, and sending is `usePokeSender`'s.
+// Thin: the candidates query lives here, every rule (row state, the one list
+// and its 20-row cut, the footer) is in `lib/nudges.ts`, and sending is
+// `usePokeSender`'s.
 
 import { useQuery } from "@tanstack/react-query";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
@@ -23,8 +25,8 @@ import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challen
 import {
   type ChallengeRowState,
   challengeMenuFooter,
+  challengeMenuRows,
   challengeRowState,
-  visibleWithoutGame,
 } from "../lib/nudges";
 
 export interface ChallengeMenuTarget {
@@ -79,9 +81,8 @@ export function ChallengeMenuSheet({
   }, [visible, target?.gameId, target?.periodKey]);
 
   const data = query.data;
-  const withGame = data?.withGame ?? [];
-  const without = visibleWithoutGame(data?.withoutGame ?? [], showAll);
-  const nobody = !!data && withGame.length === 0 && data.withoutGame.length === 0;
+  const list = challengeMenuRows(data?.withGame ?? [], data?.withoutGame ?? [], showAll);
+  const nobody = !!data && list.rows.length === 0;
   const footer = challengeMenuFooter(data?.allowance);
 
   const row = (c: ChallengeCandidate) => (
@@ -158,32 +159,17 @@ export function ChallengeMenuSheet({
           contentContainerStyle={styles.list}
           testID="challenge-menu-list"
         >
-          {withGame.length > 0 ? (
-            <View style={styles.section} testID="challenge-menu-with-game">
-              <Text variant="overline" tone="muted">
-                Friends with this game
-              </Text>
-              {withGame.map(row)}
-            </View>
-          ) : null}
-          {without.rows.length > 0 ? (
-            <View style={styles.section} testID="challenge-menu-without-game">
-              <Text variant="overline" tone="muted">
-                Friends without it
-              </Text>
-              {without.rows.map(row)}
-              {without.hidden > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setShowAll(true)}
-                  hitSlop={6}
-                  style={styles.showAll}
-                  testID="challenge-menu-show-all"
-                >
-                  <Text style={styles.showAllText}>Show all ({without.hidden} more)</Text>
-                </Pressable>
-              ) : null}
-            </View>
+          {list.rows.map(row)}
+          {list.hidden > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowAll(true)}
+              hitSlop={6}
+              style={styles.showAll}
+              testID="challenge-menu-show-all"
+            >
+              <Text style={styles.showAllText}>Show all ({list.hidden} more)</Text>
+            </Pressable>
           ) : null}
         </ScrollView>
       )}
@@ -231,19 +217,16 @@ function CandidateRow({
       <Text variant="label" numberOfLines={1} style={styles.rowName}>
         {name}
       </Text>
-      <View style={styles.rowState}>
+      {/* The poke hand alone, like a row hand: grey, a spinner, then lit. */}
+      <View style={styles.rowState} testID={`challenge-menu-hand-${candidate.id}`}>
         {state === "sending" ? (
           <ActivityIndicator size="small" color={tokens.text.secondary} />
-        ) : sent ? (
-          <>
-            <PixelIcon name="check" size={16} color={tokens.neon.yellow} />
-            <Text style={styles.sentText}>Sent</Text>
-          </>
         ) : (
-          <>
-            <PixelIcon name="poke" size={16} color={tokens.neon.pink} />
-            <Text style={styles.challengeText}>Challenge</Text>
-          </>
+          <PixelIcon
+            name="poke"
+            size={16}
+            color={sent ? tokens.neon.yellow : tokens.text.secondary}
+          />
         )}
       </View>
     </Pressable>
@@ -267,8 +250,7 @@ const styles = StyleSheet.create({
   // The rows' hover fill bleeds past the text column; the scroll view makes
   // room for it so nothing overflows sideways.
   scroll: { marginHorizontal: -tokens.space.xs },
-  list: { gap: tokens.space.lg, paddingHorizontal: tokens.space.xs },
-  section: { gap: tokens.space.xs },
+  list: { gap: tokens.space.xs, paddingHorizontal: tokens.space.xs },
   row: {
     minHeight: 44,
     flexDirection: "row",
@@ -279,15 +261,7 @@ const styles = StyleSheet.create({
   },
   rowHover: { backgroundColor: tokens.bg.surface },
   rowName: { flex: 1, minWidth: 0, color: tokens.text.primary },
-  rowState: {
-    minWidth: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: tokens.space.xs,
-  },
-  challengeText: { ...uiType(10), color: tokens.neon.pink },
-  sentText: { ...uiType(10), color: tokens.text.secondary },
+  rowState: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   showAll: { alignSelf: "flex-start", paddingVertical: tokens.space.sm },
   showAllText: { ...uiType(10), color: tokens.neon.pinkTint },
   footer: { textAlign: "center" },

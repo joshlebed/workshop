@@ -30,7 +30,7 @@ import { localDateKey } from "../../lib/gameDate";
 import { OTHER_LINK_STASH_KEYS, PENDING_CHALLENGE_LINK_TOKEN_KEY } from "../../lib/inviteStash";
 import { useGamesRuntime } from "../../runtime";
 import { FriendsOfFriendStep } from "./FriendsOfFriendStep";
-import { Centered, ChallengeGameRow, LinkMessage, PersonHead, PinnedPage } from "./parts";
+import { Centered, CenteredPage, ChallengeGameRow, LinkMessage, PersonHead } from "./parts";
 
 /**
  * `/c/:token` — a challenge link (pokes v2). Not gated by the viewer: a link
@@ -38,6 +38,8 @@ import { Centered, ChallengeGameRow, LinkMessage, PersonHead, PinnedPage } from 
  *
  *   - no account → a public preview, one button to sign-in (the token is
  *     stashed so sign-in and the display-name step come back here)
+ *   - each landing is one centred block (`CenteredPage`): picture, headline,
+ *     game row, buttons
  *   - the challenger, or a friend → straight to the game detail
  *   - an account that is not a friend → the challenger, the game, the score:
  *     Add / View profile / Go to {game}. `?new=1` (set by AuthGate for an
@@ -184,9 +186,9 @@ function PublicPreview({
 }) {
   const { title } = challengeHeadline(preview);
   return (
-    <PinnedPage
+    <CenteredPage
       testID="challenge-preview"
-      footer={
+      actions={
         <Button label="Sign in to play" size="lg" onPress={onSignIn} testID="challenge-sign-in" />
       }
     >
@@ -196,11 +198,7 @@ function PublicPreview({
         score={preview.score?.display ?? null}
         testID="challenge-preview-game"
       />
-      <Text tone="secondary">
-        HighScore is where friends compare their scores on daily games. Sign in to play and see how
-        you do.
-      </Text>
-    </PinnedPage>
+    </CenteredPage>
   );
 }
 
@@ -265,7 +263,7 @@ function StrangerLanding({
   });
   const sent = action.kind === "sent";
 
-  const footer = newAccount ? (
+  const actions = newAccount ? (
     <>
       {sent ? (
         <Button
@@ -323,7 +321,7 @@ function StrangerLanding({
   );
 
   return (
-    <PinnedPage testID={newAccount ? "challenge-welcome" : "challenge-landing"} footer={footer}>
+    <CenteredPage testID={newAccount ? "challenge-welcome" : "challenge-landing"} actions={actions}>
       <PersonHead
         person={preview.challenger}
         title={newAccount ? title : name}
@@ -351,7 +349,7 @@ function StrangerLanding({
           {action.note}
         </Text>
       ) : null}
-    </PinnedPage>
+    </CenteredPage>
   );
 }
 

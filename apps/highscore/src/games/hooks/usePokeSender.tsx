@@ -62,11 +62,11 @@ export interface PokeSender {
   send: (target: PokeTarget, allowance: PokeAllowance | null | undefined) => void;
   /** `${gameId}:${userId}` keys with a send in flight. */
   isSending: (gameId: string, userId: string) => boolean;
+  /**
+   * The challenge menu. Its link icon is the only place a challenge link is
+   * made (minted, then the share sheet on native or the clipboard on web).
+   */
   openMenu: (target: ChallengeMenuTarget) => void;
-  /** Mint the challenge link and hand it to the share sheet (native) or copy it (web). */
-  shareLink: (target: ChallengeMenuTarget) => void;
-  /** `${gameId}:${periodKey}` while that link is being minted. */
-  linkPendingFor: string | null;
   /** Mount once, anywhere in the screen. */
   sheets: ReactNode;
 }
@@ -221,6 +221,7 @@ export function usePokeSender(): PokeSender {
     void deliver(target, fromMenu);
   };
 
+  // The menu's link icon: mint, then share (native) or copy (web).
   const shareLink = async (target: ChallengeMenuTarget) => {
     const key = `${target.gameId}:${target.periodKey}`;
     if (linkPendingFor) return;
@@ -311,8 +312,6 @@ export function usePokeSender(): PokeSender {
       setMenu(target);
       setMenuVisible(true);
     },
-    shareLink: (target) => void shareLink(target),
-    linkPendingFor,
     sheets,
   };
 }

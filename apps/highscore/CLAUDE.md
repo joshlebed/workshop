@@ -72,7 +72,9 @@ its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 viewer.** Rules are pure in `src/games/lib/challengeLanding.ts` (which landing, the day, the
 Add label by `instant` / `requestPending`, old-link outcomes) and `inviteStash.ts`
 (`pendingLinkRoute`). No account: a public preview (picture, name, game, "{score} to beat") with
-one "Sign in to play" button; the token is stashed and `/sign-in` shows `SignInChallengeLine`
+one "Sign in to play" button (the preview, the new-account form and the non-friend landing are
+one centred block, `CenteredPage` in `challengeLink/parts.tsx`; the friends step keeps the pinned
+list page); the token is stashed and `/sign-in` shows `SignInChallengeLine`
 ("{name} challenged you to {game}", "See the challenge"). The challenger or a friend goes
 straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the challenger; the
 link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
@@ -380,7 +382,7 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
-found") and the header shows **Add** where Remove sits; reorder, streak, remove and the ranking
+found") and the header's right side is **only Add** (no Play, day picker, poke or Copy); reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
@@ -389,8 +391,9 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 (`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). None of this is gated by
 the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
-`SortableContext` on web, never a drag item; large under 3 games, one row from 3), the empty home
-(the same card as a hero, replacing `GamesOnboarding` and its invite button), Add game opening on
+`SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
+"Add more games" button, one row from 3), the empty home (the same card as a hero with its own
+title, line and "Browse N games", replacing `GamesOnboarding` and its invite button), Add game opening on
 the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested). Until the switch, everyone else keeps the old home, onboarding and rows.
@@ -491,13 +494,20 @@ response's `standings` block, when present, replaces the card's block in the cac
 
 Both nudge clients exist until the switch; everything v2 is behind `usePokesV2()`
 (`src/lib/pokesV2.ts`) and everyone else keeps the v1 board (hands left of the score box, the
-`unreachable` toast, Play greyed after posting). v2: a home card shows a 16px poke hand after each
-friend's score once the viewer posted that game today (`homePokeHandsShown`; rows get 2px more
-padding so each 44pt target misses its neighbour), and its Play turns into the poke button, which
-opens the challenge menu; the board puts the hand right of the score box, and its header gets a
-link icon before posting (the challenge link with no score) or the poke button after, on today
-only (the row tightens to 36pt buttons so the title keeps its width). Rules, copy and cache writes
-are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
+`unreachable` toast, Play greyed after posting, Copy in the header). v2: a home card shows a 16px
+poke hand just left of each friend's score box once the viewer posted that game today
+(`homePokeHandsShown`; rows get 2px more padding so each 44pt target misses its neighbour; the
+viewer's own row keeps an empty slot), and its Play turns into the poke button (24, grey like the
+header icons), which opens the challenge menu; the board's hands are 16 and left of the score box
+too, with the viewer's edit pencil shrunk to 16 in the same place. The detail header's buttons
+come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today the poke button
+whether or not the viewer posted (the menu works before posting; its link icon mints a link with
+no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
+(`ChallengeMenuSheet`) is one list with no headers (`challengeMenuRows`: friends with the game,
+then the first 20 without it, then "Show all"), each row's action the bare hand. The menu's link
+icon is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
+`shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
+and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
 push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens

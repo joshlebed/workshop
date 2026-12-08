@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens, useToast } from "../../../theme";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
-import { alsoFriendsWithLine } from "../../lib/challengeLanding";
+import { alsoFriendsWithLine, friendsStepCopy } from "../../lib/challengeLanding";
 import { mutualsVia } from "../../lib/mutualsVia";
 import { Centered, PersonHead, PinnedPage } from "./parts";
 
@@ -39,7 +39,7 @@ export function FriendsOfFriendStep({
   const { showToast } = useToast();
   const [requesting, setRequesting] = useState<string[]>([]);
   const [requested, setRequested] = useState<{ userId: string; pending: boolean }[]>([]);
-  const name = friend.displayName?.trim() || "your friend";
+  const copy = friendsStepCopy(friend.displayName);
 
   // The friendship just formed, so the mutuals feed now holds this friend's
   // circle (plus older friends' circles, which `mutualsVia` filters out).
@@ -95,8 +95,8 @@ export function FriendsOfFriendStep({
     >
       <PersonHead
         person={friend}
-        title={`You're friends with ${name}`}
-        line={`Add any of ${name}'s friends you know. They'll get a friend request.`}
+        title={copy.title}
+        line={copy.line}
         onPress={() => openProfile(friend.userId)}
         testID="challenge-friends-head"
       />

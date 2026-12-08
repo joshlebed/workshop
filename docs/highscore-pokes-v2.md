@@ -5,13 +5,14 @@ gate on for everyone, after moving anything still true into `CLAUDE.md`.
 
 This is the agreed spec for one stack of PRs. It was settled with the operator question by
 question; where it says **decided**, do not reopen it. Where a detail is not covered, choose
-the smallest thing consistent with the rest and say so in your PR.
+the smallest thing consistent with the rest and say so in your PR. The operator's first review
+of the assembled stack (stack 10/11) changed some of it; those places say **changed in review**.
 
 ## What ships
 
 1. A **challenge**: ask a friend who has not played a game today (or does not have it) to play it.
 2. The **challenge menu**, opened by a poke button that replaces Play on a home card once you
-   have posted, and that also sits on the game detail.
+   have posted, and that also sits on the game detail (there, posted or not).
 3. **Poke hands** on friend rows on the home cards as well as the game detail.
 4. An **inbox** for pokes and challenges, in the home header where the copy button was.
 5. Friend requests and the friend count on a redesigned **You page**; the friends icon leaves
@@ -93,7 +94,10 @@ What is gated how:
   (`POKES_V2_DAILY_LIMIT`), counted per `period_key` as today. Admins stay unlimited.
 - **Decided.** Once per friend per game per day, for either kind. Friends only. Blocks apply.
   Only a current day (`isNudgeablePeriod`).
-- **Decided.** The sender must have posted that game that day, for either kind.
+- **Changed in review.** A **poke** needs the sender's score for that game that day
+  (`not_played` otherwise). A **challenge** does not: a sender who has not posted can challenge
+  a friend who has not either, and the push then invites instead of quoting a score. v1
+  senders are unchanged (they must have posted).
 - **Decided.** The sender must have push on (a `push_tokens` row). Web can never send.
 - **Decided.** The recipient needs nothing. No device, or `pokes_enabled = false`, or Expo
   refusing the push: the row is still written (`pushed = false`) and shows in their inbox. The
@@ -103,14 +107,14 @@ What is gated how:
 
 Push copy (title / body). `data.kind` is on every push so the client can clear them by kind.
 
-| Push             | Title                                         | Body                                                                                          | `data`                                                                                 |
-| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Poke             | `{name} poked you in {game}`                  | `Tap to see the leaderboard`                                                                  | `kind: "nudge"`, `userId`, `gameId`, `periodKey`, `url` to the game detail for the day |
-| Challenge        | `{name} challenged you to {game}`             | `{name} got {score}. Can you beat it?` (no readable score: `{name} played today. Your turn.`) | `kind: "challenge"`, same fields                                                       |
-| Friend request   | unchanged                                     | unchanged                                                                                     | `kind: "friend_request"`, `userId`, and now `url: "highscore:///profile"`              |
-| Request accepted | `{name} accepted your friend request`         | `See what they play`                                                                          | `kind: "friend_accepted"`, `userId`, `url` to their profile                            |
-| Joined by link   | `{name} joined through your {game} challenge` | `You're friends now`                                                                          | `kind: "link_joined"`, `userId`, `gameId`, `url` to their profile                      |
-| Play reminder    | unchanged                                     | unchanged                                                                                     | add `kind: "reminder"`                                                                 |
+| Push             | Title                                         | Body                                                                                                              | `data`                                                                                 |
+| ---------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Poke             | `{name} poked you in {game}`                  | `Tap to see the leaderboard`                                                                                      | `kind: "nudge"`, `userId`, `gameId`, `periodKey`, `url` to the game detail for the day |
+| Challenge        | `{name} challenged you to {game}`             | `{name} got {score}. Can you beat it?` (no score, or one nothing could read: `Play it today and compare scores.`) | `kind: "challenge"`, same fields                                                       |
+| Friend request   | unchanged                                     | unchanged                                                                                                         | `kind: "friend_request"`, `userId`, and now `url: "highscore:///profile"`              |
+| Request accepted | `{name} accepted your friend request`         | `See what they play`                                                                                              | `kind: "friend_accepted"`, `userId`, `url` to their profile                            |
+| Joined by link   | `{name} joined through your {game} challenge` | `You're friends now`                                                                                              | `kind: "link_joined"`, `userId`, `gameId`, `url` to their profile                      |
+| Play reminder    | unchanged                                     | unchanged                                                                                                         | add `kind: "reminder"`                                                                 |
 
 `{score}` goes through `formatScoreValue`. Names fall back to "A friend".
 
@@ -121,12 +125,17 @@ hands it to the system share sheet (native) or copies it (web).
 
 - It lists only friends who have **not** posted this game today. Friends who have are on the
   leaderboard and are poked from their rows.
-- Two sections: friends who have the game in My Games, then friends who do not.
-- Each section is sorted by how many days they posted **this game** in the last 30, then by
-  how many days they posted **any game** in the last 30, then by name.
-- The second section shows 20 people, then "Show all".
-- **A tap sends at once.** The row flips to "Sent" and the sheet stays open, so several can be
+- **One list, no section headers (changed in review).** Friends who have the game in My Games
+  first, then friends who do not, each group sorted by how many days they posted **this game**
+  in the last 30, then by how many days they posted **any game** in the last 30, then by name.
+- The friends without the game show 20 people, then "Show all".
+- Each row's action is the **poke hand alone**, no word (changed in review): grey when it can
+  be sent, a spinner while sending, lit yellow once sent, like a row hand. The labels for
+  assistive tech stay "Challenge {name}" / "Challenged {name}"; the whole row is the 44pt target.
+- **A tap sends at once.** The row's hand lights and the sheet stays open, so several can be
   tapped. No confirm, no undo.
+- It opens before you have posted too (from the game detail): the same list, and the link icon
+  mints the link with no score ("Play {game} with me").
 - The footer says how many are left today.
 - A friend with no push is listed like anyone else. After the send, the toast says
   `{name} will see it next time they open HighScore`. Otherwise `You challenged {name}`.
@@ -137,15 +146,22 @@ hands it to the system share sheet (native) or copies it (web).
 - **Home card.** Before you post today: Play, as today. After you post: the **poke button**
   takes Play's place and opens the challenge menu. Play again is on the game detail only. On a
   past day neither shows, as today.
-- **Home rows.** Each friend's row on a home card gets a poke hand at the far right, after the
-  score. One tap pokes. States as on the board today: available, sent (lit), spent.
-- **Game detail.** Play is always there. Before you post: a **link icon** that shares the
-  challenge link without a score ("Play {game} with me"). After you post: the poke button,
-  which opens the challenge menu (the link icon is inside it). Row hands move to the right of
-  the score box.
-- **Sizes.** Row hands are smaller than the other icons (16) with a full-size tap target
-  (at least 44pt, by `hitSlop`). The poke button on a card or in the game detail header is the
-  same size as the other icons there.
+- **Home rows.** Each friend's row on a home card gets a poke hand **just left of the score
+  box** (changed in review; it was after it). One tap pokes. States as on the board today:
+  available, sent (lit), spent. Your own row keeps an empty slot so the rows read the same.
+- **Game detail (changed in review).** In My Games, on a current day: Play, the day picker,
+  the **poke button whether or not you have posted** (it opens the challenge menu; the menu's
+  link icon is the only place a challenge link is made), and Remove. No link icon and **no
+  Copy** in the header. Row hands still appear only once you have posted (they are pokes, for
+  people who played) and sit just left of the score box; your own row's edit pencil is the
+  same small size, in the same place. A game outside My Games: the header's right side is
+  **only Add** (no Play, no poke, no Copy, no day picker); after Add it is the normal header.
+- **Home card, unchanged by that:** before you post today it shows Play, not the poke button.
+- **Sizes.** Row hands and the board's edit pencil are 16, smaller than the other icons, with a
+  full-size tap target (at least 44pt, by `hitSlop`). The poke button on a card or in the game
+  detail header is **24 and grey** (`text.secondary`), the size and colour of the header's
+  calendar and inbox icons (changed in review: it was pink, and 32 on a card). Play is
+  unchanged.
 - **A sender with no push taps a hand or a menu row.** A HighScore sheet first: "Pokes go
   both ways. Turn on notifications to send them." Turn on opens the iOS dialog. If iOS already
   says denied, the sheet's button opens Settings. Web keeps today's "get the iPhone app" toast.
@@ -171,8 +187,9 @@ hands it to the system share sheet (native) or copies it (web).
   right, where it is today). Copy and friends are gone.
 - The avatar carries the pending friend-request badge. It stays until each request is accepted
   or declined.
-- "Copy today's scores" (the all-games recap) is **removed**. The per-game copy on the game
-  detail stays; if it appends a play link today, it appends that game's challenge link instead.
+- "Copy today's scores" (the all-games recap) is **removed**. The per-game Copy on the game
+  detail is **removed too** for v2 (changed in review): the poke button's menu is the one place a
+  link is made.
 - **The You page is redesigned**, not patched: clear visual hierarchy, easy to navigate, in the
   ruled (not boxed) style of the friend profile. It must show:
   - who you are (photo, name), editable as today
@@ -210,16 +227,24 @@ The four landings:
 
 The new-account flow, which is the whole onboarding for someone who arrives by link:
 
-1. Display name, as today.
+1. Display name (no explanatory line and no placeholder since the first review, for everyone).
 2. One screen: "{name} challenged you to {game}. {score} to beat." One main button, **Add
    {name}**. A quiet **Not now**.
 3. If Add made the friendship at once: one step listing **that friend's friends**, each with
-   a Request button; Skip or Continue. Skipped when there is nobody to list, or when Add only
-   sent a request.
+   a Request button; Skip or Continue. Title "You're friends with {name}", line "Some more
+   people you might know". Skipped when there is nobody to list, or when Add only sent a
+   request.
 4. The game detail for the challenge, in its "not in My Games" state, which pushes Add and Play.
 
 The old "the sender's games" step is gone from every flow. An existing account that adds the
 challenger through a link also gets step 3, then the game detail.
+
+**Layout (changed in review).** The public preview, the new-account screen (step 2) and the
+signed-in non-friend landing are one family: the picture, headline, game row and buttons sit
+together as one block centred vertically, not content at the top and buttons pinned at the
+bottom. The preview has no explainer sentence. Sign-in has no "Get HighScore for iPhone" card,
+for everyone (Safari's Smart App Banner already does that job). Game icons are shown bare,
+never on a framed or filled tile, everywhere pokes v2 draws one.
 
 The existing onboarding beyond this is deliberately small. Home's "Add more games" card is where
 a new player finds more games.
@@ -232,7 +257,8 @@ dead and nothing is pre-approved. A play token still lets the holder view the se
 
 Today `/games/:id` says "Game not found" unless the game is in My Games. In v2 it renders:
 
-- the header with **Add** where Remove would be, and Play
+- the header with **only Add** on its right (changed in review: no Play, poke, Copy or day
+  picker until the game is added)
 - today's board (you and your friends who posted)
 - one line for friends who have the game but have not posted today: "Also play: Sam, Riley +3"
 - opened from a challenge: a one-line banner, "{name} challenged you. {score} to beat.", until
@@ -245,9 +271,10 @@ profile, and from rows in the Add game list (the row opens it; the Add button st
 
 ### Home
 
-- **"Add more games" card**, under the last game card, for everyone. Large, clear and
-  attractive while the player has fewer than 3 games; one quiet row from 3 on. It opens Add
-  game (`/games/add`).
+- **"Add more games" card**, under the last game card, for everyone. While the player has
+  fewer than 3 games: a compact box with the row of bare game icons and one **Add more games**
+  button, no title or body (changed in review); one quiet row from 3 on. It opens Add game
+  (`/games/add`).
 - **No games.** The same card at full size with nothing above it. A player with no friends and
   no games must have an obvious way into the catalog to start playing alone. The old
   onboarding screen (invite button, friends' games) goes.
