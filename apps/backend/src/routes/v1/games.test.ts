@@ -425,8 +425,14 @@ describe("DELETE /v1/games/:id/scores/:periodKey — clear your score for a day"
   it("clears the caller's own score for that day", async () => {
     await postScore("2026-05-01");
     expect(await scoreCount("2026-05-01", userId)).toBe(1);
-    expect((await clearScore("2026-05-01")).status).toBe(200);
+    const res = await clearScore("2026-05-01");
+    expect(res.status).toBe(200);
     expect(await scoreCount("2026-05-01", userId)).toBe(0);
+    // The day's standings as they stand after the clear, for the board to show at once.
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      standings: { periodKey: "2026-05-01", entries: [], viewerHasPlayed: false },
+    });
   });
 
   it("is idempotent: clearing an absent score still succeeds", async () => {

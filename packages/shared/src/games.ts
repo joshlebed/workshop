@@ -495,6 +495,17 @@ export interface UpsertGameScoreResponse {
   check?: PostedScoreCheck;
 }
 
+/** `DELETE /v1/games/:id/scores/:periodKey`. */
+export interface ClearGameScoreResponse {
+  ok: true;
+  /**
+   * The game's standings for that day without the cleared row, ranked as
+   * `GET /v1/games/:id/leaderboard` returns them. Absent on older servers and
+   * when the game does not exist.
+   */
+  standings?: GameStandings;
+}
+
 /** Post-hoc advice about a score that was posted before its preview arrived. */
 export interface PostedScoreCheck {
   /** The text positively matches a different game. */
