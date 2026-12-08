@@ -77,7 +77,7 @@ import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { askScoreDirection } from "../lib/askScoreDirection";
 import { addMoreGamesSize } from "../lib/gameDetail";
-import { friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
+import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { writePostedScore } from "../lib/postedScore";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { neighborsForOrderedReorder } from "../lib/reorder";
@@ -536,10 +536,12 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
                     gameId: mg.gameId,
                     gameTitle: mg.game.title,
                     periodKey: todayKey,
-                    score:
+                    score: challengeShareScore(
+                      mine ? summarizeGameScoreBody(mg.game, mine) : null,
                       mine?.scoreValue != null
                         ? formatScoreValue(mine.scoreValue, mg.game.scoreUnit)
                         : null,
+                    ),
                   });
                 },
               }

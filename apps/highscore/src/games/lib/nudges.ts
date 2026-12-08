@@ -214,15 +214,28 @@ export function nudgeRefusalMessageV2(reason: unknown, fallback: string): string
 }
 
 /**
- * What the challenge link says when shared. With a readable score for the
- * day: the dare, a blank line, the score on its own line, then the link
- * (operator's wording). Without one: an invitation and the link. The card
- * and link title under it never repeat the first line (functions/_lib/og.ts).
+ * The viewer's score as the challenge link's share text prints it: the text
+ * their row shows (the game's formatter output, `summarizeGameScoreBody`),
+ * or the bare formatted value when the row has no text. Null = no score.
+ */
+export function challengeShareScore(
+  rowText: string | null,
+  formattedValue: string | null,
+): string | null {
+  return rowText?.trim() || formattedValue;
+}
+
+/**
+ * What the challenge link says when shared. With a score for the day: the
+ * dare, a blank line, the score as the player's row shows it (often several
+ * lines), then the link (operator's wording). Without one: an invitation and
+ * the link. The card and link title under it never repeat the first line
+ * (functions/_lib/og.ts).
  */
 export function challengeShareText(input: {
   gameTitle: string;
   url: string;
-  /** The viewer's own already-formatted score for that day (`formatScoreValue`). */
+  /** The viewer's own score for that day (`challengeShareScore`). */
   score: string | null;
 }): string {
   if (input.score) {

@@ -34,7 +34,7 @@ export interface ChallengeMenuTarget {
   gameId: string;
   gameTitle: string;
   periodKey: string;
-  /** The viewer's own score for the day, formatted, for the link's share text. */
+  /** The viewer's own score for the day as their row shows it (`challengeShareScore`), for the link's share text. */
   score: string | null;
 }
 

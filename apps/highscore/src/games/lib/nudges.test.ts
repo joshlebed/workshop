@@ -12,6 +12,7 @@ import {
   challengeMenuFooter,
   challengeMenuRows,
   challengeRowState,
+  challengeShareScore,
   challengeShareText,
   friendName,
   homePokeHandsShown,
@@ -186,6 +187,17 @@ describe("pokes v2: copy", () => {
         score: null,
       }),
     ).toBe("Play Daily Tens with me: https://highscore.live/c/abc");
+  });
+
+  it("prints the score as the player's row shows it, or the bare value", () => {
+    const row = "98🔥 97🔥 87🎓 85💫 96🔥\nFinal score: 912";
+    expect(challengeShareScore(row, "912")).toBe(row);
+    expect(challengeShareScore(null, "912")).toBe("912");
+    expect(challengeShareScore("  ", "912")).toBe("912");
+    expect(challengeShareScore(null, null)).toBeNull();
+    expect(
+      challengeShareText({ gameTitle: "MapTap", url: "https://highscore.live/c/abc", score: row }),
+    ).toBe(`See if you can beat my MapTap score:\n\n${row}\nhttps://highscore.live/c/abc`);
   });
 
   it("asks a sender without push to turn it on, or to open Settings once denied", () => {
