@@ -21,7 +21,7 @@ of the assembled stack (stack 10/11) changed some of it; those places say **chan
 6. A **challenge link** (`/c/:token`), one per game per day, with four landings.
 7. **Game detail for a game you do not have**, with an Add button.
 8. An **"Add more games" card** on home, and a new empty home.
-9. A **launch prompt** for push, notification clearing, and a setting for poke pushes.
+9. Notification clearing (the launch prompt for push was removed 2026-12-08), and a setting for poke pushes.
 
 Not in this work: pooled pokes, a Premium waitlist, an app icon badge, a new binary.
 
@@ -319,16 +319,11 @@ profile, and from rows in the Add game list (the row opens it; the Add button st
 
 ### Push
 
-- **Launch prompt.** Once per account (`user_flags` key `push.pokes-launch-prompt`), on the
-  first Games-home focus after the switch, never over a link or share flow, never while
-  impersonating, iOS only.
-  - iOS never asked: "Now you can poke people and invite friends", **Turn on** opens the iOS
-    dialog and registers the token. It does **not** turn on the daily reminder.
-  - iOS says denied: the same, and the button opens Settings.
-  - Push already on: a short what's-new note with no ask.
-  - An account less than a day old is not shown it; the flag is written as `skipped`. They are
-    asked at their first poke or first score, as today.
-  - Reports to the push funnel with trigger `launch`.
+- **Launch prompt: removed (2026-12-08, operator call).** It was a one-time sheet on the
+  Games home ("Now you can poke people and invite friends") that asked for push, or was a
+  what's-new note when push was already on. Nothing opens itself on launch now; push is asked
+  at the first poke or first score. The `launch` funnel trigger and the
+  `push.pokes-launch-prompt` flag remain only for stored rows.
 - **Clearing.** Whenever the app comes to the front, and after you post a score, remove
   delivered notifications that are pokes, play reminders, or challenges you have played or
   that are from an earlier day. Keep unplayed challenges and friend requests.

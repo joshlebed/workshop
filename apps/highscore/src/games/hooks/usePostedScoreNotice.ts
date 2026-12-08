@@ -3,7 +3,6 @@ import { errorMessage } from "@workshop/api-client/api";
 import type { UpsertGameScoreResponse } from "@workshop/shared/games";
 import { useCallback } from "react";
 import { usePlayReminderOffer } from "../../components/PlayReminderPrompt";
-import { launchPromptShownThisSession, noteScorePosted } from "../../components/PokesLaunchPrompt";
 import { clearNotificationsAfterPost } from "../../hooks/useNotificationClearing";
 import { usePokesV2 } from "../../lib/pokesV2";
 import { useToast } from "../../theme";
@@ -44,9 +43,7 @@ export function usePostedScoreNotice(): (input: PostedScoreInput) => void {
 
   return useCallback(
     ({ result, gameId, periodKey, scoreRaw, today, posted }: PostedScoreInput) => {
-      // One push ask per session: none after the pokes v2 launch prompt.
-      noteScorePosted();
-      if (!launchPromptShownThisSession()) offerReminder();
+      offerReminder();
       // Pokes v2: this game's poke and challenge notifications are done with.
       if (pokesV2) {
         clearNotificationsAfterPost(queryClient, { gameId, periodKey });

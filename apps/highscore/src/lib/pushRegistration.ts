@@ -91,13 +91,12 @@ export async function unregisterPushToken(authToken: string | null): Promise<voi
 }
 
 /** Triggers whose own sheet reports `shown` / `accepted` / `declined`. */
-const PRE_PROMPTED_TRIGGERS: readonly PushPromptTrigger[] = ["post_score", "launch"];
+const PRE_PROMPTED_TRIGGERS: readonly PushPromptTrigger[] = ["post_score"];
 
 /**
  * `requestPermissionAndToken`, reporting the push funnel: when the OS had not
  * been asked yet (so its dialog is about to show), the ask itself (`accepted`,
- * for triggers with no pre-prompt of ours — the post-score sheet and the
- * pokes v2 launch prompt report their own answer) and the dialog's answer
+ * for triggers with no pre-prompt of ours — the post-score sheet reports its own answer) and the dialog's answer
  * (`os_granted` / `os_denied`).
  */
 async function requestAndReport(authToken: string, trigger: PushPromptTrigger) {

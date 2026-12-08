@@ -7,17 +7,11 @@ import {
 } from "../games/lib/inviteStash";
 import { forgetPendingPlay, getPendingPlay, setPendingPlay } from "../games/lib/pendingPlay";
 import { type AccountDeviceState, forgetAccountData } from "./accountData";
-import {
-  launchPromptSession,
-  resetLaunchPromptSession,
-  updateLaunchPromptSession,
-} from "./pokesLaunchPrompt";
 
 function device(over: Partial<AccountDeviceState> = {}) {
   return {
     clearDeviceCaches: vi.fn(),
     forgetPendingPlay: vi.fn(),
-    resetLaunchPromptSession: vi.fn(),
     removeItem: vi.fn(async () => {}),
     ...over,
   };
@@ -38,12 +32,11 @@ describe("forgetAccountData", () => {
     expect(d.clearDeviceCaches).toHaveBeenCalledOnce();
   });
 
-  it("clears the pending play, the launch prompt's session and every pending-link stash", async () => {
+  it("clears the pending play and every pending-link stash", async () => {
     const removeItem = vi.fn(async (_key: string) => {});
     const d = device({ removeItem });
     await forgetAccountData(new QueryClient(), d);
     expect(d.forgetPendingPlay).toHaveBeenCalledOnce();
-    expect(d.resetLaunchPromptSession).toHaveBeenCalledOnce();
     expect(removeItem.mock.calls.map(([k]) => k).sort()).toEqual(
       [
         PENDING_CHALLENGE_LINK_TOKEN_KEY,
@@ -55,18 +48,8 @@ describe("forgetAccountData", () => {
 
   it("with the real module state: the next account sees none of it", async () => {
     setPendingPlay({ itemId: "g1", periodKey: "2026-12-08", scope: "games" });
-    updateLaunchPromptSession({ scorePosted: true, launchShown: true, heldThisFocus: true });
-    await forgetAccountData(
-      new QueryClient(),
-      device({ forgetPendingPlay, resetLaunchPromptSession }),
-    );
+    await forgetAccountData(new QueryClient(), device({ forgetPendingPlay }));
     expect(getPendingPlay()).toBeNull();
-    expect(launchPromptSession()).toEqual({
-      scorePosted: false,
-      launchShown: false,
-      permissionUnavailable: false,
-      heldThisFocus: false,
-    });
   });
 
   it("one failing step leaves none of the others behind", async () => {
@@ -80,7 +63,6 @@ describe("forgetAccountData", () => {
     });
     await expect(forgetAccountData(new QueryClient(), d)).resolves.toBeUndefined();
     expect(d.forgetPendingPlay).toHaveBeenCalledOnce();
-    expect(d.resetLaunchPromptSession).toHaveBeenCalledOnce();
     expect(d.removeItem).toHaveBeenCalledTimes(3);
   });
 });
