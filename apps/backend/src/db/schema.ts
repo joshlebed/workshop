@@ -205,6 +205,11 @@ export const notificationPrefs = pgTable(
     playReminderEnabled: boolean("play_reminder_enabled").notNull().default(false),
     playReminderHour: smallint("play_reminder_hour"),
     lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+    /**
+     * Pushes for pokes and challenges (pokes v2). Off stops the push only: the
+     * poke or challenge is still recorded and shows in the inbox.
+     */
+    pokesEnabled: boolean("pokes_enabled").notNull().default(true),
   },
   (t) => ({
     playReminderHourCheck: check(
@@ -1123,6 +1128,18 @@ export const gameNudges = pgTable(
       .references(() => games.id, { onDelete: "cascade" }),
     periodKey: text("period_key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    /**
+     * `poke`: the recipient had already posted that game that day ("come and
+     * see the board"). `challenge`: they had not, or do not have the game ("go
+     * and play it"). Decided by the server at send time (pokes v2).
+     */
+    kind: text("kind").notNull().default("poke"),
+    /**
+     * Whether a push was accepted for it. False = the recipient has no device,
+     * turned poke pushes off, or Expo refused: the row is their inbox entry
+     * either way. Rows from before pokes v2 were only kept when pushed.
+     */
+    pushed: boolean("pushed").notNull().default(true),
     // Request origin (see `requestOriginColumns`); NULL = no client headers.
     client: text("client"),
     platform: text("platform"),
@@ -1131,6 +1148,7 @@ export const gameNudges = pgTable(
   (t) => ({
     pk: primaryKey({ columns: [t.senderId, t.periodKey, t.gameId, t.recipientId] }),
     recipientIdx: index("game_nudges_recipient_idx").on(t.recipientId, t.createdAt),
+    kindCheck: check("game_nudges_kind_check", sql`${t.kind} IN ('poke', 'challenge')`),
   }),
 );
 
@@ -1161,6 +1179,73 @@ export const gameShareLinks = pgTable(
 );
 
 /**
+ * Challenge links (`/c/:token`, pokes v2): one per (challenger, game, day),
+ * minted with or without a score for that day. The score is read live from
+ * `game_scores` when the link is opened, never stored here.
+ *
+ * For `CHALLENGE_LINK_INSTANT_DAYS` after `created_at`, and for its first
+ * `CHALLENGE_LINK_INSTANT_USES` people (rows in `challenge_link_joins` with
+ * `friendship_created`), opening the link and tapping Add makes the friendship
+ * at once. After either limit the link still opens, and Add sends an ordinary
+ * friend request. It never stops resolving.
+ */
+export const challengeLinks = pgTable(
+  "challenge_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    token: text("token").notNull().unique(),
+    challengerId: uuid("challenger_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    gameId: uuid("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    // Request origin (see `requestOriginColumns`); NULL = no client headers.
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    challengerGameDayUniq: uniqueIndex("challenge_links_challenger_game_day_idx").on(
+      t.challengerId,
+      t.gameId,
+      t.periodKey,
+    ),
+    challengerIdx: index("challenge_links_challenger_idx").on(t.challengerId, t.createdAt),
+  }),
+);
+
+/**
+ * Who tapped Add on a challenge link, once per (link, user).
+ * `friendship_created` says whether that tap made the friendship at once (the
+ * link was inside its limits and they were not friends yet); those rows are
+ * the link's uses, and the challenger's "joined through your link" inbox rows.
+ */
+export const challengeLinkJoins = pgTable(
+  "challenge_link_joins",
+  {
+    linkId: uuid("link_id")
+      .notNull()
+      .references(() => challengeLinks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    friendshipCreated: boolean("friendship_created").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    // Request origin (see `requestOriginColumns`); NULL = no client headers.
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.linkId, t.userId] }),
+    userIdx: index("challenge_link_joins_user_idx").on(t.userId),
+  }),
+);
+
+/**
  * Symmetric friend graph (spec §3.6, G2a). One row per unordered pair,
  * stored canonically as `user_low < user_high` (enforced in
  * `lib/friends.ts`, the only writer). Lookups for either side stay indexed:
@@ -1176,10 +1261,22 @@ export const friendships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    /**
+     * Who asked for the friendship, when it came from a friend request or a
+     * link (pokes v2). NULL on older rows. Lets the inbox tell the requester
+     * "X accepted your friend request".
+     */
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    /**
+     * How the friendship formed: `request` (a friend request was accepted),
+     * `challenge_link`, `invite_link`, `play_link`. NULL on older rows.
+     */
+    source: text("source"),
   },
   (t) => ({
     pk: primaryKey({ columns: [t.userLow, t.userHigh] }),
     highIdx: index("friendships_high_idx").on(t.userHigh),
+    requestedByIdx: index("friendships_requested_by_idx").on(t.requestedBy, t.createdAt),
   }),
 );
 

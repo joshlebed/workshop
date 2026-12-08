@@ -471,6 +471,12 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the runbook and forbids merging and admin actions. If you add a field to the payload, it is
   either server-made or goes inside the fence through `cleanUntrusted`.
 
+- **Pokes v2 is in build and admin-only: `docs/highscore-pokes-v2.md` is the spec.**
+  Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. Everything
+  a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
+  last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
+  HighScore home. Migration 0071 added its tables and columns ahead of the code that uses them.
+
 - **Nudges (shown to players as a "poke"; code, table and route keep `nudge`): one rule set, in
   `apps/backend/src/lib/nudges.ts`.** The point is to pull early players back to see the board
   once later players have posted. After posting a score a player can poke a friend who has also
