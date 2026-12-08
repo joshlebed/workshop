@@ -34,6 +34,7 @@ import {
   useToast,
 } from "../../theme";
 import { addGame } from "../api/games";
+import { FriendList } from "../components/FriendList";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
 import {
   friendsSinceLabel,
@@ -298,7 +299,7 @@ export default function FriendProfileScreen() {
                 <Text tone="secondary" numberOfLines={2} testID="friend-profile-status">
                   {relationshipLine(profile)}
                 </Text>
-                {mutuals ? (
+                {mutuals && profile.friends == null ? (
                   <Text
                     variant="caption"
                     tone="secondary"
@@ -351,6 +352,16 @@ export default function FriendProfileScreen() {
                   testID="friend-profile-decline"
                 />
               </View>
+            ) : null}
+
+            {(isFriend || isSelf) && profile.friends != null ? (
+              <ProfileFriends
+                key={userId}
+                friends={profile.friends}
+                viewerId={user?.id}
+                mutualIds={profile.mutualFriends.map((friend) => friend.userId)}
+                isSelf={isSelf}
+              />
             ) : null}
 
             {/* Friends: the 30-day record, and the way into head to head. */}
@@ -552,6 +563,90 @@ export default function FriendProfileScreen() {
   );
 }
 
+/** A compact way into the friend list, without burying the player's games. */
+function ProfileFriends({
+  friends,
+  viewerId,
+  mutualIds,
+  isSelf,
+}: {
+  friends: NonNullable<FriendProfileResponse["friends"]>;
+  viewerId: string | undefined;
+  mutualIds: string[];
+  isSelf: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  // Stable within each group: keep the server's alphabetical order.
+  const group = (id: string) => (id === viewerId ? 0 : mutualIds.includes(id) ? 1 : 2);
+  const ordered = [...friends].sort((a, b) => group(a.userId) - group(b.userId));
+  const preview = ordered.filter((friend) => friend.userId !== viewerId).slice(0, 3);
+  const label = `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`;
+
+  if (friends.length === 0) {
+    return (
+      <Text tone="secondary" testID="friend-profile-friends">
+        No friends yet
+      </Text>
+    );
+  }
+
+  return (
+    <View testID="friend-profile-friends">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}${!isSelf && mutualIds.length > 0 ? `, ${mutualIds.length} in common` : ""}`}
+        accessibilityHint={expanded ? "Hide friend list" : "Show friend list"}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        onPress={() => setExpanded(!expanded)}
+        testID="friend-profile-friends-toggle"
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.friendsSummary,
+          (pressed || hovered) && styles.rowHover,
+        ]}
+      >
+        <View style={styles.friendName}>
+          <Text variant="heading" tone="link">
+            {label}
+          </Text>
+          {!isSelf && mutualIds.length > 0 ? (
+            <Text variant="label" tone="secondary">
+              {mutualIds.length} in common
+            </Text>
+          ) : null}
+        </View>
+        <View
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.friendPreview}
+        >
+          {preview.map((friend) => (
+            <Avatar
+              key={friend.userId}
+              name={friend.displayName}
+              imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
+            />
+          ))}
+        </View>
+        <PixelIcon
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={24}
+          color={tokens.neon.pink}
+        />
+      </Pressable>
+      {expanded ? (
+        <FriendList
+          people={ordered}
+          subtitle={(friend) =>
+            !isSelf && mutualIds.includes(friend.userId) ? "Friends with you" : undefined
+          }
+          testID="profile-friends"
+        />
+      ) : null}
+    </View>
+  );
+}
+
 /** A rare action as a ruled row: plain label, no chevron, nothing loud. */
 function QuietRow({
   label,
@@ -657,6 +752,19 @@ const styles = StyleSheet.create({
 
   group: { gap: tokens.space.xs },
   groupHead: { flexDirection: "row", justifyContent: "space-between" },
+  friendName: { flex: 1, minWidth: 0 },
+  friendPreview: { flexDirection: "row", gap: tokens.space.xs },
+  friendsSummary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    minHeight: 64,
+    marginHorizontal: -tokens.space.sm,
+    paddingHorizontal: tokens.space.sm,
+    paddingVertical: tokens.space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.border.default,
+  },
   sectionLabel: { ...sectionLabelType(), color: tokens.text.secondary },
   row: {
     flexDirection: "row",

@@ -42,6 +42,10 @@ should list only those. Gotchas:
 Friends remain a shared product concept backed by the same graph and `@workshop/api-client/friends`,
 but each app owns its screen implementation so either frontend can evolve independently.
 
+The profile's Friends section reads `FriendProfileResponse.friends`: only accepted friends and self receive the list; mutuals, pending requests and link-vouched visitors receive null. Keep null/absent distinct from an empty list (older servers omit it). The server filters viewer blocks in both directions before the client counts rows; `avatarVersion` keeps pictures fresh without fetching missing ones. Listing someone never grants access to another hop of the graph.
+
+HighScore friend lists use `games/components/FriendList` (shared request state) and `FriendRow` / `FriendAction` (presentation), including onboarding; incoming requests and the challenge picker reuse the row with their own actions. Names open profiles, Add sends a request and becomes Requested, and an incoming request offers Accept. Keep removal on individual profiles, not beside every friend; rows have no cards or navigation carets. Keep discovery rows stable after a send so onboarding does not disappear when its last suggestion is requested. The browser regression runs with `HIGHSCORE_E2E_URL=http://localhost:8083 pnpm exec playwright test highscore-friends` against the local backend.
+
 ## Universal links claim the whole domain
 
 The AASA (`functions/.well-known/apple-app-site-association.ts`) ends with a catch-all, so every

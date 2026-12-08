@@ -76,6 +76,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     body: [
       "Only to run the app and keep it secure: showing your games, ranking your friends' scores, delivering invites, reviewing reports, and detecting abuse or breakage. Feedback, including attached images, is read by the developer and may be passed to the AI coding tools used to build HighScore.",
       "Your scores are visible only to you and the friends you've added — there is no public or global leaderboard. The one exception is a challenge link you choose to share, which shows that game's score for that day to whoever has the link. Removing or blocking a friend stops them seeing your scores immediately.",
+      "Your friends can see your friend list on your profile. Friends of friends can discover your name, photo and games, but cannot see your full friend list or scores unless you become friends. People you've blocked, or who have blocked you, are hidden from the friend lists you see.",
       "There is no other use. Your data isn't mined for profiling or shared to make a product better for someone else.",
     ],
   },

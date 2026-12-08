@@ -41,6 +41,25 @@ beforeEach(() => {
 });
 
 describe("fetchFriendProfile", () => {
+  it.each([
+    { friends: undefined },
+    { friends: null },
+    { friends: [] },
+    { friends: [{ userId: "friend-2", displayName: null, avatarVersion: "1234abcd" }] },
+  ])("preserves friend-list visibility and older-server compatibility: %j", async ({ friends }) => {
+    apiRequest.mockResolvedValue({
+      ...profileResponse([]),
+      ...(friends === undefined ? {} : { friends }),
+    });
+    const profile = await fetchFriendProfile("friend-1", "2026-10-07", "token");
+    expect(profile.friends).toEqual(friends);
+  });
+
+  it("rejects malformed friend-list rows", async () => {
+    apiRequest.mockResolvedValue({ ...profileResponse([]), friends: [{ userId: "friend-2" }] });
+    await expect(fetchFriendProfile("friend-1", "2026-10-07", "token")).rejects.toThrow();
+  });
+
   it("passes through the server-computed fields on a score the server parsed", async () => {
     apiRequest.mockResolvedValue(
       profileResponse([

@@ -10,7 +10,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
-import { fetchMutuals, sendFriendRequest } from "@workshop/api-client/friends";
+import { fetchMutuals } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { MutualSummary } from "@workshop/shared/friends";
 import type { DiscoveryGame } from "@workshop/shared/games";
@@ -19,6 +19,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Avatar, Button, Card, Text, tokens } from "../../../theme";
 import { addGame, fetchGameDiscovery } from "../../api/games";
+import { FriendList } from "../../components/FriendList";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import { localDateKey } from "../../lib/gameDate";
 import { mutualsVia } from "../../lib/mutualsVia";
@@ -70,7 +71,6 @@ export function PostAcceptPicker({
         friend={friend}
         name={name}
         people={people}
-        token={token}
         requested={requested}
         onRequested={(id) => setRequested((ids) => (ids.includes(id) ? ids : [...ids, id]))}
         onContinue={() => setStep("games")}
@@ -91,7 +91,6 @@ function PeopleStep({
   friend,
   name,
   people,
-  token,
   requested,
   onRequested,
   onContinue,
@@ -99,30 +98,16 @@ function PeopleStep({
   friend: { userId: string; displayName: string | null };
   name: string;
   people: MutualSummary[];
-  token: string | null;
   requested: string[];
   onRequested: (userId: string) => void;
   onContinue: () => void;
 }) {
-  const queryClient = useQueryClient();
   const openProfile = useOpenProfile();
-  const [requesting, setRequesting] = useState<string[]>([]);
-
-  const request = useMutation({
-    mutationFn: (userId: string) => sendFriendRequest(userId, token),
-    onMutate: (userId) => setRequesting((ids) => [...ids, userId]),
-    onSuccess: async (_data, userId) => {
-      haptics.medium();
-      onRequested(userId);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.friends.requests });
-    },
-    onSettled: (_d, _e, userId) => setRequesting((ids) => ids.filter((id) => id !== userId)),
-  });
 
   const requestedAny = requested.length > 0;
   return (
     <Centered testID="friend-accept-people">
-      <Card style={styles.card} elevated>
+      <View style={styles.card}>
         <View style={styles.inviterBlock}>
           <Pressable
             accessibilityRole="button"
@@ -150,66 +135,17 @@ function PeopleStep({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.peopleList}>
-            {people.map((person) => {
-              const personName = person.displayName?.trim() || "Someone";
-              const isRequested = requested.includes(person.userId);
-              const busy = requesting.includes(person.userId);
+          <FriendList
+            people={people}
+            onRequested={onRequested}
+            testID="friend-accept-person"
+            subtitle={(person) => {
               const others = person.mutualFriends.filter((f) => f.userId !== friend.userId);
-              const line =
-                others.length === 0
-                  ? `Friends with ${name}`
-                  : `Friends with ${name} and ${others.length} more you know`;
-              return (
-                <View
-                  key={person.userId}
-                  style={styles.personRow}
-                  testID={`friend-accept-person-${person.userId}`}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`View ${personName}'s profile`}
-                    onPress={() => openProfile(person.userId)}
-                    style={styles.personIdentity}
-                  >
-                    <Avatar
-                      name={person.displayName}
-                      imageUrl={userAvatarImageUrl(person.userId)}
-                      size="md"
-                    />
-                    <View style={styles.personText}>
-                      <Text variant="label" numberOfLines={1}>
-                        {personName}
-                      </Text>
-                      <Text variant="caption" tone="muted" numberOfLines={1}>
-                        {line}
-                      </Text>
-                    </View>
-                  </Pressable>
-                  {isRequested ? (
-                    <View
-                      style={styles.requestedPill}
-                      testID={`friend-accept-requested-${person.userId}`}
-                    >
-                      <Text variant="label" style={styles.requestedText}>
-                        Requested
-                      </Text>
-                    </View>
-                  ) : (
-                    <Button
-                      label="Add"
-                      variant="secondary"
-                      size="md"
-                      loading={busy}
-                      disabled={busy}
-                      onPress={() => request.mutate(person.userId)}
-                      testID={`friend-accept-person-add-${person.userId}`}
-                    />
-                  )}
-                </View>
-              );
-            })}
-          </View>
+              return others.length === 0
+                ? `Friends with ${name}`
+                : `Friends with ${name} and ${others.length} more you know`;
+            }}
+          />
         </ScrollView>
 
         <Button
@@ -217,7 +153,7 @@ function PeopleStep({
           onPress={onContinue}
           testID="friend-accept-people-continue"
         />
-      </Card>
+      </View>
     </Centered>
   );
 }
@@ -408,22 +344,4 @@ export const styles = StyleSheet.create({
   loadingText: { textAlign: "center" },
   pickerLoading: { paddingVertical: tokens.space.lg, alignItems: "center" },
   pickerScroll: { maxHeight: 280, alignSelf: "stretch" },
-  peopleList: { gap: tokens.space.sm },
-  personRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
-    paddingVertical: tokens.space.xs,
-  },
-  personIdentity: { flex: 1, flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  personText: { flex: 1, minWidth: 0 },
-  requestedPill: {
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.xs,
-    borderRadius: tokens.radius.md,
-    backgroundColor: tokens.bg.surface,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-  },
-  requestedText: { color: tokens.text.secondary },
 });
