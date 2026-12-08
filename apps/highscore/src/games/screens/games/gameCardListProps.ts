@@ -24,4 +24,6 @@ export interface GameCardListProps {
   onRefresh: () => void;
   /** Extra tail padding so the last card clears a bar floating over the list. */
   bottomInset?: number;
+  /** Scroll content under the last card (the "Add more games" card). Never a drag item. */
+  footer?: ReactNode;
 }

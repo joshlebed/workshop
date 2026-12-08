@@ -28,6 +28,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { usePokesV2 } from "../../../lib/pokesV2";
 import { Button, EmptyState, PixelIcon, Screen, Text, tokens, useToast } from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
 import { FriendsOnlyToggle } from "../../components/FriendsOnlyToggle";
@@ -37,6 +38,7 @@ import {
   friendsFeedRows,
   groupCatalogRows,
 } from "../../lib/catalogSections";
+import { addGameFriendsOnly } from "../../lib/gameDetail";
 import { goBack } from "../../lib/navigation";
 import { useGamesRuntime } from "../../runtime";
 import { useToday } from "../../state/viewDay";
@@ -52,18 +54,25 @@ export function AddGame() {
   const insets = useSafeAreaInsets();
   const todayKey = useToday();
 
-  const [friendsOnly, setFriendsOnly] = useState(true);
+  const pokesV2 = usePokesV2();
+  // Default on; a v2 viewer with no friends lands on the catalog (their
+  // friends view would be empty). Their own toggle wins once used.
+  const [friendsOnlyChoice, setFriendsOnly] = useState<boolean | null>(null);
   // Per-row add state so each row shows its own spinner / "✓ Added" pill.
   const [addingIds, setAddingIds] = useState<string[]>([]);
   const [addedIds, setAddedIds] = useState<string[]>([]);
 
-  const onFriends = friendsOnly;
-
   const friendsQuery = useQuery({
     queryKey: queryKeys.friends.all,
     queryFn: () => fetchFriends(token),
-    enabled: !!token && onFriends,
+    enabled: !!token && (friendsOnlyChoice !== false || pokesV2),
   });
+  const friendsOnly = addGameFriendsOnly({
+    choice: friendsOnlyChoice,
+    pokesV2,
+    friendCount: friendsQuery.data ? friendsQuery.data.friends.length : null,
+  });
+  const onFriends = friendsOnly;
   const discoveryQuery = useQuery({
     queryKey: queryKeys.games.discovery(),
     queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
@@ -191,6 +200,7 @@ export function AddGame() {
             addedGameIds={addedIds}
             onAdd={(row: CatalogRow) => addRowMutation.mutate(row.game)}
             onOpen={(gameId) => router.push(routes.game(gameId) as Href)}
+            openAny={pokesV2}
             refreshing={activeQuery.isRefetching && !activeQuery.isPending}
             onRefresh={() => activeQuery.refetch()}
             bottomInset={0}

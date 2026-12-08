@@ -11,7 +11,9 @@
 // Empty state is the friends-first onboarding (G3, #293) — `GamesOnboarding`
 // pushes "Add friends" when you have none, or your friends' games as one-tap
 // suggestions when you do. The home card list itself stays purely your own
-// games.
+// games. Pokes v2 viewers (`usePokesV2`) get the "Add more games" card under
+// the list instead, and that card alone as the empty home
+// (`games/AddMoreGamesCard.tsx`).
 //
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
@@ -74,6 +76,7 @@ import { usePokeSender } from "../hooks/usePokeSender";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { askScoreDirection } from "../lib/askScoreDirection";
+import { addMoreGamesSize } from "../lib/gameDetail";
 import { friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { writePostedScore } from "../lib/postedScore";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
@@ -88,6 +91,7 @@ import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet, type TaughtScoreSpec } from "./GameScorePasteSheet";
+import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
 import { GameCardList } from "./games/GameCardList";
 import { GamesOnboarding } from "./games/GamesOnboarding";
 import type { GameReorderEvent } from "./games/gameCardListProps";
@@ -113,7 +117,9 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const insets = useSafeAreaInsets();
 
   const { today: todayKey, viewDate, setViewDate } = useViewDay();
-  // Pokes v2 header (avatar, inbox, calendar); everyone else keeps today's.
+  // Pokes v2 (admins until the switch): the new header (calendar, inbox,
+  // avatar), the "Add more games" card under the list and, with no games, as
+  // the whole empty home. Everyone else keeps today's.
   const pokesV2 = usePokesV2();
   const gamesKey = queryKeys.games.mine(todayKey);
 
@@ -147,6 +153,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   });
   const myGames = gamesQuery.data?.games ?? [];
   const isEmpty = !gamesQuery.isPending && !gamesQuery.isError && myGames.length === 0;
+  const openAddGame = () => router.push(routes.addGame as Href);
   // Keeps this device's recognizers fresh, so the next share — often a cold
   // start straight into the share flow — is recognized with no request.
   const myGameIds = useMemo(
@@ -184,7 +191,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const friendsQuery = useQuery({
     queryKey: queryKeys.friends.all,
     queryFn: () => fetchFriends(token),
-    enabled: !!token && isEmpty,
+    enabled: !!token && isEmpty && !pokesV2,
     refetchInterval: livePoll,
   });
   const friends = friendsQuery.data?.friends ?? [];
@@ -194,7 +201,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const discoveryQuery = useQuery({
     queryKey: queryKeys.games.discovery(),
     queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
-    enabled: !!token && isEmpty,
+    enabled: !!token && isEmpty && !pokesV2,
     refetchInterval: livePoll,
   });
   const discovery = discoveryQuery.data?.games ?? [];
@@ -624,6 +631,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
               }
             />
           </View>
+        ) : isEmpty && pokesV2 ? (
+          <EmptyGamesHome onAddGame={openAddGame} />
         ) : isEmpty ? (
           <GamesOnboarding
             friendsLoading={friendsQuery.isLoading}
@@ -647,6 +656,11 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             refreshing={gamesQuery.isRefetching && !gamesQuery.isPending}
             onRefresh={() => gamesQuery.refetch()}
             bottomInset={listInset}
+            footer={
+              pokesV2 ? (
+                <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
+              ) : null
+            }
           />
         )}
       </View>

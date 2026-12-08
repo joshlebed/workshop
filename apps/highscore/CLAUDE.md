@@ -115,8 +115,9 @@ Discoverability: share-sheet setup is an onboarding step timed to the first game
 time a signed-in account lands on the Games home with **at least one game** and no share-setup
 history, `ShareAnnouncementCard` pushes the `/share-setup` walkthrough itself (`useShareAnnouncement().autoOpen`, inside a `useFocusEffect` so
 it never fights a deep-link or share-intent redirect — an invite or play link finishes first and
-the walkthrough opens when that flow hands off to home with a game added; an empty home runs its
-own friends → games onboarding and shows neither the walkthrough nor the card) and stamps
+the walkthrough opens when that flow hands off to home with a game added; an empty home — the old
+friends → games onboarding, or the pokes v2 "Add more games" hero — shows neither the walkthrough
+nor the card) and stamps
 `onboardedAt` on the
 `games.share-sheet-announcement` flag so it happens once per account. Skipping it (X) leaves the
 announcement card on the home as the reminder; only the card's X (`dismissedAt`) or finishing the
@@ -334,6 +335,25 @@ on the Games home. Cold starts still park on `/`.
 `useShareIntentRedirect` returns whether a payload is pending and `AuthGate`'s post-sign-in
 resolver skips its `router.replace("/")` while it is — otherwise the async home redirect lands
 after the `/share/pick-game` one and the shared score is silently discarded.
+
+## Game detail for any game, challenges, and "Add more games" (pokes v2)
+
+`/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
+`src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
+found") and the header shows **Add** where Remove sits; reorder, streak, remove and the ranking
+"Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
+on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
+`gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
+another game's token or your own link is ignored) into a one-line banner until the viewer posts
+that day and, for a non-friend, the challenger's score pinned on top with **Add {name}**
+(`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). None of this is gated by
+the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
+home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
+`SortableContext` on web, never a drag item; large under 3 games, one row from 3), the empty home
+(the same card as a hero, replacing `GamesOnboarding` and its invite button), Add game opening on
+the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
+that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
+(tested). Until the switch, everyone else keeps the old home, onboarding and rows.
 
 ## Add a game (`/games/add`)
 
