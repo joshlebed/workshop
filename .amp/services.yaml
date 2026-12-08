@@ -1,0 +1,32 @@
+# Dev services for Amp orbs. `amp orb services ensure` starts them and prints
+# the portal URLs. .agents/setup installs everything they need.
+services:
+  # Hono API. Reads apps/backend/.env (written by .agents/setup).
+  backend:
+    command: set -a && . apps/backend/.env && set +a && exec pnpm --filter @workshop/backend run dev
+    port: 8787
+    health: /health
+
+  # Both web apps reach the backend through Metro's same-origin /api proxy
+  # (dev-api-proxy.js). EXPO_DEV_SERVER_ALLOWED_ORIGIN lets Expo CLI accept
+  # writes from the portal origin; DEV_API_PROXY_PORT stops the proxy from
+  # falling back to $PORT.
+  # Not on its usual :8081, which the orb's SSH bridge holds; Amp picks a port.
+  highscore:
+    command: EXPO_DEV_SERVER_ALLOWED_ORIGIN="$PUBLIC_URL" exec pnpm --filter highscore-app exec expo start --web --port "$PORT"
+    env:
+      EXPO_PUBLIC_DEV_AUTH: "1"
+      DEV_API_PROXY_PORT: "8787"
+      EXPO_NO_TELEMETRY: "1"
+    portal:
+      title: HighScore
+
+  workshop:
+    command: EXPO_DEV_SERVER_ALLOWED_ORIGIN="$PUBLIC_URL" exec pnpm --filter workshop-app run web
+    port: 8082
+    env:
+      EXPO_PUBLIC_DEV_AUTH: "1"
+      DEV_API_PROXY_PORT: "8787"
+      EXPO_NO_TELEMETRY: "1"
+    portal:
+      title: Workshop.dev

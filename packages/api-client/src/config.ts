@@ -14,7 +14,8 @@ function deriveFromWebLocation(): string | null {
   // HTML page, so we route through `/api` on the same origin instead — the
   // Expo web dev server proxies that to `localhost:8787` (see metro.config.js
   // + dev-api-proxy.js).
-  if (hostname.endsWith(".preview.niteshift.dev")) {
+  // Amp orb portals (`*.onamp.dev`) expose only the web port, the same way.
+  if (hostname.endsWith(".preview.niteshift.dev") || hostname.endsWith(".onamp.dev")) {
     return "/api";
   }
 

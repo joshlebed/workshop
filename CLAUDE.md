@@ -1547,6 +1547,20 @@ shared egress IP's 60/hour limit fails setup with `403 rate limit exceeded`. **D
 `.niteshift/setup` by hand from an agent shell**: the shell lacks setup's repository variables
 (`SESSION_SECRET`), so writing `apps/backend/.env` fails. Run the individual step instead.
 
+### Amp orb lifecycle — `.agents/` + `.amp/services.yaml`
+
+Amp orbs use their own files, separate from `.niteshift/` (they share only the checksum-pinned
+mise installer in `toolchain.sh`). `.agents/setup` installs Postgres 17 from apt as the
+systemd unit `postgresql@17-main` (no Docker; fsync off), the `.mise.toml` tools with mise shims
+on PATH ahead of the image's Node 26, `pnpm install`, Playwright Chromium, and
+`apps/backend/.env` from `.env.example` with a generated `SESSION_SECRET` and
+`DEV_AUTH_ENABLED=1`. It then migrates and runs the **synthetic seed** (orbs have no AWS role,
+so there is no prod copy). It is safe to re-run by hand. `.agents/resume` only restarts
+Postgres if it is down. `amp orb services ensure` starts `backend` (:8787), `workshop` (:8082)
+and `highscore`, and prints portal URLs. HighScore can't use :8081 in an orb, because the orb's
+SSH bridge holds that port, so Amp assigns it one. Portal hosts (`*.onamp.dev`) send API
+traffic to same-origin `/api` the same way Niteshift previews do.
+
 ### Known sandbox gotcha: CORS preflight via the preview proxy
 
 The Niteshift preview proxy (`https://ns-<port>-<id>.preview.niteshift.dev`) rejects

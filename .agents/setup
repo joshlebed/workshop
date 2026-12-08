@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Amp orb setup for joshlebed/workshop. Runs once per fresh orb (and again on a
+# stale snapshot), so every step skips work that is already done. Long-running
+# processes (backend, both Expo web apps) are declared in .amp/services.yaml.
+#
+# What a ready orb has:
+#   - Node 24 and the rest of .mise.toml (pnpm, terraform, actionlint, gitleaks)
+#     through mise shims, ahead of the image's Node on PATH
+#   - Postgres 17 (prod's major) as a systemd service on :5432, tuned for speed
+#   - node_modules, Playwright's Chromium, apps/backend/.env, migrated + seeded DB
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_DIR"
+
+step() { printf '\n[setup %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+SECONDS=0
+
+# --- Postgres 17 -------------------------------------------------------------
+PG_MAJOR=17
+step "postgres $PG_MAJOR"
+if ! dpkg -s "postgresql-$PG_MAJOR" >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  if ! apt-cache show "postgresql-$PG_MAJOR" >/dev/null 2>&1; then
+    # Debian 12 ships 15; take 17 from the PGDG repository.
+    codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+    sudo install -d /usr/share/postgresql-common/pgdg
+    curl -fsSL --compressed https://www.postgresql.org/media/keys/ACCC4CF8.asc |
+      sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+    echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $codename-pgdg main" |
+      sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+    sudo apt-get update -qq
+  fi
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "postgresql-$PG_MAJOR"
+fi
+# Disposable data: trade durability for speed.
+pg_conf="/etc/postgresql/$PG_MAJOR/main/conf.d/amp-orb.conf"
+if [ ! -f "$pg_conf" ]; then
+  printf '%s\n' "fsync = off" "synchronous_commit = off" "full_page_writes = off" |
+    sudo tee "$pg_conf" >/dev/null
+  sudo systemctl restart "postgresql@$PG_MAJOR-main"
+fi
+sudo systemctl enable --now "postgresql@$PG_MAJOR-main" >/dev/null 2>&1
+for _ in $(seq 1 60); do
+  pg_isready -q -h 127.0.0.1 -p 5432 && break
+  sleep 0.5
+done
+pg_isready -h 127.0.0.1 -p 5432
+# Same credentials as apps/backend/.env.example and scripts/dev.sh.
+sudo -u postgres psql -qX -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres';"
+if ! sudo -u postgres psql -qXtAc "SELECT 1 FROM pg_database WHERE datname = 'workshop'" | grep -q 1; then
+  sudo -u postgres createdb workshop
+fi
+
+# --- Toolchain (.mise.toml) --------------------------------------------------
+step "toolchain via mise"
+# Reuses the checksum-pinned mise installer the Niteshift setup uses.
+# shellcheck disable=SC1091
+source "$REPO_DIR/.niteshift/files/toolchain.sh"
+command -v mise >/dev/null 2>&1 || workshop_install_mise_pinned
+mise trust --quiet "$REPO_DIR/.mise.toml"
+# Node comes from nodejs.org and is required. The rest resolve through the
+# GitHub API, which setup reaches anonymously; they are lint-time extras.
+mise install --quiet node
+mise install --quiet || echo "[setup] WARNING: some .mise.toml tools failed to install; run 'mise install' to retry" >&2
+# Make Node 24 the default outside the repo too, so no shell falls back to the
+# image's Node.
+mise use --global --quiet "node@$(mise current node)"
+# Amp keeps PATH entries that setup adds to a profile and puts them ahead of
+# the image's /usr/local/bin.
+path_line='export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"'
+for profile in "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.bashrc"; do
+  grep -qxF "$path_line" "$profile" 2>/dev/null || printf '%s\n' "$path_line" >>"$profile"
+done
+node --version
+
+# --- Dependencies ------------------------------------------------------------
+step "pnpm install"
+pnpm install --frozen-lockfile --prefer-offline
+step "playwright chromium"
+pnpm exec playwright install chromium
+
+# --- Backend env -------------------------------------------------------------
+step "apps/backend/.env"
+if [ ! -f apps/backend/.env ]; then
+  umask 077
+  sed "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" apps/backend/.env.example >apps/backend/.env
+  # The web apps auto-sign-in as the seeded joshlebed@gmail.com user.
+  printf '\nDEV_AUTH_ENABLED=1\n' >>apps/backend/.env
+  umask 022
+fi
+
+# --- Database ----------------------------------------------------------------
+step "db migrate + seed"
+set -a
+# shellcheck disable=SC1091
+source apps/backend/.env
+set +a
+pnpm --filter @workshop/backend run db:migrate
+pnpm --filter @workshop/backend run db:seed
+
+step "done in ${SECONDS}s"
