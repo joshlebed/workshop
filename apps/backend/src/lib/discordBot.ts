@@ -1,5 +1,6 @@
-// Discord bot for #workshop-admin: lets the operator start a Niteshift task
-// from Discord. Two entry points share this module:
+// Discord bot for the operator's channels (#workshop-admin plus
+// `extraChannelIds`): lets the operator start a Niteshift task from Discord.
+// Two entry points share this module:
 //
 //   - `POST /discord/interactions` (routes/discordInteractions.ts): the
 //     `/niteshift <prompt>` slash command and the "Send to Niteshift" message
@@ -28,13 +29,21 @@ const discordBotConfigSchema = z.object({
   /** Hex Ed25519 key from the Developer Portal (General Information). */
   publicKey: z.string().regex(/^[0-9a-f]{64}$/i),
   guildId: z.string().min(1),
+  /** #workshop-admin: the default channel for `discord.mjs` and the health ping. */
   channelId: z.string().min(1),
+  /** Other channels a task may be started from (#highscore-alerts, #highscore-usage). */
+  extraChannelIds: z.array(z.string().min(1)).optional(),
   /** Discord user ids allowed to start tasks. Everyone else is refused. */
   allowedUserIds: z.array(z.string().min(1)).min(1),
   niteshiftWebhookUrl: z.string().url(),
   niteshiftWebhookSecret: z.string().min(1),
 });
 export type DiscordBotConfig = z.infer<typeof discordBotConfigSchema>;
+
+/** Every channel a task may be started from, #workshop-admin first. */
+export function taskChannelIds(config: DiscordBotConfig): string[] {
+  return [...new Set([config.channelId, ...(config.extraChannelIds ?? [])])];
+}
 
 const CACHE_MS = 5 * 60 * 1000;
 let cached: { key: string; at: number; config: DiscordBotConfig | null } | null = null;
@@ -122,6 +131,8 @@ export interface TaskRequest {
   messageId?: string;
   /** Task thread (same id as its starter message) to post progress in. */
   threadId?: string;
+  /** Channel the request came from; where to answer when there is no thread. */
+  channelId?: string;
   source: "slash_command" | "message_command" | "mention";
 }
 
@@ -150,6 +161,7 @@ export async function startNiteshiftTask(
         author: req.author,
         messageId: req.messageId ?? "none",
         threadId: req.threadId ?? "none",
+        channelId: req.channelId ?? config.channelId,
         source: req.source,
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -237,6 +249,7 @@ export function threadName(text: string): string {
 
 export async function openTaskThread(
   config: DiscordBotConfig,
+  channelId: string,
   messageId: string,
   name: string,
   fetcher: typeof fetch = fetch,
@@ -244,7 +257,7 @@ export async function openTaskThread(
   try {
     const res = await discordApi(
       config,
-      `/channels/${config.channelId}/messages/${messageId}/threads`,
+      `/channels/${channelId}/messages/${messageId}/threads`,
       { method: "POST", body: { name, auto_archive_duration: 10080 }, timeoutMs: 1500 },
       fetcher,
     );

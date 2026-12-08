@@ -76,7 +76,7 @@ describe("runDiscordHealthJob", () => {
     const text = notify.mock.calls[0]?.[0] as string;
     expect(text).toContain("Message Content Intent is off");
     expect(text).toContain("commands not registered: Send to Niteshift");
-    expect(text).toContain("can't read #workshop-admin (403)");
+    expect(text).toContain("can't read <#c> (403)");
   });
 
   it("flags missing config only when one is expected", async () => {

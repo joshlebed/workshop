@@ -13,6 +13,7 @@ import {
   discordApi,
   getDiscordBotConfig,
   postTaskUpdate,
+  taskChannelIds,
 } from "../lib/discordBot.js";
 import { logger } from "../lib/logger.js";
 
@@ -66,13 +67,19 @@ export async function runDiscordMergedJob(deps: Deps = {}): Promise<{ marked: nu
 
   let marked = 0;
   for (const { pr, messageId } of mergedDiscordPrs(prs.data, now)) {
-    const msgRes = await discordApi(
-      config,
-      `/channels/${config.channelId}/messages/${messageId}`,
-      {},
-      fetcher,
-    ).catch(() => null);
-    if (!msgRes?.ok) continue; // deleted, or not in this channel
+    // The message is in whichever channel the task was started from.
+    let channelId: string | undefined;
+    let msgRes: Response | null = null;
+    for (const id of taskChannelIds(config)) {
+      msgRes = await discordApi(config, `/channels/${id}/messages/${messageId}`, {}, fetcher).catch(
+        () => null,
+      );
+      if (msgRes?.ok) {
+        channelId = id;
+        break;
+      }
+    }
+    if (!msgRes?.ok || !channelId) continue; // deleted, or not in a task channel
     const msg = z
       .object({
         reactions: z
@@ -86,7 +93,7 @@ export async function runDiscordMergedJob(deps: Deps = {}): Promise<{ marked: nu
 
     const react = await discordApi(
       config,
-      `/channels/${config.channelId}/messages/${messageId}/reactions/${encodeURIComponent(DONE_EMOJI)}/@me`,
+      `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(DONE_EMOJI)}/@me`,
       { method: "PUT" },
       fetcher,
     ).catch(() => null);

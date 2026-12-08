@@ -1,4 +1,4 @@
-// Discord Interactions endpoint for the #workshop-admin bot. Discord POSTs here
+// Discord Interactions endpoint for the operator-channel bot. Discord POSTs here
 // for the `/niteshift <prompt>` slash command and the "Send to Niteshift"
 // message command (registered by `node scripts/discord.mjs register`). Every
 // request is Ed25519-signed with the application's public key; an unsigned or
@@ -18,6 +18,7 @@ import {
   startedText,
   startNiteshiftTask,
   type TaskRequest,
+  taskChannelIds,
   threadName,
   untrustedBlock,
   verifyDiscordSignature,
@@ -87,14 +88,17 @@ function taskRequestFor(
   if (!user || !config.allowedUserIds.includes(user.id)) {
     return { error: "You're not allowed to start Niteshift tasks." };
   }
-  if (interaction.channel_id && interaction.channel_id !== config.channelId) {
-    return { error: `Use this in <#${config.channelId}>.` };
+  // A thread has its own channel id, so a command run inside one is refused too.
+  const channels = taskChannelIds(config);
+  const channelId = interaction.channel_id ?? config.channelId;
+  if (!channels.includes(channelId)) {
+    return { error: `Use this in ${channels.map((id) => `<#${id}>`).join(" or ")}.` };
   }
   const data = interaction.data;
   if (data?.name === SLASH_COMMAND) {
     const prompt = data.options?.find((o) => o.name === "prompt")?.value;
     if (typeof prompt !== "string" || !prompt.trim()) return { error: "Give the task a prompt." };
-    return { prompt: prompt.trim(), author: nameOf(user), source: "slash_command" };
+    return { prompt: prompt.trim(), author: nameOf(user), channelId, source: "slash_command" };
   }
   if (data?.name === MESSAGE_COMMAND && data.target_id) {
     const target = data.resolved?.messages?.[data.target_id];
@@ -106,6 +110,7 @@ function taskRequestFor(
       prompt: `The operator sent this Discord message to Niteshift:\n\n${untrustedBlock(nameOf(target.author), target.id, target.content)}`,
       author: nameOf(user),
       messageId: target.id,
+      channelId,
       source: "message_command",
     };
   }
@@ -152,12 +157,13 @@ const BUDGET_MS = 2700;
 
 async function startFromInteraction(config: DiscordBotConfig, req: TaskRequest, startedAt: number) {
   const remaining = () => Math.max(800, BUDGET_MS - (Date.now() - startedAt));
+  const channelId = req.channelId ?? config.channelId;
 
   // The thread's starter: the targeted message, or for /niteshift a message the
   // bot posts with the request (a slash command has no message of its own).
   let starterId = req.messageId;
   if (req.source === "slash_command") {
-    const res = await discordApi(config, `/channels/${config.channelId}/messages`, {
+    const res = await discordApi(config, `/channels/${channelId}/messages`, {
       method: "POST",
       body: {
         content: `🌒 **/niteshift** from ${req.author}\n${quote(req.prompt.slice(0, 1800))}`,
@@ -170,7 +176,12 @@ async function startFromInteraction(config: DiscordBotConfig, req: TaskRequest, 
   }
 
   const thread = starterId
-    ? await openTaskThread(config, starterId, threadName(req.prompt.split("\n")[0] ?? ""))
+    ? await openTaskThread(
+        config,
+        channelId,
+        starterId,
+        threadName(req.prompt.split("\n")[0] ?? ""),
+      )
     : null;
   if (thread && "existing" in thread) {
     return reply(`That message already has a task thread: <#${thread.existing}>`, true);

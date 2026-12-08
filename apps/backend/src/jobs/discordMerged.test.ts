@@ -68,6 +68,25 @@ describe("runDiscordMergedJob", () => {
     ]);
   });
 
+  it("finds a message in an extra channel and reacts there", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url.replace("https://discord.com/api/v10", "")}`);
+      if (url.startsWith("https://api.github.com")) return Response.json([pr()]);
+      if (url.endsWith(`/channels/c/messages/${MSG}`)) return new Response("", { status: 404 });
+      if (url.endsWith(`/messages/${MSG}`)) return Response.json({ thread: { id: MSG } });
+      return Response.json({});
+    }) as unknown as typeof fetch;
+    const both = { ...config, extraChannelIds: ["alerts"] };
+    expect(await runDiscordMergedJob({ config: both, fetcher, now: NOW })).toEqual({ marked: 1 });
+    expect(calls.slice(1)).toEqual([
+      `GET /channels/c/messages/${MSG}`,
+      `GET /channels/alerts/messages/${MSG}`,
+      `PUT /channels/alerts/messages/${MSG}/reactions/%E2%9C%85/@me`,
+      `POST /channels/${MSG}/messages`,
+    ]);
+  });
+
   it("skips a message the bot already marked", async () => {
     const { fetcher } = fake([{ me: true, emoji: { name: "✅" } }]);
     expect(await runDiscordMergedJob({ config, fetcher, now: NOW })).toEqual({ marked: 0 });

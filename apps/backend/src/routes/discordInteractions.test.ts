@@ -168,6 +168,29 @@ describe("POST /discord/interactions", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("works in an extra channel: starter, thread and payload use that channel", async () => {
+    process.env.DISCORD_BOT_CONFIG = JSON.stringify({ ...config, extraChannelIds: ["333"] });
+    const res = await buildApp().request(
+      "/discord/interactions",
+      signed(slash(OPERATOR, "why did this alarm fire", "333")),
+    );
+    const body = (await res.json()) as { data: { content: string } };
+    expect(body.data.content).toContain("Started a Niteshift task");
+    expect(calls.slice(0, 2)).toEqual([
+      "POST /channels/333/messages",
+      "POST /channels/333/messages/901/threads",
+    ]);
+    expect(hookPayload().body.channelId).toBe("333");
+
+    // A channel in neither list is still refused, naming both.
+    const refused = await buildApp().request(
+      "/discord/interactions",
+      signed(slash(OPERATOR, "x", "444")),
+    );
+    const text = ((await refused.json()) as { data: { content: string } }).data.content;
+    expect(text).toBe("Use this in <#222> or <#333>.");
+  });
+
   it("turns the message command's target into the prompt and reply target", async () => {
     await buildApp().request(
       "/discord/interactions",

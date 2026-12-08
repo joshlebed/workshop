@@ -1,4 +1,4 @@
-// `{ "job": "discord-health" }` — daily self-check of the #workshop-admin bot.
+// `{ "job": "discord-health" }` — daily self-check of the operator-channel bot.
 //
 // The bot can break silently: a Save in the Developer Portal blanked the
 // Interactions Endpoint URL once and /niteshift just stopped answering. This
@@ -9,7 +9,12 @@
 
 import { z } from "zod";
 import { notifyDiscord } from "../lib/discord.js";
-import { type DiscordBotConfig, discordApi, getDiscordBotConfig } from "../lib/discordBot.js";
+import {
+  type DiscordBotConfig,
+  discordApi,
+  getDiscordBotConfig,
+  taskChannelIds,
+} from "../lib/discordBot.js";
 import { logger } from "../lib/logger.js";
 
 const MESSAGE_CONTENT_INTENT = (1 << 18) | (1 << 19);
@@ -77,11 +82,13 @@ async function checkDiscordBot(
     problems.push(`commands not registered: ${missing.join(", ")} — run \`register\``);
   }
 
-  const readRes = await call(`/channels/${config.channelId}/messages?limit=1`);
-  if (!readRes?.ok) {
-    problems.push(
-      `can't read #workshop-admin (${readRes?.status ?? "network error"}) — check the bot's channel permissions`,
-    );
+  for (const id of taskChannelIds(config)) {
+    const readRes = await call(`/channels/${id}/messages?limit=1`);
+    if (!readRes?.ok) {
+      problems.push(
+        `can't read <#${id}> (${readRes?.status ?? "network error"}) — check the bot's channel permissions`,
+      );
+    }
   }
   return { problems, repaired };
 }
