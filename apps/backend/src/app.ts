@@ -12,6 +12,7 @@ import { healthRoutes } from "./routes/health.js";
 import { activityRoutes } from "./routes/v1/activity.js";
 import { adminRoutes } from "./routes/v1/admin.js";
 import { authRoutes } from "./routes/v1/auth.js";
+import { challengeLinkMintRoutes, challengeLinkRoutes } from "./routes/v1/challengeLinks.js";
 import { clientRoutes } from "./routes/v1/client.js";
 import { feedbackRoutes } from "./routes/v1/feedback.js";
 import { friendRoutes } from "./routes/v1/friends.js";
@@ -159,9 +160,14 @@ export function buildApp() {
   app.route("/v1/items", itemAcceptRoutes);
   // Games surface (spec §3) — flag-gated inside the router (404 when off).
   app.route("/v1/games", gameRoutes);
+  // `POST /v1/games/:id/challenge-link`: after `gameRoutes`, so it runs behind
+  // that router's flag gate, sunset and `requireAuth` (its `use("*")`).
+  app.route("/v1/games", challengeLinkMintRoutes);
   // Distinct mount (not `/v1/games/...`) so it doesn't inherit gameRoutes'
   // blanket `requireAuth` — the resolve route is optional-auth (link crawlers).
   app.route("/v1/game-share", gameShareRoutes);
+  // Challenge links (`/c/:token`): same reason, the resolve is optional-auth.
+  app.route("/v1/challenge-links", challengeLinkRoutes);
   app.route("/v1/friends", friendRoutes);
   app.route("/v1/me", meRoutes);
   app.route("/v1/inbox", inboxRoutes);

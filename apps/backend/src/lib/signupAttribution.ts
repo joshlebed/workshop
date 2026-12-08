@@ -17,7 +17,13 @@ import type { SignupSource } from "@workshop/shared/constants";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { friendRequests, gameShareLinks, listInvites, users } from "../db/schema.js";
+import {
+  challengeLinks,
+  friendRequests,
+  gameShareLinks,
+  listInvites,
+  users,
+} from "../db/schema.js";
 import type { DbClient } from "./sql.js";
 
 const token = z.string().trim().min(1).max(128).optional().catch(undefined);
@@ -32,6 +38,7 @@ export const signupAcquisitionSchema = z
   .object({
     friendInviteToken: token,
     gameShareToken: token,
+    challengeLinkToken: token,
     listInviteToken: token,
     referrer: z.string().max(2048).optional().catch(undefined),
     landingPath: z.string().max(2048).optional().catch(undefined),
@@ -45,7 +52,10 @@ export const signupAcquisitionSchema = z
 /** Parsed `acquisition` (the wire shape is `SignupAcquisition` in @workshop/shared). */
 export type SignupAcquisitionInput = z.infer<typeof signupAcquisitionSchema>;
 
-type LinkSource = Extract<SignupSource, "friend_invite" | "play_link" | "list_invite">;
+type LinkSource = Extract<
+  SignupSource,
+  "friend_invite" | "challenge_link" | "play_link" | "list_invite"
+>;
 
 /** Stored in `users.signup_context`. Only the keys we actually know are set. */
 interface SignupContext {
@@ -97,7 +107,7 @@ function webContext(acq: SignupAcquisitionInput): SignupContext {
 
 export type LinkOwnerLookup = (kind: LinkSource, token: string) => Promise<string | null>;
 
-/** DB lookup: whose friend-invite / play / list-invite link is this token? */
+/** DB lookup: whose friend-invite / challenge / play / list-invite link is this token? */
 export function dbLinkOwnerLookup(db: DbClient = getDb()): LinkOwnerLookup {
   return async (kind, value) => {
     if (kind === "friend_invite") {
@@ -105,6 +115,14 @@ export function dbLinkOwnerLookup(db: DbClient = getDb()): LinkOwnerLookup {
         .select({ userId: friendRequests.inviterId })
         .from(friendRequests)
         .where(and(eq(friendRequests.token, value), isNull(friendRequests.inviteeId)))
+        .limit(1);
+      return row?.userId ?? null;
+    }
+    if (kind === "challenge_link") {
+      const [row] = await db
+        .select({ userId: challengeLinks.challengerId })
+        .from(challengeLinks)
+        .where(eq(challengeLinks.token, value))
         .limit(1);
       return row?.userId ?? null;
     }
@@ -128,7 +146,8 @@ export function dbLinkOwnerLookup(db: DbClient = getDb()): LinkOwnerLookup {
 /**
  * Turn what the client sent into what we record. `undefined` (no
  * `acquisition` on the request) → null: nothing is written. Links win over
- * web context, friend invite over play link over list invite; the first link
+ * web context, friend invite over challenge link over play link over list
+ * invite; the first link
  * that resolves to someone other than the new user is the referrer.
  */
 export async function resolveSignupAttribution(
@@ -140,6 +159,7 @@ export async function resolveSignupAttribution(
   const context = webContext(acq);
   const links: [LinkSource, string | undefined][] = [
     ["friend_invite", acq.friendInviteToken],
+    ["challenge_link", acq.challengeLinkToken],
     ["play_link", acq.gameShareToken],
     ["list_invite", acq.listInviteToken],
   ];
@@ -183,6 +203,7 @@ export async function recordSignupAttribution(
 
 const LINK_LABEL: Record<LinkSource, string> = {
   friend_invite: "friend invite link",
+  challenge_link: "challenge link",
   play_link: "play link",
   list_invite: "list invite",
 };
@@ -221,11 +242,18 @@ export function describeSignupAttribution(
   const { source, context } = attribution;
   const extra = webDetails(context);
   const tail = extra.length > 0 ? ` · ${extra.join(" · ")}` : "";
-  if (source === "friend_invite" || source === "play_link" || source === "list_invite") {
+  if (
+    source === "friend_invite" ||
+    source === "challenge_link" ||
+    source === "play_link" ||
+    source === "list_invite"
+  ) {
     if (!attribution.referredByUserId || !referrerLabel) {
       return `opened a ${LINK_LABEL[source]} that no longer resolves — inviter unknown${tail}`;
     }
-    if (source === "play_link") return `via ${referrerLabel}'s play link${tail}`;
+    if (source === "play_link" || source === "challenge_link") {
+      return `via ${referrerLabel}'s ${LINK_LABEL[source]}${tail}`;
+    }
     return `invited by ${referrerLabel} (${LINK_LABEL[source]})${tail}`;
   }
   if (source === "web_referral") return extra.join(" · ");

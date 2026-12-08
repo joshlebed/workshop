@@ -47,6 +47,7 @@ async function milestonesOf(userId: string) {
 }
 
 const ios = { client: "highscore" as const, platform: "ios", appVersion: "1.3.0" };
+const REQ = (requestedBy: string) => ({ requestedBy, source: "request" as const });
 
 beforeAll(async () => {
   process.env.STAGE = "local";
@@ -71,7 +72,7 @@ beforeAll(async () => {
 
 describe("friend milestones", () => {
   it("records first and second friend for both people, with the actor's client", async () => {
-    await runWithRequestClientContext(ios, () => addFriendship(bob, ann, ann));
+    await runWithRequestClientContext(ios, () => addFriendship(bob, ann, ann, REQ(ann)));
     expect((await milestonesOf(ann)).map((m) => m.key)).toEqual(["first_friend"]);
     const [annFirst] = await milestonesOf(ann);
     expect(annFirst?.context).toMatchObject({
@@ -89,11 +90,11 @@ describe("friend milestones", () => {
       by_self: false,
     });
 
-    await addFriendship(ann, cat, ann);
+    await addFriendship(ann, cat, ann, REQ(ann));
     expect((await milestonesOf(ann)).map((m) => m.key)).toEqual(["first_friend", "second_friend"]);
     // An existing edge records nothing new and never moves reached_at.
     const before = await milestonesOf(ann);
-    expect(await addFriendship(cat, ann, cat)).toBe(false);
+    expect(await addFriendship(cat, ann, cat, REQ(cat))).toBe(false);
     expect(await milestonesOf(ann)).toEqual(before);
   });
 });

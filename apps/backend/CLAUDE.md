@@ -633,11 +633,27 @@ signed-in request also gets `{ viewer: { isSelf, isFriend } }`, which the in-app
 resolver uses to route (already-connected → Games home, else → the sharer's profile via the
 `?via=` vouch above). Opening a play link never forms an edge by itself, but the same token
 vouches a friend request: `POST /v1/friends/requests { userId, via }` with a play link the
-target minted forms the friendship immediately (`accepted`) instead of
+target minted forms the friendship immediately (`accepted`, `source = 'play_link'`) instead of
 leaving a `pending` row — holding someone's play link is the same social proof as holding
-their invite link. A `via` for anyone else is ignored and the request stays `pending`. Helpers: `lib/gameShareLinks.ts`
+their invite link. A `via` for anyone else is ignored and the request stays `pending`. **Until
+`POKES_V2_PUBLIC`:** from the switch (`oldLinksSendRequests()` in `lib/challengeLinks.ts`) the
+play-link `via` and the invite-link accept both send an ordinary pending request; the profile
+`?via=` vouch stays (and also takes challenge tokens, `resolveVouchOwner`). Helpers: `lib/gameShareLinks.ts`
 (`findOrCreateGameShareLink` / `resolveGameShareLink`); same games flag gate; OG card +
 `/g/:token` Pages function live in `functions/`. Tests: `gameShare.test.ts` (PGlite).
+
+**Challenge links (`challenge_links`, `challenge_link_joins`; `routes/v1/challengeLinks.ts`)**
+are pokes v2's `/c/:token` (root CLAUDE.md has the product rules). The mint route
+(`challengeLinkMintRoutes`) is mounted on `/v1/games` **after** `gameRoutes`, so it runs behind
+that router's `use("*")` flag gate, sunset and `requireAuth`; keep the order. Resolve and join
+live under their own `/v1/challenge-links` mount (the resolve is optional-auth for the OG card,
+wrapped in `withDbRetry`). The join's instant path runs in one transaction that locks the link
+row, counts `friendship_created` joins, inserts the edge with `insertFriendshipEdge` (no
+milestones: a failed statement would abort the transaction) and the join row; milestones and
+the push run after the commit. Never use `getDb()` inside that transaction (one connection per
+Lambda: it would wait on itself). `admin:merge-games` moves links and folds a same-day
+duplicate's joins into the main row's link. Tests: `challengeLinks.test.ts` (PGlite, gate and
+old-link rule driven by mocking `@workshop/shared/constants`).
 
 **Emoji reactions on scores (G2c)** live in `game_score_reactions`
 (`(game_id, period_key, score_user_id, reactor_user_id)` PK — one reaction per reactor per
@@ -778,8 +794,11 @@ logs failures independently, successful batches advance `last_reminded_at`, and 
 is intentionally skipped in v1. Delivery (chunking, ticket parsing, pruning) lives in
 `lib/expoPush.ts` (`sendExpoPushMessages`), shared with the operator push route
 (`POST /v1/admin/push/send`, `lib/adminPush.ts`) and the recipient push on a fresh directed
-friend request (`lib/friendRequestPush.ts`: best-effort, 3s fetch cap, never fails the route,
-`data: { kind: "friend_request", userId }`) and the nudge push (`lib/nudges.ts`,
+friend request, the requester's "accepted your friend request" push and the challenger's
+"joined through your challenge" push (`lib/friendRequestPush.ts`: best-effort, 3s fetch cap,
+never fails the route, all logged under category `friend_request`; `data.kind` =
+`friend_request` (+ `url: highscore:///profile`), `friend_accepted`, `link_joined`, each with
+`userId` and a `url`) and the nudge push (`lib/nudges.ts`,
 `data: { kind: "nudge" | "challenge", userId, gameId, periodKey, url }` where `url` opens the
 board). Every push carries a `data.kind` so the client can clear delivered ones by kind (the play
 reminder's is `reminder`).
@@ -810,14 +829,14 @@ swallow and log (`milestone write failed`) so instrumentation never fails the ac
 is `{ signup_source, client, platform, app_version, by_self }` from the request (`by_self:
 false` = the other side of a new friendship, client unknown) or `{ …, backfilled: true }`.
 
-| Key                                           | Written by                                                                               |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `first_friend` / `second_friend`              | `addFriendship` (`lib/friends.ts`), for both people, from their current edge count       |
-| `first_game` / `third_game`                   | `addToMyGames` (`lib/userGames.ts`) on a new row, from the current game count            |
-| `first_score` / `first_share_extension_score` | `recordScoreMilestones` in both score upserts (legacy `games.ts`, `handleScoreUpsertV2`) |
-| `push_granted`                                | `POST /v1/me/push-token`                                                                 |
-| `reminders_enabled`                           | `PUT /v1/me/notification-prefs` with `playReminderEnabled: true`                         |
-| `share_setup_completed`                       | `PUT /v1/users/me/flags/games.share-sheet-announcement` with a `completedAt`             |
+| Key                                           | Written by                                                                                                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first_friend` / `second_friend`              | `addFriendship` (`lib/friends.ts`), for both people, from their current edge count; the challenge-link join calls `recordFriendMilestones` itself after its transaction |
+| `first_game` / `third_game`                   | `addToMyGames` (`lib/userGames.ts`) on a new row, from the current game count                                                                                           |
+| `first_score` / `first_share_extension_score` | `recordScoreMilestones` in both score upserts (legacy `games.ts`, `handleScoreUpsertV2`)                                                                                |
+| `push_granted`                                | `POST /v1/me/push-token`                                                                                                                                                |
+| `reminders_enabled`                           | `PUT /v1/me/notification-prefs` with `playReminderEnabled: true`                                                                                                        |
+| `share_setup_completed`                       | `PUT /v1/users/me/flags/games.share-sheet-announcement` with a `completedAt`                                                                                            |
 
 **If you add a new way to reach a milestone, write the row there** (a new friendship path that
 skips `addFriendship`, a new score write, a new token or prefs writer), or the cohort table

@@ -52,6 +52,7 @@ const friendRequestPreviewSchema = z.object({
 
 const acceptFriendRequestResponseSchema = z.object({
   friend: friendSummarySchema,
+  status: z.enum(["accepted", "pending"]).optional(),
 });
 
 /** `GET /v1/friends` — my accepted friends, newest edge first. */

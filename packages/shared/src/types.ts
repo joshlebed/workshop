@@ -157,6 +157,8 @@ export interface SignupAcquisition {
   friendInviteToken?: string;
   /** Pending `/g/:token` play link the visitor opened before signing in. */
   gameShareToken?: string;
+  /** Pending `/c/:token` challenge link the visitor opened before signing in (pokes v2). */
+  challengeLinkToken?: string;
   /** Pending legacy list invite (`/invite/:token`, Workshop only). */
   listInviteToken?: string;
   /** Web only: `document.referrer` of the first page load, when cross-site. */

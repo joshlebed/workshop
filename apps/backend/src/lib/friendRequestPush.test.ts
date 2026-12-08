@@ -7,7 +7,14 @@ const { sendExpoPushMessages, getDb } = vi.hoisted(() => ({
 vi.mock("./expoPush.js", () => ({ sendExpoPushMessages }));
 vi.mock("../db/client.js", () => ({ getDb }));
 
-import { buildFriendRequestPushMessages, sendFriendRequestPush } from "./friendRequestPush.js";
+import {
+  buildFriendAcceptedPushMessages,
+  buildFriendRequestPushMessages,
+  buildLinkJoinedPushMessages,
+  sendFriendAcceptedPush,
+  sendFriendRequestPush,
+  sendLinkJoinedPush,
+} from "./friendRequestPush.js";
 
 describe("buildFriendRequestPushMessages", () => {
   it("builds one message per token naming the inviter, with a routable data payload", () => {
@@ -20,14 +27,14 @@ describe("buildFriendRequestPushMessages", () => {
         to: "tok-a",
         title: "New friend request",
         body: "Josh wants to be friends on HighScore",
-        data: { kind: "friend_request", userId: "u-1" },
+        data: { kind: "friend_request", userId: "u-1", url: "highscore:///profile" },
         sound: "default",
       },
       {
         to: "tok-b",
         title: "New friend request",
         body: "Josh wants to be friends on HighScore",
-        data: { kind: "friend_request", userId: "u-1" },
+        data: { kind: "friend_request", userId: "u-1", url: "highscore:///profile" },
         sound: "default",
       },
     ]);
@@ -50,6 +57,45 @@ describe("buildFriendRequestPushMessages", () => {
   });
 });
 
+describe("friend news pushes (pokes v2)", () => {
+  it("tells the requester their request was accepted, opening the accepter's profile", () => {
+    expect(buildFriendAcceptedPushMessages({ id: "u-2", displayName: " Ann " }, ["t"])).toEqual([
+      {
+        to: "t",
+        title: "Ann accepted your friend request",
+        body: "See what they play",
+        data: { kind: "friend_accepted", userId: "u-2", url: "highscore:///friends/u-2" },
+        sound: "default",
+      },
+    ]);
+    const [anon] = buildFriendAcceptedPushMessages({ id: "u-2", displayName: null }, ["t"]);
+    expect(anon?.title).toBe("A friend accepted your friend request");
+  });
+
+  it("tells a challenger someone joined through their link", () => {
+    expect(
+      buildLinkJoinedPushMessages(
+        { id: "u-3", displayName: "Bo" },
+        { id: "g-1", title: "MapTap" },
+        ["t"],
+      ),
+    ).toEqual([
+      {
+        to: "t",
+        title: "Bo joined through your MapTap challenge",
+        body: "You're friends now",
+        data: {
+          kind: "link_joined",
+          userId: "u-3",
+          gameId: "g-1",
+          url: "highscore:///friends/u-3",
+        },
+        sound: "default",
+      },
+    ]);
+  });
+});
+
 describe("sendFriendRequestPush", () => {
   beforeEach(() => {
     // The failure path logs, and the logger reads config.
@@ -65,6 +111,10 @@ describe("sendFriendRequestPush", () => {
       throw new Error("db down");
     });
     await expect(sendFriendRequestPush("a", "b")).resolves.toBeUndefined();
+    await expect(sendFriendAcceptedPush("a", "b")).resolves.toBeUndefined();
+    await expect(
+      sendLinkJoinedPush("a", "b", { id: "g", title: "MapTap" }),
+    ).resolves.toBeUndefined();
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
   });
 });

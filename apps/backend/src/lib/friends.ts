@@ -2,13 +2,26 @@
 // one row per unordered pair, canonically `user_low < user_high` — this
 // module is the only writer, so the invariant lives here, not in a CHECK.
 
+import type { FriendshipSource } from "@workshop/shared/challengeLinks";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { friendships } from "../db/schema.js";
 import { recordFriendMilestones } from "./milestones.js";
+import type { DbClient } from "./sql.js";
+
+/**
+ * Who asked for a friendship and how it formed (`friendships.requested_by` /
+ * `source`, pokes v2). Every path that forms one says so: `request` with
+ * `requestedBy` = whoever asked first, or a link kind with `requestedBy` =
+ * the person who tapped Add on it.
+ */
+export interface FriendshipOrigin {
+  requestedBy: string;
+  source: FriendshipSource;
+}
 
 /** Order a pair canonically (`user_low < user_high`). Throws on self-pairs. */
-export function canonicalPair(a: string, b: string): { userLow: string; userHigh: string } {
+function canonicalPair(a: string, b: string): { userLow: string; userHigh: string } {
   if (a === b) throw new Error("cannot friend yourself");
   return a < b ? { userLow: a, userHigh: b } : { userLow: b, userHigh: a };
 }
@@ -28,6 +41,27 @@ export async function friendsOf(userId: string): Promise<string[]> {
 }
 
 /**
+ * The bare edge insert, idempotent and canonical. Returns `true` when a new
+ * edge was created. Writes no milestones, so it is safe inside a transaction
+ * (a failed milestone statement would abort it); callers that use it directly
+ * call `recordFriendMilestones` after the commit.
+ */
+export async function insertFriendshipEdge(
+  db: DbClient,
+  a: string,
+  b: string,
+  origin: FriendshipOrigin,
+): Promise<boolean> {
+  const pair = canonicalPair(a, b);
+  const inserted = await db
+    .insert(friendships)
+    .values({ ...pair, requestedBy: origin.requestedBy, source: origin.source })
+    .onConflictDoNothing()
+    .returning({ userLow: friendships.userLow });
+  return inserted.length > 0;
+}
+
+/**
  * Idempotent symmetric insert — always stores the canonical orientation, so
  * `addFriendship(a, b)` and `addFriendship(b, a)` land on the same row.
  * Returns `true` when a new edge was created, `false` when the pair was
@@ -38,17 +72,27 @@ export async function friendsOf(userId: string): Promise<string[]> {
 export async function addFriendship(
   a: string,
   b: string,
-  actorId: string | null = null,
+  actorId: string | null,
+  origin: FriendshipOrigin,
 ): Promise<boolean> {
-  const pair = canonicalPair(a, b);
-  const inserted = await getDb()
-    .insert(friendships)
-    .values(pair)
-    .onConflictDoNothing()
-    .returning({ userLow: friendships.userLow });
-  if (inserted.length === 0) return false;
+  if (!(await insertFriendshipEdge(getDb(), a, b, origin))) return false;
   await recordFriendMilestones(a, b, actorId);
   return true;
+}
+
+/** The `friendships` edge between two users, or undefined. */
+export async function friendshipEdge(
+  a: string,
+  b: string,
+  db: DbClient = getDb(),
+): Promise<{ createdAt: Date } | undefined> {
+  const pair = canonicalPair(a, b);
+  const [edge] = await db
+    .select({ createdAt: friendships.createdAt })
+    .from(friendships)
+    .where(and(eq(friendships.userLow, pair.userLow), eq(friendships.userHigh, pair.userHigh)))
+    .limit(1);
+  return edge;
 }
 
 /** Remove the edge between two users (no-op when it doesn't exist). */

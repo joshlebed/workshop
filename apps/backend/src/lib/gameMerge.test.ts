@@ -58,6 +58,40 @@ afterAll(async () => {
 });
 
 describe("game merge", () => {
+  it("moves challenge links, folding a same-day link (and its joins) into the main row's", async () => {
+    const main = await addGame("merge-links.example");
+    const extra = await addGame("merge-links.example/play");
+    const [moved, folded, kept] = await rows<{ id: string }>(
+      `INSERT INTO challenge_links (token, challenger_id, game_id, period_key) VALUES
+       ('mergeMove1', $1, $3, '2026-11-20'),
+       ('mergeFold1', $2, $3, '2026-11-20'),
+       ('mergeKeep1', $2, $4, '2026-11-20') RETURNING id`,
+      [p[0], p[1], extra, main],
+    );
+    await rows(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES
+       ($1, $3, true), ($2, $4, true)`,
+      [moved?.id, folded?.id, p[2], p[3]],
+    );
+
+    const plan = await planGameMerge(db, extra, main);
+    expect(plan.challengeLinks).toEqual({ move: 1, fold: 1 });
+    await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
+
+    const links = await rows<{ token: string }>(
+      "SELECT token FROM challenge_links WHERE game_id = $1 ORDER BY token",
+      [main],
+    );
+    expect(links.map((l) => l.token)).toEqual(["mergeKeep1", "mergeMove1"]);
+    const joins = await rows<{ link_id: string; user_id: string }>(
+      "SELECT link_id, user_id FROM challenge_link_joins ORDER BY user_id",
+    );
+    expect(joins).toEqual([
+      { link_id: moved?.id, user_id: p[2] },
+      { link_id: kept?.id, user_id: p[3] },
+    ]);
+  });
+
   it("copies every game_scores column", async () => {
     const cols = await rows<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'game_scores' AND column_name <> 'game_id'",
@@ -98,6 +132,7 @@ describe("game merge", () => {
       players: { move: 1, alreadyThere: 1 },
       reactions: 1,
       pokes: 1,
+      challengeLinks: { move: 0, fold: 0 },
       items: 0,
       reports: 0,
       code: "copy",

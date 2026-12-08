@@ -25,6 +25,12 @@ export interface GameMergePlan {
   /** Reactions on moved scores, pokes, list items and reports that point at the extra row. */
   reactions: number;
   pokes: number;
+  /**
+   * `move`: challenge links that move. `fold`: the challenger has a link for
+   * the same day on the main row too; the extra row's link is dropped (its
+   * token stops resolving) and its joins move onto the main row's link.
+   */
+  challengeLinks: { move: number; fold: number };
   items: number;
   reports: number;
   /**
@@ -117,6 +123,18 @@ export async function planGameMerge(
       sql`SELECT count(*) AS n FROM game_nudges p WHERE p.game_id = ${f}
           AND NOT EXISTS (SELECT 1 FROM game_nudges x WHERE x.game_id = ${t} AND x.sender_id = p.sender_id AND x.recipient_id = p.recipient_id AND x.period_key = p.period_key)`,
     ),
+    challengeLinks: {
+      move: await count(
+        db,
+        sql`SELECT count(*) AS n FROM challenge_links l WHERE l.game_id = ${f}
+            AND NOT EXISTS (SELECT 1 FROM challenge_links x WHERE x.game_id = ${t} AND x.challenger_id = l.challenger_id AND x.period_key = l.period_key)`,
+      ),
+      fold: await count(
+        db,
+        sql`SELECT count(*) AS n FROM challenge_links l WHERE l.game_id = ${f}
+            AND EXISTS (SELECT 1 FROM challenge_links x WHERE x.game_id = ${t} AND x.challenger_id = l.challenger_id AND x.period_key = l.period_key)`,
+      ),
+    },
     items: await count(db, sql`SELECT count(*) AS n FROM items WHERE game_id = ${f}`),
     reports: await count(db, sql`SELECT count(*) AS n FROM content_reports WHERE game_id = ${f}`),
     code: into.parseCode !== null ? "keep" : from.parseCode !== null ? "copy" : "none",
@@ -190,6 +208,21 @@ export async function applyGameMerge(
       UPDATE game_nudges p SET game_id = ${t}
       WHERE p.game_id = ${f}
         AND NOT EXISTS (SELECT 1 FROM game_nudges x WHERE x.game_id = ${t} AND x.sender_id = p.sender_id AND x.recipient_id = p.recipient_id AND x.period_key = p.period_key)`);
+    // Challenge links: one per (challenger, game, day), so a link whose
+    // challenger already has one on the main row for that day folds into it
+    // (its joins move, the row goes with the extra game); the rest move.
+    await tx.execute(sql`
+      INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at, client, platform, app_version)
+      SELECT x.id, j.user_id, j.friendship_created, j.created_at, j.client, j.platform, j.app_version
+      FROM challenge_link_joins j
+      JOIN challenge_links l ON l.id = j.link_id
+      JOIN challenge_links x ON x.game_id = ${t} AND x.challenger_id = l.challenger_id AND x.period_key = l.period_key
+      WHERE l.game_id = ${f}
+      ON CONFLICT DO NOTHING`);
+    await tx.execute(sql`
+      UPDATE challenge_links l SET game_id = ${t}
+      WHERE l.game_id = ${f}
+        AND NOT EXISTS (SELECT 1 FROM challenge_links x WHERE x.game_id = ${t} AND x.challenger_id = l.challenger_id AND x.period_key = l.period_key)`);
     await tx.execute(sql`UPDATE items SET game_id = ${t} WHERE game_id = ${f}`);
     await tx.execute(sql`UPDATE content_reports SET game_id = ${t} WHERE game_id = ${f}`);
     // Everything left on the extra row (dropped scores, its code history,

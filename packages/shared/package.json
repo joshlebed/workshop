@@ -25,7 +25,8 @@
     "./templates": "./src/templates.ts",
     "./moderation": "./src/moderation.ts",
     "./feedback": "./src/feedback.ts",
-    "./listKinds": "./src/listKinds.ts"
+    "./listKinds": "./src/listKinds.ts",
+    "./challengeLinks": "./src/challengeLinks.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",

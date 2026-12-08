@@ -42,6 +42,9 @@ const base: DailyDigest = {
   letterboxdConnected: 0,
   feedbackReceived: 0,
   feedbackUntriaged: 0,
+  challengeLinksMinted: 0,
+  challengeJoinsInstant: 0,
+  challengeJoinsRequest: 0,
 };
 
 describe("buildDailyDigestMessage", () => {
@@ -79,6 +82,18 @@ describe("buildDailyDigestMessage", () => {
     expect(quiet).not.toContain("**Activity:**");
     expect(quiet).not.toContain("**Lists:**");
     expect(quiet).not.toContain("**Feedback:**");
+    expect(quiet).not.toContain("**Challenge links:**");
+  });
+
+  it("counts challenge links minted and joins, instant vs request", () => {
+    expect(
+      buildDailyDigestMessage({
+        ...base,
+        challengeLinksMinted: 4,
+        challengeJoinsInstant: 2,
+        challengeJoinsRequest: 1,
+      }),
+    ).toContain("**Challenge links:** 4 minted · 2 joined · 1 sent a request");
   });
 
   it("says pokes and challenges apart, and how many were inbox only", () => {
@@ -146,6 +161,20 @@ describe("daily digest job", () => {
     await score(4, gameId, "2026-11-22", "2026-11-22T15:00:00Z");
     await score(6, gameId, "2026-11-24", AFTER_WINDOW);
 
+    // Challenge links: user 1 mints one in the window (already active), and an
+    // older one from user 4; one instant join and one request in the window.
+    const links = await client.query<{ id: string }>(
+      `INSERT INTO challenge_links (token, challenger_id, game_id, period_key, created_at) VALUES
+       ('digest-c1', $1, $3, '2026-11-23', $4),
+       ('digest-c2', $2, $3, '2026-11-01', '2026-11-01T12:00:00Z') RETURNING id`,
+      [id(1), id(4), gameId, IN_WINDOW],
+    );
+    await client.query(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at) VALUES
+       ($1, $3, true, $5), ($2, $4, false, $5), ($2, $3, false, $6)`,
+      [links.rows[0]?.id, links.rows[1]?.id, id(4), id(1), IN_WINDOW, AFTER_WINDOW],
+    );
+
     await client.query(`INSERT INTO user_games (user_id, game_id, added_at) VALUES ($1, $2, $3)`, [
       id(1),
       gameId,
@@ -209,6 +238,9 @@ describe("daily digest job", () => {
       letterboxdConnected: 1,
       feedbackReceived: 2,
       feedbackUntriaged: 2,
+      challengeLinksMinted: 1,
+      challengeJoinsInstant: 1,
+      challengeJoinsRequest: 1,
     });
   });
 
