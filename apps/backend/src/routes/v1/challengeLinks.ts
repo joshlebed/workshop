@@ -65,6 +65,10 @@ import { avatarVersionSql } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
 import { recordFriendMilestones } from "../../lib/milestones.js";
 import { isNudgeablePeriod } from "../../lib/nudges.js";
+import {
+  notifyChallengeLinkMinted,
+  notifyChallengeLinkOpened,
+} from "../../lib/opsNotifications.js";
 import { pokesV2Enabled } from "../../lib/pokesV2.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
@@ -130,6 +134,7 @@ challengeLinkMintRoutes.post(
       periodKey,
       reused: !created,
     });
+    if (created) await notifyChallengeLinkMinted(userId, game.title);
     const response: ChallengeLinkResponse = {
       token: link.token,
       url: challengeLinkUrl(link.token),
@@ -311,6 +316,17 @@ challengeLinkRoutes.get(
             : "stranger",
       viewerId: viewerId ?? null,
     });
+    // The preview card's own fetch (`src=card`) is a crawler, and the
+    // challenger opening their own link is not news.
+    if (resolveSource(c) === "landing" && !viewer?.isSelf) {
+      await notifyChallengeLinkOpened(
+        challenger.id,
+        game.title,
+        viewer && viewerId
+          ? { userId: viewerId, relation: viewer.isFriend ? "friend" : "stranger" }
+          : null,
+      );
+    }
 
     const response: ChallengeLinkPreview = {
       token: link.token,

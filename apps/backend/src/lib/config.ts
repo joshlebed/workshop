@@ -146,6 +146,10 @@ const configSchema = z.object({
   // Discord webhook URL for operator-facing notifications (new signups, new
   // lists). Empty in local dev — the notifier no-ops. See lib/discord.ts.
   discordNotifyWebhookUrl: z.string().optional().default(""),
+  // The two HighScore channels (lib/discordChannels.ts). Empty = that
+  // channel's messages go to the webhook above.
+  discordHighscoreAlertsWebhookUrl: z.string().optional().default(""),
+  discordHighscoreUsageWebhookUrl: z.string().optional().default(""),
   // Local overrides are checked at send time so a bad URL only fails push.
   expoPushUrl: z.string().trim().optional(),
   // S3 bucket for user-uploaded images (lib/imageStorage.ts). Set by
@@ -197,6 +201,8 @@ export function getConfig(): Config {
     spotifyClientId: process.env.SPOTIFY_CLIENT_ID,
     spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET,
     discordNotifyWebhookUrl: process.env.DISCORD_NOTIFY_WEBHOOK_URL,
+    discordHighscoreAlertsWebhookUrl: process.env.DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL,
+    discordHighscoreUsageWebhookUrl: process.env.DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL,
     expoPushUrl: process.env.EXPO_PUSH_URL,
     imageBucket: process.env.IMAGE_BUCKET,
     imageS3Endpoint: process.env.IMAGE_S3_ENDPOINT,

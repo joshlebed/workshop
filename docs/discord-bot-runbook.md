@@ -179,3 +179,25 @@ Message text is real user feedback — fine in the sandbox, never in a public Ac
 - **Rotate the Niteshift webhook secret**: on the automation page, then edit
   `niteshiftWebhookSecret` in the SSM JSON.
 - **An `@Niteshift` mention did nothing**: by design; use `/niteshift` or **Send to Niteshift**.
+
+## Channels and their webhooks
+
+Backend messages reach Discord through one webhook per channel. Which channel a message goes to
+is decided by its `kind` in `apps/backend/src/lib/discordChannels.ts`.
+
+| Channel             | For                                                               | Webhook (SSM SecureString)                            |
+| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
+| `#highscore-alerts` | Ops events that may need a code fix or an operator action         | `/workshop-prod/discord/highscore_alerts_webhook_url` |
+| `#highscore-usage`  | Social and growth events watched one by one, and the daily digest | `/workshop-prod/discord/highscore_usage_webhook_url`  |
+| `#workshop-admin`   | Anything a Workshop client did; the fallback for the other two    | `/workshop-prod/discord/notify_webhook_url`           |
+
+- **Move a ping:** change its line in the table in `discordChannels.ts`.
+- **Rotate a webhook:** channel settings → Integrations → Webhooks → New Webhook, then
+  `aws ssm put-parameter --overwrite --type SecureString --name <param> --value <url>`. The Lambda
+  reads the value from its environment, so it takes the next Terraform apply (any merge touching
+  `infra/`) or a Lambda env refresh to pick it up.
+- **HighScore TestFlight failures** post from GitHub Actions with the
+  `DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL` repository secret (same URL as the alerts parameter).
+  Without the secret they go to `#workshop-admin`.
+- **A private channel** needs the "Niteshift Bridge" role added (channel settings → Permissions)
+  before agents can read it with `node scripts/discord.mjs read --channel <name>`.

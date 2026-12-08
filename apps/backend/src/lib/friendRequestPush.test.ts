@@ -161,11 +161,9 @@ describe("sendFriendRequestPush", () => {
     getDb.mockImplementation(() => {
       throw new Error("db down");
     });
-    await expect(sendFriendRequestPush("a", "b")).resolves.toBeUndefined();
-    await expect(sendFriendAcceptedPush("a", "b")).resolves.toBeUndefined();
-    await expect(
-      sendLinkJoinedPush("a", "b", { id: "g", title: "MapTap" }),
-    ).resolves.toBeUndefined();
+    await expect(sendFriendRequestPush("a", "b")).resolves.toBe(false);
+    await expect(sendFriendAcceptedPush("a", "b")).resolves.toBe(false);
+    await expect(sendLinkJoinedPush("a", "b", { id: "g", title: "MapTap" })).resolves.toBe(false);
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
   });
 });

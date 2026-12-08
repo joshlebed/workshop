@@ -7,6 +7,7 @@
 // a second pass over play reminders, or a second digest. Every job here runs
 // again on its own schedule, so a failed run waits for the next one.
 
+import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
 
 export async function runJob<T>(job: string, run: () => Promise<T>): Promise<T | { failed: true }> {
@@ -15,5 +16,8 @@ export async function runJob<T>(job: string, run: () => Promise<T>): Promise<T |
   } catch (error) {
     logger.error("job failed", { job, error });
     return { failed: true };
+  } finally {
+    // Watched failures the job logged and swallowed (lib/logAlerts.ts).
+    await flushLogAlerts();
   }
 }

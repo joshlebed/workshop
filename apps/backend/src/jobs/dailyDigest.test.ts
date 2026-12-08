@@ -256,6 +256,35 @@ describe("daily digest job", () => {
     expect(digest.windowEnd.toISOString()).toBe("2026-11-02T05:00:00.000Z");
   });
 
+  it("adds the counts read from the log, and says when it could not be read", async () => {
+    const notify = vi.fn(async (_content: string) => true);
+    await runDailyDigestJob({
+      now: NOW,
+      db,
+      notify,
+      logCounts: async () => ({
+        failures: [
+          { label: "openai call failed", count: 9 },
+          { label: "score_input_rejected", count: 2 },
+        ],
+        refused: [{ label: "rate limited (429)", count: 1 }],
+      }),
+    });
+    const message = notify.mock.calls[0]?.[0] ?? "";
+    expect(message).toContain("**Failures logged:** 9 openai call failed · 2 score input rejected");
+    expect(message).toContain("**Refused requests:** 1 rate limited (429)");
+
+    await runDailyDigestJob({
+      now: NOW,
+      db,
+      notify,
+      logCounts: async () => {
+        throw new Error("no access");
+      },
+    });
+    expect(notify.mock.calls[1]?.[0]).toContain("**Log counts:** unavailable");
+  });
+
   it("sends one message and reports whether Discord took it", async () => {
     const notify = vi.fn(async (_content: string) => false);
     expect(await runDailyDigestJob({ now: NOW, db, notify })).toEqual({ delivered: false });

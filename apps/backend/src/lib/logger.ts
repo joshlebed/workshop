@@ -27,7 +27,24 @@ function serialize(level: Level, msg: string, fields?: Record<string, unknown>) 
   return JSON.stringify(entry);
 }
 
+export type LogObserver = (level: Level, msg: string, fields?: Record<string, unknown>) => void;
+
+// One listener for warnings and errors (lib/logAlerts.ts). A setter, not an
+// import, because that module logs too.
+let observer: LogObserver | null = null;
+
+export function setLogObserver(next: LogObserver | null): void {
+  observer = next;
+}
+
 function emit(level: Level, msg: string, fields?: Record<string, unknown>) {
+  if (observer && (level === "warn" || level === "error")) {
+    try {
+      observer(level, msg, fields);
+    } catch {
+      // Watching the log must never stop a line being written.
+    }
+  }
   if (!shouldLog(level)) return;
   const line = serialize(level, msg, fields);
   if (level === "error") console.error(line);
