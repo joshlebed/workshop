@@ -4,6 +4,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { sendFriendRequest } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
+import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -13,9 +14,12 @@ import { fetchGameShareLink } from "../api/games";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../hooks/useOpenProfile";
-import { PENDING_GAME_SHARE_TOKEN_KEY } from "../lib/inviteStash";
+import { oldLinkAddOutcome, oldLinkCopy, oldLinksSendRequests } from "../lib/challengeLanding";
+import { OTHER_LINK_STASH_KEYS, PENDING_GAME_SHARE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
+import { LinkMessage } from "./challengeLink/parts";
 import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
+import { RequestLanding } from "./friendAccept/RequestLanding";
 
 /**
  * Deep-link landing for a play link (`/g/:token`, the Games-tab copy-scores
@@ -30,6 +34,10 @@ import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPic
  * The sign-in round-trip mirrors the friend accept flow: stash the token so a
  * signed-out recipient who signs in mid-flow lands back here (AuthGate consults
  * the stash in its post-sign-in bounce, and lets `/g/*` mount signed-out).
+ *
+ * Once `POKES_V2_PUBLIC` is on (docs/highscore-pokes-v2.md → "Links already
+ * sent"), the non-friend card is the sender's request landing instead and Add
+ * only sends a friend request: "Request sent", no friends or games step.
  *
  * In a third-party browser, pause web resolution while OpenInAppCard attempts
  * an iOS handoff. Browsers that block it still offer a real link and web fallback.
@@ -46,6 +54,9 @@ export default function GameShareLanding() {
     userId: string;
     displayName: string | null;
   } | null>(null);
+  // After the switch: what Add did (a request, or a friendship that formed
+  // because they had already asked).
+  const [result, setResult] = useState<"requested" | "friends" | null>(null);
 
   // Let the handoff card run before resolving or redirecting through sign-in.
   const { showAppPrompt, continueOnWeb } = useInAppBrowserPrompt(
@@ -57,6 +68,8 @@ export default function GameShareLanding() {
   useEffect(() => {
     if (!linkToken) return;
     setItem(PENDING_GAME_SHARE_TOKEN_KEY, linkToken).catch(() => {});
+    // The link opened last wins over a challenge link opened before it.
+    for (const key of OTHER_LINK_STASH_KEYS.oldLink) removeItem(key).catch(() => {});
   }, [linkToken]);
 
   // Signed-out → send through sign-in. AuthGate bounces back here once signed in.
@@ -104,11 +117,18 @@ export default function GameShareLanding() {
         queryClient.invalidateQueries({ queryKey: queryKeys.friends.all }),
         queryClient.invalidateQueries({ queryKey: ["games"] }),
       ]);
-      // `accepted` is the vouched path. `pending` can only happen if the
-      // token stopped resolving between the preview and the tap — then the
-      // request is real but not yet a friendship; say so instead of faking it.
-      if (data.status === "accepted" && data.friend) {
+      // Before the switch `accepted` is the vouched path, and `pending` can
+      // only happen if the token stopped resolving between the preview and
+      // the tap — then the request is real but not yet a friendship; say so
+      // instead of faking it. After the switch Add is a request.
+      const outcome = oldLinkAddOutcome(POKES_V2_PUBLIC, {
+        status: data.status,
+        hasFriend: !!data.friend,
+      });
+      if (outcome === "picker" && data.friend) {
         setAcceptedFriend({ userId: data.friend.userId, displayName: data.friend.displayName });
+      } else if (outcome === "requested" || outcome === "friends") {
+        setResult(outcome);
       } else {
         setError("Request sent — you'll see each other's scores once they accept.");
       }
@@ -180,6 +200,19 @@ export default function GameShareLanding() {
     );
   }
 
+  if (result) {
+    const copy = oldLinkCopy(resolveQuery.data?.user.displayName ?? null)[result];
+    return (
+      <LinkMessage
+        title={copy.title}
+        body={copy.body}
+        actionLabel="Go home"
+        onAction={() => router.replace(routes.root as Href)}
+        testID={`game-share-${result}`}
+      />
+    );
+  }
+
   // Friends now — pick which of the sharer's games to add (skippable).
   if (acceptedFriend) {
     return (
@@ -195,6 +228,19 @@ export default function GameShareLanding() {
   if (resolved && !resolved.viewer?.isSelf && !resolved.viewer?.isFriend) {
     const sharer = resolved.user;
     const sharerName = sharer.displayName?.trim() || "Someone";
+    if (oldLinksSendRequests(POKES_V2_PUBLIC)) {
+      return (
+        <RequestLanding
+          person={sharer}
+          title={`${sharerName} wants to compare scores`}
+          profileToken={linkToken}
+          onAdd={() => acceptMutation.mutate()}
+          adding={acceptMutation.isPending}
+          onDecline={() => router.replace(routes.root as Href)}
+          testIDPrefix="game-share-accept"
+        />
+      );
+    }
     return (
       <Centered testID="game-share-accept">
         <Card style={styles.card} elevated>

@@ -92,6 +92,8 @@ export async function clearSignupLanding(): Promise<void> {
 export interface PendingLinkKeys {
   friendInvite?: string;
   gameShare?: string;
+  /** Pending challenge link (`/c/:token`, HighScore pokes v2). */
+  challengeLink?: string;
   listInvite?: string;
 }
 
@@ -103,15 +105,18 @@ async function read(key: string | undefined): Promise<string | undefined> {
 
 /** Build the sign-in body's `acquisition`. Always an object (empty = nothing known). */
 export async function collectSignupAcquisition(keys: PendingLinkKeys): Promise<SignupAcquisition> {
-  const [friendInviteToken, gameShareToken, listInviteToken, landingRaw] = await Promise.all([
-    read(keys.friendInvite),
-    read(keys.gameShare),
-    read(keys.listInvite),
-    getItem(SIGNUP_LANDING_KEY).catch(() => null),
-  ]);
+  const [friendInviteToken, gameShareToken, challengeLinkToken, listInviteToken, landingRaw] =
+    await Promise.all([
+      read(keys.friendInvite),
+      read(keys.gameShare),
+      read(keys.challengeLink),
+      read(keys.listInvite),
+      getItem(SIGNUP_LANDING_KEY).catch(() => null),
+    ]);
   const acquisition: SignupAcquisition = { ...parseLanding(landingRaw) };
   if (friendInviteToken) acquisition.friendInviteToken = friendInviteToken;
   if (gameShareToken) acquisition.gameShareToken = gameShareToken;
+  if (challengeLinkToken) acquisition.challengeLinkToken = challengeLinkToken;
   if (listInviteToken) acquisition.listInviteToken = listInviteToken;
   return acquisition;
 }

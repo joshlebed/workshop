@@ -68,6 +68,28 @@ requested, which is the only form that reports `friendGameCount`), one-tap add /
 hand off to home. A play-link recipient never lands on a pending request anymore; the profile route keeps
 its `?via=` vouch for the avatar tap and also passes `via` on its Add button.
 
+**Challenge links (`/c/:token`, `src/games/screens/challengeLink/`) are not gated by the
+viewer.** Rules are pure in `src/games/lib/challengeLanding.ts` (which landing, the day, the
+Add label by `instant` / `requestPending`, old-link outcomes) and `inviteStash.ts`
+(`pendingLinkRoute`). No account: a public preview (picture, name, game, "{score} to beat") with
+one "Sign in to play" button; the token is stashed and `/sign-in` shows `SignInChallengeLine`
+("{name} challenged you to {game}", "See the challenge"). The challenger or a friend goes
+straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the challenger; the
+link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
+non-friend gets Add / Go to {game} / View profile (`via` = the token); past the link's limits
+the button says "Send friend request" and the note says so before the tap. Add that formed the
+friendship → `FriendsOfFriendStep` (the friend's friends, Request each; skipped when empty or
+failed) → the game. AuthGate lets `/c/*` mount signed out; its resolver adds `?new=1` for an
+account made within the hour, which is the landing's new-account form (Add, quiet Not now). Each
+landing clears the other link stashes when it stashes its own (the link opened last wins);
+precedence otherwise is friend invite > challenge > play link, as in signup attribution
+(`acquisition.challengeLinkToken`). **Old links flip on `POKES_V2_PUBLIC` itself, never the
+viewer** (`oldLinksSendRequests`): from then on `/g/` and `/friends/accept/` render
+`friendAccept/RequestLanding.tsx` and Add only sends a request ("Request sent", no friends or
+games step); until then they are exactly the flow above. Verify with synthetic accounts: the
+sim build's dev auto-sign-in is the operator's real account, and `/sign-in` crashes natively in
+the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) is passed.
+
 HighScore has no Workshop-style `/share` chooser — there is nothing to choose between, so
 `_layout.tsx` sends the iOS share intent straight to `/share/pick-game` and `app/share/index.tsx`
 renders the same `PickGame` screen. Every share affordance Workshop puts on its chooser has to live

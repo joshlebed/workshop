@@ -61,6 +61,13 @@ describe("collectSignupAcquisition", () => {
     });
   });
 
+  it("sends a pending challenge link", async () => {
+    store.set("c", " chal123 ");
+    expect(await collectSignupAcquisition({ friendInvite: "f", challengeLink: "c" })).toEqual({
+      challengeLinkToken: "chal123",
+    });
+  });
+
   it("ignores a corrupt landing stash", async () => {
     store.set("workshop.signup-landing", "{not json");
     expect(await collectSignupAcquisition({})).toEqual({});
