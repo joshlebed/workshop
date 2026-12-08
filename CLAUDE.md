@@ -476,6 +476,15 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
   last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
   HighScore home. Migration 0071 added its tables and columns ahead of the code that uses them.
+  **Two versions of four screens live side by side until the switch** (slice 04): for a v2
+  viewer the home header's right cluster is `HomeHeaderActions` (avatar with the friend-request
+  badge, inbox with `GamesResponse.inboxUnread`, calendar; no copy button, no friends icon),
+  `/inbox` is `src/games/screens/Inbox.tsx`, `/profile` is `src/screens/YouPage.tsx` (requests
+  with Accept/Decline at the top, the friend count as the way into `/friends`) and `/friends`
+  drops the invite card and the requests section. Everyone else gets `HomeAccountButtons` + copy,
+  `EditProfile.tsx` and the old Friends screen; `app/profile.tsx` and `GamesHome` choose with
+  `usePokesV2()`. The You page reuses `EditProfile.tsx`'s exported rows (admin, blocked users,
+  delete account), so delete the old page by moving those, not copying them.
 
 - **Nudges (shown to players as a "poke" or a "challenge"; code, table and route keep `nudge`):
   one rule set per sender, both in `apps/backend/src/lib/nudges.ts`, until `POKES_V2_PUBLIC`

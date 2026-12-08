@@ -183,7 +183,8 @@ over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) on
 ## Account deletion
 
 The App Store Review Guideline 5.1.1(v) control lives in the **Danger zone** at the bottom of
-`src/screens/EditProfile.tsx` (profile menu → Edit profile). Rules live in
+the You page (`/profile`): `DeleteAccountSection` in `src/screens/EditProfile.tsx`, which the
+pokes v2 You page (`src/screens/YouPage.tsx`) renders too. Rules live in
 `src/lib/accountDeletion.ts`, not the component, so they're testable without a renderer: the
 two-tap `nextDeletionStep` machine, the impersonation/signed-out guard, the consequences copy,
 and `runAccountDeletion` — which clears stored credentials **only** after the server confirms.
@@ -192,6 +193,20 @@ success for a request that didn't happen. The copy names the shared Workshop.dev
 loud because deleting here really does delete there (one `users` row, see
 `apps/backend/src/lib/accountDeletion.ts`). `src/lib/legal.ts` describes this flow and is pinned
 by `legal.test.ts` — if the behavior changes, that copy changes in the same PR.
+
+## Pokes v2 header, inbox, You page (until `POKES_V2_PUBLIC` flips)
+
+Gated by `usePokesV2()` (`src/lib/pokesV2.ts`); everyone else sees the old screens unchanged.
+Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
+with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
+`/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
+`src/games/lib/inbox.ts`. It snapshots `openedAt` from the first read made for this visit
+(`isFetchedAfterMount`, never a cached one), then `POST /v1/inbox/opened` and writes
+`inboxUnread: 0` into every cached games list so the badge clears without a refetch; rows newer
+than the snapshot sit under "New". A row with Remove keeps Remove _beside_ its button (a button
+in a button is invalid HTML on web). The You page is `src/screens/YouPage.tsx`; its settings rows
+are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` hides
+the invite card and requests for v2 viewers.
 
 ## Supported OTA runtimes
 

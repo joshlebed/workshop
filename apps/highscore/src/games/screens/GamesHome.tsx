@@ -38,7 +38,9 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
+import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
+import { usePokesV2 } from "../../lib/pokesV2";
 import {
   Button,
   EmptyState,
@@ -108,6 +110,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const insets = useSafeAreaInsets();
 
   const { today: todayKey, viewDate, setViewDate } = useViewDay();
+  // Pokes v2 header (avatar, inbox, calendar); everyone else keeps today's.
+  const pokesV2 = usePokesV2();
   const gamesKey = queryKeys.games.mine(todayKey);
 
   // The header day picker re-dates every card's standings. The home play→paste loop
@@ -505,33 +509,48 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       <HomeHeader
         left={headerLeft}
         // calendar + copy + friends at 28 each, the avatar at 32
-        rightMinWidth={(isEmpty ? 2 : 3) * homeHeaderIcon.minWidth + 32}
+        rightMinWidth={
+          pokesV2
+            ? homeHeaderActionsMinWidth(!isEmpty)
+            : (isEmpty ? 2 : 3) * homeHeaderIcon.minWidth + 32
+        }
         right={
-          <>
-            {isEmpty ? null : (
-              <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Copy today's scores to clipboard"
-              onPress={onCopyScores}
-              disabled={copyingScores}
-              testID="games-copy-scores"
-              hitSlop={8}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                styles.headerIconBtn,
-                (pressed || hovered) && styles.headerIconBtnHover,
-                copyingScores && styles.headerIconBtnDisabled,
-              ]}
-            >
-              {copyingScores ? (
-                <ActivityIndicator size="small" color={tokens.text.primary} />
-              ) : (
-                <PixelIcon name="copy" size={24} color={tokens.text.secondary} />
+          pokesV2 ? (
+            <HomeHeaderActions
+              inboxUnread={gamesQuery.data?.inboxUnread}
+              calendar={
+                isEmpty ? null : (
+                  <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
+                )
+              }
+            />
+          ) : (
+            <>
+              {isEmpty ? null : (
+                <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
               )}
-            </Pressable>
-            {headerTrailing}
-          </>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copy today's scores to clipboard"
+                onPress={onCopyScores}
+                disabled={copyingScores}
+                testID="games-copy-scores"
+                hitSlop={8}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                  styles.headerIconBtn,
+                  (pressed || hovered) && styles.headerIconBtnHover,
+                  copyingScores && styles.headerIconBtnDisabled,
+                ]}
+              >
+                {copyingScores ? (
+                  <ActivityIndicator size="small" color={tokens.text.primary} />
+                ) : (
+                  <PixelIcon name="copy" size={24} color={tokens.text.secondary} />
+                )}
+              </Pressable>
+              {headerTrailing}
+            </>
+          )
         }
       />
 
