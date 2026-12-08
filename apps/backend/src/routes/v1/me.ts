@@ -53,15 +53,28 @@ const registerPushTokenSchema = z.object({
 
 const deletePushTokenSchema = z.object({ expoPushToken: expoPushTokenSchema });
 
-const updateNotificationPrefsSchema = z
+const reminderPrefsSchema = z
   .object({
     playReminderEnabled: z.boolean(),
     playReminderHour: z.number().int().min(0).max(23).nullable(),
+    pokesEnabled: z.boolean().optional(),
   })
   .refine((prefs) => !prefs.playReminderEnabled || prefs.playReminderHour !== null, {
     message: "play reminder hour required when enabled",
     path: ["playReminderHour"],
   });
+
+/** The reminder pair (today's body, old clients) or `pokesEnabled` alone. */
+const updateNotificationPrefsSchema = z.union([
+  reminderPrefsSchema,
+  z.object({ pokesEnabled: z.boolean() }).strict(),
+]);
+
+const prefsColumns = {
+  playReminderEnabled: notificationPrefs.playReminderEnabled,
+  playReminderHour: notificationPrefs.playReminderHour,
+  pokesEnabled: notificationPrefs.pokesEnabled,
+};
 
 export const meRoutes = new Hono();
 
@@ -138,10 +151,7 @@ meRoutes.get("/notification-prefs", async (c) => {
   const db = getDb();
   const [[prefs], timezone] = await Promise.all([
     db
-      .select({
-        playReminderEnabled: notificationPrefs.playReminderEnabled,
-        playReminderHour: notificationPrefs.playReminderHour,
-      })
+      .select(prefsColumns)
       .from(notificationPrefs)
       .where(eq(notificationPrefs.userId, userId))
       .limit(1),
@@ -151,6 +161,7 @@ meRoutes.get("/notification-prefs", async (c) => {
   const response: NotificationPrefsResponse = {
     playReminderEnabled: prefs?.playReminderEnabled ?? false,
     playReminderHour: prefs?.playReminderHour ?? null,
+    pokesEnabled: prefs?.pokesEnabled ?? true,
     suggestedHour,
   };
   return ok(c, response);
@@ -159,7 +170,16 @@ meRoutes.get("/notification-prefs", async (c) => {
 meRoutes.put("/notification-prefs", async (c) => {
   const parsed = await parseJsonBody(c, updateNotificationPrefsSchema);
   if (!parsed.ok) return parsed.response;
-  const request: UpdateNotificationPrefsRequest = parsed.data;
+  const body = parsed.data;
+  // Absent = unchanged: only the fields the body carries are written.
+  const request: UpdateNotificationPrefsRequest =
+    "playReminderEnabled" in body
+      ? {
+          playReminderEnabled: body.playReminderEnabled,
+          playReminderHour: body.playReminderHour,
+          ...(body.pokesEnabled === undefined ? {} : { pokesEnabled: body.pokesEnabled }),
+        }
+      : { pokesEnabled: body.pokesEnabled };
   const userId = c.get("userId");
   const db = getDb();
   const [prefs] = await db
@@ -169,13 +189,14 @@ meRoutes.put("/notification-prefs", async (c) => {
       target: notificationPrefs.userId,
       set: request,
     })
-    .returning({
-      playReminderEnabled: notificationPrefs.playReminderEnabled,
-      playReminderHour: notificationPrefs.playReminderHour,
-    });
+    .returning(prefsColumns);
   if (!prefs) return err(c, "NOT_FOUND", "user not found");
-  await refreshReminderSlotsQuietly(db);
-  if (prefs.playReminderEnabled) await recordMilestones(userId, ["reminders_enabled"], db);
+  // Only the reminder fields change who is due a reminder.
+  const remindersChanged = "playReminderEnabled" in request;
+  if (remindersChanged) await refreshReminderSlotsQuietly(db);
+  if (remindersChanged && prefs.playReminderEnabled) {
+    await recordMilestones(userId, ["reminders_enabled"], db);
+  }
 
   const response: UpdateNotificationPrefsResponse = prefs;
   return ok(c, response);

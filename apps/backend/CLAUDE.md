@@ -779,8 +779,22 @@ is intentionally skipped in v1. Delivery (chunking, ticket parsing, pruning) liv
 `lib/expoPush.ts` (`sendExpoPushMessages`), shared with the operator push route
 (`POST /v1/admin/push/send`, `lib/adminPush.ts`) and the recipient push on a fresh directed
 friend request (`lib/friendRequestPush.ts`: best-effort, 3s fetch cap, never fails the route,
-`data: { kind: "friend_request", userId }`) and the nudge push (`lib/nudges.ts`, same best-effort
-shape, `data: { kind: "nudge", userId, gameId, url }` where `url` opens the board).
+`data: { kind: "friend_request", userId }`) and the nudge push (`lib/nudges.ts`,
+`data: { kind: "nudge" | "challenge", userId, gameId, periodKey, url }` where `url` opens the
+board). Every push carries a `data.kind` so the client can clear delivered ones by kind (the play
+reminder's is `reminder`).
+
+## Nudges: two rule sets until `POKES_V2_PUBLIC`
+
+`lib/nudges.ts` reads the sender once (`senderRules`: admin, `pokesV2Enabled`, limit) and runs the
+v1 or v2 rules (root CLAUDE.md "Nudges" has both). The difference that matters here: a v1 row is
+inserted `pushed = true` and **deleted** if Expo refuses (refund); a v2 row is inserted
+`pushed = false`, **never deleted** after the limit re-check, and flipped to `true` only when Expo
+takes the push. Both re-count after the insert and take back the row that lost a race past the
+limit. Tests: `routes/v1/nudges.test.ts` (v1; the admin there is a v2 sender) and
+`routes/v1/pokesV2.test.ts` (mocks `lib/pokesV2.js` so a non-admin is v2 — never flip
+`POKES_V2_PUBLIC` in a test). `admin:merge-games` moves `game_nudges` rows with an in-place
+`UPDATE`, so `kind` and `pushed` survive it.
 A sandbox DB can contain production device tokens. With `STAGE=local`, the sender strips device
 tokens and posts copy plus recipient ID to the loopback recorder. Only HTTP on `127.0.0.1` is
 allowed and redirects fail. Niteshift starts the recorder without a preview port. See

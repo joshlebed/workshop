@@ -6,8 +6,10 @@
 import { isOfficiallyListed } from "@workshop/shared/gameRegistry";
 import type {
   AddGameResponse,
+  ChallengeCandidatesResponse,
   DiscoveryGame,
   GameCatalogResponse,
+  GameDetailResponse,
   GameDiscoveryResponse,
   GameLeaderboardResponse,
   GameNudgeRefusal,
@@ -43,6 +45,7 @@ import {
 } from "../../db/schema.js";
 import { isAdminUser } from "../../lib/admin.js";
 import { blockedIdsFor } from "../../lib/blocks.js";
+import { loadChallengeCandidates } from "../../lib/challengeCandidates.js";
 import { getConfig } from "../../lib/config.js";
 import {
   containsObjectionableContent,
@@ -79,9 +82,18 @@ import {
   reactionKey,
   visibleUserIds,
 } from "../../lib/gameStandings.js";
+import { avatarVersionSql } from "../../lib/images.js";
+import { countInboxUnread } from "../../lib/inbox.js";
 import { recordScoreMilestones } from "../../lib/milestones.js";
-import { isNudgeablePeriod, loadNudgeState, sendGameNudge } from "../../lib/nudges.js";
+import {
+  isNudgeablePeriod,
+  loadHomeNudges,
+  loadNudgeAllowance,
+  loadNudgeState,
+  sendGameNudge,
+} from "../../lib/nudges.js";
 import { notifyScoreSpecTaught } from "../../lib/opsNotifications.js";
+import { pokesV2Enabled } from "../../lib/pokesV2.js";
 import { rankEntries } from "../../lib/ranking.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
@@ -134,6 +146,8 @@ const reactionEmojiSchema = z.object({
 });
 
 const uuidSchema = z.string().uuid();
+
+const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 function toScoreShape(row: {
   gameId: string;
@@ -202,9 +216,10 @@ gameRoutes.get("/", async (c) => {
     );
 
   const gameIds = rows.map((r) => r.game.id);
-  const [standingsByGame, streaksByGame] = await Promise.all([
+  const [standingsByGame, streaksByGame, pokes] = await Promise.all([
     loadStandingsByGame(userId, gameIds, periodKey),
     loadViewerStreaksByGame(userId, gameIds, periodKey),
+    loadHomePokes(userId, periodKey),
   ]);
 
   const teachOn = teachModeFor(userId) === "on";
@@ -225,6 +240,7 @@ gameRoutes.get("/", async (c) => {
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
       standings,
+      ...(pokes?.nudges ? { nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [] } : {}),
     };
   });
 
@@ -237,8 +253,29 @@ gameRoutes.get("/", async (c) => {
       teach: teachOn,
     },
   };
+  if (pokes?.nudges) response.nudges = pokes.nudges.allowance;
+  if (pokes) response.inboxUnread = pokes.inboxUnread;
   return ok(c, response);
 });
+
+/**
+ * Pokes v2 state for the Games home (null when v2 is off for the viewer): the
+ * inbox badge, and on a current day the allowance plus who was nudged in each
+ * game. A few aggregate reads for the whole day, never one per game.
+ */
+async function loadHomePokes(userId: string, periodKey: string) {
+  const [viewer] = await getDb()
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!viewer || !pokesV2Enabled(viewer)) return null;
+  const [nudges, inboxUnread] = await Promise.all([
+    isNudgeablePeriod(periodKey) ? loadHomeNudges(viewer, periodKey) : null,
+    countInboxUnread(userId),
+  ]);
+  return { nudges, inboxUnread };
+}
 
 /**
  * GET /v1/games/discovery (G2a) — games my friends play, each with which
@@ -899,7 +936,16 @@ gameRoutes.post("/:id/nudges", async (c) => {
   if (recipientId === userId) return err(c, "VALIDATION", "you can't poke yourself");
   if (!isNudgeablePeriod(periodKey)) return err(c, "VALIDATION", "pokes are for today only");
 
-  const [game] = await getDb().select().from(games).where(eq(games.id, gameId.data)).limit(1);
+  const [game] = await getDb()
+    .select({
+      id: games.id,
+      title: games.title,
+      scoreUnit: games.scoreUnit,
+      gameKey: games.gameKey,
+    })
+    .from(games)
+    .where(eq(games.id, gameId.data))
+    .limit(1);
   if (!game) return err(c, "NOT_FOUND", "game not found");
 
   const result = await sendGameNudge(userId, recipientId, game, periodKey);
@@ -918,8 +964,48 @@ gameRoutes.post("/:id/nudges", async (c) => {
   }
   const response: SendGameNudgeResponse = {
     nudges: await loadNudgeState(userId, game.id, periodKey, [recipientId]),
+    kind: result.kind,
+    pushed: result.pushed,
   };
   return ok(c, response, 201);
+});
+
+/**
+ * GET /v1/games/:id/challenge-candidates?periodKey= — who the challenge menu
+ * lists (`lib/challengeCandidates.ts`) and the viewer's allowance for the day.
+ * Not gated: the list is the viewer's own friends, and sending is gated.
+ */
+gameRoutes.get("/:id/challenge-candidates", async (c) => {
+  const userId = c.get("userId");
+  const gameId = uuidSchema.safeParse(c.req.param("id"));
+  if (!gameId.success) return err(c, "NOT_FOUND", "game not found");
+  const periodRaw = c.req.query("periodKey");
+  let periodKey = todayPeriodKey();
+  if (periodRaw !== undefined) {
+    // A calendar day: the 30-day counts do date arithmetic on it.
+    const parsed = dayKeySchema.safeParse(periodRaw);
+    if (!parsed.success) return err(c, "VALIDATION", "invalid periodKey");
+    periodKey = parsed.data;
+  }
+
+  const [game] = await getDb()
+    .select({ id: games.id })
+    .from(games)
+    .where(eq(games.id, gameId.data))
+    .limit(1);
+  if (!game) return err(c, "NOT_FOUND", "game not found");
+
+  const [sections, allowance] = await Promise.all([
+    loadChallengeCandidates(userId, game.id, periodKey),
+    loadNudgeAllowance(userId, periodKey),
+  ]);
+  const response: ChallengeCandidatesResponse = {
+    gameId: game.id,
+    periodKey,
+    ...sections,
+    allowance,
+  };
+  return ok(c, response);
 });
 
 /** Viewer-relative reaction summary for one score (drives the PUT/DELETE echo). */
@@ -1195,3 +1281,51 @@ gameRoutes.put(
 
 // Teach v2: previews, picks, parser teaching, direction (see gameTeach.ts).
 registerGameTeachRoutes(gameRoutes);
+
+/**
+ * GET /v1/games/:id — one game whether or not it is in My Games (pokes v2's
+ * game detail for a game you do not have): the game, `inLibrary`, and the
+ * viewer's friends who have it (blocks excluded). Not gated by the viewer: a
+ * challenge link must open for anyone. Registered last so every literal
+ * one-segment GET (`/discovery`, `/catalog`, `/recognizers`) wins first.
+ */
+gameRoutes.get("/:id", async (c) => {
+  const userId = c.get("userId");
+  const gameId = uuidSchema.safeParse(c.req.param("id"));
+  if (!gameId.success) return err(c, "NOT_FOUND", "game not found");
+
+  const db = getDb();
+  const [row] = await db
+    .select({ game: gameShapeColumns })
+    .from(games)
+    .where(eq(games.id, gameId.data))
+    .limit(1);
+  if (!row) return err(c, "NOT_FOUND", "game not found");
+
+  const [friendIds, blocked] = await Promise.all([friendsOf(userId), blockedIdsFor(userId)]);
+  const visibleFriends = friendIds.filter((id) => !blocked.has(id));
+  const holders = await db
+    .select({
+      userId: userGames.userId,
+      displayName: users.displayName,
+      avatarVersion: avatarVersionSql,
+    })
+    .from(userGames)
+    .innerJoin(users, eq(users.id, userGames.userId))
+    .where(
+      and(
+        eq(userGames.gameId, row.game.id),
+        inArray(userGames.userId, [userId, ...visibleFriends]),
+      ),
+    )
+    .orderBy(sql`lower(${users.displayName}) ASC NULLS LAST`, asc(users.id));
+
+  const response: GameDetailResponse = {
+    game: toGameShape(row.game),
+    inLibrary: holders.some((h) => h.userId === userId),
+    friendsWithGame: holders
+      .filter((h) => h.userId !== userId)
+      .map((h) => ({ id: h.userId, displayName: h.displayName, avatarVersion: h.avatarVersion })),
+  };
+  return ok(c, response);
+});

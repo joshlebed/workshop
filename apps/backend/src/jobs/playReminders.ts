@@ -187,7 +187,7 @@ export async function runPlayReminderJob(
       to: candidate.expoPushToken,
       title: "Time to play",
       body: "Your daily games are waiting",
-      data: { url: "highscore:///" },
+      data: { kind: "reminder", url: "highscore:///" },
     })),
     {
       category: "play_reminder",

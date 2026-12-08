@@ -31,6 +31,9 @@ const base: DailyDigest = {
   scores: 142,
   gamesAdded: 12,
   friendships: 3,
+  pokes: 0,
+  challenges: 0,
+  nudgesInboxOnly: 0,
   firstScores: 2,
   firstFriends: 1,
   listsCreated: 1,
@@ -76,6 +79,13 @@ describe("buildDailyDigestMessage", () => {
     expect(quiet).not.toContain("**Activity:**");
     expect(quiet).not.toContain("**Lists:**");
     expect(quiet).not.toContain("**Feedback:**");
+  });
+
+  it("says pokes and challenges apart, and how many were inbox only", () => {
+    expect(
+      buildDailyDigestMessage({ ...base, pokes: 4, challenges: 1, nudgesInboxOnly: 2 }),
+    ).toContain("**Pokes:** 4 pokes · 1 challenge · 2 inbox only (no push)");
+    expect(buildDailyDigestMessage(base)).not.toContain("**Pokes:**");
   });
 
   it("counts feedback received and still waiting, and never quotes it", () => {
@@ -145,6 +155,14 @@ describe("daily digest job", () => {
       `INSERT INTO friendships (user_low, user_high, created_at) VALUES ($1, $2, $3)`,
       [id(1), id(4), IN_WINDOW],
     );
+    // A pushed poke and an inbox-only challenge in the window; a poke after it.
+    await client.query(
+      `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, pushed, created_at) VALUES
+       ($1, $2, $3, '2026-11-23', 'poke', true, $4),
+       ($2, $1, $3, '2026-11-23', 'challenge', false, $4),
+       ($1, $2, $3, '2026-11-24', 'poke', true, $5)`,
+      [id(1), id(4), gameId, IN_WINDOW, AFTER_WINDOW],
+    );
     const list = await client.query<{ id: string }>(
       `INSERT INTO lists (owner_id, name, emoji, color, share_slug, created_at, archived_at)
        VALUES ($1, 'L', '📋', 'blue', 'digest-test', $2, $2) RETURNING id`,
@@ -180,6 +198,9 @@ describe("daily digest job", () => {
       scores: 2,
       gamesAdded: 1,
       friendships: 1,
+      pokes: 1,
+      challenges: 1,
+      nudgesInboxOnly: 1,
       firstScores: 1, // user 1; user 4's first score was the day before
       firstFriends: 1,
       listsCreated: 1,

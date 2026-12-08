@@ -477,31 +477,44 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
   HighScore home. Migration 0071 added its tables and columns ahead of the code that uses them.
 
-- **Nudges (shown to players as a "poke"; code, table and route keep `nudge`): one rule set, in
-  `apps/backend/src/lib/nudges.ts`.** The point is to pull early players back to see the board
-  once later players have posted. After posting a score a player can poke a friend who has also
-  played that game that day (`POST /v1/games/:id/nudges`, `{ userId, periodKey }`); the friend
-  gets a push ("<name> poked you in <game>") whose `data.url` opens the board. Rules: friends
-  only (a non-friend or a block 404s), both have a score for that game and day, **both have a
-  `push_tokens` row** (the sender too: 409 `sender_unreachable`; the friend: 409 `unreachable`),
-  once per friend per game per day (the `game_nudges` primary key), and `NUDGE_DAILY_LIMIT` (5,
-  `@workshop/shared/games`) per sender per `period_key` — admins (`isAdminUser`) are unlimited.
-  Only a current day can be poked (`isNudgeablePeriod`: UTC today ±1, because period keys are
-  the client's local date). If Expo does not accept the push the row is deleted and the request
-  fails (500 `push_failed`), so a poke is never recorded or spent without being sent. The client
-  never decides any of this: `GET /v1/games/:id/leaderboard` carries an optional `nudges` block
-  (`limit`, `remaining`, `nudgedUserIds`, `reachableUserIds`, `canSend`), present only when the
-  viewer has played, and `GameBoard` renders from it via `src/games/lib/nudges.ts`: a bare
-  right-pointing hand with a cuff (the `poke` glyph: ours, the old Facebook poke's silhouette as
-  an outline in the set's style) on the row of every friend on the board; the footer line is
-  the only label. A tap checks, in order: the viewer's own device (`canSend: false` runs
-  `ensurePushRegistered` — the OS permission dialog, then the token post — and goes on only if
-  that comes back `ready`), then the friend's ("<name> doesn't have push notifications…", so
-  the viewer can tell them to turn notifications on), then the allowance. With none left the hands stay too; a tap toasts "You're out of pokes for
-  today" client-side (the server still 429s). "Has a `push_tokens` row" is the only signal there
-  is: a user who later switches notifications off in iOS Settings keeps their row and silently
-  receives nothing. Like every push path it goes through `sendExpoPushMessages`, which keeps
-  local-stage delivery on loopback and omits device tokens. `game_nudges` is in `actionRows`.
+- **Nudges (shown to players as a "poke" or a "challenge"; code, table and route keep `nudge`):
+  one rule set per sender, both in `apps/backend/src/lib/nudges.ts`, until `POKES_V2_PUBLIC`
+  flips.** `POST /v1/games/:id/nudges` (`{ userId, periodKey }`) for every sender: friends only (a
+  non-friend or a block 404s), the sender posted that game that day and has a `push_tokens` row
+  (409 `not_played` / `sender_unreachable`), once per friend per game per day (the `game_nudges`
+  primary key), a current day only (`isNudgeablePeriod`: UTC today ±1), admins unlimited. **v1**
+  (senders `pokesV2Enabled` is false for): pokes only, the friend must have played
+  (`friend_not_played`) and have a device (`unreachable`), `NUDGE_DAILY_LIMIT` (5), and if Expo
+  does not take the push the row is deleted (500 `push_failed`), so nothing is spent. **v2**
+  (`lib/pokesV2.ts`; admins until the switch): the server picks `kind` (the friend posted that
+  game that day → `poke`, otherwise → `challenge`, even without the game), `POKES_V2_DAILY_LIMIT`
+  (15) combined, and the recipient needs nothing: the row is always written (it is their inbox
+  entry, `pushed = false`), the push goes only to a device whose owner has not set
+  `notification_prefs.pokes_enabled = false`, `pushed` is set when Expo takes it, and the
+  allowance is spent either way. The response carries `kind` and `pushed`. Push `data.kind` is
+  `nudge` or `challenge`; copy is in the spec's push table (a challenge quotes the sender's score
+  through `formatScoreValue`). The client never decides any of this:
+  `GET /v1/games/:id/leaderboard` carries `nudges` (`limit`, `remaining`, `nudgedUserIds`,
+  `reachableUserIds` = every friend on the board for a v2 viewer, `canSend`) once the viewer has
+  played; `GET /v1/games` carries `nudges` (the allowance), `MyGame.nudgedUserIds` and
+  `inboxUnread` for a v2 viewer; `GET /v1/games/:id/challenge-candidates` lists the challenge menu
+  (`lib/challengeCandidates.ts`). HighScore's v1 UI (`GameBoard` hands, `src/games/lib/nudges.ts`)
+  checks the viewer's device first (`ensurePushRegistered`), then the friend's, then the
+  allowance; "You're out of pokes for today" is the toast either way. "Has a `push_tokens` row" is
+  the only device signal: a user who later switches notifications off in iOS Settings keeps their
+  row and silently receives nothing. Delivery goes through `sendExpoPushMessages` (loopback in
+  local stage). `game_nudges` is in `actionRows`; the digest counts pokes, challenges and
+  inbox-only sends apart.
+
+- **The pokes v2 inbox is a read, not a table: `apps/backend/src/lib/inbox.ts`.** `GET /v1/inbox`
+  merges, for the last `INBOX_DAYS`, `game_nudges` the viewer received, `friendships` they asked
+  for (`requested_by`, `source = 'request'`) and `challenge_link_joins` with `friendship_created`
+  on their links, dropping anyone no longer a friend or blocked either way. Unread = newer than the
+  `inbox.opened` user flag (`POST /v1/inbox/opened`; a no-op while impersonating);
+  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. **A new
+  inbox source goes in `sources()` there, so the rows and the badge stay one rule.**
+  `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it
+  is registered last in `games.ts` so the literal one-segment GETs win.
 
 - **A score can carry the player's own note ("no hints", "played together") — context, never
   part of the score: `apps/backend/src/lib/scoreNotes.ts`.** `game_scores.note` (≤80 characters,

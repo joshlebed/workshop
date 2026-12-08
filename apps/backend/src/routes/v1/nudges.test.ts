@@ -1,7 +1,9 @@
 // Integration tests for nudges (`POST /v1/games/:id/nudges` + the `nudges`
 // block on the leaderboard), on PGlite with the real migrations: the rules
 // are DB behaviours (friendship, both played, once per friend per game per
-// day, the daily allowance, admins unlimited).
+// day, the daily allowance, admins unlimited). These are the v1 rules, which
+// every non-admin keeps until `POKES_V2_PUBLIC`; the admin here is a v2
+// sender. v2 is covered in `pokesV2.test.ts`.
 
 import { PGlite } from "@electric-sql/pglite";
 import { NUDGE_DAILY_LIMIT } from "@workshop/shared/games";
@@ -206,7 +208,17 @@ describe("nudges", () => {
     expect(res.status).toBe(201);
     const body = (await res.json()) as {
       nudges: { remaining: number | null; nudgedUserIds: string[] };
+      kind: string;
+      pushed: boolean;
     };
+    expect(body.kind).toBe("poke");
+    expect(body.pushed).toBe(true);
+    expect(
+      await rows(
+        `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
+        [me, target],
+      ),
+    ).toEqual([{ kind: "poke", pushed: true }]);
     expect(body.nudges.remaining).toBe(NUDGE_DAILY_LIMIT - 1);
     expect(body.nudges.nudgedUserIds).toEqual([target]);
     expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
@@ -224,6 +236,7 @@ describe("nudges", () => {
           kind: "nudge",
           userId: me,
           gameId,
+          periodKey: PERIOD,
           url: `highscore:///games/${gameId}?date=${PERIOD}`,
         },
         sound: "default",
@@ -284,26 +297,24 @@ describe("nudges", () => {
   });
 
   it("takes the nudge back when Expo does not accept the push", async () => {
+    // A non-admin (v1) sender: a friend of `me`, both played the other game.
+    const sender = friends[5] as string;
     sendExpoPushMessages.mockResolvedValueOnce({
       sent: 0,
       failed: 1,
       prunedTokens: [],
       outcomes: [],
     });
-    const res = await nudge(admin, friends[0] as string, otherGameId);
-    // The admin has not played the other game yet.
-    expect(res.status).toBe(409);
-    await postScore(otherGameId, admin);
-    const failed = await nudge(admin, friends[0] as string, otherGameId);
+    const failed = await nudge(sender, me, otherGameId);
     expect(failed.status).toBe(500);
     expect(await reason(failed)).toBe("push_failed");
     expect(
       await rows(
         `SELECT 1 FROM game_nudges WHERE sender_id = $1 AND game_id = $2 AND recipient_id = $3`,
-        [admin, otherGameId, friends[0]],
+        [sender, otherGameId, me],
       ),
     ).toHaveLength(0);
     // Nothing was spent, so the same poke goes through once Expo answers.
-    expect((await nudge(admin, friends[0] as string, otherGameId)).status).toBe(201);
+    expect((await nudge(sender, me, otherGameId)).status).toBe(201);
   });
 });

@@ -162,6 +162,7 @@ describe("/v1/me notification preferences", () => {
     expect(await response.json()).toEqual({
       playReminderEnabled: false,
       playReminderHour: null,
+      pokesEnabled: true,
       suggestedHour: 20,
     });
   });
@@ -181,7 +182,11 @@ describe("/v1/me notification preferences", () => {
       body: JSON.stringify({ playReminderEnabled: true, playReminderHour: 20 }),
     });
     expect(update.status).toBe(200);
-    expect(await update.json()).toEqual({ playReminderEnabled: true, playReminderHour: 20 });
+    expect(await update.json()).toEqual({
+      playReminderEnabled: true,
+      playReminderHour: 20,
+      pokesEnabled: true,
+    });
 
     const invalid = await meRoutes.request("/notification-prefs", {
       method: "PUT",

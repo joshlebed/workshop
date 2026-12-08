@@ -545,6 +545,11 @@ export interface PushTokenMutationResponse {
 export interface NotificationPrefs {
   playReminderEnabled: boolean;
   playReminderHour: number | null;
+  /**
+   * Pushes for pokes and challenges (pokes v2). Off stops the push only; they
+   * still arrive in the inbox. Absent from older servers (on).
+   */
+  pokesEnabled?: boolean;
 }
 
 /** `GET /v1/me/notification-prefs` — stored values plus the history-derived default. */
@@ -552,8 +557,15 @@ export interface NotificationPrefsResponse extends NotificationPrefs {
   suggestedHour: number;
 }
 
-/** `PUT /v1/me/notification-prefs` — replace the daily-play reminder settings. */
-export type UpdateNotificationPrefsRequest = NotificationPrefs;
+/**
+ * `PUT /v1/me/notification-prefs`. The two reminder fields travel together
+ * (both or neither); `pokesEnabled` is optional on its own. Absent = unchanged.
+ */
+export type UpdateNotificationPrefsRequest =
+  | (Pick<NotificationPrefs, "playReminderEnabled" | "playReminderHour"> & {
+      pokesEnabled?: boolean;
+    })
+  | { pokesEnabled: boolean };
 
 export type UpdateNotificationPrefsResponse = NotificationPrefs;
 
