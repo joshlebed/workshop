@@ -16,6 +16,7 @@ locals {
   amp_oidc_host  = "ampcode.com/api/workload-identity"
   amp_audience   = "${local.prefix}-aws"
   amp_project_id = "3fae4915-c76f-4b80-85a5-ae87a1ccb44c" # joshlebed/workshop (private)
+  amp_user_id    = "user_01M9BFDFCR3TCQGPHHQYDGQV06"      # joshlebed@gmail.com
 }
 
 resource "aws_iam_openid_connect_provider" "amp" {
@@ -41,10 +42,17 @@ data "aws_iam_policy_document" "amp_assume" {
       values   = [local.amp_audience]
     }
 
+    # The project is personal, so a token minted inside a thread with
+    # `--subject-scope project` carries sub = "user:<owner>:project:<id>"
+    # (observed 2026-12-08); `.agents/setup` mints the bare project form.
+    # IAM can't match the custom project_id claim, so list both exact subs.
     condition {
       test     = "StringEquals"
       variable = "${local.amp_oidc_host}:sub"
-      values   = ["project:${local.amp_project_id}"]
+      values = [
+        "project:${local.amp_project_id}",
+        "user:${local.amp_user_id}:project:${local.amp_project_id}",
+      ]
     }
   }
 }
