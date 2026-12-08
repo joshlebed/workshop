@@ -124,7 +124,13 @@ describe("HighScore Open Graph helpers", () => {
 
   it("renders a challenge card with the score to beat, one tag per property", () => {
     const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
-    expect(buildChallengeThumbnail(preview)).toEqual({ title: "MapTap", subtitle: "937 to beat" });
+    expect(buildChallengeThumbnail(preview)).toEqual({
+      title: "Robin challenged you",
+      subtitle: "Beat 937 in MapTap",
+    });
+    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).title).toBe(
+      "A friend challenged you",
+    );
     const tags = buildChallengeMetaTags(preview, {
       pageUrl: "https://highscore.live/c/AbCd1234",
       imageUrl: "https://highscore.live/og/c/AbCd1234.png",
@@ -139,8 +145,8 @@ describe("HighScore Open Graph helpers", () => {
       expect(tags.split(needle).length - 1).toBe(1);
     }
     const image = buildChallengeOgImageHtml(preview, ASSETS);
-    expect(image).toContain(">MapTap<");
-    expect(image).toContain(">937 to beat<");
+    expect(image).toContain(">Robin challenged you<");
+    expect(image).toContain(">Beat 937 in MapTap<");
   });
 
   it("without a score: the game over a plain line, and keeps apostrophes raw on the card", () => {

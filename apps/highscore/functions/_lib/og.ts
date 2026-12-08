@@ -488,12 +488,10 @@ function challengerFirstName(preview: ChallengePreview): string | null {
 
 /**
  * The two card lines. A shared link shows three texts stacked: the sender's
- * message ("Play {game} with me" / "See if you can beat my {game} score" and the score,
- * `challengeShareText` in the app), this card, and the link title under it.
- * Each says one thing the others do not: the message is the ask, the card is
- * the game with "{score} to beat" or "Today's game" under it, and the title
- * (`buildChallengeOgTitle`) is what HighScore does. Never repeat the sender's
- * sentence here, and no name: the message already has a sender. Unresolved:
+ * message (`challengeShareText` in the app), this card, and the link title
+ * under it (`buildChallengeOgTitle`), and none repeats another. With a
+ * current score: "{name} challenged you" / "Beat {score} in {game}"
+ * (operator's wording). Without one: the game / "Today's game". Unresolved:
  * a generic challenge card (never the default brand card).
  */
 export function buildChallengeThumbnail(preview: ChallengePreview | null): {
@@ -501,9 +499,11 @@ export function buildChallengeThumbnail(preview: ChallengePreview | null): {
   subtitle: string;
 } {
   if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
+  const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
+  if (!preview.scoreDisplay) return { title: game, subtitle: "Today's game" };
   return {
-    title: truncate(preview.gameTitle, CHALLENGE_GAME_MAX),
-    subtitle: preview.scoreDisplay ? `${preview.scoreDisplay} to beat` : "Today's game",
+    title: `${challengerFirstName(preview) ?? "A friend"} challenged you`,
+    subtitle: `Beat ${preview.scoreDisplay} in ${game}`,
   };
 }
 
