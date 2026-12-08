@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import {
   acceptFriendRequestFrom,
   createFriendInvite,
@@ -9,13 +8,11 @@ import {
   fetchMutuals,
   removeFriendRequest,
   resetFriendInvite,
-  sendFriendRequest,
-  unfriend,
 } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type { FriendSummary, MutualSummary } from "@workshop/shared/friends";
-import { confirm, formatRelative, haptics } from "@workshop/ui";
+import type { MutualSummary } from "@workshop/shared/friends";
+import { confirm, haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -23,7 +20,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
 import { usePokesV2 } from "../../lib/pokesV2";
 import {
-  Avatar,
   Button,
   bodyType,
   EmptyState,
@@ -34,6 +30,8 @@ import {
   tokens,
   useToast,
 } from "../../theme";
+import { FriendList } from "../components/FriendList";
+import { FriendAction, FriendRow } from "../components/FriendRow";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { goBack } from "../lib/navigation";
 import { shareOrCopyLink } from "../lib/share";
@@ -74,8 +72,6 @@ export default function FriendsScreen() {
   const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
 
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  // Per-row in-flight state — one mutation serves many mutual cards.
-  const [requestingIds, setRequestingIds] = useState<string[]>([]);
   const [answeringIds, setAnsweringIds] = useState<string[]>([]);
 
   const enabled = !!token;
@@ -98,7 +94,6 @@ export default function FriendsScreen() {
   });
   const friends = friendsQuery.data?.friends ?? [];
   const inbound = requestsQuery.data?.inbound ?? [];
-  const outboundIds = new Set((requestsQuery.data?.outbound ?? []).map((r) => r.userId));
   // Inbound requesters surface in the Requests section — don't repeat them
   // below as suggestions.
   const inboundIds = new Set(inbound.map((r) => r.userId));
@@ -154,50 +149,6 @@ export default function FriendsScreen() {
     if (ok) resetMutation.mutate();
   };
 
-  const unfriendMutation = useMutation({
-    mutationFn: (userId: string) => unfriend(userId, token),
-    onSuccess: async () => {
-      haptics.medium();
-      // Drop them from My Games / per-game standings too — friendship gates
-      // score visibility, so the social board must re-fetch without them.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.friends.all }),
-        queryClient.invalidateQueries({ queryKey: ["games"] }),
-      ]);
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that friend."), tone: "danger" });
-    },
-  });
-
-  const sendRequestMutation = useMutation({
-    mutationFn: (userId: string) => {
-      setRequestingIds((ids) => [...ids, userId]);
-      return sendFriendRequest(userId, token);
-    },
-    onSuccess: async (data) => {
-      haptics.medium();
-      if (data.status === "accepted") {
-        showToast({
-          message: `You're now friends with ${data.friend?.displayName?.trim() || "them"}!`,
-          tone: "success",
-        });
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.friends.all }),
-          queryClient.invalidateQueries({ queryKey: ["games"] }),
-        ]);
-      } else {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.friends.requests });
-      }
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't send that request."), tone: "danger" });
-    },
-    onSettled: (_data, _err, userId) => {
-      setRequestingIds((ids) => ids.filter((id) => id !== userId));
-    },
-  });
-
   const acceptRequestMutation = useMutation({
     mutationFn: (userId: string) => {
       setAnsweringIds((ids) => [...ids, userId]);
@@ -237,17 +188,6 @@ export default function FriendsScreen() {
       setAnsweringIds((ids) => ids.filter((id) => id !== userId));
     },
   });
-
-  const onRemove = async (friend: FriendSummary) => {
-    const name = friend.displayName?.trim() || "this friend";
-    const ok = await confirm({
-      title: `Remove ${name}?`,
-      message: "You'll stop seeing each other's scores. Past scores stay put.",
-      confirmLabel: "Remove",
-      destructive: true,
-    });
-    if (ok) unfriendMutation.mutate(friend.userId);
-  };
 
   const onCopy = async () => {
     if (!inviteUrl) return;
@@ -349,66 +289,32 @@ export default function FriendsScreen() {
             {inbound.map((request) => {
               const answering = answeringIds.includes(request.userId);
               return (
-                <Pressable
+                <FriendRow
                   key={request.userId}
+                  person={request}
+                  subtitle="Wants to be friends"
                   onPress={() => openProfile(request.userId)}
-                  accessibilityLabel={`View ${request.displayName?.trim() || "their"} profile`}
-                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                    styles.friendRow,
-                    (pressed || hovered) && styles.friendRowHover,
-                  ]}
                   testID={`friend-request-row-${request.userId}`}
-                >
-                  <Avatar
-                    name={request.displayName}
-                    imageUrl={userAvatarImageUrl(request.userId)}
-                    size="md"
-                  />
-                  <View style={styles.friendText}>
-                    <Text variant="label" numberOfLines={1} style={styles.friendName}>
-                      {request.displayName?.trim() || "Someone"}
-                    </Text>
-                    <Text variant="caption" tone="muted" numberOfLines={1}>
-                      Wants to be friends
-                    </Text>
-                  </View>
-                  {answering ? (
-                    <ActivityIndicator size="small" color={tokens.accent.default} />
-                  ) : (
+                  action={
                     <>
-                      <Pressable
-                        accessibilityRole="button"
+                      <FriendAction
+                        label="Accept"
+                        busy={answering}
                         accessibilityLabel={`Accept ${request.displayName?.trim() || "request"}`}
                         onPress={() => acceptRequestMutation.mutate(request.userId)}
                         testID={`friend-request-accept-${request.userId}`}
-                        hitSlop={6}
-                        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                          styles.acceptBtn,
-                          (pressed || hovered) && styles.acceptBtnHover,
-                        ]}
-                      >
-                        <Text variant="label" style={styles.acceptLabel}>
-                          Accept
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
+                      />
+                      <FriendAction
+                        label="Decline"
+                        quiet
+                        disabled={answering}
                         accessibilityLabel={`Decline ${request.displayName?.trim() || "request"}`}
                         onPress={() => denyRequestMutation.mutate(request.userId)}
                         testID={`friend-request-deny-${request.userId}`}
-                        hitSlop={6}
-                        style={({ pressed }) => [
-                          styles.removeBtn,
-                          pressed && styles.removeBtnPressed,
-                        ]}
-                      >
-                        <Text variant="label" style={styles.removeLabel}>
-                          Decline
-                        </Text>
-                      </Pressable>
+                      />
                     </>
-                  )}
-                </Pressable>
+                  }
+                />
               );
             })}
           </View>
@@ -456,44 +362,7 @@ export default function FriendsScreen() {
             <Text style={styles.listLabel}>
               {friends.length === 1 ? "1 friend" : `${friends.length} friends`}
             </Text>
-            {friends.map((friend) => (
-              <Pressable
-                key={friend.userId}
-                onPress={() => openProfile(friend.userId)}
-                accessibilityLabel={`View ${friend.displayName?.trim() || "friend"}'s profile`}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.friendRow,
-                  (pressed || hovered) && styles.friendRowHover,
-                ]}
-                testID={`friend-row-${friend.userId}`}
-              >
-                <Avatar
-                  name={friend.displayName}
-                  imageUrl={userAvatarImageUrl(friend.userId)}
-                  size="md"
-                />
-                <View style={styles.friendText}>
-                  <Text variant="label" numberOfLines={1} style={styles.friendName}>
-                    {friend.displayName?.trim() || "Someone"}
-                  </Text>
-                  <Text variant="caption" tone="muted" numberOfLines={1}>
-                    Friends since {formatRelative(friend.friendsSince)}
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${friend.displayName?.trim() || "friend"}`}
-                  onPress={() => onRemove(friend)}
-                  testID={`friend-remove-${friend.userId}`}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.removeBtn, pressed && styles.removeBtnPressed]}
-                >
-                  <Text variant="label" style={styles.removeLabel}>
-                    Remove
-                  </Text>
-                </Pressable>
-              </Pressable>
-            ))}
+            <FriendList people={friends} allowRequests={false} testID="friends-list" />
           </View>
         )}
 
@@ -501,63 +370,7 @@ export default function FriendsScreen() {
         {mutuals.length > 0 ? (
           <View style={styles.list} testID="friend-mutuals-section">
             <Text style={styles.listLabel}>People you may know</Text>
-            {mutuals.map((mutual) => {
-              const requested = outboundIds.has(mutual.userId);
-              const requesting = requestingIds.includes(mutual.userId);
-              return (
-                <Pressable
-                  key={mutual.userId}
-                  onPress={() => openProfile(mutual.userId)}
-                  accessibilityLabel={`View ${mutual.displayName?.trim() || "their"} profile`}
-                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                    styles.friendRow,
-                    (pressed || hovered) && styles.friendRowHover,
-                  ]}
-                  testID={`friend-mutual-row-${mutual.userId}`}
-                >
-                  <Avatar
-                    name={mutual.displayName}
-                    imageUrl={userAvatarImageUrl(mutual.userId)}
-                    size="md"
-                  />
-                  <View style={styles.friendText}>
-                    <Text variant="label" numberOfLines={1} style={styles.friendName}>
-                      {mutual.displayName?.trim() || "Someone"}
-                    </Text>
-                    <Text variant="caption" tone="muted" numberOfLines={1}>
-                      {mutualLine(mutual)}
-                    </Text>
-                  </View>
-                  {requested ? (
-                    <View style={styles.requestedPill} testID={`friend-requested-${mutual.userId}`}>
-                      <Text variant="label" style={styles.requestedText}>
-                        Requested
-                      </Text>
-                    </View>
-                  ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Send ${mutual.displayName?.trim() || "them"} a friend request`}
-                      onPress={() => sendRequestMutation.mutate(mutual.userId)}
-                      disabled={requesting}
-                      testID={`friend-mutual-add-${mutual.userId}`}
-                      hitSlop={6}
-                      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                        styles.addBtn,
-                        (pressed || hovered) && styles.addBtnHover,
-                        requesting && styles.addBtnBusy,
-                      ]}
-                    >
-                      {requesting ? (
-                        <ActivityIndicator size="small" color={tokens.accent.default} />
-                      ) : (
-                        <PixelIcon name="plus" size={16} color={tokens.neon.pink} />
-                      )}
-                    </Pressable>
-                  )}
-                </Pressable>
-              );
-            })}
+            <FriendList people={mutuals} subtitle={mutualLine} testID="friend-mutuals" />
           </View>
         ) : null}
       </ScrollView>
@@ -631,67 +444,4 @@ const styles = StyleSheet.create({
   list: { gap: tokens.space.sm },
   // Same section-label style as the You page (theme `sectionLabelType`).
   listLabel: { ...sectionLabelType(), color: tokens.text.secondary },
-  friendRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    paddingVertical: tokens.space.md,
-    paddingHorizontal: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.surface,
-  },
-  friendRowHover: { backgroundColor: tokens.bg.elevated },
-  friendText: { flex: 1, minWidth: 0, gap: 2 },
-  friendName: {
-    ...bodyType("medium"),
-    fontSize: tokens.font.size.md,
-    lineHeight: 22,
-    color: tokens.text.primary,
-  },
-  removeBtn: {
-    paddingHorizontal: tokens.space.sm,
-    paddingVertical: 6,
-    borderRadius: tokens.radius.sm,
-  },
-  removeBtnPressed: { backgroundColor: `${tokens.status.danger}1A` },
-  removeLabel: {
-    ...bodyType("semibold"),
-    color: tokens.status.danger,
-  },
-  acceptBtn: {
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: 6,
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.accent.muted,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.neon.pink,
-  },
-  acceptBtnHover: { backgroundColor: `${tokens.accent.default}33` },
-  acceptLabel: {
-    ...bodyType("semibold"),
-    color: tokens.neon.pinkTint,
-  },
-  addBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: tokens.radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: tokens.accent.muted,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.neon.pink,
-  },
-  addBtnHover: { backgroundColor: `${tokens.accent.default}33` },
-  addBtnBusy: { opacity: 0.8 },
-  requestedPill: {
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: 6,
-    borderRadius: tokens.radius.sm,
-  },
-  requestedText: {
-    ...bodyType("semibold"),
-    color: tokens.text.muted,
-  },
 });

@@ -15,7 +15,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import {
   acceptFriendRequestFrom,
   fetchFriendRequests,
@@ -29,17 +28,10 @@ import { haptics } from "@workshop/ui";
 import { goBack } from "@workshop/ui/navigation";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  type TextStyle,
-  View,
-} from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, type TextStyle, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useOpenFeedback } from "../feedback/FeedbackProvider";
+import { FriendAction, FriendRow } from "../games/components/FriendRow";
 import { useOpenProfile } from "../games/hooks/useOpenProfile";
 import { friendCountLabel } from "../games/lib/inbox";
 import { useAuth } from "../hooks/useAuth";
@@ -305,64 +297,31 @@ function RequestRow({
 }) {
   const name = request.displayName?.trim() || "Someone";
   return (
-    <View style={styles.requestRow} testID={`you-request-${request.userId}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`View ${name}'s profile`}
-        onPress={onOpen}
-        testID={`you-request-open-${request.userId}`}
-        style={({ pressed, hovered }) => [
-          styles.requestWho,
-          (pressed || hovered) && styles.requestWhoHover,
-        ]}
-      >
-        <Avatar
-          name={request.displayName}
-          imageUrl={userAvatarImageUrl(request.userId)}
-          size="md"
-        />
-        <View style={styles.rowText}>
-          <Text style={styles.requestName} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text variant="caption" tone="secondary" numberOfLines={1}>
-            Wants to be friends
-          </Text>
-        </View>
-      </Pressable>
-      {answering ? (
-        <ActivityIndicator size="small" color={tokens.accent.default} />
-      ) : (
-        <View style={styles.requestActions}>
-          <Pressable
-            accessibilityRole="button"
+    <FriendRow
+      person={request}
+      subtitle="Wants to be friends"
+      onPress={onOpen}
+      testID={`you-request-${request.userId}`}
+      action={
+        <>
+          <FriendAction
+            label="Accept"
+            busy={answering}
             accessibilityLabel={`Accept ${name}`}
             onPress={onAccept}
             testID={`you-request-accept-${request.userId}`}
-            hitSlop={6}
-            style={({ pressed, hovered }) => [
-              styles.acceptBtn,
-              (pressed || hovered) && styles.acceptBtnHover,
-            ]}
-          >
-            <Text style={styles.acceptLabel}>Accept</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+          />
+          <FriendAction
+            label="Decline"
+            quiet
+            disabled={answering}
             accessibilityLabel={`Decline ${name}`}
             onPress={onDecline}
             testID={`you-request-decline-${request.userId}`}
-            hitSlop={6}
-            style={({ pressed, hovered }) => [
-              styles.declineBtn,
-              (pressed || hovered) && styles.declineBtnHover,
-            ]}
-          >
-            <Text style={styles.declineLabel}>Decline</Text>
-          </Pressable>
-        </View>
-      )}
-    </View>
+          />
+        </>
+      }
+    />
   );
 }
 
@@ -567,60 +526,6 @@ const styles = StyleSheet.create({
   },
   rowHover: { backgroundColor: tokens.bg.surface },
   rowText: { flex: 1, minWidth: 0 },
-  requestRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
-    minHeight: 60,
-    marginHorizontal: -tokens.space.sm,
-    paddingRight: tokens.space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: tokens.border.default,
-  },
-  requestWho: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    alignSelf: "stretch",
-    paddingHorizontal: tokens.space.sm,
-  },
-  requestWhoHover: { backgroundColor: tokens.bg.surface },
-  requestName: {
-    ...bodyType("medium"),
-    fontSize: tokens.font.size.md,
-    lineHeight: 22,
-    color: tokens.text.primary,
-  },
-  requestActions: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
-  acceptBtn: {
-    minHeight: 36,
-    paddingHorizontal: tokens.space.md,
-    justifyContent: "center",
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.accent.muted,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.neon.pink,
-  },
-  acceptBtnHover: { backgroundColor: `${tokens.accent.default}33` },
-  acceptLabel: {
-    ...bodyType("semibold"),
-    fontSize: tokens.font.size.sm,
-    color: tokens.neon.pinkTint,
-  },
-  declineBtn: {
-    minHeight: 36,
-    paddingHorizontal: tokens.space.sm,
-    justifyContent: "center",
-    borderRadius: tokens.radius.sm,
-  },
-  declineBtnHover: { backgroundColor: tokens.bg.surface },
-  declineLabel: {
-    ...bodyType("semibold"),
-    fontSize: tokens.font.size.sm,
-    color: tokens.text.secondary,
-  },
   // Ghost button padding would indent the label past the row text; pull it back.
   signOutRow: {
     alignItems: "flex-start",

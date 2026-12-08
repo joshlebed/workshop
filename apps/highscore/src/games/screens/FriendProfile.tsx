@@ -34,6 +34,7 @@ import {
   useToast,
 } from "../../theme";
 import { addGame } from "../api/games";
+import { FriendList } from "../components/FriendList";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
 import {
   friendsSinceLabel,
@@ -360,9 +361,6 @@ export default function FriendProfileScreen() {
                 viewerId={user?.id}
                 mutualIds={profile.mutualFriends.map((friend) => friend.userId)}
                 isSelf={isSelf}
-                onOpen={(id) =>
-                  router.push(id === user?.id ? "/profile" : (routes.friendProfile(id) as Href))
-                }
               />
             ) : null}
 
@@ -571,13 +569,11 @@ function ProfileFriends({
   viewerId,
   mutualIds,
   isSelf,
-  onOpen,
 }: {
   friends: NonNullable<FriendProfileResponse["friends"]>;
   viewerId: string | undefined;
   mutualIds: string[];
   isSelf: boolean;
-  onOpen: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const preview = friends.filter((friend) => friend.userId !== viewerId).slice(0, 3);
@@ -635,41 +631,15 @@ function ProfileFriends({
           color={tokens.neon.pink}
         />
       </Pressable>
-      {expanded
-        ? friends.map((friend) => (
-            <Pressable
-              key={friend.userId}
-              accessibilityRole="button"
-              accessibilityLabel={`${friend.displayName?.trim() || "Someone"}${friend.userId === viewerId ? ", You" : !isSelf && mutualIds.includes(friend.userId) ? ", Friends with you" : ""}`}
-              accessibilityHint={friend.userId === viewerId ? "View your profile" : "View profile"}
-              onPress={() => onOpen(friend.userId)}
-              testID={`profile-friend-${friend.userId}`}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                styles.friendRow,
-                (pressed || hovered) && styles.rowHover,
-              ]}
-            >
-              <Avatar
-                name={friend.displayName}
-                size="lg"
-                imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
-              />
-              <View style={styles.friendName}>
-                <Text>{friend.displayName?.trim() || "Someone"}</Text>
-                {friend.userId === viewerId ? (
-                  <Text variant="label" tone="secondary">
-                    You
-                  </Text>
-                ) : !isSelf && mutualIds.includes(friend.userId) ? (
-                  <Text variant="label" tone="secondary">
-                    Friends with you
-                  </Text>
-                ) : null}
-              </View>
-              <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
-            </Pressable>
-          ))
-        : null}
+      {expanded ? (
+        <FriendList
+          people={friends}
+          subtitle={(friend) =>
+            !isSelf && mutualIds.includes(friend.userId) ? "Friends with you" : undefined
+          }
+          testID="profile-friends"
+        />
+      ) : null}
     </View>
   );
 }
@@ -789,17 +759,6 @@ const styles = StyleSheet.create({
     marginHorizontal: -tokens.space.sm,
     paddingHorizontal: tokens.space.sm,
     paddingVertical: tokens.space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: tokens.border.default,
-  },
-  friendRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    minHeight: 72,
-    marginHorizontal: -tokens.space.sm,
-    paddingHorizontal: tokens.space.sm,
-    paddingVertical: tokens.space.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.border.default,
   },

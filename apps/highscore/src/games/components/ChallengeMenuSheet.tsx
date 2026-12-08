@@ -11,7 +11,6 @@
 // sending is `usePokeSender`'s.
 
 import { useQuery } from "@tanstack/react-query";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { ChallengeCandidate, GamesNudgeAllowance } from "@workshop/shared/games";
 import { useEffect, useState } from "react";
 import {
@@ -22,7 +21,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Avatar, Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
+import { Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import {
   type ChallengeRowState,
@@ -31,6 +30,7 @@ import {
   challengeRowState,
 } from "../lib/nudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
+import { FriendRow } from "./FriendRow";
 
 export interface ChallengeMenuTarget {
   gameId: string;
@@ -203,49 +203,45 @@ function CandidateRow({
   const name = candidate.displayName ?? "Someone";
   const sent = state === "sent";
   return (
-    <Pressable
-      accessibilityRole="button"
+    <FriendRow
+      person={{
+        userId: candidate.id,
+        displayName: candidate.displayName,
+        avatarVersion: candidate.avatarVersion,
+      }}
       accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
-      aria-disabled={sent || state === "sending"}
-      aria-busy={state === "sending"}
+      busy={state === "sending"}
       onPress={onPress}
       disabled={sent || state === "sending"}
       testID={`challenge-menu-row-${candidate.id}`}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.row,
-        !sent && (pressed || hovered) && styles.rowHover,
-      ]}
-    >
-      <Avatar
-        name={candidate.displayName}
-        imageUrl={userAvatarImageUrl(candidate.id, candidate.avatarVersion)}
-        size="md"
-      />
-      <Text numberOfLines={1} style={styles.rowName}>
-        {name}
-      </Text>
-      {/* The action: a hand drawn as a button, a spinner while sending, then
-          the same hand in the same place, yellow and with no button around it. */}
-      <View
-        style={[
-          styles.hand,
-          !sent && styles.handButton,
-          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
-          state === "spent" && styles.spent,
-        ]}
-        testID={`challenge-menu-hand-${candidate.id}`}
-      >
-        {state === "sending" ? (
-          <ActivityIndicator size="small" color={tokens.text.secondary} />
-        ) : (
-          <PixelIcon
-            name="poke"
-            size={24}
-            color={sent ? tokens.neon.yellow : tokens.text.primary}
-          />
-        )}
-      </View>
-    </Pressable>
+      action={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
+          aria-disabled={sent || state === "sending"}
+          aria-busy={state === "sending"}
+          disabled={sent || state === "sending"}
+          onPress={onPress}
+          style={[
+            styles.hand,
+            !sent && styles.handButton,
+            // Spent: dimmed so it no longer looks tappable (a tap still toasts).
+            state === "spent" && styles.spent,
+          ]}
+          testID={`challenge-menu-hand-${candidate.id}`}
+        >
+          {state === "sending" ? (
+            <ActivityIndicator size="small" color={tokens.text.secondary} />
+          ) : (
+            <PixelIcon
+              name="poke"
+              size={24}
+              color={sent ? tokens.neon.yellow : tokens.text.primary}
+            />
+          )}
+        </Pressable>
+      }
+    />
   );
 }
 
@@ -272,20 +268,10 @@ const styles = StyleSheet.create({
   // room for it so nothing overflows sideways.
   scroll: { marginHorizontal: -tokens.space.sm },
   list: { paddingHorizontal: tokens.space.sm },
-  row: {
-    minHeight: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    paddingHorizontal: tokens.space.sm,
-    borderRadius: tokens.radius.md,
-  },
-  rowHover: { backgroundColor: tokens.bg.surface },
-  rowName: { flex: 1, minWidth: 0 },
   // The border stays (transparent) once sent, so the hand does not move.
   hand: {
     width: 48,
-    height: 40,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.md,
