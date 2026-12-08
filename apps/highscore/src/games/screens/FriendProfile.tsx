@@ -298,7 +298,7 @@ export default function FriendProfileScreen() {
                 <Text tone="secondary" numberOfLines={2} testID="friend-profile-status">
                   {relationshipLine(profile)}
                 </Text>
-                {mutuals ? (
+                {mutuals && profile.friends == null ? (
                   <Text
                     variant="caption"
                     tone="secondary"
@@ -565,7 +565,7 @@ export default function FriendProfileScreen() {
   );
 }
 
-/** Keep long friend lists from pushing the games out of reach. */
+/** A compact way into the friend list, without burying the player's games. */
 function ProfileFriends({
   friends,
   viewerId,
@@ -580,62 +580,96 @@ function ProfileFriends({
   onOpen: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const preview = friends.filter((friend) => friend.userId !== viewerId).slice(0, 3);
+  const label = `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`;
+
+  if (friends.length === 0) {
+    return (
+      <Text tone="secondary" testID="friend-profile-friends">
+        No friends yet
+      </Text>
+    );
+  }
+
   return (
-    <View style={styles.group} testID="friend-profile-friends">
-      <View style={styles.groupHead}>
-        <Text style={styles.sectionLabel}>Friends</Text>
-        <Text style={styles.sectionLabel}>{friends.length}</Text>
-      </View>
-      {friends.length === 0 ? <Text tone="secondary">No friends to show.</Text> : null}
-      {(expanded ? friends : friends.slice(0, 5)).map((friend) => (
-        <Pressable
-          key={friend.userId}
-          accessibilityRole="button"
-          accessibilityLabel={`${friend.displayName?.trim() || "Someone"}${friend.userId === viewerId ? ", you" : ""}`}
-          accessibilityHint="View profile"
-          onPress={() => onOpen(friend.userId)}
-          testID={`profile-friend-${friend.userId}`}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.row,
-            (pressed || hovered) && styles.rowHover,
-          ]}
-        >
-          <Avatar
-            name={friend.displayName}
-            imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
-          />
-          <Text numberOfLines={1} style={styles.friendName}>
-            {friend.displayName?.trim() || "Someone"}
+    <View testID="friend-profile-friends">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}${!isSelf && mutualIds.length > 0 ? `, ${mutualIds.length} in common` : ""}`}
+        accessibilityHint={expanded ? "Hide friend list" : "Show friend list"}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        onPress={() => setExpanded(!expanded)}
+        testID="friend-profile-friends-toggle"
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.friendsSummary,
+          (pressed || hovered) && styles.rowHover,
+        ]}
+      >
+        <View style={styles.friendName}>
+          <Text variant="heading" tone="link">
+            {label}
           </Text>
-          {friend.userId === viewerId ? (
-            <Text variant="caption" tone="secondary">
-              You
-            </Text>
-          ) : !isSelf && mutualIds.includes(friend.userId) ? (
-            <Text variant="caption" tone="secondary">
-              Mutual
+          {!isSelf && mutualIds.length > 0 ? (
+            <Text variant="label" tone="secondary">
+              {mutualIds.length} in common
             </Text>
           ) : null}
-          <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
-        </Pressable>
-      ))}
-      {friends.length > 5 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          onPress={() => setExpanded(!expanded)}
-          testID="friend-profile-friends-toggle"
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.row,
-            (pressed || hovered) && styles.rowHover,
-          ]}
+        </View>
+        <View
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.friendPreview}
         >
-          <Text style={styles.addLabel}>
-            {expanded ? "Show fewer" : `Show all ${friends.length} friends`}
-          </Text>
-        </Pressable>
-      ) : null}
+          {preview.map((friend) => (
+            <Avatar
+              key={friend.userId}
+              name={friend.displayName}
+              imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
+            />
+          ))}
+        </View>
+        <PixelIcon
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={24}
+          color={tokens.neon.pink}
+        />
+      </Pressable>
+      {expanded
+        ? friends.map((friend) => (
+            <Pressable
+              key={friend.userId}
+              accessibilityRole="button"
+              accessibilityLabel={`${friend.displayName?.trim() || "Someone"}${friend.userId === viewerId ? ", You" : !isSelf && mutualIds.includes(friend.userId) ? ", Friends with you" : ""}`}
+              accessibilityHint={friend.userId === viewerId ? "View your profile" : "View profile"}
+              onPress={() => onOpen(friend.userId)}
+              testID={`profile-friend-${friend.userId}`}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.friendRow,
+                (pressed || hovered) && styles.rowHover,
+              ]}
+            >
+              <Avatar
+                name={friend.displayName}
+                size="lg"
+                imageUrl={userAvatarImageUrl(friend.userId, friend.avatarVersion)}
+              />
+              <View style={styles.friendName}>
+                <Text>{friend.displayName?.trim() || "Someone"}</Text>
+                {friend.userId === viewerId ? (
+                  <Text variant="label" tone="secondary">
+                    You
+                  </Text>
+                ) : !isSelf && mutualIds.includes(friend.userId) ? (
+                  <Text variant="label" tone="secondary">
+                    Friends with you
+                  </Text>
+                ) : null}
+              </View>
+              <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
+            </Pressable>
+          ))
+        : null}
     </View>
   );
 }
@@ -746,6 +780,29 @@ const styles = StyleSheet.create({
   group: { gap: tokens.space.xs },
   groupHead: { flexDirection: "row", justifyContent: "space-between" },
   friendName: { flex: 1, minWidth: 0 },
+  friendPreview: { flexDirection: "row", gap: tokens.space.xs },
+  friendsSummary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    minHeight: 64,
+    marginHorizontal: -tokens.space.sm,
+    paddingHorizontal: tokens.space.sm,
+    paddingVertical: tokens.space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.border.default,
+  },
+  friendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    minHeight: 72,
+    marginHorizontal: -tokens.space.sm,
+    paddingHorizontal: tokens.space.sm,
+    paddingVertical: tokens.space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.border.default,
+  },
   sectionLabel: { ...sectionLabelType(), color: tokens.text.secondary },
   row: {
     flexDirection: "row",
