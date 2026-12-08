@@ -1690,7 +1690,8 @@ table, plus the friend-invite, challenge-link and play-link cards:
    "Today's game", and the link title under it is always "Play and compare scores" (the
    app's message, the card and the title are read as one stack, so none repeats another; a
    wording change bumps `CARD_LAYOUT` in `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
-   default. The AASA claims `/c/*`.
+   default. HighScore's AASA claims every path but a web-only list (`apps/highscore/CLAUDE.md` →
+   "Universal links claim the whole domain").
 7. **Play link** — `functions/g/[token].ts` and `functions/og/g/[token].ts` are **301s to
    the `highscore.live` equivalents** (same token, same paths). Play links have been minted
    on HighScore since FIX-1; only pre-cutover iMessage history still points here. HighScore's

@@ -42,6 +42,22 @@ should list only those. Gotchas:
 Friends remain a shared product concept backed by the same graph and `@workshop/api-client/friends`,
 but each app owns its screen implementation so either frontend can evolve independently.
 
+## Universal links claim the whole domain
+
+The AASA (`functions/.well-known/apple-app-site-association.ts`) ends with a catch-all, so every
+`highscore.live` path opens the app except `WEB_ONLY_PATHS` (the three App Store pages, `/api`,
+`/og`, static files) and any link carrying `?noapp=1`. It was a path list until Dec 2026: iPhones
+cache the file (fetched on install or update, then about weekly, with no way to invalidate), so
+`/c/*` links opened Safari for days after that path was added. **A new web-only path (a Pages
+Function directory, a file in `public/`, a page that must stay in the browser, a web sign-in
+callback) needs a `WEB_ONLY_PATHS` entry before it ships**; `universalLinks.test.ts` fails for the
+first two. A binary handed a path it has no screen for hits `app/+not-found.tsx`, which stashes the
+link (`src/lib/unhandledLink.ts`, in memory, survives a sign-in) and goes home; `AuthGate` then
+shows a toast that stays until dismissed (`useUnhandledLinkNotice`) offering "Open in browser",
+an in-app browser sheet on the same address. The website is always the newest build, so there the
+toast only says the page doesn't exist. Binaries below the oldest supported runtime never get
+`+not-found` and show expo-router's "Unmatched Route" for an unknown path.
+
 ## Share flow
 
 Shared links have two opening mechanisms: iOS Universal Links (the existing
@@ -191,8 +207,8 @@ URL) and `/terms` is the EULA the sign-in screen links to (Guideline 1.2), so re
 a metadata change, not a refactor. Copy lives in `src/lib/legal.ts` and
 is pinned by `legal.test.ts`: every claim there about what HighScore stores, how long it keeps it,
 and what it never does must stay literally true of the shipped app. The screens are thin wrappers
-over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) only claims `/g/*`,
-`/c/*` and `/friends/accept/*`, so iOS leaves these in the browser where a reviewer expects them.
+over `src/screens/legal/LegalScreen.tsx`. The AASA (`functions/.well-known/`) excludes them (`WEB_ONLY_PATHS`),
+so iOS leaves these in the browser where a reviewer expects them.
 
 ## App Review 1.0 (9) rejection fixes — don't regress
 
