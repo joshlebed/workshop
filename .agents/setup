@@ -90,13 +90,42 @@ if [ ! -f apps/backend/.env ]; then
   umask 022
 fi
 
+# --- AWS (workshop-prod-amp role, infra/amp.tf) ------------------------------
+step "aws cli + credential_process"
+if ! command -v aws >/dev/null 2>&1; then
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends awscli
+fi
+# No credentials are stored: every AWS call mints a fresh Amp OIDC token
+# through scripts/amp-aws-credentials.sh (needs WORKSHOP_AWS_ROLE_ARN).
+mkdir -p "$HOME/.aws"
+printf '[default]\nregion = us-east-1\ncredential_process = %s/scripts/amp-aws-credentials.sh\n' \
+  "$REPO_DIR" >"$HOME/.aws/config"
+
 # --- Database ----------------------------------------------------------------
-step "db migrate + seed"
 set -a
 # shellcheck disable=SC1091
 source apps/backend/.env
 set +a
+# A sanitized prod copy (shared S3 dump, push tokens hashed) when the role is
+# reachable, the synthetic seed otherwise. PROD_SNAPSHOT=0 skips the copy.
+# shellcheck disable=SC1091
+source "$REPO_DIR/.niteshift/files/db.sh"
+SNAPSHOTTED=0
+if [ "${PROD_SNAPSHOT:-1}" = 1 ] && [ -n "${WORKSHOP_AWS_ROLE_ARN:-}" ]; then
+  step "prod copy"
+  if aws sts get-caller-identity --query Arn --output text && workshop_snapshot_prod_into_local; then
+    SNAPSHOTTED=1
+    workshop_scrub_push_tokens
+    workshop_sync_prod_images
+  else
+    echo "[setup] prod copy unavailable; falling back to the synthetic seed" >&2
+  fi
+fi
+step "db migrate"
 pnpm --filter @workshop/backend run db:migrate
-pnpm --filter @workshop/backend run db:seed
+if [ "$SNAPSHOTTED" = 0 ]; then
+  step "db seed"
+  pnpm --filter @workshop/backend run db:seed
+fi
 
 step "done in ${SECONDS}s"

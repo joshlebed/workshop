@@ -1554,10 +1554,16 @@ mise installer in `toolchain.sh`). `.agents/setup` installs Postgres 17 from apt
 systemd unit `postgresql@17-main` (no Docker; fsync off), the `.mise.toml` tools with mise shims
 on PATH ahead of the image's Node 26, `pnpm install`, Playwright Chromium, and
 `apps/backend/.env` from `.env.example` with a generated `SESSION_SECRET` and
-`DEV_AUTH_ENABLED=1`. It then migrates and runs the **synthetic seed** (orbs have no AWS role,
-so there is no prod copy). It is safe to re-run by hand. `.agents/resume` only restarts
-Postgres if it is down. `amp orb services ensure` starts `backend` (:8787), `workshop` (:8082)
-and `highscore`, and prints portal URLs. HighScore can't use :8081 in an orb, because the orb's
+`DEV_AUTH_ENABLED=1`. **AWS:** `~/.aws/config` runs `scripts/amp-aws-credentials.sh` as its
+`credential_process`, which trades an `amp orb id-token --subject-scope project` for the
+`workshop-prod-amp` role (`infra/amp.tf`, ARN in the project env var `WORKSHOP_AWS_ROLE_ARN`);
+no key is stored. Setup then loads the same sanitized prod copy Niteshift does (`db.sh`, which
+runs native Postgres when `AMP_ORB=1` and docker otherwise), falls back to the synthetic seed
+when AWS is unreachable (`PROD_SNAPSHOT=0` forces it), and migrates. The copy lands in the
+project snapshot. It is safe to re-run by hand. `.agents/resume` only restarts
+Postgres if it is down. `amp orb services ensure` starts `backend` (:8787), `push-recorder`
+(:9911, loopback sink for `STAGE=local` pushes), `workshop` (:8082) and `highscore`, and prints
+portal URLs. HighScore can't use :8081 in an orb, because the orb's
 SSH bridge holds that port, so Amp assigns it one. Portal hosts (`*.onamp.dev`) send API
 traffic to same-origin `/api` the same way Niteshift previews do.
 

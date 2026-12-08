@@ -7,6 +7,12 @@ services:
     port: 8787
     health: /health
 
+  # Loopback-only sink for pushes. The backend runs at STAGE=local, so it posts
+  # here (127.0.0.1:9911) with device tokens stripped; nothing reaches a phone.
+  push-recorder:
+    command: exec pnpm --filter @workshop/backend exec tsx scripts/local-push-recorder.ts
+    port: 9911
+
   # Both web apps reach the backend through Metro's same-origin /api proxy
   # (dev-api-proxy.js). EXPO_DEV_SERVER_ALLOWED_ORIGIN lets Expo CLI accept
   # writes from the portal origin; DEV_API_PROXY_PORT stops the proxy from

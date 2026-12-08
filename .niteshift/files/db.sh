@@ -23,6 +23,35 @@ WORKSHOP_SNAPSHOT_KEY="prod-sanitized-v1.dump"
 # default, relative to apps/backend).
 WORKSHOP_LOCAL_IMAGE_DIR="apps/backend/.data/images"
 
+# Amp orbs (AMP_ORB=1) run Postgres 17 natively from apt instead of the docker
+# `postgres` service; these two helpers are the only place that differs.
+WORKSHOP_PG_NATIVE="${WORKSHOP_PG_NATIVE:-${AMP_ORB:-0}}"
+
+# Run a client tool as the local cluster's superuser (stdin passed through).
+workshop_pg_exec() {
+  if [ "$WORKSHOP_PG_NATIVE" = 1 ]; then
+    (cd / && sudo -u postgres "$@")
+  else
+    docker exec -i workshop-pg "$@"
+  fi
+}
+
+# `workshop_pg_run <dir> <tool> <args>`: run a standalone PG 17 tool with <dir>
+# visible as /out (args name files as /out/<file>).
+workshop_pg_run() {
+  local dir="$1" a args=()
+  shift
+  if [ "$WORKSHOP_PG_NATIVE" = 1 ]; then
+    for a in "$@"; do
+      a="${a/#\/out\//$dir/}"
+      args+=("${a/#--file=\/out\//--file=$dir/}")
+    done
+    "${args[@]}"
+  else
+    docker run --rm --network=host -v "$dir:/out" "$WORKSHOP_PG_IMAGE" "$@"
+  fi
+}
+
 workshop_bucket() {
   local account
   account="$(aws sts get-caller-identity --query Account --output text 2>/dev/null)" || return 1
@@ -44,7 +73,7 @@ workshop_fetch_cached_dump() {
     return 1
   fi
   if aws s3 cp "s3://$bucket/$WORKSHOP_SNAPSHOT_KEY" "$dump" --only-show-errors &&
-    docker run --rm -v "$(dirname "$dump"):/out" "$WORKSHOP_PG_IMAGE" \
+    workshop_pg_run "$(dirname "$dump")" \
       pg_restore --list "/out/$(basename "$dump")" >/dev/null; then
     echo "using cached prod dump ($((age / 60))m old, no load on prod)"
     return 0
@@ -80,6 +109,11 @@ workshop_resolve_database_url() {
 # connections (bounded, ~60s). `ns services start` returns when the process is
 # up, not when the port is ready.
 workshop_ensure_local_postgres() {
+  if [ "$WORKSHOP_PG_NATIVE" = 1 ]; then
+    pg_isready -q -h 127.0.0.1 -p 5432 || sudo systemctl start postgresql@17-main
+    pg_isready -t 30 -h 127.0.0.1 -p 5432
+    return
+  fi
   ns services start postgres
   local i
   for i in $(seq 1 120); do
@@ -122,7 +156,7 @@ workshop_snapshot_prod_into_local() (
 # (or be empty before setup runs migrations), so only that path allows absence.
 workshop_scrub_push_tokens() {
   local database="${1:-workshop}" allow_missing="${2:-true}"
-  docker exec -i workshop-pg psql -X -U postgres -d "$database" -q \
+  workshop_pg_exec psql -X -U postgres -d "$database" -q \
     -v ON_ERROR_STOP=1 -v allow_missing="$allow_missing" <<'SQL'
 \if :allow_missing
 SELECT to_regclass('public.push_tokens') IS NOT NULL AS has_push_tokens \gset
@@ -141,21 +175,21 @@ SQL
 # sanitized archive. The scratch database is never used by the backend.
 workshop_sanitize_dump() (
   local dir="$1" scratch_db="workshop_snapshot_${BASHPID}_${RANDOM}"
-  docker exec workshop-pg createdb -U postgres "$scratch_db" || return 1
-  trap 'docker exec workshop-pg dropdb -U postgres "$scratch_db"' EXIT
+  workshop_pg_exec createdb -U postgres "$scratch_db" || return 1
+  trap 'workshop_pg_exec dropdb -U postgres "$scratch_db"' EXIT
 
   # pg_restore errors can contain COPY data. Keep them out of setup logs.
-  if ! docker exec -i workshop-pg pg_restore -U postgres -d "$scratch_db" \
+  if ! workshop_pg_exec pg_restore -U postgres -d "$scratch_db" \
     --no-owner --no-privileges --exit-on-error < "$dir/raw.dump" 2>/dev/null; then
     echo "could not restore raw dump into scratch database" >&2
     return 1
   fi
   rm -f -- "$dir/raw.dump" || return 1
   workshop_scrub_push_tokens "$scratch_db" false || return 1
-  docker exec workshop-pg pg_dump -U postgres -d "$scratch_db" \
+  workshop_pg_exec pg_dump -U postgres -d "$scratch_db" \
     --no-owner --no-privileges --format=custom > "$dir/prod.dump" || return 1
 
-  docker exec workshop-pg dropdb -U postgres "$scratch_db" || return 1
+  workshop_pg_exec dropdb -U postgres "$scratch_db" || return 1
   trap - EXIT
 )
 
@@ -177,10 +211,10 @@ workshop_dump_prod() {
   dump="$dir/prod.dump"
   for attempt in 1 2 3; do
     echo "dumping prod (attempt $attempt)"
-    if docker run --rm --network=host -v "$dir:/out" "$WORKSHOP_PG_IMAGE" \
+    if workshop_pg_run "$dir" \
       pg_dump --no-owner --no-privileges --format=custom \
       --exclude-table-data=rate_limits --file=/out/raw.dump "$prod_url" &&
-      docker run --rm -v "$dir:/out" "$WORKSHOP_PG_IMAGE" \
+      workshop_pg_run "$dir" \
         pg_restore --list /out/raw.dump >/dev/null; then
       break
     fi
@@ -206,9 +240,9 @@ workshop_dump_prod() {
 workshop_restore_dump() {
   local dir="$1"
   echo "restoring into local workshop db"
-  docker exec workshop-pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
+  workshop_pg_exec psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
     -c "DROP DATABASE IF EXISTS workshop WITH (FORCE);" -c "CREATE DATABASE workshop;" || return 1
-  if ! docker run --rm --network=host -v "$dir:/out" "$WORKSHOP_PG_IMAGE" \
+  if ! workshop_pg_run "$dir" \
     pg_restore --no-owner --no-privileges --exit-on-error \
     --dbname="$WORKSHOP_LOCAL_DB_URL" /out/prod.dump; then
     echo "pg_restore failed; local DB is partial — re-run .niteshift/files/snapshot-prod.sh" >&2
