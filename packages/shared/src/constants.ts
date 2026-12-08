@@ -113,17 +113,18 @@ export const USER_FLAG_KEYS = {
 } as const;
 
 // Pokes v2 (challenges, the inbox, challenge links, the new home header):
-// docs/highscore-pokes-v2.md. Everything a viewer sees of it is
-// admin-only until this is true; the server rules listed under "The gate" in
-// that doc flip with it. One PR changes it, at the top of the stack.
-export const POKES_V2_PUBLIC = false;
+// docs/highscore-pokes-v2.md. True = on for everyone. False = admins only,
+// old invite and play links make friendships at once again, and everyone else
+// gets the screens and rules from before it; that is the off switch until the
+// gate and the old halves are removed.
+export const POKES_V2_PUBLIC = true;
 /**
  * When pokes v2 went public (ISO time), or null before it has. An account that
  * has never opened its inbox counts unread items from here: pokes from before
  * launch, which were pushed but never badged, do not badge everyone at the
- * switch, and the first ones after it do. Set in the PR that flips the gate.
+ * switch, and the first ones after it do.
  */
-export const POKES_V2_LAUNCHED_AT: string | null = null;
+export const POKES_V2_LAUNCHED_AT: string | null = "2026-12-08T12:20:00Z";
 /** Pokes and challenges a player may send per day, combined, once v2 is on for them. */
 export const POKES_V2_DAILY_LIMIT = 15;
 /** A challenge link makes friendships at once for this many days after it is minted… */

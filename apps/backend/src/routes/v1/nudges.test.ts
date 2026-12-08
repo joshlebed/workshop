@@ -29,6 +29,15 @@ const { sendExpoPushMessages } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
+// These tests cover the rules from before pokes v2 went public (`POKES_V2_PUBLIC`
+// false): pokes only, both players have posted, both have push, 5 a day. That code is still in the tree until the
+// cleanup that removes the gate; the rules in force are covered by
+// `pokesV2.test.ts` and `challengeLinks.test.ts`.
+vi.mock("@workshop/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workshop/shared/constants")>()),
+  POKES_V2_PUBLIC: false,
+}));
+
 import { isNudgeablePeriod } from "../../lib/nudges.js";
 import { gameRoutes } from "./games.js";
 

@@ -471,13 +471,17 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the runbook and forbids merging and admin actions. If you add a field to the payload, it is
   either server-made or goes inside the fence through `cleanUntrusted`.
 
-- **Pokes v2 is in build and admin-only: `docs/highscore-pokes-v2.md` is the spec.**
+- **Pokes v2 is on for everyone (`POKES_V2_PUBLIC = true`); `docs/highscore-pokes-v2.md` is the
+  spec.** The gate, `usePokesV2()` / `pokesV2Enabled()` and the old screens and rules they guarded
+  are still in the tree and now unreachable: wherever this file or the per-app guides say "v2
+  viewers", "admins until the switch" or "until `POKES_V2_PUBLIC` flips", read "everyone". Old
+  invite and play links send a friend request. Removing the gate and the dead halves is a
+  follow-up; setting the constant back to `false` is the off switch until then (admins keep v2).
   Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
   detail now renders a game outside My Games (its header then shows only Add) and a
   `?challenge=<token>` banner for everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
   (`apps/highscore/CLAUDE.md` → "Game detail for any game"). Everything
-  a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`, `false` until the
-  last PR of that stack); read the doc's "The gate" before touching nudges, friend links or the
+  a viewer sees of it is behind `POKES_V2_PUBLIC` (`@workshop/shared/constants`); read the doc's "The gate" before touching nudges, friend links or the
   HighScore home. Migration 0071 added its tables and columns ahead of the code that uses them.
   **Two versions of four screens live side by side until the switch** (slice 04): for a v2
   viewer the home header's right cluster is `HomeHeaderActions` (avatar with the friend-request
