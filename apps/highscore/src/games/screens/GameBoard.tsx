@@ -1019,6 +1019,11 @@ function EntryRow({
   return (
     <View style={styles.entry} testID={`game-board-row-${entry.userId}`}>
       <Pressable
+        // On iOS an accessible Pressable is one element that swallows its
+        // children, so VoiceOver could not reach the poke hand, the profile
+        // or the edit button inside a row. Native opts the row out; its
+        // long-press (report) still fires from a double-tap-and-hold on it.
+        accessible={Platform.OS === "web" ? undefined : false}
         style={[styles.entryBox, isMe && styles.entryLineMe]}
         onLongPress={onReport}
         // Not `disabled` on my own row: on web that marks every control

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import type { UpsertGameScoreResponse } from "@workshop/shared/games";
 import { useCallback } from "react";
+import { refreshInboxAfterPost } from "../../api/inbox";
 import { usePlayReminderOffer } from "../../components/PlayReminderPrompt";
 import { launchPromptShownThisSession, noteScorePosted } from "../../components/PokesLaunchPrompt";
 import { clearNotificationsAfterPost } from "../../hooks/useNotificationClearing";
@@ -48,7 +49,11 @@ export function usePostedScoreNotice(): (input: PostedScoreInput) => void {
       noteScorePosted();
       if (!launchPromptShownThisSession()) offerReminder();
       // Pokes v2: this game's poke and challenge notifications are done with.
-      if (pokesV2) clearNotificationsAfterPost(queryClient, { gameId, periodKey });
+      if (pokesV2) {
+        clearNotificationsAfterPost(queryClient, { gameId, periodKey });
+        // …and an inbox challenge row for it now reads "Played".
+        void refreshInboxAfterPost(queryClient);
+      }
       const notice = postedCheckNotice(result.check, today);
       if (!notice) {
         showToast({ message: posted, tone: "success" });

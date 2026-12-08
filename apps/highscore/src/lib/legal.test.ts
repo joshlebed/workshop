@@ -47,7 +47,8 @@ describe("support page copy", () => {
   });
 
   it("sends account deletion to the in-app control, not to email", () => {
-    expect(supportText).toContain("danger zone → delete account");
+    expect(supportText).toContain("open your profile, then delete account");
+    expect(supportText).not.toContain("danger zone");
     expect(supportText).not.toMatch(/deleting your account isn't in the app/i);
   });
 });
@@ -112,7 +113,11 @@ describe("privacy page copy", () => {
     expect(privacyText).toContain("deleted automatically after one year");
     // Deletion shipped: the copy must point at the in-app control, name the
     // shared Workshop.dev impact, and never send anyone to email for it.
-    expect(privacyText).toContain("danger zone → delete account");
+    expect(privacyText).toContain("open your profile, then delete account");
+    // Neither profile page (old or pokes v2) has a "Danger zone" or an
+    // "Edit profile" step on the way to Delete account or Blocked users.
+    expect(privacyText).not.toContain("danger zone");
+    expect(privacyText).not.toContain("unblock from edit profile");
     expect(privacyText).toContain("workshop.dev");
     expect(privacyText).toContain("permanent");
     expect(privacyText).not.toMatch(/deletion isn't yet available/i);

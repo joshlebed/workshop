@@ -4,6 +4,7 @@
 // the same `user_identities` rows, so signing in here with the Apple ID used
 // on Workshop resolves to one account.
 
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiRequest, registerSessionRefreshHandler } from "@workshop/api-client/api";
 import { resolveBootstrapSession } from "@workshop/api-client/authBootstrap";
 import {
@@ -40,6 +41,7 @@ import {
   PENDING_GAME_SHARE_TOKEN_KEY,
 } from "../games/lib/inviteStash";
 import { clearStoredRecognizers } from "../games/lib/useGameRecognizers";
+import { forgetAccountData } from "../lib/accountData";
 import { runAccountDeletion } from "../lib/accountDeletion";
 import { unregisterPushToken } from "../lib/pushRegistration";
 
@@ -125,6 +127,7 @@ async function requestManagedRefresh(refreshToken: string | null): Promise<AuthR
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [state, setState] = useState<AuthState>({
     status: "loading",
     user: null,
@@ -333,9 +336,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // signed-out marker so an uncleared HttpOnly cookie cannot sign back in.
     }
     await clearSessionCredentials();
-    clearStoredRecognizers();
+    // The next account to sign in on this device, without a relaunch, must
+    // not read this one's cached games, inbox or flags.
+    forgetAccountData(queryClient, clearStoredRecognizers);
     setState({ status: "signed-out", user: null, token: null, impersonation: null });
-  }, [state.token]);
+  }, [state.token, queryClient]);
 
   const deleteAccount = useCallback<AuthContextValue["deleteAccount"]>(async () => {
     const response = await runAccountDeletion({
