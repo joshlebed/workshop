@@ -576,7 +576,10 @@ function ProfileFriends({
   isSelf: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const preview = friends.filter((friend) => friend.userId !== viewerId).slice(0, 3);
+  // Stable within each group: keep the server's alphabetical order.
+  const group = (id: string) => (id === viewerId ? 0 : mutualIds.includes(id) ? 1 : 2);
+  const ordered = [...friends].sort((a, b) => group(a.userId) - group(b.userId));
+  const preview = ordered.filter((friend) => friend.userId !== viewerId).slice(0, 3);
   const label = `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`;
 
   if (friends.length === 0) {
@@ -633,7 +636,7 @@ function ProfileFriends({
       </Pressable>
       {expanded ? (
         <FriendList
-          people={friends}
+          people={ordered}
           subtitle={(friend) =>
             !isSelf && mutualIds.includes(friend.userId) ? "Friends with you" : undefined
           }

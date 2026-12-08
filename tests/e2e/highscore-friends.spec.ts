@@ -10,15 +10,18 @@ test("friend lists share request state, keep failed adds retryable, and separate
 }) => {
   const users: ScratchUser[] = [];
   try {
-    for (const name of ["Viewer", "Friend", "Suggested", "Incoming"]) {
+    for (const name of ["Viewer", "Friend", "Suggested", "Incoming", "ZMutual"]) {
       users.push(await mintScratchUser(name));
     }
-    const [viewer, friend, suggested, incoming] = users;
-    if (!viewer || !friend || !suggested || !incoming) throw new Error("Missing scratch users");
-    for (const other of [viewer, suggested, incoming]) {
+    const [viewer, friend, suggested, incoming, mutual] = users;
+    if (!viewer || !friend || !suggested || !incoming || !mutual)
+      throw new Error("Missing scratch users");
+    for (const other of [viewer, suggested, incoming, mutual]) {
       await api(friend, "POST", "/v1/friends/requests", { userId: other.user.id });
       await api(other, "POST", "/v1/friends/requests", { userId: friend.user.id });
     }
+    await api(viewer, "POST", "/v1/friends/requests", { userId: mutual.user.id });
+    await api(mutual, "POST", "/v1/friends/requests", { userId: viewer.user.id });
     await api(incoming, "POST", "/v1/friends/requests", { userId: viewer.user.id });
     await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
     await seedSession(page, viewer.token);
@@ -26,6 +29,12 @@ test("friend lists share request state, keep failed adds retryable, and separate
     await page.getByRole("button", { name: "E2E Friend", exact: true }).click();
     await page.getByTestId("friend-profile-friends-toggle").click();
     const list = page.getByTestId("profile-friends");
+    await expect(list.locator('[data-testid$="-open"]')).toHaveText([
+      /E2E Viewer.*You/,
+      /E2E ZMutual.*Friends with you/,
+      /E2E Incoming/,
+      /E2E Suggested/,
+    ]);
     await expect(list.getByRole("button", { name: /Remove/ })).toHaveCount(0);
     await expect(list.getByRole("button", { name: "Add E2E Viewer" })).toHaveCount(0);
 

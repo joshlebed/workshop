@@ -45,7 +45,7 @@ export function FriendRow({
         <Avatar
           name={person.displayName}
           imageUrl={userAvatarImageUrl(person.userId, person.avatarVersion)}
-          size="lg"
+          size="md"
         />
         <View style={styles.text}>
           <Text style={styles.name}>{name}</Text>
@@ -88,6 +88,7 @@ export function FriendAction({
       aria-busy={busy}
       disabled={disabled || busy}
       onPress={onPress}
+      hitSlop={{ top: 6, bottom: 6 }}
       testID={testID}
       style={({ pressed, hovered }) => [
         styles.button,
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 76,
+    minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.border.default,
   },
@@ -119,15 +120,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
-    paddingVertical: tokens.space.md,
+    paddingVertical: tokens.space.sm,
     paddingRight: tokens.space.sm,
   },
   text: { flex: 1, minWidth: 0, gap: tokens.space.xs },
   name: { ...bodyType("medium") },
-  action: { paddingVertical: tokens.space.sm, paddingLeft: tokens.space.xs },
+  action: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.xs,
+    paddingVertical: tokens.space.sm,
+    paddingLeft: tokens.space.xs,
+  },
   button: {
-    minHeight: 44,
-    minWidth: 96,
+    minHeight: 32,
+    minWidth: 64,
     paddingHorizontal: tokens.space.sm,
     alignItems: "center",
     justifyContent: "center",
