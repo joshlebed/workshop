@@ -57,6 +57,7 @@ import { NoteBubble } from "../components/NoteBubble";
 import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { useOpenProfile } from "../hooks/useOpenProfile";
+import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { askScoreDirection } from "../lib/askScoreDirection";
@@ -78,6 +79,7 @@ import {
   pokeRowStatus,
   withNudgeSent,
 } from "../lib/nudges";
+import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
 import { writeBoardStandings, writePostedScore } from "../lib/postedScore";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
@@ -164,10 +166,13 @@ export default function GameBoard() {
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
 
+  const pendingNudges = usePendingNudges();
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
+    // A poke still out shows as sent (`lib/pendingNudges.ts`).
+    select: (board) => withPendingNudgesOnBoard(board, pendingNudges),
   });
 
   // Pokes v2: a game outside My Games, and the challenge a link opened.
@@ -905,7 +910,7 @@ export default function GameBoard() {
                           nudge: pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId),
                           nudgeChallenged:
                             nudgeState?.challengedUserIds?.includes(entry.userId) ?? false,
-                          nudgePending: pokes.isSending(gameId, entry.userId),
+                          nudgePending: pokes.isSettingUp(gameId, entry.userId),
                           onNudge: () =>
                             pokes.send(
                               {

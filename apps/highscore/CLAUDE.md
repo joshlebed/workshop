@@ -555,8 +555,19 @@ push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — cha
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
 Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
 granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
-toast. A send writes the server's answer into `GET /v1/games`, the board and the menu caches at
-once. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
+holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
+the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads
+its query through an overlay in `select` (`withPendingNudgesOnGames` / `OnBoard` / `OnMenu`):
+server data plus the sends still out. So the hand lights and the allowance drops on the tap,
+a failed send is simply no longer pending (there is no undo code), a refetch that lands mid-send
+cannot unlight a hand, and a send started on the home shows on the board. The mutation's
+`onSuccess` writes the server's answer (its `kind`, its numbers) before the send stops being
+pending. The haptic and the "You poked / challenged {name}" toast fire on the tap
+(`guessNudgeKind`: menu = challenge, row hand = poke); a refusal toasts why. **Never
+`setQueryData` a guess and never write an undo**; a new surface that shows hands or the
+allowance gets an overlay and a line in `writeNudgeSent`. Copy this shape for other optimistic
+writes. The hand's spinner (`isSettingUp`) shows only during push setup. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
 A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, v2 board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in

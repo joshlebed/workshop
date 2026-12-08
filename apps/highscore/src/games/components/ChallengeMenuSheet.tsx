@@ -24,12 +24,14 @@ import {
 } from "react-native";
 import { Avatar, Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
+import { usePendingNudges } from "../hooks/usePendingNudges";
 import {
   type ChallengeRowState,
   challengeMenuRows,
   challengeMenuSubtitle,
   challengeRowState,
 } from "../lib/nudges";
+import { withPendingNudgesOnMenu } from "../lib/pendingNudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
 
 export interface ChallengeMenuTarget {
@@ -44,8 +46,8 @@ export interface ChallengeMenuSheetProps {
   visible: boolean;
   target: ChallengeMenuTarget | null;
   token: string | null;
-  /** User ids with a send in flight on this game and day. */
-  sendingIds: ReadonlySet<string>;
+  /** Friends this device is getting ready to send to (push setup): a spinner. */
+  settingUpIds: ReadonlySet<string>;
   linkPending: boolean;
   onSend: (candidate: ChallengeCandidate, allowance: GamesNudgeAllowance) => void;
   onShareLink: () => void;
@@ -57,7 +59,7 @@ export function ChallengeMenuSheet({
   visible,
   target,
   token,
-  sendingIds,
+  settingUpIds,
   linkPending,
   onSend,
   onShareLink,
@@ -70,13 +72,16 @@ export function ChallengeMenuSheet({
   const periodKey = target?.periodKey ?? "";
   // Fresh every time it opens, in one read: who has posted since changes by
   // the minute (`challengeMenuQueryOptions`).
-  const query = useQuery(
-    challengeMenuQueryOptions({
+  const pendingNudges = usePendingNudges();
+  const query = useQuery({
+    ...challengeMenuQueryOptions({
       queryKey: challengeCandidatesKey(gameId, periodKey),
       queryFn: () => fetchChallengeCandidates(gameId, periodKey, token),
       open: visible && !!target && !!token,
     }),
-  );
+    // A send still out shows as sent (`lib/pendingNudges.ts`).
+    select: (menu) => withPendingNudgesOnMenu(menu, pendingNudges),
+  });
   const { refetch } = query;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on open only
   useEffect(() => {
@@ -92,7 +97,7 @@ export function ChallengeMenuSheet({
     <CandidateRow
       key={c.id}
       candidate={c}
-      state={challengeRowState(c, sendingIds, data?.allowance)}
+      state={challengeRowState(c, settingUpIds, data?.allowance)}
       onPress={() => data && onSend(c, data.allowance)}
     />
   );

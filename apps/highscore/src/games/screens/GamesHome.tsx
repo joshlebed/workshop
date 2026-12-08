@@ -72,12 +72,14 @@ import {
 } from "../components/HomeActionBar";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
+import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { askScoreDirection } from "../lib/askScoreDirection";
 import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
+import { withPendingNudgesOnGames } from "../lib/pendingNudges";
 import { writePostedScore } from "../lib/postedScore";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { neighborsForOrderedReorder } from "../lib/reorder";
@@ -145,11 +147,14 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const [addingDiscoveryIds, setAddingDiscoveryIds] = useState<string[]>([]);
   const [addedDiscoveryIds, setAddedDiscoveryIds] = useState<string[]>([]);
 
+  const pendingNudges = usePendingNudges();
   const gamesQuery = useQuery({
     queryKey: gamesKey,
     queryFn: () => fetchMyGames(todayKey, token),
     enabled: !!token,
     refetchInterval: livePoll,
+    // A poke still out shows as sent (`lib/pendingNudges.ts`).
+    select: (list) => withPendingNudgesOnGames(list, pendingNudges),
   });
   const myGames = gamesQuery.data?.games ?? [];
   const isEmpty = !gamesQuery.isPending && !gamesQuery.isError && myGames.length === 0;
@@ -474,7 +479,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
                 poke: {
                   status: pokeRowStatus(pokeAllowance, mg.nudgedUserIds, entry.userId),
                   challenged: mg.challengedUserIds?.includes(entry.userId) ?? false,
-                  pending: pokes.isSending(mg.gameId, entry.userId),
+                  pending: pokes.isSettingUp(mg.gameId, entry.userId),
                   onPress: () =>
                     pokes.send(
                       {

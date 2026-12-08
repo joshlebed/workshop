@@ -3,6 +3,10 @@
 
 import type { QueryKey } from "@tanstack/react-query";
 
+/** Cache key for the challenge menu of one game and day. */
+export function challengeCandidatesKey(gameId: string, periodKey: string) {
+  return ["games", "challenge-candidates", gameId, periodKey] as const;
+}
 /**
  * The challenge menu: one read per open. Always stale, so enabling the query
  * as the sheet opens is the read (who has posted since changes by the
