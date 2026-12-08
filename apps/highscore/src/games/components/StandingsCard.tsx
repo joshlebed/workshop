@@ -27,7 +27,7 @@ import type { GameScoreUnit } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
 import { memo } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
   bodyType,
@@ -171,9 +171,13 @@ export const StandingsCard = memo(function StandingsCard({
   // handle). It carries no accessibilityRole so RN-Web renders a <div>, not a
   // <button> — the Play / Fix controls inside are real
   // buttons and nested buttons are invalid DOM. The title row is the named,
-  // focusable "open leaderboard" control for assistive tech.
+  // focusable "open leaderboard" control for assistive tech. On iOS a
+  // Pressable is one accessibility element that swallows its children, so
+  // the card opts out there: VoiceOver reaches the title, Play / the poke
+  // button, each row and each poke hand on its own.
   return (
     <Pressable
+      accessible={Platform.OS === "web" ? undefined : false}
       onPress={onPressBody}
       onLongPress={onLongPressBody}
       delayLongPress={REORDER_ACTIVATION.longPressMs}
@@ -213,6 +217,10 @@ export const StandingsCard = memo(function StandingsCard({
         <View style={styles.headerText}>
           <View style={styles.titleRow}>
             <View
+              // Native: its own element now that the card is not one (a
+              // VoiceOver double-tap lands on it and opens the leaderboard
+              // through the card). Web keeps today's markup.
+              accessible={Platform.OS === "web" ? undefined : true}
               accessibilityRole="button"
               accessibilityLabel={`Open ${title} leaderboard`}
               testID={`game-card-body-${cardId}`}

@@ -99,3 +99,20 @@ export function launchPromptVariant(permission: PushPermissionStatus): LaunchPro
 export function dismissChoice(variant: LaunchPromptVariant): LaunchPromptChoice {
   return variant === "note" ? "seen" : "not_now";
 }
+
+/**
+ * Whether the home focus may start the prompt now: focused, signed in, and
+ * not already started for this account. Keyed by account because the home
+ * stays mounted across a sign-out and a sign-in to another account in the
+ * same session; a plain "started" flag kept the new account from ever being
+ * asked until the next launch.
+ */
+export function launchPromptMayStart(input: {
+  focused: boolean;
+  /** The account the prompt was last started for; null when not started. */
+  startedFor: string | null;
+  userId: string | null;
+}): boolean {
+  if (!input.focused || !input.userId) return false;
+  return input.startedFor !== input.userId;
+}

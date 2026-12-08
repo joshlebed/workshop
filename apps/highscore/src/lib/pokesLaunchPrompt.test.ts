@@ -4,6 +4,7 @@ import {
   dismissChoice,
   type LaunchPromptInput,
   launchPromptFlagValue,
+  launchPromptMayStart,
   launchPromptVariant,
   planLaunchPrompt,
 } from "./pokesLaunchPrompt";
@@ -113,5 +114,23 @@ describe("launchPromptFlagValue", () => {
       choice: "skipped",
       at: "2026-12-08T15:00:00.000Z",
     });
+  });
+});
+
+describe("launchPromptMayStart", () => {
+  it("starts once per focus for the signed-in account", () => {
+    expect(launchPromptMayStart({ focused: true, startedFor: null, userId: "fay" })).toBe(true);
+    expect(launchPromptMayStart({ focused: true, startedFor: "fay", userId: "fay" })).toBe(false);
+  });
+
+  it("starts again for another account signed into the same session", () => {
+    // Fay answered it, signed out, and Gus signed in without a relaunch: the
+    // home stayed mounted, and Gus must still be asked.
+    expect(launchPromptMayStart({ focused: true, startedFor: "fay", userId: "gus" })).toBe(true);
+  });
+
+  it("never starts unfocused or signed out", () => {
+    expect(launchPromptMayStart({ focused: false, startedFor: null, userId: "gus" })).toBe(false);
+    expect(launchPromptMayStart({ focused: true, startedFor: null, userId: null })).toBe(false);
   });
 });

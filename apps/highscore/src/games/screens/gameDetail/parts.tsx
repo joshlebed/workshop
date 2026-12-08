@@ -91,7 +91,7 @@ export function PinnedChallengeScore({
         </Text>
       ) : (
         <Button
-          label={`Add ${pinned.name}`}
+          label={pinned.addLabel}
           variant="secondary"
           onPress={onAdd}
           loading={pending}

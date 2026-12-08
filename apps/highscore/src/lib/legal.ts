@@ -46,7 +46,7 @@ export const SUPPORT_SECTIONS: LegalSection[] = [
   {
     heading: "Account deletion",
     body: [
-      "Delete your account from inside the app: profile menu → Edit profile → Danger zone → Delete account. It takes effect immediately and can't be undone.",
+      "Delete your account from inside the app: tap your picture on the home screen to open your profile, then Delete account. It takes effect immediately and can't be undone.",
       "HighScore and Workshop.dev share one account, so deleting here also deletes your Workshop.dev lists, items, and activity. The confirmation screen spells this out before you commit.",
     ],
   },
@@ -97,7 +97,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: profile menu → Edit profile → Danger zone → Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
+      "You can delete your account at any time from the app: tap your picture on the home screen to open your profile, then Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],
@@ -125,7 +125,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     heading: "Reporting and blocking",
     bullets: [
       "Report — every profile and every score post has a Report action. Reports go straight to the person who runs HighScore and are acted on within 24 hours: offending content is removed and the account responsible is ejected.",
-      "Block — any profile has a Block action. Blocking removes that person as a friend, hides you from each other's leaderboards immediately, stops any friend request between you, and notifies HighScore. You can unblock from Edit profile.",
+      "Block — any profile has a Block action. Blocking removes that person as a friend, hides you from each other's leaderboards immediately, stops any friend request between you, and notifies HighScore. You can unblock from your profile (Blocked users).",
     ],
   },
   {
@@ -133,7 +133,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     bullets: [
       "You must be at least 13 years old to use HighScore.",
       "You're responsible for what's posted from your account. Keep it to your own results.",
-      "HighScore and Workshop.dev share one account; deleting it from either app deletes both. You can delete it at any time from Edit profile → Danger zone.",
+      "HighScore and Workshop.dev share one account; deleting it from either app deletes both. You can delete it at any time from your profile → Delete account.",
       "HighScore may remove content or close an account that breaks these terms, without notice.",
     ],
   },

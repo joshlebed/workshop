@@ -5,6 +5,7 @@
 
 import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
 import type { PokesPerson } from "@workshop/shared/games";
+import { challengeAddAction } from "./challengeLanding";
 
 /** Shown for a person with no usable name. */
 const NAMELESS = "Someone";
@@ -81,6 +82,12 @@ export interface PinnedChallengeScore {
   avatarVersion: string | null;
   /** Already formatted by the server (`formatScoreValue`). */
   display: string;
+  /**
+   * The Add button's words, by the `/c` landing's rule (`challengeAddAction`):
+   * "Add {name}" while the link still makes friends at once, else "Send
+   * friend request", so the detail and the landing never disagree.
+   */
+  addLabel: string;
 }
 
 /**
@@ -103,6 +110,9 @@ export function pinnedChallengeScore(input: {
     name: nameOf(challenge.challenger.displayName),
     avatarVersion: challenge.challenger.avatarVersion,
     display: challenge.score.display,
+    // The pending state has its own line ("Request sent"), so only the Add words here.
+    addLabel: challengeAddAction({ challenger: challenge.challenger, instant: challenge.instant })
+      .label,
   };
 }
 

@@ -1,6 +1,7 @@
 import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
 import type { Game } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
+import { challengeAddAction } from "./challengeLanding";
 import {
   addGameFriendsOnly,
   addMoreGamesSize,
@@ -116,7 +117,16 @@ describe("pinnedChallengeScore", () => {
       name: "Sam",
       avatarVersion: null,
       display: "3",
+      addLabel: "Add Sam",
     });
+  });
+
+  it("says what Add will do once the link only sends requests, as the /c landing does", () => {
+    const pastLimits = preview({ instant: false });
+    expect(pinnedChallengeScore({ ...base, challenge: pastLimits })?.addLabel).toBe(
+      "Send friend request",
+    );
+    expect(challengeAddAction(pastLimits).label).toBe("Send friend request");
   });
 
   it("pins nothing for a friend, without a score, off the day, or once on the board", () => {

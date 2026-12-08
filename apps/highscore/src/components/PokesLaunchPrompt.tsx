@@ -30,6 +30,7 @@ import {
   type LaunchPromptPlan,
   type LaunchPromptVariant,
   launchPromptFlagValue,
+  launchPromptMayStart,
   launchPromptVariant,
   planLaunchPrompt,
 } from "../lib/pokesLaunchPrompt";
@@ -125,7 +126,10 @@ export function PokesLaunchPrompt() {
   const { showToast } = useToast();
   const [focused, setFocused] = useState(false);
   const focusedRef = useRef(false);
-  const startedRef = useRef(false);
+  // The account the prompt was started for this focus (null: not started).
+  // Keyed by account, so signing out and into another account in the same
+  // session starts it again for the new one.
+  const startedRef = useRef<string | null>(null);
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
   visibleRef.current = visible;
@@ -143,7 +147,7 @@ export function PokesLaunchPrompt() {
         // Something navigated away under the sheet (a notification tap): close
         // it without an answer; it opens again at a later home focus.
         if (visibleRef.current) {
-          startedRef.current = false;
+          startedRef.current = null;
           setVisible(false);
         }
       };
@@ -162,14 +166,15 @@ export function PokesLaunchPrompt() {
   );
 
   useEffect(() => {
-    if (!focused || startedRef.current) return;
+    const userId = user?.id ?? null;
+    if (!launchPromptMayStart({ focused, startedFor: startedRef.current, userId })) return;
     if (plan === "skip") {
-      startedRef.current = true;
+      startedRef.current = userId;
       writeFlag("skipped");
       return;
     }
     if (plan !== "show") return;
-    startedRef.current = true;
+    startedRef.current = userId;
     setHeld(true);
     void (async () => {
       const permission = await getPermissionStatus().catch(() => "unsupported" as const);
@@ -177,7 +182,7 @@ export function PokesLaunchPrompt() {
       const next = launchPromptVariant(permission);
       if (!focusedRef.current || session.scorePosted || !next) {
         // Try again at a later focus (or never, once a score was posted).
-        startedRef.current = false;
+        startedRef.current = null;
         return;
       }
       session.launchShown = true;
@@ -186,7 +191,7 @@ export function PokesLaunchPrompt() {
       setVisible(true);
       if (next === "ask") void reportPushPrompt(token, "shown", "launch");
     })();
-  }, [focused, plan, token, writeFlag]);
+  }, [focused, plan, token, writeFlag, user?.id]);
 
   const answer = useCallback(
     (choice: LaunchPromptChoice) => {
