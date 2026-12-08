@@ -82,7 +82,7 @@ What is gated how:
 | New home header, inbox, You page redesign, poke hands on home, the poke button and challenge menu, "Add more games" card, new empty home, launch prompt, notification clearing, poke-push setting, removal of invite-link UI | Shown only when `usePokesV2()` is true. The old UI stays for everyone else, untouched.                                                             |
 | Sending a challenge, sending to a friend with no push, the 15-a-day allowance, minting a challenge link                                                                                                                      | Server allows only when `pokesV2Enabled(sender)`. Others keep today's rules (5 a day, both played, both have push).                                |
 | `/c/:token` landings, the new-account flow behind them, game detail for a game you do not have                                                                                                                               | **Not gated by the viewer.** A link an admin mints must work for whoever opens it, including a brand-new account.                                  |
-| Recording a nudge when the push fails, `kind`, `pushed`, inbox reads                                                                                                                                                         | Always on. Harmless for old clients.                                                                                                               |
+| Recording a nudge when the push fails, `kind`, inbox reads                                                                                                                                                                   | Always on. Harmless for old clients.                                                                                                               |
 | Old links (`/g/:token`, `/friends/accept/:token`) stop making friendships at once                                                                                                                                            | Server flips on `POKES_V2_PUBLIC` only, for everyone at the same moment. Until then they behave as today.                                          |
 | Old JS in the wild (an app that has not reloaded since the OTA)                                                                                                                                                              | Every existing endpoint keeps accepting today's request shapes and returning today's fields. New fields are optional on the client (web persists). |
 
@@ -102,6 +102,11 @@ What is gated how:
 - **Decided.** The recipient needs nothing. No device, or `pokes_enabled = false`, or Expo
   refusing the push: the row is still written (`pushed = false`) and shows in their inbox. The
   allowance is spent. The old `unreachable` and `push_failed` refusals are gone for v2 senders.
+- **Changed in review.** The sender never learns whether the friend has notifications: the toast
+  is always `You poked {name}` or `You challenged {name}`, and no response a client reads
+  (`POST …/nudges`, the menu, the board, home) says whether a push went out or whether a friend
+  has a device. `game_nudges.pushed` is still recorded, for the operator's digest only. v1
+  senders keep today's `unreachable` refusal until the switch.
 - **Decided.** A poke goes from a row hand. A challenge goes from the challenge menu.
 - **Decided.** Out of pokes: the toast "You're out of pokes for today". Nothing about paying.
 
@@ -137,8 +142,8 @@ hands it to the system share sheet (native) or copies it (web).
 - It opens before you have posted too (from the game detail): the same list, and the link icon
   mints the link with no score ("Play {game} with me").
 - The footer says how many are left today.
-- A friend with no push is listed like anyone else. After the send, the toast says
-  `{name} will see it next time they open HighScore`. Otherwise `You challenged {name}`.
+- A friend with no push is listed and treated like anyone else. After the send, the toast
+  says `You challenged {name}` (or `You poked {name}`), whatever happened to the push.
 - Nobody to list: say so in one line, and point at the link icon.
 
 ### Where the buttons are
@@ -169,16 +174,20 @@ hands it to the system share sheet (native) or copies it (web).
 ### Inbox
 
 - A full screen at `/inbox`. The home header icon shows the unread count.
-- Rows, newest first, for the last 7 days (`INBOX_DAYS`), received only:
+- **One plain list (changed in review)**, newest first, for the last 7 days (`INBOX_DAYS`),
+  received only, no section headers:
   - a poke: "{name} poked you in {game}"
-  - a challenge: "{name} challenged you to {game}", with their score; once you post that game
-    for that day it stays, marked **Played**, showing both scores
+  - a challenge: "{name} challenged you to {game}"
   - "{name} accepted your friend request"
-  - "{name} joined through your {game} challenge", with Remove one tap away
-- Pokes and challenges look different at a glance.
+  - "{name} joined through your {game} challenge"
+- **Every row is the same compact shape (changed in review):** profile picture, the headline
+  (how long ago, small and muted, at its end), a small icon for the kind (the poke hand, the
+  challenge target, a person, a link), the caret. About 56pt a row. No scores, no "Played", no
+  kind label, no Remove (the profile has Remove friend). The inbox read carries no scores.
 - A poke or challenge row opens that game's detail for that day. The other two open the profile.
 - **Unread** is rows newer than the last time the inbox was opened (`user_flags` key
-  `inbox.opened`). Opening the inbox clears it. There is no per-row read state.
+  `inbox.opened`). Opening the inbox clears it. There is no per-row read state and no "New"
+  marking on the screen.
 - The count must not add a request to the home poll: carry it on a response home already makes.
 
 ### Home header and the You page
@@ -210,7 +219,8 @@ hands it to the system share sheet (native) or copies it (web).
 - **Instant friendship, within limits (decided).** For 7 days after it is minted, and for its
   first 10 people, Add makes the friendship at once. After either limit, Add sends an ordinary
   friend request, and the landing is the challenger's profile summary plus the game.
-- Every instant join tells the challenger: a push and an inbox row, with Remove one tap away.
+- Every instant join tells the challenger: a push and an inbox row, which opens the person's
+  profile (Remove friend is there).
 - A challenge link never adds the game by itself. The game detail has an Add button, and
   posting a score adds it, as today.
 - A block either way: 404. Your own link: the game detail.
@@ -311,7 +321,7 @@ collide in the drizzle journal.
 | Change                                           | For                                                                           |
 | ------------------------------------------------ | ----------------------------------------------------------------------------- |
 | `game_nudges.kind` (`poke` \| `challenge`)       | Which it was. Old rows are `poke`.                                            |
-| `game_nudges.pushed`                             | Whether a push was accepted. The sender's toast and the digest read it.       |
+| `game_nudges.pushed`                             | Whether a push was accepted. Only the operator's digest reads it.             |
 | `notification_prefs.pokes_enabled`               | The setting.                                                                  |
 | `challenge_links`                                | One per (challenger, game, day). `token`, origin columns.                     |
 | `challenge_link_joins`                           | One per (link, user). `friendship_created` rows are the link's uses.          |

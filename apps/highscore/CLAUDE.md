@@ -225,11 +225,13 @@ Gated by `usePokesV2()` (`src/lib/pokesV2.ts`); everyone else sees the old scree
 Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
-`src/games/lib/inbox.ts`. It snapshots `openedAt` from the first read made for this visit
-(`isFetchedAfterMount`, never a cached one), then `POST /v1/inbox/opened` and writes
-`inboxUnread: 0` into every cached games list so the badge clears without a refetch; rows newer
-than the snapshot sit under "New". A row with Remove keeps Remove _beside_ its button (a button
-in a button is invalid HTML on web). The You page is `src/screens/YouPage.tsx`; its settings rows
+`src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
+headline with the muted time at its end, the kind's 16 icon from `inboxKindIcon`, caret); no
+sections, scores, labels or Remove. After the first read made for this visit
+(`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
+`inboxUnread: 0` into every cached games list so the badge clears without a refetch. The header
+badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
+at the same height. The You page is `src/screens/YouPage.tsx`; its settings rows
 are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` hides
 the invite card and requests for v2 viewers.
 

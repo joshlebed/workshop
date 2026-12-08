@@ -3,20 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   badgeLabel,
   friendCountLabel,
-  groupInbox,
   inboxButtonLabel,
   inboxCopy,
   inboxCopyText,
-  inboxKindLabel,
+  inboxKindIcon,
+  inboxRowLabel,
   inboxRowTarget,
-  isNewInboxItem,
-  isPlayedChallenge,
   profileButtonLabel,
 } from "./inbox";
 
 const sam = { id: "u-sam", displayName: "Sam", avatarVersion: null };
-const game = { id: "g-1", title: "Wordle", iconUrl: null, scoreUnit: null };
-const score = { scoreValue: 3, scoreRaw: "Wordle 1,234 3/6" };
+const game = { id: "g-1", title: "Wordle", iconUrl: null };
 
 function nudge(over: Partial<InboxNudgeItem> = {}): InboxNudgeItem {
   return {
@@ -26,8 +23,6 @@ function nudge(over: Partial<InboxNudgeItem> = {}): InboxNudgeItem {
     kind: "poke",
     game,
     periodKey: "2026-12-08",
-    senderScore: score,
-    viewerScore: null,
     ...over,
   };
 }
@@ -68,21 +63,21 @@ describe("inbox copy", () => {
     );
   });
 
-  it("labels pokes and challenges apart", () => {
-    expect(inboxKindLabel(nudge())).toBe("Poke");
-    expect(inboxKindLabel(nudge({ kind: "challenge" }))).toBe("Challenge");
-    expect(inboxKindLabel(accepted)).toBe("New friend");
-    expect(inboxKindLabel(joined)).toBe("Joined by link");
+  it("gives each kind its own icon and no label", () => {
+    expect(inboxKindIcon("poke")).toBe("poke");
+    expect(inboxKindIcon("challenge")).toBe("target");
+    expect(inboxKindIcon("friend_accepted")).toBe("user");
+    expect(inboxKindIcon("link_joined")).toBe("link");
+  });
+
+  it("labels a row with its headline and how long ago", () => {
+    expect(inboxRowLabel(nudge({ kind: "challenge" }), "6m ago")).toBe(
+      "Sam challenged you to Wordle, 6m ago",
+    );
   });
 });
 
-describe("played and targets", () => {
-  it("a challenge with the viewer's score is Played; a poke never is", () => {
-    expect(isPlayedChallenge(nudge({ kind: "challenge" }))).toBe(false);
-    expect(isPlayedChallenge(nudge({ kind: "challenge", viewerScore: score }))).toBe(true);
-    expect(isPlayedChallenge(nudge({ kind: "poke", viewerScore: score }))).toBe(false);
-  });
-
+describe("targets", () => {
   it("opens the game's day for a nudge, the person otherwise", () => {
     expect(inboxRowTarget(nudge())).toEqual({
       kind: "game",
@@ -91,41 +86,6 @@ describe("played and targets", () => {
     });
     expect(inboxRowTarget(accepted)).toEqual({ kind: "profile", userId: "u-sam" });
     expect(inboxRowTarget(joined)).toEqual({ kind: "profile", userId: "u-sam" });
-  });
-});
-
-describe("new marking and grouping", () => {
-  const items: InboxItem[] = [nudge(), accepted, joined];
-
-  it("never opened: everything is new", () => {
-    expect(isNewInboxItem(nudge(), null)).toBe(true);
-    expect(groupInbox(items, null)).toEqual([{ key: "new", title: "New", items }]);
-  });
-
-  it("splits at the last open, keeping the server's order", () => {
-    const sections = groupInbox(items, "2026-12-07T00:00:00.000Z");
-    expect(sections.map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
-      ["New", ["n-1", "f-1"]],
-      ["Earlier", ["j-1"]],
-    ]);
-  });
-
-  it("a row at exactly the open stamp is read", () => {
-    expect(isNewInboxItem(nudge(), "2026-12-08T10:00:00.000Z")).toBe(false);
-  });
-
-  it("nothing new: one section that does not say Earlier", () => {
-    expect(groupInbox(items, "2026-12-09T00:00:00.000Z").map((s) => s.title)).toEqual([
-      "Last 7 days",
-    ]);
-  });
-
-  it("empty inbox: no sections", () => {
-    expect(groupInbox([], null)).toEqual([]);
-  });
-
-  it("an unreadable stamp marks nothing new", () => {
-    expect(isNewInboxItem(nudge(), "not a date")).toBe(false);
   });
 });
 

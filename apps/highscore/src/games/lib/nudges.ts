@@ -138,15 +138,14 @@ export function friendName(displayName: string | null | undefined): string {
 }
 
 /**
- * After a send: what it was and whether a push went out. `pushed: false`
- * means it waits in their inbox. Absent fields are an older server: a poke,
- * pushed.
+ * After a send: what it was, never whether a push went out (a sender does not
+ * learn whether the friend has notifications). No `kind` = an older server: a
+ * poke.
  */
 export function nudgeSentMessage(
   name: string,
-  result: { kind?: "poke" | "challenge" | undefined; pushed?: boolean | undefined },
+  result: { kind?: "poke" | "challenge" | undefined },
 ): string {
-  if (result.pushed === false) return `${name} will see it next time they open HighScore`;
   return result.kind === "challenge" ? `You challenged ${name}` : `You poked ${name}`;
 }
 

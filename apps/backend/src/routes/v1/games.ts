@@ -967,7 +967,6 @@ gameRoutes.post("/:id/nudges", async (c) => {
   const response: SendGameNudgeResponse = {
     nudges: await loadNudgeState(userId, game.id, periodKey, [recipientId]),
     kind: result.kind,
-    pushed: result.pushed,
   };
   return ok(c, response, 201);
 });

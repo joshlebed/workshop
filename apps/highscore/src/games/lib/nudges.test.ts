@@ -153,17 +153,9 @@ describe("pokes v2: copy", () => {
     expect(friendName(null)).toBe("Your friend");
   });
 
-  it("says what was sent, or that it waits in their inbox", () => {
-    expect(nudgeSentMessage("Renata", { kind: "poke", pushed: true })).toBe("You poked Renata");
-    expect(nudgeSentMessage("Renata", { kind: "challenge", pushed: true })).toBe(
-      "You challenged Renata",
-    );
-    expect(nudgeSentMessage("Renata", { kind: "challenge", pushed: false })).toBe(
-      "Renata will see it next time they open HighScore",
-    );
-    expect(nudgeSentMessage("Renata", { kind: "poke", pushed: false })).toBe(
-      "Renata will see it next time they open HighScore",
-    );
+  it("says what was sent, never whether a push went out", () => {
+    expect(nudgeSentMessage("Renata", { kind: "poke" })).toBe("You poked Renata");
+    expect(nudgeSentMessage("Renata", { kind: "challenge" })).toBe("You challenged Renata");
     // An older server: a pushed poke.
     expect(nudgeSentMessage("Renata", {})).toBe("You poked Renata");
   });

@@ -505,7 +505,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   (15) combined, and the recipient needs nothing: the row is always written (it is their inbox
   entry, `pushed = false`), the push goes only to a device whose owner has not set
   `notification_prefs.pokes_enabled = false`, `pushed` is set when Expo takes it, and the
-  allowance is spent either way. The response carries `kind` and `pushed`. Push `data.kind` is
+  allowance is spent either way. The response carries `kind` only: **a sender never learns
+  whether the friend has notifications** (no `pushed` in any response, the toast is always
+  "You poked / challenged {name}"; `pushed` is for the digest). Push `data.kind` is
   `nudge` or `challenge`; copy is in the spec's push table (a challenge quotes the sender's score
   through `formatScoreValue`, or says "Play it today and compare scores." without one). The client never decides any of this:
   `GET /v1/games/:id/leaderboard` carries `nudges` (`limit`, `remaining`, `nudgedUserIds`,
@@ -528,8 +530,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   for (`requested_by`, `source = 'request'`) and `challenge_link_joins` with `friendship_created`
   on their links, dropping anyone no longer a friend or blocked either way. Unread = newer than the
   `inbox.opened` user flag (`POST /v1/inbox/opened`; a no-op while impersonating);
-  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. **A new
-  inbox source goes in `sources()` there, so the rows and the badge stay one rule.**
+  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. It reads
+  no scores (rows are a picture, a headline and a kind). **A new inbox source goes in
+  `sources()` there, so the rows and the badge stay one rule.**
   `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it
   is registered last in `games.ts` so the literal one-segment GETs win.
 
