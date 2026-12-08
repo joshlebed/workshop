@@ -15,6 +15,7 @@ import {
   CHALLENGE_OG_FALLBACK_TITLE,
   challengeCardCacheControl,
   challengeCardImageUrl,
+  challengeCardPictureUrls,
   HIGH_SCORE_OG_DESCRIPTION,
   HIGH_SCORE_OG_TITLE,
   OG_CARD_SHORT_CACHE_CONTROL,
@@ -128,7 +129,7 @@ describe("HighScore Open Graph helpers", () => {
       title: "Robin challenged you",
       subtitle: "Beat 937 in MapTap",
     });
-    expect(buildChallengeThumbnail({ ...preview, challengerName: null }).title).toBe(
+    expect(buildChallengeThumbnail({ ...preview, challengerName: null })?.title).toBe(
       "A friend challenged you",
     );
     const tags = buildChallengeMetaTags(preview, {
@@ -149,27 +150,62 @@ describe("HighScore Open Graph helpers", () => {
     expect(image).toContain(">Beat 937 in MapTap<");
   });
 
-  it("without a score: the game over a plain line, and keeps apostrophes raw on the card", () => {
-    const preview = { challengerName: "Dee O'Neil", gameTitle: "Bo's Puzzle", scoreDisplay: null };
-    expect(buildChallengeThumbnail(preview)).toEqual({
-      title: "Bo's Puzzle",
-      subtitle: "Today's game",
+  it("without a score: a picture card with no words, named by the link title", () => {
+    const preview = {
+      challengerName: "Dee O'Neil",
+      gameTitle: "Bo's Puzzle",
+      scoreDisplay: null,
+      challengerId: "user-1",
+      avatarVersion: "abc123",
+      gameId: "game-1",
+    };
+    expect(buildChallengeThumbnail(preview)).toBeNull();
+    expect(buildChallengeOgTitle(preview)).toBe("Dee wants to play Bo's Puzzle");
+    expect(buildChallengeOgTitle({ ...preview, challengerName: null })).toBe(
+      "A friend wants to play Bo's Puzzle",
+    );
+
+    // Both pictures come from our own API; the game icon is the cached copy.
+    expect(challengeCardPictureUrls(preview, "https://api.test/")).toEqual({
+      avatar: "https://api.test/v1/users/user-1/avatar?v=abc123",
+      gameIcon: "https://api.test/v1/game-icons/game-1",
     });
-    // Satori prints `&#39;` literally, so the card keeps a raw apostrophe.
-    expect(buildChallengeOgImageHtml(preview, ASSETS)).toContain(">Bo's Puzzle<");
+    expect(
+      challengeCardPictureUrls({ ...preview, avatarVersion: null }, "https://api.test")?.avatar,
+    ).toBeNull();
+    // The text cards (a score to beat, an unresolved link) fetch no pictures.
+    expect(challengeCardPictureUrls({ ...preview, scoreDisplay: "937" }, "https://api.test")).toBe(
+      null,
+    );
+    expect(challengeCardPictureUrls(null, "https://api.test")).toBeNull();
+
+    const pictures = {
+      avatar: "data:image/jpeg;base64,AAAA",
+      gameIcon: "data:image/png;base64,BBBB",
+    };
+    const card = buildChallengeOgImageHtml(preview, ASSETS, pictures);
+    expect(card).toContain(`data-card-picture="avatar" src="${pictures.avatar}"`);
+    expect(card).toContain(`data-card-picture="game" src="${pictures.gameIcon}"`);
+    expect(card).not.toContain("Bo's Puzzle");
+    expect(card).not.toContain("Dee");
+
+    // No photo: their initial. No game icon: the HighScore icon in its place.
+    const bare = buildChallengeOgImageHtml(preview, ASSETS, { avatar: null, gameIcon: null });
+    expect(bare).toContain('data-card-picture="initial"');
+    expect(bare).toContain(">D</div>");
+    expect(bare).toContain('data-card-picture="brand"');
+    expect(bare.match(/data-brand-icon/g)).toHaveLength(1);
   });
 
   it("never says the same thing on the card and in the link title under it", () => {
     // The sender's message, the card and the title are read as one stack.
     const messages = ["Play MapTap with me", "See if you can beat my MapTap score"];
-    for (const scoreDisplay of ["937", null]) {
-      const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay };
-      const { title, subtitle } = buildChallengeThumbnail(preview);
-      const linkTitle = buildChallengeOgTitle(preview);
-      expect(linkTitle).toBe("Play and compare scores");
-      expect(new Set([title, subtitle, linkTitle]).size).toBe(3);
-      for (const line of [title, subtitle, linkTitle]) expect(messages).not.toContain(line);
-    }
+    const scored = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
+    const card = buildChallengeThumbnail(scored);
+    const lines = [card?.title, card?.subtitle, buildChallengeOgTitle(scored)];
+    expect(new Set(lines).size).toBe(3);
+    for (const line of lines) expect(messages).not.toContain(line);
+    expect(messages).not.toContain(buildChallengeOgTitle({ ...scored, scoreDisplay: null }));
   });
 
   it("falls back to a generic challenge card, never the brand default", () => {

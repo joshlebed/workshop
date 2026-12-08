@@ -480,7 +480,7 @@ and keep the native long-press and the web `TouchSensor` delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
-Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link),
+Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link, two layouts),
 `/og/friend/:token` — share one renderer in
 `functions/_lib/og.ts`. Two things are deliberately **not** done at request time:
 
@@ -506,6 +506,19 @@ day-long cache; a fallback card or an unversioned URL is held five minutes
 (`challengeCardCacheControl`). The pre-warm uses the mint's `cardImageUrl`, the same URL. iMessage builds the preview on the sender's
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
+
+**The challenge card without a score is a picture card: the challenger's photo beside the game's
+icon, no words** (previews are shown small, where text in the image stops being readable; the
+link title says "{name} wants to play {game}"). `og/c/[token].ts` fetches both pictures itself
+(`loadCardPicture`: our API only, PNG or JPEG, 2.5s cap) and hands the renderer `data:` URLs, so
+a missing or slow picture draws its fallback instead of failing the card: no photo is the
+challenger's initial in a circle, no game icon is the HighScore icon in its place. The game icon
+comes from the backend's cached copy (`GET /v1/game-icons/:gameId`, root CLAUDE.md), never the
+game's site. A photo card costs about 0.3s more to render than a text card and is about twice
+the bytes, which the day-long cache and the pre-warm absorb. To see a card as production draws
+it: `npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787` from
+`apps/highscore`, then `GET /og/c/<token>.png`; a browser render of the same HTML is not proof
+(Satori supports a subset of CSS).
 
 ## Posting a score never waits on a round trip
 

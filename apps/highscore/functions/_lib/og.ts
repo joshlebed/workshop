@@ -442,6 +442,11 @@ export interface ChallengePreview {
    * Null from an older API.
    */
   cardVersion?: string | null;
+  /** For the picture card: whose photo and which game's icon to draw. */
+  challengerId?: string | null;
+  /** Null = the challenger has no profile picture. */
+  avatarVersion?: string | null;
+  gameId?: string | null;
 }
 
 /**
@@ -487,39 +492,46 @@ function challengerFirstName(preview: ChallengePreview): string | null {
 }
 
 /**
- * The two card lines. A shared link shows three texts stacked: the sender's
- * message (`challengeShareText` in the app), this card, and the link title
- * under it (`buildChallengeOgTitle`), and none repeats another. With a
- * current score: "{name} challenged you" / "Beat {score} in {game}"
- * (operator's wording). Without one: the game / "Today's game". Unresolved:
- * a generic challenge card (never the default brand card).
+ * The two lines of the text card. A shared link shows three texts stacked:
+ * the sender's message (`challengeShareText` in the app), this card, and the
+ * link title under it (`buildChallengeOgTitle`), and none repeats another.
+ * With a current score: "{name} challenged you" / "Beat {score} in {game}"
+ * (operator's wording). Unresolved: a generic challenge card (never the
+ * default brand card). Null = no text: a resolved link without a score is the
+ * picture card (`buildChallengeOgImageHtml`), and its words are the link title.
  */
 export function buildChallengeThumbnail(preview: ChallengePreview | null): {
   title: string;
   subtitle: string;
-} {
+} | null {
   if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
-  const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
-  if (!preview.scoreDisplay) return { title: game, subtitle: "Today's game" };
+  if (!preview.scoreDisplay) return null;
   return {
     title: `${challengerFirstName(preview) ?? "A friend"} challenged you`,
-    subtitle: `Beat ${preview.scoreDisplay} in ${game}`,
+    subtitle: `Beat ${preview.scoreDisplay} in ${truncate(preview.gameTitle, CHALLENGE_GAME_MAX)}`,
   };
 }
 
-/** The link title under a resolved card (also the page `<title>`). */
+/** The link title under a card that already names the challenger and the score. */
 export const CHALLENGE_OG_TITLE = "Play and compare scores";
 
-/** Link title under the thumbnail: what HighScore does, not the card again. */
+/**
+ * Link title under the thumbnail (also the page `<title>`). Under the text
+ * card: what HighScore does, not the card again. Under the picture card,
+ * which has no words: who wants to play what.
+ */
 export function buildChallengeOgTitle(preview: ChallengePreview | null): string {
-  return preview ? CHALLENGE_OG_TITLE : CHALLENGE_OG_FALLBACK_TITLE;
+  if (!preview) return CHALLENGE_OG_FALLBACK_TITLE;
+  if (preview.scoreDisplay) return CHALLENGE_OG_TITLE;
+  const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
+  return `${challengerFirstName(preview) ?? "A friend"} wants to play ${game}`;
 }
 
 export function buildChallengeOgDescription(preview: ChallengePreview | null): string {
   if (!preview) return "Play today's daily game and compare scores with friends on HighScore.";
   return preview.scoreDisplay
     ? `${preview.scoreDisplay} to beat. Play today's ${preview.gameTitle} on HighScore.`
-    : `${challengerFirstName(preview) ?? "A friend"} wants you to play ${preview.gameTitle} on HighScore.`;
+    : `Play today's ${preview.gameTitle} and compare scores on HighScore.`;
 }
 
 export function buildChallengeMetaTags(
@@ -534,12 +546,123 @@ export function buildChallengeMetaTags(
   });
 }
 
+/** The pictures the picture card draws, as `data:` URLs; null = draw the fallback. */
+export interface ChallengeCardPictures {
+  avatar: string | null;
+  gameIcon: string | null;
+}
+
+/**
+ * Where the picture card's two pictures come from: both from our own API (the
+ * game icon is the backend's cached copy, never the game's site). Null for a
+ * card that draws no pictures, and per picture when there is none to fetch.
+ */
+export function challengeCardPictureUrls(
+  preview: ChallengePreview | null,
+  apiUrl: string | undefined,
+): { avatar: string | null; gameIcon: string | null } | null {
+  if (!preview || preview.scoreDisplay || !apiUrl) return null;
+  const api = apiUrl.replace(/\/$/, "");
+  return {
+    avatar:
+      preview.challengerId && preview.avatarVersion
+        ? `${api}/v1/users/${encodeURIComponent(preview.challengerId)}/avatar?v=${encodeURIComponent(preview.avatarVersion)}`
+        : null,
+    gameIcon: preview.gameId ? `${api}/v1/game-icons/${encodeURIComponent(preview.gameId)}` : null,
+  };
+}
+
+const CARD_PICTURE_TIMEOUT_MS = 2500;
+const CARD_PICTURE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Fetches one picture for a card as a `data:` URL. Null on anything but a PNG
+ * or JPEG in time (the two formats the renderer is known to draw), so a slow
+ * or broken picture costs the card its fallback, never the card.
+ */
+export async function loadCardPicture(url: string | null): Promise<string | null> {
+  if (!url) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CARD_PICTURE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      cf: { cacheTtl: 86400 },
+    } as RequestInit);
+    if (!response.ok) return null;
+    const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+    if (type !== "image/png" && type !== "image/jpeg") return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0 || bytes.byteLength > CARD_PICTURE_MAX_BYTES) return null;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return `data:${type};base64,${btoa(binary)}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const PICTURE_SIZE = 380;
+const PICTURE_RING = 8;
+const PICTURE_OVERLAP = 56;
+const PICTURE_RING_COLOR = "#0F0D14";
+const PICTURE_CORNER_ICON = 96;
+
+/** One picture tile: a ring in the card's colour so the two read as overlapping. */
+function renderPictureTile(inner: string, radius: string, marginLeft: number): string {
+  const outer = PICTURE_SIZE + PICTURE_RING * 2;
+  return `<div style="display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: ${outer}px; height: ${outer}px; margin-left: ${marginLeft}px; border-radius: ${radius}; background: ${PICTURE_RING_COLOR};">${inner}</div>`;
+}
+
+/**
+ * The picture card: the challenger's photo beside the game's icon, no words
+ * (text in a preview image shrinks until it is unreadable; the link title
+ * says "{name} wants to play {game}"). No photo: their initial in a circle.
+ * No game icon: the HighScore icon takes its place, and the corner mark goes.
+ */
+function renderChallengePictureHtml(
+  preview: ChallengePreview,
+  assets: OgAssets,
+  pictures: ChallengeCardPictures,
+): string {
+  const size = `width: ${PICTURE_SIZE}px; height: ${PICTURE_SIZE}px;`;
+  const initial = Array.from(challengerFirstName(preview) ?? "")[0]?.toUpperCase() ?? "?";
+  const person = pictures.avatar
+    ? `<img data-card-picture="avatar" src="${escapeXml(pictures.avatar)}" width="${PICTURE_SIZE}" height="${PICTURE_SIZE}" style="${size} border-radius: 50%; object-fit: cover;" />`
+    : `<div data-card-picture="initial" style="display: flex; align-items: center; justify-content: center; ${size} border-radius: 50%; background: #3B2F5C; font-size: 190px; font-weight: 700;">${escapeCardText(initial)}</div>`;
+  const game = pictures.gameIcon
+    ? `<img data-card-picture="game" src="${escapeXml(pictures.gameIcon)}" width="${PICTURE_SIZE}" height="${PICTURE_SIZE}" style="${size} border-radius: 22%; object-fit: cover;" />`
+    : `<div data-card-picture="brand" style="display: flex; align-items: center; justify-content: center; ${size} border-radius: 22%; background: #1F1A2B;">${renderBrandIconHtml(assets.iconUrl, 280)}</div>`;
+  const corner = pictures.gameIcon
+    ? `\n  <div style="display: flex; position: absolute; right: 56px; bottom: 48px;">${renderBrandIconHtml(assets.iconUrl, PICTURE_CORNER_ICON)}</div>`
+    : "";
+
+  return `
+<div style="display: flex; position: relative; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px; background: #0F0D14; color: #F5F2EE; font-family: 'Inter', sans-serif; overflow: hidden;">
+  <img data-og-background src="${escapeXml(assets.backgroundUrl)}" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" style="position: absolute; top: 0; left: 0; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px;" />
+  <div style="display: flex; align-items: center; justify-content: center; position: absolute; top: 0; left: 0; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px;">
+    ${renderPictureTile(person, "50%", 0)}
+    ${renderPictureTile(game, "23%", -PICTURE_OVERLAP)}
+  </div>${corner}
+</div>`.trim();
+}
+
 export function buildChallengeOgImageHtml(
   preview: ChallengePreview | null,
   assets: OgAssets,
+  pictures: ChallengeCardPictures = { avatar: null, gameIcon: null },
 ): string {
-  const { title, subtitle } = buildChallengeThumbnail(preview);
-  return renderImageHtml({ title, subtitle, titleMax: 52 }, assets);
+  const text = buildChallengeThumbnail(preview);
+  if (preview && !text) return renderChallengePictureHtml(preview, assets, pictures);
+  return renderImageHtml({ ...(text ?? DEFAULT_IMAGE_VARIANT), titleMax: 52 }, assets);
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 export async function fetchChallengePreview(
@@ -556,8 +679,8 @@ export async function fetchChallengePreview(
     );
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      challenger?: { displayName?: unknown };
-      game?: { title?: unknown };
+      challenger?: { displayName?: unknown; userId?: unknown; avatarVersion?: unknown };
+      game?: { title?: unknown; id?: unknown };
       score?: { display?: unknown } | null;
       cardVersion?: unknown;
     };
@@ -570,6 +693,9 @@ export async function fetchChallengePreview(
       gameTitle,
       scoreDisplay: typeof scoreDisplay === "string" ? scoreDisplay : null,
       cardVersion: typeof body.cardVersion === "string" ? body.cardVersion : null,
+      challengerId: text(body.challenger?.userId),
+      avatarVersion: text(body.challenger?.avatarVersion),
+      gameId: text(body.game?.id),
     };
   } catch {
     return null;
