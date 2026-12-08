@@ -36,4 +36,7 @@ if [ -n "$origin" ]; then
   echo "[expo-web] allowed preview origin: $origin"
 fi
 
-exec pnpm --filter "$filter" run web
+# Port from the manifest, not the app's `web` script: HighScore's still says
+# :8081, and that script is part of its iOS fingerprint (editing it forces a
+# native version bump).
+exec pnpm --filter "$filter" exec expo start --web --port "$port"

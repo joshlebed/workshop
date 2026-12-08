@@ -92,7 +92,9 @@ PROCS=("pnpm --filter @workshop/backend run dev" "pnpm --filter workshop-app run
 if [ "$RUN_HIGHSCORE" = "1" ]; then
   NAMES="$NAMES,highscore"
   COLORS="$COLORS,yellow.bold"
-  PROCS+=("pnpm --filter highscore-app run web")
+  # Port from here, not the app's `web` script: that script is part of the iOS
+  # fingerprint, so editing it forces a native version bump.
+  PROCS+=("pnpm --filter highscore-app exec expo start --web --port 8083")
 fi
 
 exec pnpm exec concurrently \

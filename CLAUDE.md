@@ -1588,7 +1588,10 @@ stopped in the image), and **AWS**: `~/.aws/config` runs `scripts/amp-aws-creden
 `workshop-prod-amp` role (`infra/amp.tf`, ARN in the project env var `WORKSHOP_AWS_ROLE_ARN`);
 no key is stored. Setup's result is a **shared project snapshot**, so setup writes no secrets
 (the prod copy does land there, as in Niteshift sandboxes). HighScore web is on :8083 everywhere
-because the orb's SSH bridge holds Expo's default :8081. Portal hosts (`*.onamp.dev`) send API
+because the orb's SSH bridge holds Expo's default :8081. Every caller passes `--port 8083`;
+`apps/highscore/package.json`'s `web` script still says :8081 because **package.json `scripts` are an
+`@expo/fingerprint` input**: editing them forces a HighScore version bump and a TestFlight build.
+Fix that script in the next PR that bumps HighScore's version anyway. Portal hosts (`*.onamp.dev`) send API
 traffic to same-origin `/api` the same way Niteshift previews do. Logs:
 `~/.cache/amp/logs/{setup,resume}.log`; `amp orb service list|logs|restart <name>`.
 
