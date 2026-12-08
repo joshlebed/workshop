@@ -788,7 +788,7 @@ player — a friend whose five are taken is skipped. A row in `friend_quests` is
 both players; progress is counted from `game_scores` (every row dated in the week), never stored.
 Completion is one insert into `friend_quest_completions` by whichever read or score post first sees
 the count reach the target; only the request whose insert lands logs `friend_quest_completed` and
-pushes both players (`sendExpoPushMessages`, best-effort, 3s cap, `data.kind: "friend_quest"`). A
+pushes both players (`sendExpoPushMessages`, category `friend_quest`, best-effort, 3s cap). A
 quest disappears when the friendship does. `celebrations` on the response = completed and not yet
 acknowledged by this player (`low_seen_at` / `high_seen_at`, set by `POST /v1/friends/quests/seen`),
 this week or last.

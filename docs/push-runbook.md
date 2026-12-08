@@ -84,6 +84,6 @@ fields @timestamp, category, title, body, status, expo_error
 | sort @timestamp desc
 ```
 
-Categories are `play_reminder`, `friend_request`, `poke`, and `admin_message`. An `ok`
+Categories are `play_reminder`, `friend_request`, `poke`, `admin_message`, and `friend_quest`. An `ok`
 ticket means Expo accepted the push. An `error` ticket records Expo's rejection, and
 `request_failed` means the backend received no usable tickets for the request.

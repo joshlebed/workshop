@@ -78,7 +78,7 @@ function chunksOf<T>(values: T[], size: number): T[][] {
 export async function sendExpoPushMessages(
   messages: (ExpoPushMessage & { recipientId: string })[],
   opts: {
-    category: "play_reminder" | "friend_request" | "poke" | "admin_message";
+    category: "play_reminder" | "friend_request" | "poke" | "admin_message" | "friend_quest";
     db?: DbClient | undefined;
     fetchFn?: typeof fetch | undefined;
     timeoutMs?: number;

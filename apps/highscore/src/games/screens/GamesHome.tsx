@@ -60,12 +60,12 @@ import {
 } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
+import { FriendsTogetherPanel } from "../components/FriendsTogetherPanel";
 import {
   HOME_ACTION_DISC_CENTER,
   HomeActionBar,
   homeActionBarListInset,
 } from "../components/HomeActionBar";
-import { FriendsTogetherPanel } from "../components/FriendsTogetherPanel";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";

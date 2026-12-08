@@ -217,17 +217,25 @@ async function loadQuestRows(
 export function buildQuestCompletePushMessages(
   players: { id: string; displayName: string | null; tokens: string[] }[],
   count: number,
-): ExpoPushMessage[] {
+): (ExpoPushMessage & { recipientId: string })[] {
   const [a, b] = players;
   if (!a || !b) return [];
-  const messageFor = (to: string, other: { id: string; displayName: string | null }) => ({
+  const messageFor = (
+    to: string,
+    recipientId: string,
+    other: { id: string; displayName: string | null },
+  ) => ({
     to,
+    recipientId,
     title: "Quest complete 🎉",
     body: `You and ${other.displayName?.trim() || "your friend"} posted ${count} scores together this week.`,
     data: { kind: "friend_quest", userId: other.id, url: "highscore:///" },
     sound: "default" as const,
   });
-  return [...a.tokens.map((to) => messageFor(to, b)), ...b.tokens.map((to) => messageFor(to, a))];
+  return [
+    ...a.tokens.map((to) => messageFor(to, a.id, b)),
+    ...b.tokens.map((to) => messageFor(to, b.id, a)),
+  ];
 }
 
 async function sendQuestCompletePush(db: DbClient, row: QuestRow, count: number): Promise<void> {
@@ -247,9 +255,9 @@ async function sendQuestCompletePush(db: DbClient, row: QuestRow, count: number)
       count,
     );
     const delivery = await sendExpoPushMessages(messages, {
+      category: "friend_quest",
       db,
-      fetchFn: (input, init) =>
-        fetch(input, { ...init, signal: AbortSignal.timeout(QUEST_PUSH_TIMEOUT_MS) }),
+      timeoutMs: QUEST_PUSH_TIMEOUT_MS,
       onChunkError: (error, chunkIndex, tokenCount) =>
         logger.error("friend quest push chunk failed", {
           error,
