@@ -9,7 +9,7 @@ import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { GameStandingsEntry } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../../../theme";
 import {
   fetchChallengeLinkPreview,
@@ -71,13 +71,26 @@ export function useGameDetailExtras({
   const notFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404;
 
   // A bad, foreign or own token is ignored quietly: no error, no retry.
+  // `today` is the viewer's local date, so the link's `current` (and its
+  // score) follow the one rule, `isChallengeDayCurrent`.
   const challengeQuery = useQuery({
-    queryKey: gameDetailKeys.challenge(challengeToken ?? ""),
-    queryFn: () => fetchChallengeLinkPreview(challengeToken ?? "", token),
+    queryKey: gameDetailKeys.challenge(challengeToken ?? "", today),
+    queryFn: () => fetchChallengeLinkPreview(challengeToken ?? "", token, today),
     enabled: !!token && !!challengeToken,
     retry: false,
   });
-  const challenge = challengeForGame(challengeQuery.data, gameId ?? "", viewerId);
+  // Always read signed in, so an answer without `viewer` came from a session
+  // that had lapsed: read again once. Until then nothing viewer-relative (the
+  // pinned score's Add) is offered; the banner needs no viewer.
+  const viewerRereadRef = useRef(false);
+  const challengeData = challengeQuery.data;
+  const refetchChallenge = challengeQuery.refetch;
+  useEffect(() => {
+    if (!challengeData || challengeData.viewer || viewerRereadRef.current) return;
+    viewerRereadRef.current = true;
+    void refetchChallenge();
+  }, [challengeData, refetchChallenge]);
+  const challenge = challengeForGame(challengeData, gameId ?? "", viewerId);
 
   const viewerPosted = entries.some(
     (e) => e.userId === viewerId && e.scoreRaw != null && e.scoreRaw.length > 0,
@@ -91,7 +104,7 @@ export function useGameDetailExtras({
   const pinned: PinnedChallengeScore | null =
     pinnedState === "accepted"
       ? null
-      : pinnedChallengeScore({ challenge, date, challengerOnBoard });
+      : pinnedChallengeScore({ challenge, date, today, challengerOnBoard });
 
   const boardIds = useMemo(() => new Set(entries.map((e) => e.userId)), [entries]);
   const alsoPlay =

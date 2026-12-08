@@ -66,6 +66,14 @@ export default function AcceptFriendInvite() {
     for (const key of OTHER_LINK_STASH_KEYS.oldLink) removeItem(key).catch(() => {});
   }, [inviteToken]);
 
+  // Leaving an account clears every link stash (a refused refresh included),
+  // so a link still on screen when that happens stashes itself again and
+  // sign-in comes back to it.
+  useEffect(() => {
+    if (inviteToken && status === "signed-out")
+      setItem(PENDING_FRIEND_INVITE_TOKEN_KEY, inviteToken).catch(() => {});
+  }, [inviteToken, status]);
+
   // Signed-out → send through sign-in. AuthGate bounces back here once signed
   // in (it consults the friend stash, same as the list-invite stash).
   useEffect(() => {
@@ -74,10 +82,14 @@ export default function AcceptFriendInvite() {
     }
   }, [status, inviteToken, router, routes.signIn, showAppPrompt]);
 
+  // Always with the session (an expired one is a 401 that `apiRequest`
+  // refreshes), so `viewerIsFriend` is about this viewer. The stash is only
+  // dropped once the invite is acted on, never on this read.
   const previewQuery = useQuery({
     queryKey: queryKeys.friends.requestPreview(inviteToken ?? ""),
     queryFn: () => fetchFriendRequestPreview(inviteToken ?? "", authToken),
-    enabled: !!inviteToken && status === "signed-in" && !acceptedFriend && !showAppPrompt,
+    enabled:
+      !!inviteToken && status === "signed-in" && !!authToken && !acceptedFriend && !showAppPrompt,
   });
 
   const acceptMutation = useMutation({

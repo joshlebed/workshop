@@ -16,7 +16,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { GamesResponse, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { formatRelative } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchInbox, inboxQueryKey, markInboxOpened } from "../../api/inbox";
@@ -33,8 +33,10 @@ import {
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
 import { useOpenProfile } from "../hooks/useOpenProfile";
+import { localDateKey } from "../lib/gameDate";
 import { inboxCopy, inboxKindIcon, inboxRowLabel, inboxRowTarget } from "../lib/inbox";
 import { goBack } from "../lib/navigation";
+import { inboxQueryOptions } from "../lib/pokesQueries";
 import { useGamesRuntime } from "../runtime";
 
 export default function InboxScreen() {
@@ -44,11 +46,20 @@ export default function InboxScreen() {
   const openProfile = useOpenProfile();
   const insets = useSafeAreaInsets();
 
-  const inboxQuery = useQuery({
-    queryKey: inboxQueryKey,
-    queryFn: () => fetchInbox(token),
-    enabled: !!token,
-  });
+  // A read on every visit, so a reopen inside the stale time still marks it opened.
+  const inboxQuery = useQuery(
+    inboxQueryOptions({
+      queryKey: inboxQueryKey,
+      queryFn: () => fetchInbox(token),
+      enabled: !!token,
+    }),
+  );
+  // The pull spinner is for a pull only, not the read every visit makes.
+  const [pulling, setPulling] = useState(false);
+  const onPull = () => {
+    setPulling(true);
+    void inboxQuery.refetch().finally(() => setPulling(false));
+  };
 
   // The screen marks the inbox opened once fresh rows are in (the home badge
   // clears); nothing marks single rows.
@@ -78,7 +89,7 @@ export default function InboxScreen() {
   const items = data?.items ?? [];
 
   const onOpen = (item: InboxItem) => {
-    const target = inboxRowTarget(item);
+    const target = inboxRowTarget(item, localDateKey());
     if (target.kind === "profile") {
       openProfile(target.userId);
       return;
@@ -125,17 +136,18 @@ export default function InboxScreen() {
           />
         </View>
       ) : items.length === 0 ? (
-        <View style={styles.center} testID="inbox-empty">
-          <EmptyState
-            title="Nothing yet"
-            description="When a friend pokes you, challenges you to a game, or accepts your friend request, it shows up here."
-          />
-        </View>
+        <PullToRefresh refreshing={pulling} onRefresh={onPull}>
+          <ScrollView contentContainerStyle={styles.emptyScroll} testID="inbox-empty-scroll">
+            <View style={styles.center} testID="inbox-empty">
+              <EmptyState
+                title="Nothing yet"
+                description="When a friend pokes you, challenges you to a game, or accepts your friend request, it shows up here."
+              />
+            </View>
+          </ScrollView>
+        </PullToRefresh>
       ) : (
-        <PullToRefresh
-          refreshing={inboxQuery.isRefetching}
-          onRefresh={() => void inboxQuery.refetch()}
-        >
+        <PullToRefresh refreshing={pulling} onRefresh={onPull}>
           <ScrollView
             contentContainerStyle={[
               styles.body,
@@ -217,6 +229,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: tokens.space.lg,
   },
+  // The empty state stays centred while the scroll view gives it a pull.
+  emptyScroll: { flexGrow: 1 },
   body: {
     paddingHorizontal: tokens.space.xl,
     paddingTop: tokens.space.sm,

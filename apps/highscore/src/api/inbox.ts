@@ -4,11 +4,14 @@
 
 import { apiRequest } from "@workshop/api-client/api";
 import type { InboxOpenedResponse, InboxResponse } from "@workshop/shared/games";
+import { knownInboxItems } from "../games/lib/inbox";
 
 export const inboxQueryKey = ["inbox"] as const;
 
-export function fetchInbox(token: string | null): Promise<InboxResponse> {
-  return apiRequest<InboxResponse>({ method: "GET", path: "/v1/inbox", token });
+/** Rows of a kind this client does not know are dropped here, before any screen draws them. */
+export async function fetchInbox(token: string | null): Promise<InboxResponse> {
+  const res = await apiRequest<InboxResponse>({ method: "GET", path: "/v1/inbox", token });
+  return { ...res, items: knownInboxItems(res.items) };
 }
 
 /** Everything up to now is read: the home badge clears. */

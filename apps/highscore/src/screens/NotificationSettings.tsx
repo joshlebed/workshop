@@ -107,7 +107,10 @@ function usePermissionStatus(): [PushPermissionStatus | null, () => void] {
 }
 
 function ReminderControls() {
-  const { token, user } = useAuth();
+  const { token, user, impersonation } = useAuth();
+  // An admin viewing someone else's account: their settings save, but this
+  // device (the admin's) is never asked for push or registered under them.
+  const impersonating = impersonation !== null;
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [permission, refreshPermission] = usePermissionStatus();
@@ -128,7 +131,7 @@ function ReminderControls() {
   const save = useMutation({
     mutationFn: async (next: { enabled: boolean; hour: number | null }) => {
       if (!token || !user) throw new Error("Not signed in");
-      if (next.enabled && permission !== "granted") {
+      if (next.enabled && permission !== "granted" && !impersonating) {
         const result = await enablePlayReminder(token, user.id, "settings");
         refreshPermission();
         if (!result.ok) {
@@ -163,7 +166,7 @@ function ReminderControls() {
   const savePokes = useMutation({
     mutationFn: async (next: boolean) => {
       if (!token || !user) throw new Error("Not signed in");
-      if (next && permission === "undetermined") {
+      if (next && permission === "undetermined" && !impersonating) {
         await ensurePushRegistered(token, user.id, "settings");
         refreshPermission();
       }

@@ -21,6 +21,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { noteSheetShown } from "../lib/openSheets";
 import { ToastOverlay } from "./Toast";
 import { tokens } from "./tokens";
 
@@ -50,6 +51,12 @@ export function Sheet({
   const progress = useSharedValue(visible ? 1 : 0);
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
+
+  // Counted while the Modal is up, so a self-opening sheet can wait its turn.
+  useEffect(() => {
+    if (!rendered) return;
+    return noteSheetShown();
+  }, [rendered]);
 
   const handleExitComplete = useCallback(() => {
     setRendered(false);

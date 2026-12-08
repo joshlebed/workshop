@@ -530,7 +530,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   for (`requested_by`, `source = 'request'`) and `challenge_link_joins` with `friendship_created`
   on their links, dropping anyone no longer a friend or blocked either way. Unread = newer than the
   `inbox.opened` user flag (`POST /v1/inbox/opened`; a no-op while impersonating);
-  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`. It reads
+  `countInboxUnread` runs the same filters as counts for `GET /v1/games`' `inboxUnread`, and
+  stamps a missing flag with now (insert only, never while impersonating) so the badge starts
+  at zero at the switch instead of counting the week before it. It reads
   no scores (rows are a picture, a headline and a kind). **A new inbox source goes in
   `sources()` there, so the rows and the badge stay one rule.**
   `GET /v1/games/:id` reads any game (not just My Games) with `inLibrary` and `friendsWithGame`; it
@@ -540,11 +542,17 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `routes/v1/challengeLinks.ts`, types in `@workshop/shared/challengeLinks`.** One link per
   (challenger, game, day) from `POST /v1/games/:id/challenge-link` (gated on `pokesV2Enabled`,
   current day only, no score needed); `GET /v1/challenge-links/:token` (optional auth) reads the
-  challenger's score live and shows it only while the day is current, and never expires. Add is
+  challenger's score live and shows it only while the day is current, and never expires.
+  "Current" is one rule, `isChallengeDayCurrent` in `@workshop/shared/challengeLinks`: the
+  client sends `?today=<its local date>` and the day is current only when it equals it (the OG
+  card, which has no viewer, keeps the server's UTC today ±1). The response's `cardVersion`
+  changes with whatever the card draws; the `/c` page puts it on `og:image` as `?v=` and the
+  mint returns the same `cardImageUrl` for the app's pre-warm. Add is
   `POST …/:token/join`: inside 7 days and the first 10 uses it forms the friendship at once
   (`source = 'challenge_link'`, a `challenge_link_joins` row with `friendship_created`, a
-  `link_joined` push to the challenger); past either limit, or for someone who already used the
-  link and was removed since, it is an ordinary friend request. The link row is locked
+  `link_joined` push to the challenger); past either limit, for someone who already used the
+  link, or for anyone who ever joined at once through **any** of this challenger's links and was
+  removed since, it is an ordinary friend request. The link row is locked
   (`FOR UPDATE`) so two people can't both take the last use. **Every path that forms a friendship
   sets `friendships.requested_by` / `source`** (`FriendshipOrigin` on `addFriendship`); directed
   requests go through `lib/friendRequests.ts`, which also sends the `friend_accepted` push to

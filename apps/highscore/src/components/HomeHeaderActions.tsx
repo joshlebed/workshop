@@ -5,7 +5,12 @@
 // is accepted or declined there); the inbox shows the unread count the games
 // list already carries (`inboxUnread`), so the badge costs no request.
 // Everyone else still gets `HomeAccountButtons` plus the copy button.
-import { useQuery } from "@tanstack/react-query";
+//
+// Native has no poll and react-query's focus refetch is not wired to
+// `AppState` here, so both badges re-read when the app comes back from the
+// background (`useOnForeground`): today's games list (`inboxUnread`) and the
+// friend requests.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchFriendRequests } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
@@ -13,7 +18,9 @@ import { type Href, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { badgeLabel, inboxButtonLabel, profileButtonLabel } from "../games/lib/inbox";
+import { useToday } from "../games/state/viewDay";
 import { useAuth } from "../hooks/useAuth";
+import { useOnForeground } from "../hooks/useOnForeground";
 import { Avatar, bodyType, homeHeaderIcon, PixelIcon, Text, tokens } from "../theme";
 
 /** The cluster's narrowest width: the avatar at 32, the inbox and calendar at 28. */
@@ -39,6 +46,12 @@ export function HomeHeaderActions({
     enabled: !!token,
     refetchInterval: livePoll,
   });
+  const queryClient = useQueryClient();
+  const today = useToday();
+  useOnForeground(() => {
+    void queryClient.refetchQueries({ queryKey: queryKeys.games.mine(today), type: "active" });
+    void queryClient.refetchQueries({ queryKey: queryKeys.friends.requests, type: "active" });
+  }, !!token);
   const pending = requestsQuery.data?.inbound.length ?? 0;
   const requestBadge = badgeLabel(pending);
   const inboxBadge = badgeLabel(inboxUnread);

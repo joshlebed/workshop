@@ -66,6 +66,7 @@ import { goBack } from "../lib/navigation";
 import {
   friendName,
   friendUnreachableMessage,
+  gamesDaysStaleAfterSend,
   type NudgeRowStatus,
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
@@ -403,6 +404,10 @@ export default function GameBoard() {
             ? { ...board, nudges: withNudgeSent(board.nudges, userId, data.nudges) }
             : board,
       );
+      // A send from another day's board: today's list (the home) is stale too.
+      for (const day of gamesDaysStaleAfterSend(periodKey, today)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(day) });
+      }
       showToast({ message: `You poked ${name}`, tone: "success" });
     },
     onError: (e, { name, periodKey }) => {

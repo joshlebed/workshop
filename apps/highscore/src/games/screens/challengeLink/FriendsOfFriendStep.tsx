@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens, useToast } from "../../../theme";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
-import { alsoFriendsWithLine, friendsStepCopy } from "../../lib/challengeLanding";
+import { alsoFriendsWithLine, friendsStepCopy, friendsStepState } from "../../lib/challengeLanding";
 import { mutualsVia } from "../../lib/mutualsVia";
 import { Centered, PersonHead, PinnedPage } from "./parts";
 
@@ -41,24 +41,36 @@ export function FriendsOfFriendStep({
   const [requested, setRequested] = useState<{ userId: string; pending: boolean }[]>([]);
   const copy = friendsStepCopy(friend.displayName);
 
-  // The friendship just formed, so the mutuals feed now holds this friend's
-  // circle (plus older friends' circles, which `mutualsVia` filters out).
+  // The friendship just formed, so a read from now on holds this friend's
+  // circle (plus older friends' circles, which `mutualsVia` filters out). A
+  // cached list from before it cannot decide anything (`friendsStepState`):
+  // read again on mount and wait for that answer.
+  const [since] = useState(Date.now);
   const mutualsQuery = useQuery({
     queryKey: queryKeys.friends.mutuals,
     queryFn: () => fetchMutuals(token),
     staleTime: 0,
+    refetchOnMount: "always",
+    // The list on screen stays put while the viewer works through it.
+    refetchOnWindowFocus: false,
     retry: false,
   });
   const people = mutualsQuery.data ? mutualsVia(mutualsQuery.data.mutuals, friend.userId) : null;
-  const nobody = mutualsQuery.isError || (people !== null && people.length === 0);
+  const state = friendsStepState({
+    people,
+    dataUpdatedAt: mutualsQuery.dataUpdatedAt,
+    isError: mutualsQuery.isError,
+    errorUpdatedAt: mutualsQuery.errorUpdatedAt,
+    since,
+  });
 
   // Nobody to list, or the list failed: this step does not appear.
   const skippedRef = useRef(false);
   useEffect(() => {
-    if (!nobody || skippedRef.current) return;
+    if (state !== "skip" || skippedRef.current) return;
     skippedRef.current = true;
     onDone();
-  }, [nobody, onDone]);
+  }, [state, onDone]);
 
   const request = useMutation({
     mutationFn: (userId: string) => sendFriendRequest(userId, token),
@@ -73,7 +85,7 @@ export function FriendsOfFriendStep({
     onSettled: (_d, _e, userId) => setRequesting((ids) => ids.filter((id) => id !== userId)),
   });
 
-  if (!people || people.length === 0) {
+  if (state !== "show" || !people) {
     return (
       <Centered testID="challenge-friends-loading">
         <ActivityIndicator color={tokens.accent.default} />

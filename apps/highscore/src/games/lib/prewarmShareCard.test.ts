@@ -37,6 +37,16 @@ describe("prewarmGameShareCard", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://highscore.live/og/g/fzruFcqR.png");
   });
 
+  it("warms the exact versioned image the challenge page names, when the mint gives one", () => {
+    const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(null, { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    prewarmGameShareCard(
+      "https://highscore.live/c/Tk9x",
+      "https://highscore.live/og/c/Tk9x.png?v=abc123",
+    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://highscore.live/og/c/Tk9x.png?v=abc123");
+  });
+
   it("never throws — bad URLs and failed fetches are swallowed", async () => {
     const fetchMock = vi.fn((_url: string) => Promise.reject(new Error("offline")));
     vi.stubGlobal("fetch", fetchMock);

@@ -21,8 +21,13 @@ export function shareCardUrl(linkUrl: string): string | null {
   return new URL(`/og/${match[1]}/${match[2]}.png`, url.origin).toString();
 }
 
-export function prewarmGameShareCard(linkUrl: string): void {
-  const cardUrl = shareCardUrl(linkUrl);
+/**
+ * `cardImageUrl` is the exact image a challenge link's page names right now
+ * (`/og/c/<token>.png?v=<version>`, from the mint response); without it the
+ * bare card URL is derived from the link.
+ */
+export function prewarmGameShareCard(linkUrl: string, cardImageUrl?: string): void {
+  const cardUrl = cardImageUrl ?? shareCardUrl(linkUrl);
   if (!cardUrl) return;
   void fetch(cardUrl, { method: "GET" }).catch(() => undefined);
 }

@@ -102,6 +102,20 @@ describe("challengeBannerText", () => {
     expect(challengeBannerText({ ...base, challenge: null })).toBeNull();
   });
 
+  it("opens today with the no-score line for a day-ahead or day-old link (C5)", () => {
+    // An older server still calls both current (UTC today ±1); the viewer is on the 8th.
+    const ahead = preview({ periodKey: "2026-12-09" });
+    expect(challengeDay(ahead, "2026-12-08")).toBe("2026-12-08");
+    expect(challengeBannerText({ ...base, challenge: ahead })).toBe(
+      "Sam challenged you to Wordle.",
+    );
+    const behind = preview({ periodKey: "2026-12-07" });
+    expect(challengeDay(behind, "2026-12-08")).toBe("2026-12-08");
+    expect(challengeBannerText({ ...base, challenge: behind })).toBe(
+      "Sam challenged you to Wordle.",
+    );
+  });
+
   it("follows today for a link whose day is over", () => {
     const old = preview({ periodKey: "2026-11-01", current: false, score: null });
     expect(challengeDay(old, "2026-12-08")).toBe("2026-12-08");
@@ -110,7 +124,7 @@ describe("challengeBannerText", () => {
 });
 
 describe("pinnedChallengeScore", () => {
-  const base = { date: "2026-12-08", challengerOnBoard: false };
+  const base = { date: "2026-12-08", today: "2026-12-08", challengerOnBoard: false };
 
   it("pins the challenger's score for a non-friend on the link's day", () => {
     expect(pinnedChallengeScore({ ...base, challenge: preview() })).toEqual({
@@ -139,6 +153,33 @@ describe("pinnedChallengeScore", () => {
     expect(pinnedChallengeScore({ ...base, challenge: preview(), date: "2026-12-07" })).toBeNull();
     expect(
       pinnedChallengeScore({ ...base, challenge: preview(), challengerOnBoard: true }),
+    ).toBeNull();
+  });
+});
+
+describe("pinnedChallengeScore, by the viewer's day and relationship", () => {
+  it("pins nothing once the link's day is not the viewer's today (C5)", () => {
+    const base = { date: "2026-12-08", challengerOnBoard: false };
+    // Day-old for the viewer, though an older server still calls it current.
+    expect(pinnedChallengeScore({ ...base, today: "2026-12-09", challenge: preview() })).toBeNull();
+    // Day-ahead: the board shows today, never the link's day.
+    expect(
+      pinnedChallengeScore({
+        ...base,
+        today: "2026-12-08",
+        challenge: preview({ periodKey: "2026-12-09" }),
+      }),
+    ).toBeNull();
+  });
+
+  it("pins nothing when the read did not know the viewer (C1)", () => {
+    expect(
+      pinnedChallengeScore({
+        date: "2026-12-08",
+        today: "2026-12-08",
+        challengerOnBoard: false,
+        challenge: preview({ viewer: undefined }),
+      }),
     ).toBeNull();
   });
 });

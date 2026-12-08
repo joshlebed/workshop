@@ -489,7 +489,10 @@ describe("board and home state", () => {
   });
 
   it("gives a v2 home the allowance, who was nudged per game, and the inbox badge", async () => {
-    // A v1 friend pokes Alice so her inbox has something in it.
+    // Her first v2 home stamps `inbox.opened` (badge starts at zero, B5)...
+    await json(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(alice) }));
+    await new Promise((r) => setTimeout(r, 5));
+    // ...then a v1 friend pokes Alice so her inbox has something in it.
     await score(bob, timeGame);
     await own(bob, timeGame);
     expect((await nudge(bob, alice, gameA)).status).toBe(201);
@@ -606,6 +609,13 @@ describe("challenge candidates", () => {
         })
       ).status,
     ).toBe(400);
+    // Shaped like a date but not one: 400, never a failed cast (500).
+    for (const bad of ["0000-00-00", "2026-02-31", "2026-13-01"]) {
+      const res = await gameRoutes.request(`/${gameA}/challenge-candidates?periodKey=${bad}`, {
+        headers: authHeaders(alice),
+      });
+      expect(res.status, bad).toBe(400);
+    }
   });
 });
 
@@ -814,5 +824,99 @@ describe("notification prefs", () => {
     expect((await put({})).status).toBe(400);
     expect((await put({ pokesEnabled: "no" })).status).toBe(400);
     expect((await put({ playReminderEnabled: true, playReminderHour: null })).status).toBe(400);
+  });
+});
+
+describe("pre-ship: the inbox badge at the switch", () => {
+  it("B5: a v2 home with no inbox.opened flag stamps it now (badge starts at zero), never while impersonating", async () => {
+    const sender = await makeUser("Bsender", { v2: true });
+    const fresh = await makeUser("Bfresh", { v2: true });
+    const admin = await makeUser("Badmin", { v2: true });
+    const g = await createGame("Bgame");
+    await befriend(sender, fresh);
+    await own(fresh, g);
+    await score(sender, g);
+    // A poke from before the switch, which nobody ever "opened".
+    await rows(
+      `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, created_at)
+       VALUES ($1, $2, $3, $4, 'poke', now() - interval '2 days')`,
+      [sender, fresh, g, TODAY],
+    );
+    const flag = () =>
+      rows(`SELECT value FROM user_flags WHERE user_id = $1 AND key = 'inbox.opened'`, [fresh]);
+
+    // Impersonated: counts, writes nothing.
+    const imp = await json<{ inboxUnread: number }>(
+      gameRoutes.request(`/?period=${TODAY}`, {
+        headers: {
+          Authorization: `Bearer ${signSession(fresh, { impersonatorUserId: admin })}`,
+        },
+      }),
+    );
+    expect(imp.inboxUnread).toBe(0);
+    expect(await flag()).toHaveLength(0);
+
+    const first = await json<{ inboxUnread: number }>(
+      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
+    );
+    expect(first.inboxUnread).toBe(0);
+    const [stamped] = await flag();
+    expect(stamped).toBeDefined();
+    // Insert only: a second read keeps the first stamp.
+    await new Promise((r) => setTimeout(r, 5));
+    await json(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }));
+    expect((await flag())[0]).toEqual(stamped);
+    // The inbox screen still lists the old row; something new counts from here.
+    const box = await json<{ items: unknown[] }>(
+      inboxRoutes.request("/", { headers: authHeaders(fresh) }),
+    );
+    expect(box.items).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 5));
+    const g2 = await createGame("Bgame2");
+    await score(sender, g2);
+    expect((await nudge(sender, fresh, g2)).status).toBe(201);
+    const after = await json<{ inboxUnread: number }>(
+      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(fresh) }),
+    );
+    expect(after.inboxUnread).toBe(1);
+  });
+
+  it("B6: the joins count only reads links young enough to have made an instant join", async () => {
+    const challenger = await makeUser("Bchal", { v2: true });
+    const joiner = await makeUser("Bjoin", { v2: true });
+    const g = await createGame("Bjoingame");
+    await befriend(challenger, joiner);
+    // Stamp the flag a week ago so the whole window counts.
+    await rows(`INSERT INTO user_flags (user_id, key, value) VALUES ($1, 'inbox.opened', $2)`, [
+      challenger,
+      JSON.stringify({ at: new Date(Date.now() - 8 * 86_400_000).toISOString() }),
+    ]);
+    const link = async (age: string) => {
+      const [row] = await rows<{ id: string }>(
+        `INSERT INTO challenge_links (token, challenger_id, game_id, period_key, created_at)
+         VALUES (substr(md5(random()::text), 1, 10), $1, $2, $3, now() - $4::interval) RETURNING id`,
+        [challenger, g, `2026-0${age.length}-01`, age],
+      );
+      return row?.id;
+    };
+    const young = await link("2 days");
+    const ancient = await link("40 days");
+    await rows(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
+       VALUES ($1, $2, true, now() - interval '1 day')`,
+      [young, joiner],
+    );
+    // Not a state an instant join can make (link 40 days old); it must not be read.
+    const other = await makeUser("Bother", { v2: true });
+    await befriend(challenger, other);
+    await rows(
+      `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
+       VALUES ($1, $2, true, now() - interval '1 day')`,
+      [ancient, other],
+    );
+    const home = await json<{ inboxUnread: number }>(
+      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(challenger) }),
+    );
+    expect(home.inboxUnread).toBe(1);
   });
 });

@@ -46,6 +46,11 @@ export interface LaunchPromptInput {
    * launch prompt waits for a later launch.
    */
   scorePostedThisSession: boolean;
+  /**
+   * This session could not read the OS permission on a binary that has push
+   * (the native call failed). Nothing to show; the next launch tries again.
+   */
+  permissionUnavailableThisSession?: boolean;
 }
 
 /**
@@ -70,7 +75,7 @@ export function planLaunchPrompt(input: LaunchPromptInput): LaunchPromptPlan {
   ) {
     return "skip";
   }
-  if (input.scorePostedThisSession) return "none";
+  if (input.scorePostedThisSession || input.permissionUnavailableThisSession) return "none";
   return "show";
 }
 
@@ -115,4 +120,75 @@ export function launchPromptMayStart(input: {
 }): boolean {
   if (!input.focused || !input.userId) return false;
   return input.startedFor !== input.userId;
+}
+
+/**
+ * Whether the sheet may open now, after its short delay: the home is still
+ * focused, no score was posted meanwhile, push turned out to be available,
+ * and no other sheet is up (one opened in the delay keeps it for a later
+ * focus, so it never lands on top of something the player opened).
+ */
+export function launchPromptMayOpen(input: {
+  focused: boolean;
+  scorePosted: boolean;
+  variant: LaunchPromptVariant | null;
+  otherSheetsOpen: number;
+}): boolean {
+  return (
+    input.focused && !input.scorePosted && input.variant !== null && input.otherSheetsOpen === 0
+  );
+}
+
+// --- Session state (per app launch, per account) ----------------------------
+// Module state so every surface reads one copy: the post surfaces note a
+// score, the reminder pre-prompt asks whether this showed, the share
+// walkthrough reads the hold. Every way out of an account resets it
+// (`resetLaunchPromptSession`, from `forgetAccountData`), so the next account
+// in the same app session starts clean.
+
+export interface LaunchPromptSession {
+  /** A score was posted this session: wait for a later launch. */
+  scorePosted: boolean;
+  /** The prompt opened this session: skip the reminder pre-prompt. */
+  launchShown: boolean;
+  /** The OS permission could not be read: nothing to show until the next launch. */
+  permissionUnavailable: boolean;
+  /** The prompt took the current home focus (shown or showing). */
+  heldThisFocus: boolean;
+}
+
+const FRESH_SESSION: LaunchPromptSession = {
+  scorePosted: false,
+  launchShown: false,
+  permissionUnavailable: false,
+  heldThisFocus: false,
+};
+
+let session: LaunchPromptSession = { ...FRESH_SESSION };
+const sessionListeners = new Set<() => void>();
+
+/** The current session (a new object after every change, for `useSyncExternalStore`). */
+export function launchPromptSession(): LaunchPromptSession {
+  return session;
+}
+
+export function updateLaunchPromptSession(patch: Partial<LaunchPromptSession>): void {
+  const next = { ...session, ...patch };
+  if ((Object.keys(next) as (keyof LaunchPromptSession)[]).every((k) => next[k] === session[k])) {
+    return;
+  }
+  session = next;
+  for (const l of sessionListeners) l();
+}
+
+export function subscribeLaunchPromptSession(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+/** Leaving an account: the next one in this app session starts with nothing noted. */
+export function resetLaunchPromptSession(): void {
+  updateLaunchPromptSession(FRESH_SESSION);
 }

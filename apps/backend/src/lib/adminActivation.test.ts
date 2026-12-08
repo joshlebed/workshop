@@ -89,4 +89,22 @@ describe("buildActivationCohorts", () => {
     ]);
     expect(out.bySource[0]?.all).toEqual({ reached: 1, eligible: 1 });
   });
+
+  it("gives challenge-link signups their own row, not Other", () => {
+    const now = new Date("2026-11-20T12:00:00Z");
+    const viaLink = buildActivationCohorts(
+      [
+        member("c1", "2026-11-17T10:00:00Z", "challenge_link"),
+        member("o1", "2026-11-17T10:00:00Z", "list_invite"),
+      ],
+      new Map(),
+      new Map(),
+      now,
+      2,
+    );
+    expect(viaLink.bySource.map((s) => [s.key, s.label, s.signups])).toEqual([
+      ["challenge_link", "Challenge link", 1],
+      ["other", "Other (list invite, web referral)", 1],
+    ]);
+  });
 });

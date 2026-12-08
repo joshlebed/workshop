@@ -8,6 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { Avatar, Text, tokens } from "../../../theme";
 import { challengeLinkQueryKey, fetchChallengeLink } from "../../api/challengeLinkLanding";
 import { signInContextLine } from "../../lib/challengeLanding";
+import { localDateKey } from "../../lib/gameDate";
 import { PENDING_CHALLENGE_LINK_TOKEN_KEY } from "../../lib/inviteStash";
 
 /**
@@ -31,9 +32,10 @@ export function SignInChallengeLine() {
     };
   }, []);
 
+  const [today] = useState(localDateKey);
   const query = useQuery({
-    queryKey: challengeLinkQueryKey(linkToken ?? "", false),
-    queryFn: () => fetchChallengeLink(linkToken ?? "", null, "sign-in"),
+    queryKey: challengeLinkQueryKey(linkToken ?? "", false, today),
+    queryFn: () => fetchChallengeLink(linkToken ?? "", null, "sign-in", today),
     enabled: !!linkToken,
     retry: false,
   });

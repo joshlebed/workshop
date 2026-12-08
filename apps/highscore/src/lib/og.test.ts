@@ -12,8 +12,11 @@ import {
   buildGameShareThumbnailTitle,
   buildMetaTagsRaw,
   CHALLENGE_OG_FALLBACK_TITLE,
+  challengeCardCacheControl,
+  challengeCardImageUrl,
   HIGH_SCORE_OG_DESCRIPTION,
   HIGH_SCORE_OG_TITLE,
+  OG_CARD_SHORT_CACHE_CONTROL,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_WIDTH,
   OG_META_SELECTORS,
@@ -166,5 +169,33 @@ describe("HighScore Open Graph helpers", () => {
     });
     expect(tags).toContain(`content="${CHALLENGE_OG_FALLBACK_TITLE}"`);
     expect(tags).not.toContain(`og:title" content="${HIGH_SCORE_OG_TITLE}"`);
+  });
+
+  it("names a versioned image so a newer card is a new cache entry; fallbacks are never held long", () => {
+    const LONG = "public, max-age=86400";
+    const played = {
+      challengerName: "Ava",
+      gameTitle: "MapTap",
+      scoreDisplay: "937",
+      cardVersion: "abc123",
+    };
+    expect(challengeCardImageUrl("https://highscore.live", "tok", played)).toBe(
+      "https://highscore.live/og/c/tok.png?v=abc123",
+    );
+    const fresh = { ...played, scoreDisplay: null, cardVersion: "def456" };
+    expect(challengeCardImageUrl("https://highscore.live", "tok", fresh)).not.toBe(
+      challengeCardImageUrl("https://highscore.live", "tok", played),
+    );
+    expect(challengeCardImageUrl("https://highscore.live", "tok", null)).toBe(
+      "https://highscore.live/og/c/tok.png",
+    );
+    expect(challengeCardCacheControl(played, "abc123", LONG)).toBe(LONG);
+    // Fallback card (API failed or rate limited), a stale or missing version: short.
+    expect(challengeCardCacheControl(null, "abc123", LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
+    expect(challengeCardCacheControl(played, "old", LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
+    expect(challengeCardCacheControl(played, null, LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
+    expect(challengeCardCacheControl({ ...played, cardVersion: null }, null, LONG)).toBe(
+      OG_CARD_SHORT_CACHE_CONTROL,
+    );
   });
 });

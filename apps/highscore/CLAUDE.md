@@ -470,7 +470,11 @@ Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge li
 The remaining cold cost (~0.6s) is resvg PNG-encoding a full-entropy 1200x630 image and is not
 tunable from workers-og. So the cards carry a 1-day `s-maxage` + 30-day `stale-while-revalidate`
 (`OG_CARD_CACHE_CONTROL`), and the app **pre-warms** the play and challenge cards the moment a link is minted
-(`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). iMessage builds the preview on the sender's
+(`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). The challenge card is live
+(the score appears after posting, "to beat" ends with the day), so its page names
+`/og/c/<token>.png?v=<cardVersion>` and only a resolved card under its current version gets the
+day-long cache; a fallback card or an unversioned URL is held five minutes
+(`challengeCardCacheControl`). The pre-warm uses the mint's `cardImageUrl`, the same URL. iMessage builds the preview on the sender's
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
 

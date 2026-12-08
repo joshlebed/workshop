@@ -7,6 +7,17 @@ export const PENDING_GAME_SHARE_TOKEN_KEY = "workshop.pending-game-share-token";
 /** Recover a challenge link (`/c/:token`) after a sign-in or onboarding round trip. */
 export const PENDING_CHALLENGE_LINK_TOKEN_KEY = "highscore.pending-challenge-link-token";
 
+/**
+ * Every pending-link stash. Leaving an account clears them all: a stale one
+ * (the friend invite outranks the rest) would send the next sign-in to a link
+ * the previous account opened.
+ */
+export const PENDING_LINK_STASH_KEYS = [
+  PENDING_FRIEND_INVITE_TOKEN_KEY,
+  PENDING_CHALLENGE_LINK_TOKEN_KEY,
+  PENDING_GAME_SHARE_TOKEN_KEY,
+] as const;
+
 /** The stash keys a link landing clears when it stashes its own: the link opened last wins. */
 export const OTHER_LINK_STASH_KEYS = {
   challenge: [PENDING_FRIEND_INVITE_TOKEN_KEY, PENDING_GAME_SHARE_TOKEN_KEY],

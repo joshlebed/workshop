@@ -11,6 +11,7 @@
 // - Holding a challenge token vouches the holder in to view the challenger's
 //   profile (`?via=`), like a play token, in or out of the limits.
 
+import { createHash } from "node:crypto";
 import {
   CHALLENGE_LINK_INSTANT_DAYS,
   CHALLENGE_LINK_INSTANT_USES,
@@ -41,9 +42,55 @@ export function oldLinksSendRequests(): boolean {
 }
 
 /** Where a challenge link lands: HighScore web (`:8081` locally). */
+function challengeLinkBase(isLocal: boolean): string {
+  return isLocal ? "http://localhost:8081" : "https://highscore.live";
+}
+
 export function challengeLinkUrl(token: string, isLocal = getConfig().isLocal): string {
-  const base = isLocal ? "http://localhost:8081" : "https://highscore.live";
-  return `${base}/c/${token}`;
+  return `${challengeLinkBase(isLocal)}/c/${token}`;
+}
+
+/**
+ * The link's preview image as its `/c` page names it: `?v=` is the
+ * `cardVersion`, so a card cached for a day is never served for a newer state
+ * (the Pages image function ignores the parameter; it only splits the cache).
+ */
+export function challengeCardImageUrl(
+  token: string,
+  cardVersion: string,
+  isLocal = getConfig().isLocal,
+): string {
+  return `${challengeLinkBase(isLocal)}/og/c/${token}.png?v=${encodeURIComponent(cardVersion)}`;
+}
+
+/**
+ * A short version of everything the preview card draws: who, which game, the
+ * day, whether it is current by the server's rule (the crawler has no date of
+ * its own) and the score. Any change gives a new value.
+ */
+export function challengeCardVersion(parts: {
+  periodKey: string;
+  current: boolean;
+  played: boolean;
+  scoreDisplay: string | null;
+  challengerName: string | null;
+  avatarVersion: string | null;
+  gameTitle: string;
+}): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        parts.periodKey,
+        parts.current,
+        parts.played,
+        parts.scoreDisplay,
+        parts.challengerName,
+        parts.avatarVersion,
+        parts.gameTitle,
+      ]),
+    )
+    .digest("hex")
+    .slice(0, 12);
 }
 
 export interface ChallengeLinkRow {

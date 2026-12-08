@@ -38,23 +38,27 @@ const joinResponseSchema = z.object({
 });
 
 /** Query key: kept outside `["games"]` so a games invalidation never re-runs the landing's one-shot decision. */
-export const challengeLinkQueryKey = (linkToken: string, signedIn: boolean) =>
-  ["challengeLink", linkToken, signedIn ? "viewer" : "public"] as const;
+export const challengeLinkQueryKey = (linkToken: string, signedIn: boolean, today: string) =>
+  ["challengeLink", linkToken, signedIn ? "viewer" : "public", today] as const;
 
 /**
- * `GET /v1/challenge-links/:token?src=<src>` — optional auth. Signed out, only
- * the public part; signed in, `viewer` too. 404 for a dead token or a block
- * either way.
+ * `GET /v1/challenge-links/:token?src=<src>&today=<YYYY-MM-DD>` — optional
+ * auth. Signed out, only the public part; signed in, `viewer` too (an expired
+ * session is a 401, which `apiRequest` refreshes and retries). `today` is the
+ * viewer's local date, so `current` follows `isChallengeDayCurrent`. 404 for a
+ * dead token or a block either way.
  */
 export async function fetchChallengeLink(
   linkToken: string,
   token: string | null,
   src: "landing" | "sign-in",
+  today: string,
 ): Promise<ChallengeLinkLanding> {
+  // The server counts `landing` and calls anything else `other`.
+  const params = new URLSearchParams({ src, today });
   const raw = await apiRequest<unknown>({
     method: "GET",
-    // The server counts `landing` and calls anything else `other`.
-    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}?src=${src}`,
+    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}?${params.toString()}`,
     token,
   });
   return challengeLinkPreviewSchema.parse(raw);

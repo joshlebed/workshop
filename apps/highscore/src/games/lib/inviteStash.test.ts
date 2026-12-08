@@ -5,6 +5,7 @@ import {
   PENDING_CHALLENGE_LINK_TOKEN_KEY,
   PENDING_FRIEND_INVITE_TOKEN_KEY,
   PENDING_GAME_SHARE_TOKEN_KEY,
+  PENDING_LINK_STASH_KEYS,
   pendingLinkRoute,
 } from "./inviteStash";
 
@@ -51,5 +52,17 @@ describe("OTHER_LINK_STASH_KEYS", () => {
       PENDING_GAME_SHARE_TOKEN_KEY,
     ]);
     expect(OTHER_LINK_STASH_KEYS.oldLink).toEqual([PENDING_CHALLENGE_LINK_TOKEN_KEY]);
+  });
+});
+
+describe("PENDING_LINK_STASH_KEYS", () => {
+  it("names every stash pendingLinkRoute reads", () => {
+    expect([...PENDING_LINK_STASH_KEYS].sort()).toEqual(
+      [
+        PENDING_FRIEND_INVITE_TOKEN_KEY,
+        PENDING_CHALLENGE_LINK_TOKEN_KEY,
+        PENDING_GAME_SHARE_TOKEN_KEY,
+      ].sort(),
+    );
   });
 });

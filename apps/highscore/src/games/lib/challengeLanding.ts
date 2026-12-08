@@ -3,6 +3,8 @@
 // Pure (no React Native imports) so vitest can load it; the screens only draw
 // what these return. Spec: docs/highscore-pokes-v2.md → "Challenge links".
 
+import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
+
 /** The parts of `ChallengeLinkPreview` the landings read. */
 export interface ChallengePreviewLike {
   token: string;
@@ -20,16 +22,83 @@ export interface ChallengePreviewLike {
  * - `preview`: no account (signed out) — the public preview, then sign-in.
  * - `game`: a friend or the challenger — straight to the game detail.
  * - `landing`: an account that is not a friend — Add / View profile / Go to.
+ * - `no-viewer`: signed in, but the resolve came back without the viewer's
+ *   part (a read that went out without a working session). Never the signed-out
+ *   preview: the screen reads again once, then offers Try again.
  */
-export type ChallengeLandingKind = "preview" | "game" | "landing";
+export type ChallengeLandingKind = "preview" | "game" | "landing" | "no-viewer";
 
 export function challengeLandingKind(
   preview: Pick<ChallengePreviewLike, "viewer">,
   signedIn: boolean,
 ): ChallengeLandingKind {
-  if (!signedIn || !preview.viewer) return "preview";
+  if (!signedIn) return "preview";
+  if (!preview.viewer) return "no-viewer";
   if (preview.viewer.isSelf || preview.viewer.isFriend) return "game";
   return "landing";
+}
+
+/** A landing for a signed-in viewer that has been decided: it holds until the screen leaves. */
+export interface DecidedChallengeLanding<P> {
+  kind: "game" | "landing";
+  preview: P;
+}
+
+/**
+ * What the landing shows now. Once a signed-in landing is decided it is
+ * frozen: a later read (a tab-focus refetch after Add, which now says
+ * `isFriend`) never swaps the stranger landing or its friends step for the
+ * friend redirect. Signed out nothing is frozen, so signing in re-decides.
+ */
+export function currentChallengeLanding<P extends Pick<ChallengePreviewLike, "viewer">>(
+  decided: DecidedChallengeLanding<P> | null,
+  preview: P | undefined,
+  signedIn: boolean,
+): { kind: ChallengeLandingKind; preview: P } | null {
+  if (signedIn && decided) return decided;
+  if (!preview) return null;
+  return { kind: challengeLandingKind(preview, signedIn), preview };
+}
+
+/** The landing to freeze, once a read decides one (`game` or `landing`, never a preview). */
+export function decidedChallengeLanding<P>(
+  landing: { kind: ChallengeLandingKind; preview: P } | null,
+): DecidedChallengeLanding<P> | null {
+  if (!landing || (landing.kind !== "game" && landing.kind !== "landing")) return null;
+  return { kind: landing.kind, preview: landing.preview };
+}
+
+/**
+ * The stashed link is used up once a signed-in landing is decided (the viewer
+ * is known) or the link is dead. Not on the public preview, and not on a read
+ * without the viewer: sign-in or Try again still needs to come back here.
+ */
+export function challengeStashSpent(kind: ChallengeLandingKind | null, dead: boolean): boolean {
+  return dead || kind === "game" || kind === "landing";
+}
+
+/**
+ * Whether the link's day is still the day to play, for this viewer: the
+ * server's `current` and the shared rule (`isChallengeDayCurrent`: the link's
+ * day is the viewer's own today). Both, so an answer from an older server
+ * (UTC today ±1) can't open a day the viewer is not on.
+ */
+export function challengeIsCurrent(
+  preview: Pick<ChallengePreviewLike, "periodKey" | "current">,
+  today: string,
+): boolean {
+  return preview.current && isChallengeDayCurrent(preview.periodKey, today);
+}
+
+/**
+ * The preview as this viewer should see it: `current` by `challengeIsCurrent`,
+ * and no score once the day is not theirs (the score is for another puzzle).
+ */
+export function challengeForToday<
+  P extends Pick<ChallengePreviewLike, "periodKey" | "current" | "score">,
+>(preview: P, today: string): P {
+  if (challengeIsCurrent(preview, today)) return preview;
+  return { ...preview, current: false, score: null };
 }
 
 /** The day the game detail opens on: the link's day while it is current, the viewer's today after. */
@@ -37,7 +106,7 @@ export function challengeDay(
   preview: Pick<ChallengePreviewLike, "periodKey" | "current">,
   today: string,
 ): string {
-  return preview.current ? preview.periodKey : today;
+  return challengeIsCurrent(preview, today) ? preview.periodKey : today;
 }
 
 /**
@@ -188,4 +257,27 @@ export function signInContextLine(
   preview: Pick<ChallengePreviewLike, "challenger" | "game">,
 ): string {
   return `${challengerName(preview)} challenged you to ${preview.game.title}`;
+}
+
+/**
+ * The friends step's state. It may only be skipped ("nobody to list") on a
+ * read made after the friendship formed: the mutuals cache can hold a list
+ * from before it (empty, or missing this friend's circle), and skipping on that
+ * drops the step for everyone. `since` is when the step appeared (after the
+ * join answered); until a read or an error lands after it, the step waits.
+ */
+export type FriendsStepState = "loading" | "skip" | "show";
+
+export function friendsStepState(input: {
+  /** The friend's friends from the mutuals read (`mutualsVia`), null before any read. */
+  people: readonly unknown[] | null;
+  dataUpdatedAt: number;
+  isError: boolean;
+  errorUpdatedAt: number;
+  since: number;
+}): FriendsStepState {
+  const { people, dataUpdatedAt, isError, errorUpdatedAt, since } = input;
+  if (people && dataUpdatedAt >= since) return people.length > 0 ? "show" : "skip";
+  if (isError && errorUpdatedAt >= since) return "skip";
+  return "loading";
 }

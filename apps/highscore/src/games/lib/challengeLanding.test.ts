@@ -4,11 +4,17 @@ import {
   type ChallengePreviewLike,
   challengeAddAction,
   challengeDay,
+  challengeForToday,
   challengeGamePath,
   challengeHeadline,
+  challengeIsCurrent,
   challengeJoinOutcome,
   challengeLandingKind,
+  challengeStashSpent,
+  currentChallengeLanding,
+  decidedChallengeLanding,
   friendsStepCopy,
+  friendsStepState,
   oldLinkDestination,
   oldLinksSendRequests,
   profileSummaryLine,
@@ -51,23 +57,162 @@ describe("challengeLandingKind", () => {
       challengeLandingKind(preview({ viewer: { ...viewer, requestPending: true } }), true),
     ).toBe("landing");
   });
+  it("never shows a signed-in viewer the signed-out preview (C1)", () => {
+    // An expired session read the link anonymously: no `viewer` in the answer.
+    expect(challengeLandingKind(preview({ viewer: undefined }), true)).toBe("no-viewer");
+  });
+});
+
+describe("challengeStashSpent", () => {
+  it("uses the stash only once a signed-in landing is decided, or the link is dead (C1)", () => {
+    expect(challengeStashSpent("game", false)).toBe(true);
+    expect(challengeStashSpent("landing", false)).toBe(true);
+    expect(challengeStashSpent(null, true)).toBe(true);
+    expect(challengeStashSpent("no-viewer", false)).toBe(false);
+    expect(challengeStashSpent("preview", false)).toBe(false);
+    expect(challengeStashSpent(null, false)).toBe(false);
+  });
+});
+
+describe("currentChallengeLanding (C2)", () => {
+  it("keeps the decided stranger landing when a later read says they are friends", () => {
+    const first = currentChallengeLanding(null, preview(), true);
+    expect(first?.kind).toBe("landing");
+    const decided = decidedChallengeLanding(first);
+    expect(decided).toEqual({ kind: "landing", preview: preview() });
+    // Tab focus after an instant Add: the read now says isFriend.
+    const refetched = preview({ viewer: { ...viewer, isFriend: true } });
+    expect(currentChallengeLanding(null, refetched, true)?.kind).toBe("game");
+    expect(currentChallengeLanding(decided, refetched, true)).toEqual({
+      kind: "landing",
+      preview: preview(),
+    });
+    // Even while the refetch is out (no data) or failed.
+    expect(currentChallengeLanding(decided, undefined, true)?.kind).toBe("landing");
+  });
+  it("freezes only a signed-in decision, never the preview or a read without the viewer", () => {
+    expect(decidedChallengeLanding(currentChallengeLanding(null, preview(), false))).toBeNull();
+    expect(
+      decidedChallengeLanding(currentChallengeLanding(null, preview({ viewer: undefined }), true)),
+    ).toBeNull();
+    expect(decidedChallengeLanding(null)).toBeNull();
+    const decided = decidedChallengeLanding(currentChallengeLanding(null, preview(), true));
+    // Signed out again: not frozen.
+    expect(currentChallengeLanding(decided, preview({ viewer: undefined }), false)?.kind).toBe(
+      "preview",
+    );
+  });
 });
 
 describe("challengeDay / challengeGamePath", () => {
-  it("opens the link's day while it is current, today after", () => {
-    expect(challengeDay(preview(), "2026-12-09")).toBe("2026-12-08");
+  it("opens the link's day while it is the viewer's today, today otherwise", () => {
+    expect(challengeDay(preview(), "2026-12-08")).toBe("2026-12-08");
     expect(challengeDay(preview({ current: false }), "2026-12-20")).toBe("2026-12-20");
   });
+  it("opens today for a day-ahead or day-old link an older server still calls current (C5)", () => {
+    // The challenger is past midnight; the viewer is still on the 8th.
+    expect(challengeDay(preview({ periodKey: "2026-12-09" }), "2026-12-08")).toBe("2026-12-08");
+    // A day old for the viewer.
+    expect(challengeDay(preview(), "2026-12-09")).toBe("2026-12-09");
+    expect(challengeIsCurrent(preview({ periodKey: "2026-12-09" }), "2026-12-08")).toBe(false);
+    expect(challengeIsCurrent(preview(), "2026-12-08")).toBe(true);
+    expect(challengeIsCurrent(preview({ current: false }), "2026-12-08")).toBe(false);
+  });
   it("carries the challenge for everyone but the challenger", () => {
-    expect(challengeGamePath(preview(), "2026-12-09")).toBe(
+    expect(challengeGamePath(preview(), "2026-12-08")).toBe(
       "/games/g1?date=2026-12-08&challenge=tok123",
     );
-    expect(challengeGamePath(preview({ viewer: { ...viewer, isSelf: true } }), "2026-12-09")).toBe(
+    expect(challengeGamePath(preview({ viewer: { ...viewer, isSelf: true } }), "2026-12-08")).toBe(
       "/games/g1?date=2026-12-08",
     );
     expect(challengeGamePath(preview({ current: false }), "2026-12-20")).toBe(
       "/games/g1?date=2026-12-20&challenge=tok123",
     );
+    expect(challengeGamePath(preview({ periodKey: "2026-12-09" }), "2026-12-08")).toBe(
+      "/games/g1?date=2026-12-08&challenge=tok123",
+    );
+  });
+  it("drops the score once the day is not the viewer's (C5)", () => {
+    expect(challengeForToday(preview(), "2026-12-08")).toEqual(preview());
+    const ahead = challengeForToday(preview({ periodKey: "2026-12-09" }), "2026-12-08");
+    expect(ahead.current).toBe(false);
+    expect(ahead.score).toBeNull();
+    expect(challengeHeadline(ahead)).toEqual({
+      title: "Sam wants you to play Wordle",
+      scoreLine: null,
+    });
+  });
+});
+
+describe("friendsStepState (C6)", () => {
+  const since = 1_000;
+  it("waits while the only read is from before the friendship formed", () => {
+    // The cached mutuals list predates the join: empty, but not to be trusted.
+    expect(
+      friendsStepState({
+        people: [],
+        dataUpdatedAt: 500,
+        isError: false,
+        errorUpdatedAt: 0,
+        since,
+      }),
+    ).toBe("loading");
+    expect(
+      friendsStepState({
+        people: ["a"],
+        dataUpdatedAt: 500,
+        isError: false,
+        errorUpdatedAt: 0,
+        since,
+      }),
+    ).toBe("loading");
+    expect(
+      friendsStepState({
+        people: null,
+        dataUpdatedAt: 0,
+        isError: true,
+        errorUpdatedAt: 500,
+        since,
+      }),
+    ).toBe("loading");
+    expect(
+      friendsStepState({
+        people: null,
+        dataUpdatedAt: 0,
+        isError: false,
+        errorUpdatedAt: 0,
+        since,
+      }),
+    ).toBe("loading");
+  });
+  it("decides on a read made after it: list, or skip when nobody or failed", () => {
+    expect(
+      friendsStepState({
+        people: ["a"],
+        dataUpdatedAt: 1_200,
+        isError: false,
+        errorUpdatedAt: 0,
+        since,
+      }),
+    ).toBe("show");
+    expect(
+      friendsStepState({
+        people: [],
+        dataUpdatedAt: 1_200,
+        isError: false,
+        errorUpdatedAt: 0,
+        since,
+      }),
+    ).toBe("skip");
+    expect(
+      friendsStepState({
+        people: [],
+        dataUpdatedAt: 500,
+        isError: true,
+        errorUpdatedAt: 1_200,
+        since,
+      }),
+    ).toBe("skip");
   });
 });
 

@@ -10,11 +10,17 @@
 //   "{name} joined through your {game} challenge".
 //
 // Rows from someone the viewer is no longer friends with, or who is blocked
-// either way, are dropped. Unread = newer than the `inbox.opened` user flag.
+// either way, are dropped. Unread = newer than the `inbox.opened` user flag,
+// which the first v2 home read stamps if it is missing (so nothing from before
+// the switch counts).
 // `loadInbox` returns rows; `countInboxUnread` runs the same filters as counts
 // only, for the Games home badge.
 
-import { INBOX_DAYS, USER_FLAG_KEYS } from "@workshop/shared/constants";
+import {
+  CHALLENGE_LINK_INSTANT_DAYS,
+  INBOX_DAYS,
+  USER_FLAG_KEYS,
+} from "@workshop/shared/constants";
 import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -51,6 +57,23 @@ export async function markInboxOpened(viewerId: string, at: Date): Promise<void>
     });
 }
 
+/**
+ * Stamps `inbox.opened` with `at` only when the viewer has none (insert only):
+ * the first time a v2 home asks for the badge. Without it, every poke from the
+ * week before the switch would count as unread for everyone at once.
+ */
+async function stampInboxOpenedIfNever(viewerId: string, at: Date): Promise<void> {
+  await getDb()
+    .insert(userFlags)
+    .values({
+      userId: viewerId,
+      key: USER_FLAG_KEYS.inboxOpened,
+      value: { at: at.toISOString() },
+      updatedAt: at,
+    })
+    .onConflictDoNothing({ target: [userFlags.userId, userFlags.key] });
+}
+
 /** Start of the inbox window. */
 function windowStart(now: Date): Date {
   return new Date(now.getTime() - INBOX_DAYS * 86_400_000);
@@ -72,6 +95,9 @@ function stillFriends(a: SQL, b: SQL): SQL {
 function sources(viewerId: string, since: Date) {
   const viewer = sql`${viewerId}::uuid`;
   const sinceIso = since.toISOString();
+  const linksSinceIso = new Date(
+    since.getTime() - CHALLENGE_LINK_INSTANT_DAYS * 86_400_000,
+  ).toISOString();
   return {
     nudges: sql`FROM game_nudges n
       WHERE n.recipient_id = ${viewer} AND n.created_at > ${sinceIso}::timestamptz
@@ -84,9 +110,15 @@ function sources(viewerId: string, since: Date) {
           WHERE (ub.blocker_id = f.user_low AND ub.blocked_id = f.user_high)
              OR (ub.blocker_id = f.user_high AND ub.blocked_id = f.user_low)
         )`,
+    // An instant join happens within CHALLENGE_LINK_INSTANT_DAYS of the
+    // link's minting, so only links minted after (since − that) can have one:
+    // that bound keeps this on `challenge_links_challenger_idx` instead of
+    // every link the viewer ever minted.
     joins: sql`FROM challenge_link_joins j
       JOIN challenge_links l ON l.id = j.link_id
-      WHERE l.challenger_id = ${viewer} AND j.friendship_created
+      WHERE l.challenger_id = ${viewer}
+        AND l.created_at > ${linksSinceIso}::timestamptz
+        AND j.friendship_created
         AND j.created_at > ${sinceIso}::timestamptz
         AND ${stillFriends(viewer, sql`j.user_id`)}`,
   };
@@ -94,12 +126,22 @@ function sources(viewerId: string, since: Date) {
 
 /**
  * Unread inbox items: the same three sources and filters as `loadInbox`,
- * counted in SQL, newer than the last open (or the whole window).
+ * counted in SQL, newer than the last open. A viewer who never opened the
+ * inbox gets the flag stamped now and a zero (never while impersonating: then
+ * nothing is written, and the badge reads zero all the same).
  */
-export async function countInboxUnread(viewerId: string, now: Date = new Date()): Promise<number> {
+export async function countInboxUnread(
+  viewerId: string,
+  opts: { now?: Date; impersonating?: boolean } = {},
+): Promise<number> {
+  const now = opts.now ?? new Date();
   const opened = await inboxOpenedAt(viewerId);
+  if (!opened) {
+    if (!opts.impersonating) await stampInboxOpenedIfNever(viewerId, now);
+    return 0;
+  }
   const start = windowStart(now);
-  const since = opened && opened > start ? opened : start;
+  const since = new Date(Math.max(opened.getTime(), start.getTime()));
   const s = sources(viewerId, since);
   const [row] = await executeRows<{ n: number | string }>(
     getDb(),

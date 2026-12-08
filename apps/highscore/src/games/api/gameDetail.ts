@@ -24,7 +24,11 @@ export const gamePreviewKey = (gameId: string) => ["game-preview", gameId] as co
 
 export const gameDetailKeys = {
   detail: (gameId: string) => ["games", "detail", gameId] as const,
-  challenge: (token: string) => ["games", "challenge-link", token] as const,
+  /** Without `today`: the prefix of every day's read of that link (for invalidation). */
+  challenge: (token: string, today?: string) =>
+    today
+      ? (["games", "challenge-link", token, today] as const)
+      : (["games", "challenge-link", token] as const),
 };
 
 /** `GET /v1/games/:id` — any game, with `inLibrary` and the friends who have it. 404 = no such game. */
@@ -36,14 +40,19 @@ export function fetchGameDetail(gameId: string, token: string | null): Promise<G
   });
 }
 
-/** `GET /v1/challenge-links/:token` — the challenger, the game and (while current) the score. */
+/**
+ * `GET /v1/challenge-links/:token?today=<YYYY-MM-DD>` — the challenger, the
+ * game and (while the link's day is the viewer's `today`) the score.
+ */
 export function fetchChallengeLinkPreview(
   linkToken: string,
   token: string | null,
+  today: string,
 ): Promise<ChallengeLinkPreview> {
+  const params = new URLSearchParams({ today });
   return apiRequest<ChallengeLinkPreview>({
     method: "GET",
-    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}`,
+    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}?${params.toString()}`,
     token,
   });
 }

@@ -9,6 +9,7 @@ import {
   inboxKindIcon,
   inboxRowLabel,
   inboxRowTarget,
+  knownInboxItems,
   profileButtonLabel,
 } from "./inbox";
 
@@ -79,13 +80,30 @@ describe("inbox copy", () => {
 
 describe("targets", () => {
   it("opens the game's day for a nudge, the person otherwise", () => {
-    expect(inboxRowTarget(nudge())).toEqual({
+    expect(inboxRowTarget(nudge(), "2026-12-08")).toEqual({
       kind: "game",
       gameId: "g-1",
       periodKey: "2026-12-08",
     });
-    expect(inboxRowTarget(accepted)).toEqual({ kind: "profile", userId: "u-sam" });
-    expect(inboxRowTarget(joined)).toEqual({ kind: "profile", userId: "u-sam" });
+    expect(inboxRowTarget(accepted, "2026-12-08")).toEqual({ kind: "profile", userId: "u-sam" });
+    expect(inboxRowTarget(joined, "2026-12-08")).toEqual({ kind: "profile", userId: "u-sam" });
+  });
+
+  it("opens today for a challenge whose day is not the viewer's; a poke keeps its day (C5)", () => {
+    const dayOld = nudge({ kind: "challenge", periodKey: "2026-12-07" });
+    const dayAhead = nudge({ kind: "challenge", periodKey: "2026-12-09" });
+    expect(inboxRowTarget(dayOld, "2026-12-08")).toEqual({
+      kind: "game",
+      gameId: "g-1",
+      periodKey: "2026-12-08",
+    });
+    expect(inboxRowTarget(dayAhead, "2026-12-08")).toMatchObject({ periodKey: "2026-12-08" });
+    expect(inboxRowTarget(nudge({ kind: "challenge" }), "2026-12-08")).toMatchObject({
+      periodKey: "2026-12-08",
+    });
+    expect(inboxRowTarget(nudge({ periodKey: "2026-12-07" }), "2026-12-08")).toMatchObject({
+      periodKey: "2026-12-07",
+    });
   });
 });
 
@@ -113,5 +131,28 @@ describe("badges", () => {
     expect(friendCountLabel(0)).toBe("No friends yet");
     expect(friendCountLabel(1)).toBe("1 friend");
     expect(friendCountLabel(12)).toBe("12 friends");
+  });
+});
+
+describe("knownInboxItems", () => {
+  it("drops a kind this client does not know, keeps the rest in order", () => {
+    const future = { id: "z-1", at: "2026-12-08T09:00:00.000Z", user: sam, kind: "gift" };
+    const out = knownInboxItems([nudge(), future, accepted, joined]);
+    expect(out.map((i) => i.id)).toEqual(["n-1", "f-1", "j-1"]);
+    // Every kept row can be worded and iconed without throwing.
+    for (const item of out) {
+      expect(inboxCopyText(item)).toBeTruthy();
+      expect(inboxKindIcon(item.kind)).toBeTruthy();
+    }
+  });
+
+  it("drops a known kind missing what its row needs", () => {
+    const noGame = { ...nudge(), game: undefined };
+    const noUser = { ...accepted, user: null };
+    expect(knownInboxItems([noGame, noUser, null, "x"])).toEqual([]);
+  });
+
+  it("an absent list is empty", () => {
+    expect(knownInboxItems(undefined)).toEqual([]);
   });
 });

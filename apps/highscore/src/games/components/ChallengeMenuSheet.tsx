@@ -28,6 +28,7 @@ import {
   challengeMenuRows,
   challengeRowState,
 } from "../lib/nudges";
+import { challengeMenuQueryOptions } from "../lib/pokesQueries";
 
 export interface ChallengeMenuTarget {
   gameId: string;
@@ -65,19 +66,19 @@ export function ChallengeMenuSheet({
   const [showAll, setShowAll] = useState(false);
   const gameId = target?.gameId ?? "";
   const periodKey = target?.periodKey ?? "";
-  const query = useQuery({
-    queryKey: challengeCandidatesKey(gameId, periodKey),
-    queryFn: () => fetchChallengeCandidates(gameId, periodKey, token),
-    enabled: visible && !!target && !!token,
-  });
+  // Fresh every time it opens, in one read: who has posted since changes by
+  // the minute (`challengeMenuQueryOptions`).
+  const query = useQuery(
+    challengeMenuQueryOptions({
+      queryKey: challengeCandidatesKey(gameId, periodKey),
+      queryFn: () => fetchChallengeCandidates(gameId, periodKey, token),
+      open: visible && !!target && !!token,
+    }),
+  );
   const { refetch } = query;
-  // Fresh every time it opens: who has posted since changes by the minute.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch on open only
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on open only
   useEffect(() => {
-    if (visible && target) {
-      setShowAll(false);
-      void refetch();
-    }
+    if (visible) setShowAll(false);
   }, [visible, target?.gameId, target?.periodKey]);
 
   const data = query.data;

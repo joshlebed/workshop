@@ -49,8 +49,18 @@ export function nudgeAllowanceLabel(
  * too. Keyed by what asking the device for them came back with.
  */
 export function pokeBlockedMessage(
-  readiness: "denied" | "dismissed" | "unsupported" | "outdated" | "sender_unreachable",
+  readiness:
+    | "denied"
+    | "dismissed"
+    | "unsupported"
+    | "outdated"
+    | "sender_unreachable"
+    | "failed"
+    | "impersonating",
 ): string {
+  // A build with push that could not get a token: not an update problem.
+  if (readiness === "failed") return POKE_SEND_FAILED_MESSAGE;
+  if (readiness === "impersonating") return IMPERSONATING_POKE_MESSAGE;
   // An installed app too old to have notifications: updating is the fix.
   if (readiness === "outdated") {
     return "Update HighScore from the App Store and enable notifications to send pokes";
@@ -62,6 +72,27 @@ export function pokeBlockedMessage(
     return "Download the HighScore iPhone app and enable notifications to send pokes";
   }
   return "Turn on notifications to poke friends";
+}
+
+/** The generic send failure (also a push token that could not be made). */
+export const POKE_SEND_FAILED_MESSAGE = "Couldn't send that";
+
+/** A poke or challenge tapped while an admin views someone else's account. */
+export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking.";
+
+/**
+ * Why push registration did not end in `ready`, as the toast's key. Only a
+ * build without push (`pushSupported` false) is told to update; a build with
+ * push that could not read the permission or mint a token gets the generic
+ * error; web is told to get the app.
+ */
+export function pokePushBlockReason(
+  readiness: "denied" | "dismissed" | "unsupported" | "failed" | "impersonating",
+  env: { os: string; pushSupported: boolean },
+): "denied" | "dismissed" | "unsupported" | "outdated" | "failed" | "impersonating" {
+  if (readiness !== "unsupported") return readiness;
+  if (env.os === "web") return "unsupported";
+  return env.pushSupported ? "failed" : "outdated";
 }
 
 /** The friend can't be poked until they turn notifications on. */
@@ -329,4 +360,48 @@ export function applyNudgeSentToCandidates(
     withoutGame: mark(menu.withoutGame),
     allowance: withAllowanceSpent(menu.allowance, server),
   };
+}
+
+/**
+ * A synchronous once-at-a-time guard for sends, keyed by game and friend. A
+ * fast double tap lands twice before any state re-renders the hand as
+ * pending, so the check has to be a plain read-and-set, not React state.
+ */
+export interface SendGuard {
+  /** Runs `task` unless one for `key` is still running; returns whether it ran. */
+  run: (key: string, task: () => Promise<void>) => boolean;
+  busy: (key: string) => boolean;
+}
+
+export function createSendGuard(): SendGuard {
+  const running = new Set<string>();
+  return {
+    run(key, task) {
+      if (running.has(key)) return false;
+      running.add(key);
+      let p: Promise<void>;
+      try {
+        p = task();
+      } catch {
+        running.delete(key);
+        return true;
+      }
+      void p.then(
+        () => running.delete(key),
+        () => running.delete(key),
+      );
+      return true;
+    },
+    busy: (key) => running.has(key),
+  };
+}
+
+/**
+ * The days whose cached `GET /v1/games` a send leaves stale. The send's own
+ * day is written from the answer at once; the home reads today's allowance
+ * (`nudges`) from today's list, so a send from a board on another day
+ * refreshes that one too.
+ */
+export function gamesDaysStaleAfterSend(periodKey: string, today: string): string[] {
+  return periodKey === today ? [] : [today];
 }

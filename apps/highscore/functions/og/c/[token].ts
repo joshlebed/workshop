@@ -2,6 +2,7 @@ import { ImageResponse } from "workers-og";
 import { loadOgFonts, OG_CARD_CACHE_CONTROL } from "../../_lib/fonts.js";
 import {
   buildChallengeOgImageHtml,
+  challengeCardCacheControl,
   fetchChallengePreview,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_WIDTH,
@@ -33,6 +34,12 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
     height: OG_IMAGE_HEIGHT,
     format: "png",
     fonts,
-    headers: { "Cache-Control": OG_CARD_CACHE_CONTROL },
+    headers: {
+      "Cache-Control": challengeCardCacheControl(
+        preview,
+        new URL(context.request.url).searchParams.get("v"),
+        OG_CARD_CACHE_CONTROL,
+      ),
+    },
   });
 };
