@@ -35,6 +35,7 @@ import { ViewDayProvider } from "../src/games/state/viewDay";
 import { useAppReleaseNudge } from "../src/hooks/useAppRelease";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useClearNotificationsOnForeground } from "../src/hooks/useNotificationClearing";
+import { useUnhandledLinkNotice } from "../src/hooks/useUnhandledLinkNotice";
 import { signedInAuthScreenAction } from "../src/lib/authGate";
 import { usePokesV2 } from "../src/lib/pokesV2";
 import { isPublicRoute } from "../src/lib/publicRoutes";
@@ -215,6 +216,9 @@ function AuthGate() {
   // auth-shaped below — the redirects and the two interstitials — steps aside
   // for them.
   const onPublicRoute = isPublicRoute(segments);
+  // A link with no screen in this build lands on home (`app/+not-found.tsx`);
+  // the offer to open it in the browser waits for a signed-in home screen.
+  useUnhandledLinkNotice(status === "signed-in" && segments.length === 0);
 
   useEffect(() => {
     if (status === "loading" || status === "unavailable") return;
