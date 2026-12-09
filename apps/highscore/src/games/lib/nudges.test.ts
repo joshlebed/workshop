@@ -9,7 +9,11 @@ import {
   applyNudgeSentToCandidates,
   applyNudgeSentToGames,
   CHALLENGE_MENU_COLLAPSED,
+  CHALLENGE_MENU_SEARCH_MIN,
+  challengeMenuNoMatch,
   challengeMenuRows,
+  challengeMenuSearchRows,
+  challengeMenuSearchShown,
   challengeMenuSubtitle,
   challengeRowState,
   challengeShareScore,
@@ -235,6 +239,38 @@ describe("pokes v2: the challenge menu", () => {
     // The cut never touches friends with the game, however many.
     const many = Array.from({ length: 30 }, (_, i) => `h${i}`);
     expect(challengeMenuRows(many, [], false)).toEqual({ rows: many, hidden: 0 });
+  });
+
+  it("shows the search field only for a long list", () => {
+    expect(CHALLENGE_MENU_SEARCH_MIN).toBe(8);
+    expect(challengeMenuSearchShown(8)).toBe(false);
+    expect(challengeMenuSearchShown(9)).toBe(true);
+  });
+
+  it("searches both groups by name, in order, with no cut", () => {
+    const p = (id: string, displayName: string | null) => ({ id, displayName });
+    const withGame = [p("h1", "Sam Ortiz"), p("h2", "Alex")];
+    const withoutGame = [
+      ...Array.from({ length: 25 }, (_, i) => p(`w${i}`, `Friend ${i}`)),
+      p("j", "José Samuels"),
+      p("n", null),
+    ];
+    // Blank: the usual list.
+    expect(challengeMenuSearchRows(withGame, withoutGame, "")).toBeNull();
+    expect(challengeMenuSearchRows(withGame, withoutGame, "   ")).toBeNull();
+    // Anywhere in the name, any case, accents folded, from both groups.
+    expect(challengeMenuSearchRows(withGame, withoutGame, " SAM ")?.map((c) => c.id)).toEqual([
+      "h1",
+      "j",
+    ]);
+    expect(challengeMenuSearchRows(withGame, withoutGame, "jose")?.map((c) => c.id)).toEqual(["j"]);
+    // Past the 20-row cut.
+    expect(challengeMenuSearchRows(withGame, withoutGame, "friend 24")?.map((c) => c.id)).toEqual([
+      "w24",
+    ]);
+    // Nobody: an empty list, and the line that says so.
+    expect(challengeMenuSearchRows(withGame, withoutGame, "zz")).toEqual([]);
+    expect(challengeMenuNoMatch(" zz ")).toBe("No friends match “zz”");
   });
 
   it("says how many are left today", () => {

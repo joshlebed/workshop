@@ -143,6 +143,11 @@ hands it to the system share sheet (native) or copies it (web).
   first, then friends who do not, each group sorted by how many days they posted **this game**
   in the last 30, then by how many days they posted **any game** in the last 30, then by name.
 - The friends without the game show 20 people, then "Show all".
+- **A search field above the list once it has more than 8 friends** (added 2026-12-09 from
+  feedback). Quiet on purpose: a filled field with a magnifier and "Search friends", never
+  focused on open, a clear button once there is text. It matches anywhere in the name (case and
+  accents ignored), searches both groups past the 20-row cut, and keeps the list's height while
+  typing so the sheet doesn't jump. Nobody matches: one line, "No friends match “…”".
 - Each row's action is the **poke hand drawn as a button** (a 48x40 box, hand at 24; redesigned
   2026-12-08, it was a bare 16px grey hand): on the tap it becomes the same hand in the same place, yellow
   and with no button around it (the send is optimistic; a refused send puts the button back and toasts; a spinner shows only during push setup). No word, before or after the send. The labels for

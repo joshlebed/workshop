@@ -6,27 +6,41 @@
 // server's order). A tap on a row sends at once: its hand button becomes the
 // same hand in yellow, with no button around it, while the sheet stays open.
 //
+// A long list (more than `CHALLENGE_MENU_SEARCH_MIN` friends) gets a quiet
+// search field above it, the way share sheets do: never focused on open, so
+// the keyboard stays down until someone taps it. Typing searches every
+// friend in the menu (past the 20-row cut); the field and "Send a link" stay
+// put while the rows scroll under them. While a search is typed the list keeps
+// the height it had, so the sheet doesn't jump with each letter, and with the
+// iOS keyboard up the list shrinks so the field stays on screen.
+//
 // Thin: the candidates query lives here, every rule (row state, the one list
-// and its 20-row cut, the line under the title) is in `lib/nudges.ts`, and
-// sending is `usePokeSender`'s.
+// and its 20-row cut, the search, the line under the title) is in
+// `lib/nudges.ts`, and sending is `usePokeSender`'s.
 
 import { useQuery } from "@tanstack/react-query";
 import type { ChallengeCandidate, GamesNudgeAllowance } from "@workshop/shared/games";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
-import { Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
+import { Button, bodyType, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import {
   type ChallengeRowState,
+  challengeMenuNoMatch,
   challengeMenuRows,
+  challengeMenuSearchRows,
+  challengeMenuSearchShown,
   challengeMenuSubtitle,
   challengeRowState,
 } from "../lib/nudges";
@@ -68,6 +82,10 @@ export function ChallengeMenuSheet({
 }: ChallengeMenuSheetProps) {
   const { height } = useWindowDimensions();
   const [showAll, setShowAll] = useState(false);
+  const [search, setSearch] = useState("");
+  // The list's height before the search began (see the header).
+  const [restingListHeight, setRestingListHeight] = useState(0);
+  const keyboardHeight = useKeyboardHeight();
   const gameId = target?.gameId ?? "";
   const periodKey = target?.periodKey ?? "";
   // Fresh every time it opens, in one read: who has posted since changes by
@@ -85,12 +103,21 @@ export function ChallengeMenuSheet({
   const { refetch } = query;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on open only
   useEffect(() => {
-    if (visible) setShowAll(false);
+    if (!visible) return;
+    setShowAll(false);
+    setSearch("");
   }, [visible, target?.gameId, target?.periodKey]);
 
   const data = query.data;
-  const list = challengeMenuRows(data?.withGame ?? [], data?.withoutGame ?? [], showAll);
-  const nobody = !!data && list.rows.length === 0;
+  const withGame = data?.withGame ?? [];
+  const withoutGame = data?.withoutGame ?? [];
+  const nobody = !!data && withGame.length + withoutGame.length === 0;
+  const searchShown = challengeMenuSearchShown(withGame.length + withoutGame.length);
+  const matches = searchShown ? challengeMenuSearchRows(withGame, withoutGame, search) : null;
+  const list = matches
+    ? { rows: matches, hidden: 0 }
+    : challengeMenuRows(withGame, withoutGame, showAll);
+  const listMaxHeight = challengeListMaxHeight(height, keyboardHeight);
   const subtitle = challengeMenuSubtitle(target?.gameTitle ?? "", data?.allowance);
 
   const row = (c: ChallengeCandidate) => (
@@ -165,25 +192,48 @@ export function ChallengeMenuSheet({
           No friends left to challenge today.
         </Text>
       ) : (
-        <ScrollView
-          style={[styles.scroll, { maxHeight: Math.round(height * 0.55) }]}
-          contentContainerStyle={styles.list}
-          testID="challenge-menu-list"
-        >
-          {list.rows.map(row)}
-          {list.hidden > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowAll(true)}
-              style={styles.showAll}
-              testID="challenge-menu-show-all"
-            >
-              <Text variant="label" tone="link">
-                Show {list.hidden} more
+        <View style={styles.listBlock}>
+          {searchShown ? <SearchField value={search} onChange={setSearch} /> : null}
+          <ScrollView
+            style={[
+              styles.scroll,
+              { maxHeight: listMaxHeight },
+              matches ? { minHeight: Math.min(restingListHeight, listMaxHeight) } : null,
+            ]}
+            onLayout={(e) => {
+              if (!matches) setRestingListHeight(e.nativeEvent.layout.height);
+            }}
+            contentContainerStyle={styles.list}
+            // A hand tapped while the keyboard is up sends on the first tap.
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            testID="challenge-menu-list"
+          >
+            {list.rows.map(row)}
+            {matches && matches.length === 0 ? (
+              <Text
+                tone="secondary"
+                numberOfLines={2}
+                style={styles.empty}
+                testID="challenge-menu-no-match"
+              >
+                {challengeMenuNoMatch(search)}
               </Text>
-            </Pressable>
-          ) : null}
-        </ScrollView>
+            ) : null}
+            {list.hidden > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowAll(true)}
+                style={styles.showAll}
+                testID="challenge-menu-show-all"
+              >
+                <Text variant="label" tone="link">
+                  Show {list.hidden} more
+                </Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        </View>
       )}
 
       <Button
@@ -193,6 +243,78 @@ export function ChallengeMenuSheet({
         testID="challenge-menu-done"
       />
     </Sheet>
+  );
+}
+
+/**
+ * Room for the list: just over half the window, or with the keyboard up what
+ * is left once the sheet's other parts (title, link row, field, Done, about
+ * 380pt with the status bar) are placed above it, never under ~1.5 rows.
+ */
+function challengeListMaxHeight(windowHeight: number, keyboardHeight: number): number {
+  const resting = Math.round(windowHeight * 0.55);
+  if (keyboardHeight <= 0) return resting;
+  return Math.min(resting, Math.max(88, windowHeight - keyboardHeight - 380));
+}
+
+/** The software keyboard's height on iOS / Android; always 0 on web. */
+function useKeyboardHeight(): number {
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) =>
+      setKeyboardHeight(e.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () =>
+      setKeyboardHeight(0),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return keyboardHeight;
+}
+
+/**
+ * A quiet inset field: a filled pill with the magnifier and a placeholder,
+ * no border until focused (then the one pink focus color), and a clear
+ * button once there is text.
+ */
+function SearchField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[styles.search, focused && styles.searchFocused]}>
+      <PixelIcon name="search" size={16} color={focused ? tokens.neon.pink : tokens.text.muted} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder="Search friends"
+        placeholderTextColor={tokens.text.muted}
+        accessibilityLabel="Search friends"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="off"
+        returnKeyType="search"
+        clearButtonMode="never"
+        style={styles.searchInput}
+        testID="challenge-menu-search"
+      />
+      {value ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          onPress={() => onChange("")}
+          hitSlop={8}
+          style={styles.searchClear}
+          testID="challenge-menu-search-clear"
+        >
+          <PixelIcon name="close" size={16} color={tokens.text.secondary} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -269,6 +391,33 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", gap: tokens.space.md, paddingVertical: tokens.space.lg },
   centerText: { textAlign: "center" },
   empty: { paddingVertical: tokens.space.md, textAlign: "center" },
+  listBlock: { gap: tokens.space.sm },
+  search: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+    paddingLeft: tokens.space.md,
+    paddingRight: tokens.space.xs,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: "transparent",
+    backgroundColor: tokens.bg.canvas,
+  },
+  searchFocused: { borderColor: tokens.neon.pink },
+  searchInput: {
+    ...bodyType(),
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: tokens.space.sm,
+    color: tokens.text.primary,
+    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    fontSize: tokens.font.size.md,
+    // The pill's own border is the focus ring; the browser's would box it.
+    outlineStyle: "solid",
+    outlineWidth: 0,
+  },
+  searchClear: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   // The rows' press fill bleeds past the text column; the scroll view makes
   // room for it so nothing overflows sideways.
   scroll: { marginHorizontal: -tokens.space.sm },

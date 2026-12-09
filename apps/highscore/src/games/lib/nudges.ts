@@ -284,6 +284,41 @@ export function challengeMenuRows<T>(
   };
 }
 
+/**
+ * The challenge menu's search field shows only once the list is longer than
+ * this: a short list is read at a glance, and a field there is in the way.
+ */
+export const CHALLENGE_MENU_SEARCH_MIN = 8;
+
+export function challengeMenuSearchShown(candidateCount: number): boolean {
+  return candidateCount > CHALLENGE_MENU_SEARCH_MIN;
+}
+
+/** Case, accents and repeated spaces don't count ("José" is found by "jose"). */
+function searchFold(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The challenge menu's rows while a search is typed: every friend whose name
+ * contains it (both groups, in the menu's order, never cut at 20). `null` for
+ * a blank query, so the menu shows its usual list (`challengeMenuRows`).
+ */
+export function challengeMenuSearchRows<T extends { displayName: string | null }>(
+  withGame: readonly T[],
+  withoutGame: readonly T[],
+  query: string,
+): readonly T[] | null {
+  const q = searchFold(query);
+  if (!q) return null;
+  return [...withGame, ...withoutGame].filter((c) => searchFold(c.displayName ?? "").includes(q));
+}
+
+/** The line in place of the list when a search finds nobody. */
+export function challengeMenuNoMatch(query: string): string {
+  return `No friends match “${query.trim()}”`;
+}
+
 /** The v2 board's footer: as v1, but a spent day says the one out-of-pokes phrase. */
 export function pokeAllowanceLabelV2(
   state: { remaining: number | null } | null | undefined,
