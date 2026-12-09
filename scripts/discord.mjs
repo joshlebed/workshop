@@ -7,6 +7,9 @@
 //   node scripts/discord.mjs post [--channel <c>] [--thread <id> | --reply-to <id>] "text" (or stdin)
 //   node scripts/discord.mjs setup --token-file <path> --channel <id> [--allow <userId,…>]
 //       one-time: derive app id / public key / guild, write SSM bot_config
+//   node scripts/discord.mjs channels [--add <c,…>] [--remove <c,…>]
+//       the channels a task may be started from besides #workshop-admin
+//       (`extraChannelIds`); prints the list and checks the bot can read each
 //   node scripts/discord.mjs register [--api-url <url>]
 //       (re)register /niteshift + "Send to Niteshift" and point Discord's
 //       Interactions Endpoint URL at the API. Run after the Lambda has the config,
@@ -212,6 +215,60 @@ async function setup(args) {
   );
 }
 
+function ssmPut(config) {
+  aws(
+    "ssm",
+    "put-parameter",
+    "--name",
+    PARAM,
+    "--type",
+    "SecureString",
+    "--overwrite",
+    "--value",
+    JSON.stringify(config),
+    "--query",
+    "Version",
+    "--output",
+    "text",
+  );
+}
+
+// Channels a task may be started from, besides `channelId` (#workshop-admin).
+async function channels(args) {
+  const list = (name) =>
+    (arg(args, name) ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const add = list("--add");
+  const remove = list("--remove");
+  const config = loadConfig();
+  const all = await discord(config.botToken, `/guilds/${config.guildId}/channels`);
+  const resolve = (wanted) => {
+    const name = wanted.replace(/^#/, "");
+    const match = all.find((c) => c.id === name || c.name === name);
+    if (!match) throw new Error(`no channel ${wanted} that the bot can see`);
+    return match.id;
+  };
+  if (add.length || remove.length) {
+    const drop = new Set(remove.map(resolve));
+    const next = [...new Set([...(config.extraChannelIds ?? []), ...add.map(resolve)])].filter(
+      (id) => id !== config.channelId && !drop.has(id),
+    );
+    // Re-read so a concurrent `register` write is not lost.
+    ssmPut({ ...JSON.parse(ssmGet(PARAM)), extraChannelIds: next });
+    config.extraChannelIds = next;
+  }
+  for (const id of [config.channelId, ...(config.extraChannelIds ?? [])]) {
+    const name = all.find((c) => c.id === id)?.name ?? "?";
+    const readable = await discord(config.botToken, `/channels/${id}/messages?limit=1`).then(
+      () => "readable",
+      (error) => `NOT readable: ${error.message}`,
+    );
+    console.log(`#${name} (${id}) ${id === config.channelId ? "default, " : ""}${readable}`);
+  }
+}
+
 async function register(args) {
   const apiUrl =
     arg(args, "--api-url") ??
@@ -284,9 +341,9 @@ async function register(args) {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-const commands = { read, post, setup, register };
+const commands = { read, post, setup, channels, register };
 if (!commands[command]) {
-  console.error("usage: node scripts/discord.mjs read|post|setup|register  (see header)");
+  console.error("usage: node scripts/discord.mjs read|post|setup|channels|register  (see header)");
   process.exit(2);
 }
 commands[command](rest).catch((error) => {

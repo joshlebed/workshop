@@ -18,7 +18,22 @@ Each one fires the Niteshift automation **"Discord /niteshift → task"**
 which sends `{ prompt, author, messageId, threadId, source }`. Niteshift prepends that JSON to
 the automation prompt as-is and does **not** fill in `{{placeholders}}`, so the automation
 prompt names the fields instead. Only Discord user ids in `allowedUserIds` can start tasks; the
-commands are also limited to server admins and to the configured channel.
+commands are also limited to server admins and to the task channels: `#workshop-admin`
+(`channelId`) plus `extraChannelIds` (`#highscore-alerts`, `#highscore-usage`). The thread opens
+in the channel the command was used in, and the payload's `channelId` says which. A command
+used anywhere else, inside a thread included, answers "Use this in …". Discord does not allow a
+slash command in a reply; use **Send to Niteshift** on the message instead.
+
+List or change the extra channels (takes effect within ~5 minutes, no deploy):
+
+```bash
+node scripts/discord.mjs channels                                   # list, and check the bot can read each
+node scripts/discord.mjs channels --add highscore-alerts,highscore-usage
+node scripts/discord.mjs channels --remove highscore-usage
+```
+
+The bot needs View Channel, Send Messages, Read Message History, Add Reactions, Create Public
+Threads and Send Messages in Threads in every task channel.
 
 ## Task lifecycle in Discord
 
@@ -112,6 +127,7 @@ One SecureString, `/workshop-prod/discord/bot_config`, read by the Lambda at run
   "publicKey": "<hex>",
   "guildId": "…",
   "channelId": "…",
+  "extraChannelIds": ["…"],
   "allowedUserIds": ["…"],
   "niteshiftWebhookUrl": "https://niteshift.dev/api/automations/webhooks/whk_…",
   "niteshiftWebhookSecret": "…"
