@@ -71,10 +71,40 @@ export const onRequest = async ({ request, env }: PagesContext): Promise<Respons
   });
 
   const responseHeaders = new Headers(upstream.headers);
-  responseHeaders.set("Cache-Control", "no-store");
+  if (!keepsUpstreamCaching(method, path, request, upstream)) {
+    responseHeaders.set("Cache-Control", "no-store");
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers: responseHeaders,
   });
 };
+
+// Public, unauthenticated picture routes choose their own browser caching:
+// `GET /v1/game-icons/:gameId`, `GET /v1/images/<kind>/<owner>/<file>`
+// (immutable) and `GET /v1/users/:id/avatar` (ETag; immutable at the current
+// `?v=`). Every other response, including this proxy's own errors, an image
+// 404 and anything sent with a session, stays `no-store`. Keep this list the
+// same in `functions/api/[[path]].ts` and `apps/highscore/functions/api/[[path]].ts`.
+const PUBLIC_IMAGE_PATHS = [
+  /^v1\/game-icons\/[^/]+$/,
+  /^v1\/images\/[^/]+\/[^/]+\/[^/]+$/,
+  /^v1\/users\/[^/]+\/avatar$/,
+];
+
+function keepsUpstreamCaching(
+  method: string,
+  path: string,
+  request: Request,
+  upstream: Response,
+): boolean {
+  return (
+    (method === "GET" || method === "HEAD") &&
+    PUBLIC_IMAGE_PATHS.some((pattern) => pattern.test(path)) &&
+    !request.headers.has("authorization") &&
+    (upstream.ok || upstream.status === 304) &&
+    upstream.headers.has("cache-control") &&
+    !upstream.headers.has("set-cookie")
+  );
+}

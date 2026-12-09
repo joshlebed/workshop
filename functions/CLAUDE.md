@@ -12,7 +12,14 @@ routes here or both Pages projects will deploy the same edge layer.
 The directory also owns `api/[[path]].ts`, a fixed-upstream same-origin proxy for browser API
 traffic. Its primary purpose is keeping the managed-session refresh cookie first-party and HttpOnly;
 it must forward `Set-Cookie`, never derive the upstream host from request input, and mark responses
-`no-store`. It rejects requests whose `Origin` differs from the destination Pages origin; removing
+`no-store`. The one exception is the public picture routes (`PUBLIC_IMAGE_PATHS`:
+`/v1/game-icons/:id`, `/v1/images/<key>`, `/v1/users/:id/avatar`), which keep the backend's own
+`Cache-Control` so browsers cache icons and photos instead of re-fetching each one (~0.6s through the
+proxy) on every page view. `keepsUpstreamCaching` allows it only for a GET/HEAD with no
+`Authorization`, a 2xx or 304 answer that carries a `Cache-Control` and no `Set-Cookie`; an image
+404, every other route and the proxy's own errors stay `no-store`. A new public image route goes on
+that list, in both this file and `apps/highscore/functions/api/[[path]].ts` (same code, no shared
+import). It rejects requests whose `Origin` differs from the destination Pages origin; removing
 that check lets one branch-preview subdomain read another subdomain's refresh response. The proxy
 overwrites the forwarded `Origin` after the check. `packages/api-client/src/config.ts` routes every
 `*.pages.dev` web build plus `highscore.live` through `/api`.
@@ -60,7 +67,7 @@ GET /og/friend/:token.png     → workers-og  → 1200×630 friend PNG (inviter 
 GET /g/:token                 → 301 https://highscore.live/g/:token
 GET /og/g/:token.png          → 301 https://highscore.live/og/g/:token.png
 GET /og/:name.png             → workers-og  → 1200×630 static PNG (default, locked-list)
-ANY /api/*                    → fixed EXPO_PUBLIC_API_URL upstream (auth cookie bridge)
+ANY /api/*                    → fixed EXPO_PUBLIC_API_URL upstream (auth cookie bridge; no-store except public images)
 ```
 
 ## Don't import from workspace packages
