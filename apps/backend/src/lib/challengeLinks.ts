@@ -71,7 +71,7 @@ export function challengeCardImageUrl(
  * (apps/highscore/functions/_lib/og.ts) changes what it draws from the same
  * data, so links already shared get the new card instead of a cached one.
  */
-const CARD_LAYOUT = 5;
+const CARD_LAYOUT = 6;
 
 export function challengeCardVersion(parts: {
   periodKey: string;

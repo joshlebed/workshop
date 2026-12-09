@@ -123,20 +123,25 @@ describe("HighScore Open Graph helpers", () => {
     expect(image).toContain('data-og-background src="https://highscore.live/og-bg.png"');
   });
 
-  it("renders a challenge card with the score to beat, one tag per property", () => {
-    const preview = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
-    expect(buildChallengeThumbnail(preview)).toEqual({
-      title: "Robin challenged you",
-      subtitle: "Beat 937 in MapTap",
-    });
-    expect(buildChallengeThumbnail({ ...preview, challengerName: null })?.title).toBe(
-      "A friend challenged you",
+  it("with a score to beat: the same picture card, and the link title carries the score", () => {
+    const preview = {
+      challengerName: "Robin O'Hara",
+      gameTitle: "MapTap",
+      scoreDisplay: "937",
+      challengerId: "user-1",
+      avatarVersion: "abc123",
+      gameId: "game-1",
+    };
+    expect(buildChallengeThumbnail(preview)).toBeNull();
+    expect(buildChallengeOgTitle(preview)).toBe("Robin scored 937 in MapTap. Can you beat it?");
+    expect(buildChallengeOgTitle({ ...preview, challengerName: null })).toBe(
+      "A friend scored 937 in MapTap. Can you beat it?",
     );
     const tags = buildChallengeMetaTags(preview, {
       pageUrl: "https://highscore.live/c/AbCd1234",
       imageUrl: "https://highscore.live/og/c/AbCd1234.png",
     });
-    expect(tags).toContain('content="Play and compare scores"');
+    expect(tags).toContain('content="Robin scored 937 in MapTap. Can you beat it?"');
     expect(tags).toContain("937 to beat. Play today&#39;s MapTap on HighScore.");
     expect(tags).toContain('content="https://highscore.live/og/c/AbCd1234.png"');
     for (const selector of OG_META_SELECTORS) {
@@ -145,9 +150,20 @@ describe("HighScore Open Graph helpers", () => {
       const needle = `${attr?.[1]}="${attr?.[2]}"`;
       expect(tags.split(needle).length - 1).toBe(1);
     }
-    const image = buildChallengeOgImageHtml(preview, ASSETS);
-    expect(image).toContain(">Robin challenged you<");
-    expect(image).toContain(">Beat 937 in MapTap<");
+    // A scored link fetches the same two pictures as one without a score.
+    expect(challengeCardPictureUrls(preview, "https://api.test")).toEqual({
+      avatar: "https://api.test/v1/users/user-1/avatar?v=abc123",
+      gameIcon: "https://api.test/v1/game-icons/game-1",
+    });
+    const pictures = {
+      avatar: "data:image/jpeg;base64,AAAA",
+      gameIcon: "data:image/png;base64,BBBB",
+    };
+    const image = buildChallengeOgImageHtml(preview, ASSETS, pictures);
+    expect(image).toContain(`data-card-picture="avatar" src="${pictures.avatar}"`);
+    expect(image).toContain(`data-card-picture="game" src="${pictures.gameIcon}"`);
+    expect(image).not.toContain("937");
+    expect(image).not.toContain("Robin");
   });
 
   it("without a score: a picture card with no words, named by the link title", () => {
@@ -173,10 +189,7 @@ describe("HighScore Open Graph helpers", () => {
     expect(
       challengeCardPictureUrls({ ...preview, avatarVersion: null }, "https://api.test")?.avatar,
     ).toBeNull();
-    // The text cards (a score to beat, an unresolved link) fetch no pictures.
-    expect(challengeCardPictureUrls({ ...preview, scoreDisplay: "937" }, "https://api.test")).toBe(
-      null,
-    );
+    // The text card (an unresolved link) fetches no pictures.
     expect(challengeCardPictureUrls(null, "https://api.test")).toBeNull();
 
     const pictures = {
@@ -197,14 +210,11 @@ describe("HighScore Open Graph helpers", () => {
     expect(bare.match(/data-brand-icon/g)).toHaveLength(1);
   });
 
-  it("never says the same thing on the card and in the link title under it", () => {
-    // The sender's message, the card and the title are read as one stack.
+  it("never repeats the sender's message in the link title under the card", () => {
+    // The sender's message and the title are read as one stack around the card.
     const messages = ["Play MapTap with me", "See if you can beat my MapTap score"];
     const scored = { challengerName: "Robin O'Hara", gameTitle: "MapTap", scoreDisplay: "937" };
-    const card = buildChallengeThumbnail(scored);
-    const lines = [card?.title, card?.subtitle, buildChallengeOgTitle(scored)];
-    expect(new Set(lines).size).toBe(3);
-    for (const line of lines) expect(messages).not.toContain(line);
+    expect(messages).not.toContain(buildChallengeOgTitle(scored));
     expect(messages).not.toContain(buildChallengeOgTitle({ ...scored, scoreDisplay: null }));
   });
 

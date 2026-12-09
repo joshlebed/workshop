@@ -1713,12 +1713,12 @@ table, plus the friend-invite, challenge-link and play-link cards:
    off / bad token) still emits the generic "Add a friend" 👋 card. The page behind the card
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
 6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
-   `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: with a score to beat
-   (while the link's day is current) the card is "{name} challenged you" / "Beat {score} in
-   {game}" over the link title "Play and compare scores"; without one it is a **picture card
-   with no words** (the challenger's photo beside the game's icon) over the link title "{name}
-   wants to play {game}" (the app's message, the card and the title are read as one stack, so
-   none repeats another; a wording or layout change bumps `CARD_LAYOUT` in
+   `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: every resolved link is
+   a **picture card with no words** (the challenger's photo beside the game's icon). The link
+   title carries the words: with a score to beat (while the link's day is current) "{name}
+   scored {score} in {game}. Can you beat it?", without one "{name} wants to play {game}" (the
+   app's message and the title are read as one stack around the card, so the title never
+   repeats the message; a wording or layout change bumps `CARD_LAYOUT` in
    `lib/challengeLinks.ts`); an unresolved token gets a generic challenge card, never the brand
    default. HighScore's AASA claims every path but a web-only list (`apps/highscore/CLAUDE.md` →
    "Universal links claim the whole domain").

@@ -492,39 +492,33 @@ function challengerFirstName(preview: ChallengePreview): string | null {
 }
 
 /**
- * The two lines of the text card. A shared link shows three texts stacked:
- * the sender's message (`challengeShareText` in the app), this card, and the
- * link title under it (`buildChallengeOgTitle`), and none repeats another.
- * With a current score: "{name} challenged you" / "Beat {score} in {game}"
- * (operator's wording). Unresolved: a generic challenge card (never the
- * default brand card). Null = no text: a resolved link without a score is the
- * picture card (`buildChallengeOgImageHtml`), and its words are the link title.
+ * The text card, drawn only when the link can't be resolved: a generic
+ * challenge card (never the default brand card). Null = no text: every
+ * resolved link is the picture card (`buildChallengeOgImageHtml`), with or
+ * without a score, and its words are the link title.
  */
 export function buildChallengeThumbnail(preview: ChallengePreview | null): {
   title: string;
   subtitle: string;
 } | null {
-  if (!preview) return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
-  if (!preview.scoreDisplay) return null;
-  return {
-    title: `${challengerFirstName(preview) ?? "A friend"} challenged you`,
-    subtitle: `Beat ${preview.scoreDisplay} in ${truncate(preview.gameTitle, CHALLENGE_GAME_MAX)}`,
-  };
+  if (preview) return null;
+  return { title: CHALLENGE_OG_FALLBACK_TITLE, subtitle: HIGH_SCORE_OG_DESCRIPTION };
 }
 
-/** The link title under a card that already names the challenger and the score. */
-export const CHALLENGE_OG_TITLE = "Play and compare scores";
-
 /**
- * Link title under the thumbnail (also the page `<title>`). Under the text
- * card: what HighScore does, not the card again. Under the picture card,
- * which has no words: who wants to play what.
+ * Link title under the thumbnail (also the page `<title>`). The picture card
+ * has no words, so this line carries them: who, which game, and the score to
+ * beat when the link has one. A shared link shows the sender's message
+ * (`challengeShareText` in the app) above the card and this under it, and the
+ * two never say the same thing.
  */
 export function buildChallengeOgTitle(preview: ChallengePreview | null): string {
   if (!preview) return CHALLENGE_OG_FALLBACK_TITLE;
-  if (preview.scoreDisplay) return CHALLENGE_OG_TITLE;
+  const name = challengerFirstName(preview) ?? "A friend";
   const game = truncate(preview.gameTitle, CHALLENGE_GAME_MAX);
-  return `${challengerFirstName(preview) ?? "A friend"} wants to play ${game}`;
+  return preview.scoreDisplay
+    ? `${name} scored ${preview.scoreDisplay} in ${game}. Can you beat it?`
+    : `${name} wants to play ${game}`;
 }
 
 export function buildChallengeOgDescription(preview: ChallengePreview | null): string {
@@ -561,7 +555,7 @@ export function challengeCardPictureUrls(
   preview: ChallengePreview | null,
   apiUrl: string | undefined,
 ): { avatar: string | null; gameIcon: string | null } | null {
-  if (!preview || preview.scoreDisplay || !apiUrl) return null;
+  if (!preview || !apiUrl) return null;
   const api = apiUrl.replace(/\/$/, "");
   return {
     avatar:
@@ -621,7 +615,7 @@ function renderPictureTile(inner: string, radius: string, marginLeft: number): s
 /**
  * The picture card: the challenger's photo beside the game's icon, no words
  * (text in a preview image shrinks until it is unreadable; the link title
- * says "{name} wants to play {game}"). No photo: their initial in a circle.
+ * says who wants to play what, or the score to beat). No photo: their initial in a circle.
  * No game icon: the HighScore icon takes its place, and the corner mark goes.
  */
 function renderChallengePictureHtml(

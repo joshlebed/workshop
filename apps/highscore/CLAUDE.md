@@ -511,9 +511,10 @@ day-long cache; a fallback card or an unversioned URL is held five minutes
 device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
 surface, pre-warm its card the same way.
 
-**The challenge card without a score is a picture card: the challenger's photo beside the game's
-icon, no words** (previews are shown small, where text in the image stops being readable; the
-link title says "{name} wants to play {game}"). `og/c/[token].ts` fetches both pictures itself
+**The challenge card is a picture card, with or without a score: the challenger's photo beside
+the game's icon, no words** (previews are shown small, where text in the image stops being
+readable; the link title says "{name} wants to play {game}", or "{name} scored {score} in
+{game}. Can you beat it?" when the link has a current score). Only an unresolved link draws text. `og/c/[token].ts` fetches both pictures itself
 (`loadCardPicture`: our API only, PNG or JPEG, 2.5s cap) and hands the renderer `data:` URLs, so
 a missing or slow picture draws its fallback instead of failing the card: no photo is the
 challenger's initial in a circle, no game icon is the HighScore icon in its place. The game icon
