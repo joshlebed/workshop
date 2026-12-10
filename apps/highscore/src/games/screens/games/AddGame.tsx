@@ -28,6 +28,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { usePullRefresh } from "../../../hooks/usePullRefresh";
 import { usePokesV2 } from "../../../lib/pokesV2";
 import { Button, EmptyState, PixelIcon, Screen, Text, tokens, useToast } from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
@@ -86,6 +87,7 @@ export function AddGame() {
     refetchInterval: livePoll,
   });
   const activeQuery = onFriends ? discoveryQuery : catalogQuery;
+  const pull = usePullRefresh(() => activeQuery.refetch());
 
   const sections = useMemo(
     () =>
@@ -201,8 +203,8 @@ export function AddGame() {
             onAdd={(row: CatalogRow) => addRowMutation.mutate(row.game)}
             onOpen={(gameId) => router.push(routes.game(gameId) as Href)}
             openAny={pokesV2}
-            refreshing={activeQuery.isRefetching && !activeQuery.isPending}
-            onRefresh={() => activeQuery.refetch()}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             bottomInset={0}
             empty={empty}
             testIDPrefix={onFriends ? "friends-games" : "catalog-games"}

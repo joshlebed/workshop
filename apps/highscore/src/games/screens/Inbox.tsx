@@ -16,10 +16,11 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { GamesResponse, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { formatRelative } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchInbox, inboxQueryKey, markInboxOpened } from "../../api/inbox";
+import { usePullRefresh } from "../../hooks/usePullRefresh";
 import {
   Avatar,
   Button,
@@ -55,11 +56,7 @@ export default function InboxScreen() {
     }),
   );
   // The pull spinner is for a pull only, not the read every visit makes.
-  const [pulling, setPulling] = useState(false);
-  const onPull = () => {
-    setPulling(true);
-    void inboxQuery.refetch().finally(() => setPulling(false));
-  };
+  const pull = usePullRefresh(() => inboxQuery.refetch());
 
   // The screen marks the inbox opened once fresh rows are in (the home badge
   // clears); nothing marks single rows.
@@ -136,7 +133,7 @@ export default function InboxScreen() {
           />
         </View>
       ) : items.length === 0 ? (
-        <PullToRefresh refreshing={pulling} onRefresh={onPull}>
+        <PullToRefresh refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
           <ScrollView contentContainerStyle={styles.emptyScroll} testID="inbox-empty-scroll">
             <View style={styles.center} testID="inbox-empty">
               <EmptyState
@@ -147,7 +144,7 @@ export default function InboxScreen() {
           </ScrollView>
         </PullToRefresh>
       ) : (
-        <PullToRefresh refreshing={pulling} onRefresh={onPull}>
+        <PullToRefresh refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
           <ScrollView
             contentContainerStyle={[
               styles.body,

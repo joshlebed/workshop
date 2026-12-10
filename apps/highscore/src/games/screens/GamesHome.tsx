@@ -43,6 +43,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
+import { usePullRefresh } from "../../hooks/usePullRefresh";
 import { usePokesV2 } from "../../lib/pokesV2";
 import {
   Button,
@@ -156,6 +157,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     // A poke still out shows as sent (`lib/pendingNudges.ts`).
     select: (list) => withPendingNudgesOnGames(list, pendingNudges),
   });
+  const pull = usePullRefresh(() => gamesQuery.refetch());
   const myGames = gamesQuery.data?.games ?? [];
   const isEmpty = !gamesQuery.isPending && !gamesQuery.isError && myGames.length === 0;
   const openAddGame = () => router.push(routes.addGame as Href);
@@ -661,8 +663,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             games={myGames}
             renderCard={renderCard}
             onReorder={onReorder}
-            refreshing={gamesQuery.isRefetching && !gamesQuery.isPending}
-            onRefresh={() => gamesQuery.refetch()}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             bottomInset={listInset}
             footer={
               pokesV2 ? (
