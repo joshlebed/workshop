@@ -32,6 +32,7 @@ import {
 } from "../../theme";
 import { FriendList } from "../components/FriendList";
 import { FriendAction, FriendRow } from "../components/FriendRow";
+import { InviteFriends } from "../components/InviteFriends";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { goBack } from "../lib/navigation";
 import { shareOrCopyLink } from "../lib/share";
@@ -65,8 +66,7 @@ export default function FriendsScreen() {
   const livePoll = useLivePollingInterval();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  // Pokes v2: friends come from challenge links, so the invite card and the
-  // requests section (now on the You page) are gone. Everyone else: as before.
+  // Pokes v2 offers one copy-invite button; incoming requests stay on the You page.
   const pokesV2 = usePokesV2();
   // The last row scrolls clear of the floating Feedback button.
   const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
@@ -219,7 +219,9 @@ export default function FriendsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Invite — the share-link path for people outside the graph. */}
-        {pokesV2 ? null : (
+        {pokesV2 ? (
+          <InviteFriends />
+        ) : (
           <View style={styles.inviteCard}>
             <Text variant="heading" style={styles.inviteTitle}>
               Add a friend
@@ -340,7 +342,7 @@ export default function FriendsScreen() {
             {pokesV2 ? (
               <EmptyState
                 title="No friends yet"
-                description="Friends come from challenge links. Open one of your games and challenge someone to play it with you."
+                description="Copy your invite link above and send it to a friend."
                 action={
                   <Button
                     label="Go to your games"

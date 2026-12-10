@@ -639,8 +639,8 @@ target minted forms the friendship immediately (`accepted`, `source = 'play_link
 leaving a `pending` row — holding someone's play link is the same social proof as holding
 their invite link. A `via` for anyone else is ignored and the request stays `pending`. **Until
 `POKES_V2_PUBLIC`:** from the switch (`oldLinksSendRequests()` in `lib/challengeLinks.ts`) the
-play-link `via` and the invite-link accept both send an ordinary pending request; the profile
-`?via=` vouch stays (and also takes challenge and general invite tokens, `resolveVouchOwner`: after the switch both old links open the sender's profile). Helpers: `lib/gameShareLinks.ts`
+play-link `via` sends an ordinary pending request. Friend-invite acceptance instead uses the challenge link's seven-day, ten-instant-join rule (`lib/friendInvites.ts`, `friend_invite_joins`); resets retain prior-join history and removed instant joiners cannot bypass removal with either link kind. The profile
+`?via=` vouch stays (and also takes challenge and general invite tokens, `resolveVouchOwner`). Helpers: `lib/gameShareLinks.ts`
 (`findOrCreateGameShareLink` / `resolveGameShareLink`); same games flag gate; OG card +
 `/g/:token` Pages function live in `functions/`. Tests: `gameShare.test.ts` (PGlite).
 

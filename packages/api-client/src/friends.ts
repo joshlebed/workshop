@@ -48,6 +48,7 @@ const friendRequestPreviewSchema = z.object({
   status: z.enum(["pending", "accepted", "declined"]),
   // Optional for a backend that predates the field; absent reads as "not friends".
   viewerIsFriend: z.boolean().default(false),
+  instant: z.boolean().optional(),
 });
 
 const acceptFriendRequestResponseSchema = z.object({
@@ -99,8 +100,8 @@ export async function fetchFriendRequestPreview(
 
 /**
  * `POST /v1/friends/requests/:token/accept` — open a general invite link.
- * Forms the friendship today; once pokes v2 is public it sends a friend
- * request instead and answers `status: "pending"`. `?pending=1` tells the
+ * Forms the friendship inside the instant-add limits; otherwise sends a friend
+ * request and answers `status: "pending"`. `?pending=1` tells the
  * server this client reads that status (older JS gets a refusal it can show).
  */
 export async function acceptFriendRequest(

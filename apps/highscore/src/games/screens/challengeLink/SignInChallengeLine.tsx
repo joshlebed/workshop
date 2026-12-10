@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
+import { fetchFriendRequestPreview } from "@workshop/api-client/friends";
+import { queryKeys } from "@workshop/api-client/queryKeys";
 import { getItem, removeItem } from "@workshop/api-client/storage";
 import { type Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -9,7 +11,10 @@ import { Avatar, Text, tokens } from "../../../theme";
 import { challengeLinkQueryKey, fetchChallengeLink } from "../../api/challengeLinkLanding";
 import { signInContextLine } from "../../lib/challengeLanding";
 import { localDateKey } from "../../lib/gameDate";
-import { PENDING_CHALLENGE_LINK_TOKEN_KEY } from "../../lib/inviteStash";
+import {
+  PENDING_CHALLENGE_LINK_TOKEN_KEY,
+  PENDING_FRIEND_INVITE_TOKEN_KEY,
+} from "../../lib/inviteStash";
 
 /**
  * On the sign-in screen while a challenge link is stashed: "{name} challenged
@@ -20,8 +25,14 @@ import { PENDING_CHALLENGE_LINK_TOKEN_KEY } from "../../lib/inviteStash";
 export function SignInChallengeLine() {
   const router = useRouter();
   const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [friendToken, setFriendToken] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
+    getItem(PENDING_FRIEND_INVITE_TOKEN_KEY)
+      .then((value) => {
+        if (live) setFriendToken(value?.trim() || null);
+      })
+      .catch(() => {});
     getItem(PENDING_CHALLENGE_LINK_TOKEN_KEY)
       .then((value) => {
         if (live && value?.trim()) setLinkToken(value.trim());
@@ -33,10 +44,16 @@ export function SignInChallengeLine() {
   }, []);
 
   const [today] = useState(localDateKey);
+  const friendQuery = useQuery({
+    queryKey: [...queryKeys.friends.requestPreview(friendToken ?? ""), "signed-out"],
+    queryFn: () => fetchFriendRequestPreview(friendToken ?? "", null),
+    enabled: !!friendToken,
+    retry: false,
+  });
   const query = useQuery({
     queryKey: challengeLinkQueryKey(linkToken ?? "", false, today),
     queryFn: () => fetchChallengeLink(linkToken ?? "", null, "sign-in", today),
-    enabled: !!linkToken,
+    enabled: !!linkToken && !friendToken,
     retry: false,
   });
   const dead = query.error instanceof ApiError && query.error.status === 404;
@@ -45,6 +62,23 @@ export function SignInChallengeLine() {
   }, [dead]);
 
   const preview = query.data;
+  if (friendToken && friendQuery.data) {
+    const inviter = friendQuery.data.inviter;
+    return (
+      <View style={styles.row} testID="sign-in-invitation">
+        <Avatar
+          name={inviter.displayName}
+          imageUrl={userAvatarImageUrl(inviter.userId)}
+          size="md"
+        />
+        <View style={styles.text}>
+          <Text variant="label">
+            {inviter.displayName?.trim() || "Your friend"} invited you to HighScore
+          </Text>
+        </View>
+      </View>
+    );
+  }
   if (!linkToken || !preview) return null;
   return (
     <View style={styles.row} testID="sign-in-challenge">

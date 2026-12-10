@@ -84,7 +84,7 @@ What is gated how:
 | Sending a challenge, sending to a friend with no push, the 15-a-day allowance, minting a challenge link                                                                                                                      | Server allows only when `pokesV2Enabled(sender)`. Others keep today's rules (5 a day, both played, both have push).                                |
 | `/c/:token` landings, the new-account flow behind them, game detail for a game you do not have                                                                                                                               | **Not gated by the viewer.** A link an admin mints must work for whoever opens it, including a brand-new account.                                  |
 | Recording a nudge when the push fails, `kind`, inbox reads                                                                                                                                                                   | Always on. Harmless for old clients.                                                                                                               |
-| Old links (`/g/:token`, `/friends/accept/:token`) stop making friendships at once                                                                                                                                            | Server flips on `POKES_V2_PUBLIC` only, for everyone at the same moment. Until then they behave as today.                                          |
+| Play links become request-only; friend invites use bounded instant joins                                                                                                                                                     | Server flips on `POKES_V2_PUBLIC` only. Friend invites share the challenge-link limits described below.                                            |
 | Old JS in the wild (an app that has not reloaded since the OTA)                                                                                                                                                              | Every existing endpoint keeps accepting today's request shapes and returning today's fields. New fields are optional on the client (web persists). |
 
 ## Decisions
@@ -278,14 +278,9 @@ never on a framed or filled tile, everywhere pokes v2 draws one.
 The existing onboarding beyond this is deliberately small. Home's "Add more games" card is where
 a new player finds more games.
 
-**Links already sent (changed in review).** From the switch, `/g/:token` and
-`/friends/accept/:token` have no landing of their own: they resolve the sender and open **the
-sender's profile** (`/friends/<id>?via=<token>`), whose Add sends a request ("Friend request
-sent" on the profile). Signed out: sign in first, then the profile. Already friends: the profile.
-Your own link: what the old flow does with it. A dead token: "Link not found" and a way home.
-Nothing is pre-approved. Play, challenge and invite tokens all let the holder view the sender's
-profile (a block either way still 404s). Until the switch both links run today's flow, whose
-people step now reads "Some more people you might know".
+**Play links already sent.** From the switch, `/g/:token` resolves the sender and opens their profile (`/friends/<id>?via=<token>`), whose Add sends a request. Signed out: sign in first, then the profile. Already friends: the profile. Your own link: what the old flow does with it. A dead token: "Link not found" and a way home. Play, challenge and invite tokens all let the holder view the sender's profile; a block either way still 404s.
+
+**Friend invitations.** Friends has one "Invite friends" button that copies a personal link, with no game attachment or service-specific sharing buttons. `/friends/accept/:token` previews the inviter before sign-in and returns there after signup. Add forms the friendship immediately within seven days and the first ten instant joins, using the challenge-link limits; otherwise it sends an ordinary request. Reset invalidates the previous token and starts a new window, but retains join history. Someone removed after an instant join cannot re-add themselves through another friend invite or challenge link from that sender. The preview and action say Add or Send friend request according to the server. Once connected, the optional people and games picker follows; nothing adds a game automatically. A pending request instead explains the wait and offers game discovery.
 
 ### Game detail for a game you do not have
 

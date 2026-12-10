@@ -1309,6 +1309,7 @@ export const friendRequests = pgTable(
     inviteeId: uuid("invitee_id").references(() => users.id, { onDelete: "cascade" }),
     status: text("status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    inviteIssuedAt: timestamp("invite_issued_at", { withTimezone: true }),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
   },
   (t) => ({
@@ -1316,6 +1317,29 @@ export const friendRequests = pgTable(
     directedPendingUniq: uniqueIndex("friend_requests_directed_pending_idx")
       .on(t.inviterId, t.inviteeId)
       .where(sql`invitee_id IS NOT NULL AND status = 'pending'`),
+  }),
+);
+
+/** Invite token generations outlive resets so removing a friend cannot be bypassed with a new link. */
+export const friendInviteJoins = pgTable(
+  "friend_invite_joins",
+  {
+    token: text("token").notNull(),
+    inviterId: uuid("inviter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    friendshipCreated: boolean("friendship_created").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.token, t.userId] }),
+    inviterUserIdx: index("friend_invite_joins_inviter_user_idx").on(t.inviterId, t.userId),
   }),
 );
 

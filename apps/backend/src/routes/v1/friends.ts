@@ -29,6 +29,7 @@ import { z } from "zod";
 import { getDb } from "../../db/client.js";
 import { withDbRetry } from "../../db/retry.js";
 import {
+  friendInviteJoins,
   friendRequests,
   friendships,
   gameScores,
@@ -41,19 +42,28 @@ import { oldLinksSendRequests, resolveVouchOwner } from "../../lib/challengeLink
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import { toIsoString } from "../../lib/dates.js";
+import { inviteIsInstant } from "../../lib/friendInvites.js";
 import {
   deletePendingBetween,
   formFriendshipFromRequest,
   sendDirectedRequest,
 } from "../../lib/friendRequests.js";
-import { addFriendship, friendshipEdge, friendsOf, removeFriendship } from "../../lib/friends.js";
+import {
+  addFriendship,
+  friendshipEdge,
+  friendsOf,
+  insertFriendshipEdge,
+  removeFriendship,
+} from "../../lib/friends.js";
 import { scoreCodeFields } from "../../lib/gameCodeService.js";
 import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { resolveGameShareLink } from "../../lib/gameShareLinks.js";
 import { anySharedGame, loadHeadToHead } from "../../lib/headToHead.js";
 import { avatarVersionSql } from "../../lib/images.js";
+import { recordFriendMilestones } from "../../lib/milestones.js";
 import { isUniqueViolation } from "../../lib/pgErrors.js";
 import { parseJsonBody } from "../../lib/request.js";
+import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { generateShareSlug, isValidShareSlug } from "../../lib/shareSlug.js";
@@ -261,7 +271,7 @@ friendRoutes.post(
         if (existing) {
           const [updated] = await db
             .update(friendRequests)
-            .set({ token })
+            .set({ token, inviteIssuedAt: new Date() })
             .where(eq(friendRequests.id, existing.id))
             .returning({ token: friendRequests.token });
           if (updated?.token) {
@@ -314,6 +324,8 @@ friendRoutes.get(
       db
         .select({
           status: friendRequests.status,
+          createdAt: friendRequests.createdAt,
+          inviteIssuedAt: friendRequests.inviteIssuedAt,
           inviterId: users.id,
           inviterName: users.displayName,
         })
@@ -325,6 +337,9 @@ friendRoutes.get(
     if (!row) return err(c, "NOT_FOUND", "invite not found");
 
     const viewerId = c.get("userId") as string | undefined;
+    if (viewerId && (await blockedEitherWay(viewerId, row.inviterId))) {
+      return err(c, "NOT_FOUND", "invite not found");
+    }
     const viewerIsFriend =
       !!viewerId && viewerId !== row.inviterId && !!(await friendshipEdge(viewerId, row.inviterId));
 
@@ -332,6 +347,7 @@ friendRoutes.get(
       inviter: { userId: row.inviterId, displayName: row.inviterName },
       status: normalizeStatus(row.status),
       viewerIsFriend,
+      instant: !oldLinksSendRequests() || (await inviteIsInstant({ ...row, token }, viewerId)),
     };
     return ok(c, response);
   },
@@ -355,7 +371,7 @@ friendRoutes.post(
 
     const db = getDb();
     const [request] = await db
-      .select({ inviterId: friendRequests.inviterId })
+      .select({ id: friendRequests.id, inviterId: friendRequests.inviterId })
       .from(friendRequests)
       .where(and(eq(friendRequests.token, token), isNull(friendRequests.inviteeId)))
       .limit(1);
@@ -374,13 +390,60 @@ friendRoutes.post(
       .limit(1);
     if (!inviter) return err(c, "INTERNAL", "inviter lookup failed");
 
-    // Pokes v2 retires instant friendship through the invite link: once it is
-    // public, opening one sends the inviter an ordinary directed request
-    // (`status: "pending"`). The response keeps the shape shipped clients
-    // parse (`friend` with a `friendsSince`, here the request's time); see
-    // docs/highscore-pokes-v2.md → "Links already sent".
+    // Same limits as challenge links. Lock and re-read the token so a reset
+    // or two recipients racing for the last use cannot bypass the limits.
     if (oldLinksSendRequests()) {
+      const formed = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(friendRequests)
+          .where(and(eq(friendRequests.id, request.id), eq(friendRequests.token, token)))
+          .for("update");
+        if (!locked?.token) return "missing" as const;
+        if (await friendshipEdge(userId, inviter.id, tx)) return "existing" as const;
+        if (!(await inviteIsInstant({ ...locked, token: locked.token }, userId, tx)))
+          return "request" as const;
+        const created = await insertFriendshipEdge(tx, userId, inviter.id, {
+          requestedBy: userId,
+          source: "invite_link",
+        });
+        if (!created) return "existing" as const;
+        await deletePendingBetween(userId, inviter.id, tx);
+        await tx.insert(friendInviteJoins).values({
+          token,
+          inviterId: inviter.id,
+          userId,
+          friendshipCreated: true,
+          ...requestOriginColumns(),
+        });
+        return "created" as const;
+      });
+      if (formed === "missing") return err(c, "NOT_FOUND", "invite not found");
+      if (formed === "created") await recordFriendMilestones(userId, inviter.id, userId);
+      if (formed === "created" || formed === "existing") {
+        const edge = await friendshipEdge(userId, inviter.id);
+        if (!edge) return err(c, "INTERNAL", "friendship lookup failed");
+        const response: AcceptFriendRequestResponse = {
+          friend: {
+            userId: inviter.id,
+            displayName: inviter.displayName,
+            friendsSince: toIsoString(edge.createdAt),
+          },
+          status: "accepted",
+        };
+        return ok(c, response);
+      }
       const result = await sendDirectedRequest(userId, inviter.id);
+      await db
+        .insert(friendInviteJoins)
+        .values({
+          token,
+          inviterId: inviter.id,
+          userId,
+          friendshipCreated: false,
+          ...requestOriginColumns(),
+        })
+        .onConflictDoNothing();
       // JS shipped before pokes v2 reads any 2xx here as "you are friends now".
       // Only a client that says it understands a pending answer (`?pending=1`,
       // sent by `acceptFriendRequest` from v2 on) gets one; an older client

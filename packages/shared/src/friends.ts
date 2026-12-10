@@ -39,6 +39,8 @@ export interface FriendRequestPreview {
    * Always false for anonymous requests and for the inviter's own link.
    */
   viewerIsFriend: boolean;
+  /** Whether Add forms a friendship immediately. Optional for older servers. */
+  instant?: boolean;
 }
 
 /** `POST /v1/friends/requests/:token/accept` */
@@ -46,9 +48,8 @@ export interface AcceptFriendRequestResponse {
   friend: FriendSummary;
   /**
    * Optional (absent from older servers = `accepted`). Accepting a directed
-   * request is always `accepted`. Opening a general invite link
-   * (`/friends/accept/:token`) is `pending` once pokes v2 is public: it sent the
-   * inviter a request, and `friend.friendsSince` is then the request's time.
+   * request is always `accepted`. An invite outside its instant-add limits
+   * returns `pending`, and `friend.friendsSince` is then the request's time.
    */
   status?: "accepted" | "pending";
 }

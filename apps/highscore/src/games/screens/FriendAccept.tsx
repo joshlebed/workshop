@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@workshop/api-client/api";
+import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { acceptFriendRequest, fetchFriendRequestPreview } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
@@ -13,9 +13,9 @@ import { Avatar, Button, Card, Text, tokens } from "../../theme";
 import { OpenInAppCard } from "../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../hooks/useOpenProfile";
-import { oldLinkDestination } from "../lib/challengeLanding";
 import { OTHER_LINK_STASH_KEYS, PENDING_FRIEND_INVITE_TOKEN_KEY } from "../lib/inviteStash";
 import { useGamesRuntime } from "../runtime";
+import { LinkMessage } from "./challengeLink/parts";
 import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPicker";
 
 /**
@@ -24,9 +24,9 @@ import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPic
  * (`onboarding/accept-invite.tsx` + `inviteStash`) so a brand-new user can
  * sign in mid-flow and land back here.
  *
- * Once `POKES_V2_PUBLIC` is on (docs/highscore-pokes-v2.md → "Links already
- * sent") a resolved invite replaces itself with the inviter's profile
- * (`?via=` the token), whose Add sends a request.
+ * Preview the inviter before sign-in, then explicitly add them or send a request.
+ * Only an accepted response enters the people/game picker; pending offers games
+ * while the recipient waits. The server owns whether the friendship formed.
  *
  * Unlike the list invite — which auto-accepts on mount — a friend invite
  * previews the inviter and waits for an explicit **Accept** (spec §3.4): you
@@ -34,8 +34,8 @@ import { Centered, PostAcceptPicker, styles } from "./friendAccept/PostAcceptPic
  *
  * Flow:
  *   1. Stash the token so a sign-in round-trip recovers it.
- *   2. Signed-out → AuthGate routes to `/sign-in`; the stash bounces the user
- *      back here once signed in.
+ *   2. Signed-out → show the preview; its sign-in button leaves the stash so
+ *      AuthGate returns here once signed in.
  *   3. Signed-in → preview the inviter, then on Accept POST the acceptance,
  *      clear the stash, refresh the friend + games caches, and show the
  *      post-accept picker of the new friend's games (G3) — so a brand-new user
@@ -52,6 +52,7 @@ export default function AcceptFriendInvite() {
   const openProfile = useOpenProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [requestSent, setRequestSent] = useState(false);
   const [acceptedFriend, setAcceptedFriend] = useState<{
     userId: string;
     displayName: string | null;
@@ -76,40 +77,31 @@ export default function AcceptFriendInvite() {
       setItem(PENDING_FRIEND_INVITE_TOKEN_KEY, inviteToken).catch(() => {});
   }, [inviteToken, focused, status]);
 
-  // Signed-out → send through sign-in. AuthGate bounces back here once signed
-  // in (it consults the friend stash, same as the list-invite stash).
-  useEffect(() => {
-    if (!showAppPrompt && status === "signed-out" && inviteToken) {
-      router.replace(routes.signIn as Href);
-    }
-  }, [status, inviteToken, router, routes.signIn, showAppPrompt]);
-
   // Always with the session (an expired one is a 401 that `apiRequest`
   // refreshes), so `viewerIsFriend` is about this viewer. The stash is only
   // dropped once the invite is acted on, never on this read.
   const previewQuery = useQuery({
-    queryKey: queryKeys.friends.requestPreview(inviteToken ?? ""),
+    queryKey: [...queryKeys.friends.requestPreview(inviteToken ?? ""), status],
     queryFn: () => fetchFriendRequestPreview(inviteToken ?? "", authToken),
     enabled:
-      !!inviteToken && status === "signed-in" && !!authToken && !acceptedFriend && !showAppPrompt,
+      !!inviteToken &&
+      (status === "signed-out" || (status === "signed-in" && !!authToken)) &&
+      !acceptedFriend &&
+      !showAppPrompt,
   });
 
   const acceptMutation = useMutation({
     mutationFn: () => acceptFriendRequest(inviteToken ?? "", authToken),
-    onSuccess: async (data) => {
+    onSuccess: (data) => {
       haptics.medium();
-      await removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.friends.all }),
-        // Friendship gates score visibility — refresh the social board.
-        queryClient.invalidateQueries({ queryKey: ["games"] }),
-      ]);
-      // Hand off to the post-accept picker instead of bouncing to /friends.
-      setAcceptedFriend(data.friend);
+      // Pending is not a friendship: never expose friends or promise shared scores yet.
+      if (data.status === "pending") setRequestSent(true);
+      else setAcceptedFriend(data.friend);
+      void removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
+      void queryClient.invalidateQueries({ queryKey: queryKeys.friends.all });
+      void queryClient.invalidateQueries({ queryKey: ["games"] });
     },
     onError: (e) => {
-      // Drop the stash on a hard failure so re-opening doesn't loop back here.
-      removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
       setError(errorMessage(e, "Couldn't accept the invite"));
     },
   });
@@ -150,6 +142,7 @@ export default function AcceptFriendInvite() {
           <Text tone="secondary" testID="friend-accept-error">
             {error}
           </Text>
+          <Button label="Try again" onPress={() => setError(null)} testID="friend-accept-retry" />
           <Button
             label="Go home"
             onPress={() => router.replace(routes.root as Href)}
@@ -160,8 +153,8 @@ export default function AcceptFriendInvite() {
     );
   }
 
-  // Still resolving auth, or signed-out and on the way to /sign-in.
-  if (status !== "signed-in") {
+  // Still resolving auth or waiting for the display-name step.
+  if (status !== "signed-in" && status !== "signed-out") {
     return (
       <Centered testID="friend-accept-loading">
         <ActivityIndicator color={tokens.accent.default} />
@@ -192,14 +185,23 @@ export default function AcceptFriendInvite() {
   }
 
   if (previewQuery.isError) {
+    const dead = previewQuery.error instanceof ApiError && previewQuery.error.status === 404;
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">Invite not found</Text>
-          <Text tone="secondary">This invite link isn't valid anymore.</Text>
+          <Text variant="title">{dead ? "Invite not found" : "Couldn't load the invitation"}</Text>
+          <Text tone="secondary">
+            {dead
+              ? "This invite link isn't valid anymore."
+              : "Check your connection and try again."}
+          </Text>
+          {!dead ? <Button label="Try again" onPress={() => void previewQuery.refetch()} /> : null}
           <Button
             label="Go home"
-            onPress={() => router.replace(routes.root as Href)}
+            onPress={() => {
+              void removeItem(PENDING_FRIEND_INVITE_TOKEN_KEY).catch(() => {});
+              router.replace(routes.root as Href);
+            }}
             testID="friend-accept-home"
           />
         </Card>
@@ -210,12 +212,19 @@ export default function AcceptFriendInvite() {
   const preview = previewQuery.data;
   const inviterName = preview.inviter.displayName?.trim() || "Someone";
   const isOwnInvite = preview.inviter.userId === user?.id;
+  const instant = preview.instant ?? !POKES_V2_PUBLIC;
 
-  // After the pokes v2 switch the invite is only a way to the inviter's
-  // profile (`?via=` the token vouches a stranger in); its Add sends a
-  // request. Your own link keeps today's card below.
-  if (oldLinkDestination(POKES_V2_PUBLIC, { isSelf: isOwnInvite }) === "profile") {
-    return <RedirectToProfile userId={preview.inviter.userId} via={inviteToken} />;
+  if (requestSent) {
+    return (
+      <LinkMessage
+        title={`Request sent to ${inviterName}`}
+        body={`Once ${inviterName} accepts, you can compare scores and find people you both know. Pick a game while you wait.`}
+        actionLabel="Find a game"
+        onAction={() => router.replace("/games/add" as Href)}
+        secondary={{ label: "Go home", onPress: () => router.replace(routes.home as Href) }}
+        testID="friend-invite-requested"
+      />
+    );
   }
 
   // Already friends — nothing to accept; the link just opens their profile.
@@ -247,7 +256,8 @@ export default function AcceptFriendInvite() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`View ${inviterName}'s profile`}
-            onPress={() => openProfile(preview.inviter.userId)}
+            onPress={() => openProfile(preview.inviter.userId, inviteToken)}
+            disabled={status !== "signed-in"}
             style={({ pressed }) => [styles.identity, pressed && styles.identityPressed]}
             testID="friend-accept-inviter"
           >
@@ -258,16 +268,28 @@ export default function AcceptFriendInvite() {
               testID="friend-accept-avatar"
             />
             <Text variant="title" style={styles.inviterTitle}>
-              {inviterName} wants to be friends
+              {inviterName} invited you to HighScore
             </Text>
           </Pressable>
           <Text tone="secondary" style={styles.inviterCaption}>
-            Accept to start comparing daily scores. You'll see each other on shared games.
+            {!instant
+              ? `Send ${inviterName} a friend request, then find games to play. Once they accept, you’ll see each other’s scores.`
+              : "Accept to start comparing daily scores. You'll see each other on shared games."}
           </Text>
         </View>
         <Button
-          label={`Add ${inviterName}`}
-          onPress={() => acceptMutation.mutate()}
+          label={
+            status === "signed-out"
+              ? "Sign up or sign in"
+              : !instant
+                ? "Send friend request"
+                : `Add ${inviterName}`
+          }
+          onPress={() =>
+            status === "signed-out"
+              ? router.replace(routes.signIn as Href)
+              : acceptMutation.mutate()
+          }
           loading={acceptMutation.isPending}
           disabled={acceptMutation.isPending}
           testID="friend-accept-button"
