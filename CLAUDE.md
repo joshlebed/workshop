@@ -84,6 +84,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **Verify before deploying**: `pnpm run typecheck && pnpm run test && pnpm run lint`. CI runs
   the same.
+- **PR media**: Add enough screenshots and videos to the PR description that a reviewer fully
+  understands the PR behavior without reading the code.
 - **No secrets in repo**. DB password, session secret, DATABASE_URL all in SSM Parameter Store.
   Read via OIDC in CI. `terraform.tfvars` and `.env` are gitignored.
 - **Share types in `@workshop/shared`**. No manually-duplicated interfaces between backend/mobile.
