@@ -963,6 +963,13 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the bell clears. Opening a list still marks only that list read. `GET /v1/lists` also returns
   `openItemCount` and `memberPreview` (up to three other members) for the home row; both are
   optional on the client because web persists the lists cache.
+- **`PullToRefresh` owns its spinner: pass `onRefresh={() => query.refetch()}` and nothing
+  else.** Both copies (`packages/ui`, `apps/highscore/src/theme`) show the spinner from the pull
+  until the returned promise settles; there is no `refreshing` prop. It used to be
+  `refreshing={query.isRefetching}`, which is also true for refetches nobody pulled for (a
+  HighScore board opening refetches the home's list, a mutation invalidates, the web poll every
+  15s). On iOS a `RefreshControl` told to refresh while its screen is covered comes back with
+  the spinner frozen at the top of the list (Dec 2026, HighScore home and Workshop home).
 - **Real-time on web today is `useLivePollingInterval` (15s, visibility-gated).** No SSE/WS
   yet. Hook at `@workshop/api-client/useLivePollingInterval`; pass into queries via
   `refetchInterval`.

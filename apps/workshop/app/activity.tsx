@@ -340,10 +340,7 @@ export default function Activity() {
         </View>
       ) : (
         <Reveal when={feedRevealed}>
-          <PullToRefresh
-            refreshing={feedQuery.isRefetching && !feedQuery.isFetchingNextPage}
-            onRefresh={() => feedQuery.refetch()}
-          >
+          <PullToRefresh onRefresh={() => feedQuery.refetch()}>
             <FlatList
               testID="activity-feed"
               data={items}

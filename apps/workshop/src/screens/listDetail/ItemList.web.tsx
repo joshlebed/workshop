@@ -65,7 +65,6 @@ export function ItemList(props: ItemListProps) {
     doneCollapsible,
     onToggleDone,
     onDrop,
-    refreshing,
     onRefresh,
     header,
     placeholder,
@@ -229,7 +228,7 @@ export function ItemList(props: ItemListProps) {
       collisionDetection={closestCenter}
     >
       <View style={styles.frame}>
-        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+        <PullToRefresh onRefresh={onRefresh}>
           <ScrollView
             ref={scrollRef as never}
             contentContainerStyle={[styles.listContent, screenColumnStyle]}

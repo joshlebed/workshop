@@ -225,10 +225,7 @@ export default function PickList() {
             <Skeleton.Rows count={6} testID="share-pick-loading" />
           </View>
         ) : listsQuery.isError && !listsQuery.data ? (
-          <PullToRefresh
-            refreshing={listsQuery.isRefetching}
-            onRefresh={() => listsQuery.refetch()}
-          >
+          <PullToRefresh onRefresh={() => listsQuery.refetch()}>
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
@@ -253,10 +250,7 @@ export default function PickList() {
             {newListRow}
           </ScrollView>
         ) : (
-          <PullToRefresh
-            refreshing={listsQuery.isRefetching}
-            onRefresh={() => listsQuery.refetch()}
-          >
+          <PullToRefresh onRefresh={() => listsQuery.refetch()}>
             <FlatList
               testID="share-pick-list"
               data={lists}

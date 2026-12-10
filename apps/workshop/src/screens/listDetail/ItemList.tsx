@@ -64,7 +64,6 @@ export function ItemList(props: ItemListProps) {
     doneCollapsible,
     onToggleDone,
     onDrop,
-    refreshing,
     onRefresh,
     header,
     placeholder,
@@ -143,7 +142,7 @@ export function ItemList(props: ItemListProps) {
   });
 
   return (
-    <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+    <PullToRefresh onRefresh={onRefresh}>
       <ScrollViewContainer
         ref={scrollRef as never}
         contentContainerStyle={styles.listContent}

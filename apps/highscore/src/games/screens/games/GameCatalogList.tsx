@@ -23,8 +23,7 @@ interface GameCatalogListProps {
    * you lack shows there with an Add). The row's Add button stays one tap.
    */
   openAny?: boolean;
-  refreshing: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   /** Tail room so the last row clears the floating action bar. */
   bottomInset: number;
   /** Rendered in place of the sections when there are none (loading, empty, error). */
@@ -40,14 +39,13 @@ export function GameCatalogList({
   onAdd,
   onOpen,
   openAny = false,
-  refreshing,
   onRefresh,
   bottomInset,
   empty,
   testIDPrefix,
 }: GameCatalogListProps) {
   return (
-    <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+    <PullToRefresh onRefresh={onRefresh}>
       <SectionList
         sections={sections}
         keyExtractor={(row) => row.game.id}
