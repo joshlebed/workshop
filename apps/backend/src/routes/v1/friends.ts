@@ -36,6 +36,7 @@ import {
   userGames,
   users,
 } from "../../db/schema.js";
+import { isAdminUser } from "../../lib/admin.js";
 import { blockedEitherWay, blockedIdsFor } from "../../lib/blocks.js";
 import { oldLinksSendRequests, resolveVouchOwner } from "../../lib/challengeLinks.js";
 import { callerIpKey } from "../../lib/clientIp.js";
@@ -700,7 +701,16 @@ friendRoutes.get("/mutuals", requireAuth, async (c) => {
 // attached for friends/self — non-friends get `score: null` on every row.
 // A viewer with no relationship AND no mutual friends gets 404 —
 // indistinguishable from a missing user, so the endpoint can't be used to
-// probe arbitrary ids.
+// probe arbitrary ids. The real admin is the exception (admin names link here).
+
+async function isRealAdmin(userId: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row ? isAdminUser(row) : false;
+}
 
 friendRoutes.get("/users/:userId", requireAuth, async (c) => {
   const viewerId = c.get("userId");
@@ -788,7 +798,12 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
     // intended flow. Without this a stranger who opens a link would 404 here
     // and couldn't add the sharer. Survives the pokes v2 switch and never expires.
     const vouched = (await resolveVouchOwner(c.req.query("via"))) === targetId;
-    if (!vouched) return err(c, "NOT_FOUND", "user not found");
+    // The real admin (impersonating or not) can open anyone's profile: every
+    // name on the admin dashboard links here. They still see only what a
+    // stranger sees: the game list, no scores and no friend list.
+    if (!vouched && !(await isRealAdmin(c.get("impersonatorUserId") ?? viewerId))) {
+      return err(c, "NOT_FOUND", "user not found");
+    }
   }
 
   const scoresVisible = relationship === "friends" || relationship === "self";

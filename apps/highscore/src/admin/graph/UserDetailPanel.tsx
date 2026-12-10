@@ -8,6 +8,7 @@ import { formatRelative } from "@workshop/ui";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ProfileName } from "../../components/ProfileName";
 import { Avatar, Button, bodyType, Card, Text, tokens } from "../../theme";
 import {
   ACTIVITY_BAND_LABEL,
@@ -96,6 +97,7 @@ export function UserDetailPanel({
   const band = activityBand(node, new Date());
   const signup = signupSourceLabel(node, nodesById);
 
+  const nameLabel = `${displayName(node)}${node.isAdmin ? "  ★" : ""}`;
   return (
     <Card style={[styles.panel, style]} testID="admin-graph-panel">
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -106,10 +108,15 @@ export function UserDetailPanel({
             size="lg"
           />
           <View style={styles.identityText}>
-            <Text variant="heading" numberOfLines={1} testID="admin-graph-panel-name">
-              {displayName(node)}
-              {node.isAdmin ? "  ★" : ""}
-            </Text>
+            <ProfileName
+              userId={node.id}
+              variant="heading"
+              tone="link"
+              pressableStyle={styles.nameLink}
+              testID="admin-graph-panel-name"
+            >
+              {nameLabel}
+            </ProfileName>
             <Text variant="caption" tone="muted" numberOfLines={1}>
               {node.email ?? "no email"}
             </Text>
@@ -220,6 +227,7 @@ export function UserDetailPanel({
 }
 
 const styles = StyleSheet.create({
+  nameLink: { alignSelf: "flex-start" },
   panel: { padding: tokens.space.md, minHeight: 200 },
   scroll: { gap: tokens.space.md },
   gap: { marginTop: tokens.space.sm },

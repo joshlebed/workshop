@@ -25,6 +25,7 @@ import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { adminFeedbackQueryKey, updateAdminFeedback } from "../api/feedback";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
 import { Button, bodyType, Card, Checkbox, Chip, Text, tokens, useToast } from "../theme";
@@ -279,9 +280,15 @@ function FeedbackRow({
           accessibilityLabel="Select for a build"
           testID="admin-feedback-select"
         />
-        <Text variant="label" numberOfLines={1} style={styles.sender}>
+        <ProfileName
+          userId={item.user.id}
+          variant="label"
+          tone="link"
+          pressableStyle={styles.sender}
+          testID="admin-feedback-sender"
+        >
           {senderName(item)}
-        </Text>
+        </ProfileName>
         {email ? (
           <Text variant="caption" tone="muted" selectable numberOfLines={1} style={styles.flex}>
             {email}

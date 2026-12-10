@@ -12,6 +12,7 @@ import type { ImpersonationTargetUser } from "@workshop/shared";
 import { useMemo, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { fetchImpersonationTargets } from "../api/users";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { Avatar, Button, bodyType, Card, Text, tokens, useToast } from "../theme";
 
@@ -150,7 +151,14 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
           <View key={t.id} style={styles.row} testID={`admin-impersonation-option-${t.email}`}>
             <Avatar name={labelFor(t)} size="sm" />
             <View style={styles.rowText}>
-              <Text numberOfLines={1}>{labelFor(t)}</Text>
+              <ProfileName
+                userId={t.id}
+                tone="link"
+                pressableStyle={styles.alignStart}
+                testID={`admin-impersonation-profile-${t.id}`}
+              >
+                {labelFor(t)}
+              </ProfileName>
               <Text variant="caption" tone="muted" numberOfLines={1}>
                 {t.email}
               </Text>
@@ -176,6 +184,7 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
 }
 
 const styles = StyleSheet.create({
+  alignStart: { alignSelf: "flex-start" },
   // A lookup, not a table: hold it to a comfortable reading column.
   panel: { gap: tokens.space.md, width: "100%", maxWidth: 720 },
   status: { gap: tokens.space.sm },

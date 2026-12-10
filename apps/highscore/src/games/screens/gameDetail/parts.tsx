@@ -2,9 +2,11 @@
 // decided. Presentational only.
 
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
+import { Fragment } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, bodyType, PixelIcon, scoreType, Text, tokens } from "../../../theme";
-import type { PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
+import { useOpenProfile } from "../../hooks/useOpenProfile";
+import type { AlsoPlay, PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
 
 /** Header Add, where Remove sits for a game in My Games. */
 export function AddGameHeaderButton({
@@ -61,26 +63,39 @@ export function PinnedChallengeScore({
   requested,
   pending,
   onAdd,
+  via,
 }: {
   pinned: Pinned;
   requested: boolean;
   pending: boolean;
   onAdd: () => void;
+  /** The challenge token: vouches a non-friend past the profile's 404. */
+  via?: string;
 }) {
+  const openProfile = useOpenProfile();
+  const open = () => openProfile(pinned.userId, via);
   return (
     <View style={styles.pinned} testID="game-board-pinned">
       <Text variant="overline" tone="muted">
         From the challenge
       </Text>
       <View style={styles.pinnedLine}>
-        <Avatar
-          name={pinned.name}
-          imageUrl={userAvatarImageUrl(pinned.userId, pinned.avatarVersion)}
-          size="sm"
-        />
-        <Text variant="label" numberOfLines={1} style={styles.pinnedName}>
-          {pinned.name}
-        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View ${pinned.name}'s profile`}
+          onPress={open}
+          style={({ pressed }) => [styles.pinnedPerson, pressed && styles.pressed]}
+          testID="game-board-pinned-profile"
+        >
+          <Avatar
+            name={pinned.name}
+            imageUrl={userAvatarImageUrl(pinned.userId, pinned.avatarVersion)}
+            size="sm"
+          />
+          <Text variant="label" numberOfLines={1} style={styles.pinnedName}>
+            {pinned.name}
+          </Text>
+        </Pressable>
         <View style={styles.scoreBox} testID="game-board-pinned-score">
           <Text style={styles.scoreBoxText}>{pinned.display}</Text>
         </View>
@@ -102,11 +117,27 @@ export function PinnedChallengeScore({
   );
 }
 
-/** "Also play: Sam, Riley +3" under the board. */
-export function AlsoPlayLine({ text }: { text: string }) {
+/** "Also play: Sam, Riley +3" under the board. Each name opens that profile. */
+export function AlsoPlayLine({ line }: { line: AlsoPlay }) {
+  const openProfile = useOpenProfile();
   return (
     <Text variant="caption" tone="muted" style={styles.alsoPlay} testID="game-board-also-play">
-      {text}
+      Also play:{" "}
+      {line.people.map((p, i) => (
+        <Fragment key={p.userId}>
+          {i > 0 ? ", " : null}
+          <Text
+            variant="caption"
+            tone="link"
+            accessibilityRole="link"
+            onPress={() => openProfile(p.userId)}
+            testID={`game-board-also-play-${p.userId}`}
+          >
+            {p.name}
+          </Text>
+        </Fragment>
+      ))}
+      {line.more > 0 ? ` +${line.more}` : null}
     </Text>
   );
 }
@@ -142,6 +173,14 @@ const styles = StyleSheet.create({
   },
   pinnedLine: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
   pinnedName: { flex: 1, minWidth: 0, color: tokens.text.primary },
+  pinnedPerson: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  pressed: { opacity: 0.6 },
   scoreBox: {
     flexShrink: 0,
     minWidth: 32,

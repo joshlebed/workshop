@@ -891,6 +891,35 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("lets the real admin open a stranger's profile, as a stranger sees it", async () => {
+    const admin = "00000000-0000-4000-8000-0000000000ad";
+    await rows(
+      "INSERT INTO users (id, email, display_name) VALUES ($1, 'joshlebed@gmail.com', 'Admin')",
+      [admin],
+    );
+    try {
+      const res = await friendRoutes.request(`/users/${stranger}`, {
+        headers: authHeaders(admin),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ relationship: "none", friends: null });
+
+      // Impersonating someone: the gate reads the real admin, not the subject.
+      const impersonating = await friendRoutes.request(`/users/${stranger}`, {
+        headers: {
+          Authorization: `Bearer ${signSession(me, { impersonatorUserId: admin })}`,
+        },
+      });
+      expect(impersonating.status).toBe(200);
+
+      // An impersonated non-admin alone still gets the 404.
+      const plain = await friendRoutes.request(`/users/${stranger}`, { headers: authHeaders(me) });
+      expect(plain.status).toBe(404);
+    } finally {
+      await rows("DELETE FROM users WHERE id = $1", [admin]);
+    }
+  });
+
   it("hides blocked people in both directions, even through a shared friend", async () => {
     await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2), ($3, $1)", [
       me,

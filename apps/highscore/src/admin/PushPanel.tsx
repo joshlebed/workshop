@@ -18,6 +18,7 @@ import { formatRelative } from "@workshop/ui";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { fetchAdminPushRecipients, sendAdminPush } from "../api/admin";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { Button, bodyType, Card, Checkbox, Sheet, Text, tokens, useToast } from "../theme";
 import { useAdminContentWidth } from "./parts";
@@ -340,9 +341,15 @@ function RecipientRow({
         testID={`push-row-${r.id}`}
       />
       <View style={styles.rowText}>
-        <Text variant="label" numberOfLines={1}>
+        <ProfileName
+          userId={r.id}
+          variant="label"
+          tone="link"
+          pressableStyle={styles.alignStart}
+          testID={`push-row-profile-${r.id}`}
+        >
           {recipientName(r)}
-        </Text>
+        </ProfileName>
         <Text variant="caption" tone="muted" numberOfLines={1}>
           {r.platforms.join(", ")} · {plural(r.tokenCount, "device")} · seen{" "}
           {formatRelative(r.lastSeenAt)}
@@ -427,6 +434,7 @@ function SendResult({ result }: { result: AdminPushSendResponse }) {
 }
 
 const styles = StyleSheet.create({
+  alignStart: { alignSelf: "flex-start" },
   layout: { gap: tokens.space.md },
   layoutWide: { flexDirection: "row", alignItems: "flex-start" },
   half: { flex: 1, minWidth: 0 },
