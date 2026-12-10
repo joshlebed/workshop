@@ -31,13 +31,12 @@ export function GameCardList({
   games,
   renderCard,
   onReorder,
-  refreshing,
   onRefresh,
   bottomInset = 0,
   footer = null,
 }: GameCardListProps) {
   return (
-    <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+    <PullToRefresh onRefresh={onRefresh}>
       <ReorderableList
         data={games}
         keyExtractor={keyExtractor}

@@ -11,13 +11,19 @@
 // clones that child to inject `refreshControl` + always-bounce, so callers
 // don't have to repeat the props.
 
-import { cloneElement, isValidElement, type ReactElement } from "react";
+import { cloneElement, isValidElement, type ReactElement, useState } from "react";
 import { RefreshControl } from "react-native";
 import { tokens } from "./tokens";
 
 export interface PullToRefreshProps {
-  refreshing: boolean;
-  onRefresh: () => void;
+  /**
+   * Runs the refresh. The spinner shows from the pull until this settles, and
+   * only then: the wrapper owns that state, so it can never be driven by a
+   * background read (a query's `isRefetching` is also true for refetches no
+   * one pulled for, and on iOS a `RefreshControl` told to refresh while its
+   * screen is covered comes back with the spinner frozen).
+   */
+  onRefresh: () => Promise<unknown>;
   /**
    * The scrollable list. Must be a single React element that accepts
    * `refreshControl`, `alwaysBounceVertical`, and `overScrollMode` props
@@ -26,13 +32,18 @@ export interface PullToRefreshProps {
   children: ReactElement;
 }
 
-export function PullToRefresh({ refreshing, onRefresh, children }: PullToRefreshProps) {
+export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    void onRefresh().finally(() => setRefreshing(false));
+  };
   if (!isValidElement(children)) return children;
   return cloneElement(children, {
     refreshControl: (
       <RefreshControl
         refreshing={refreshing}
-        onRefresh={onRefresh}
+        onRefresh={refresh}
         tintColor={tokens.neon.pink}
         colors={[tokens.neon.pink]}
         progressBackgroundColor={tokens.bg.surface}

@@ -376,10 +376,7 @@ export function HomeLists({ variant }: HomeListsProps) {
             <Skeleton.Rows count={7} testID="home-skeleton" />
           </View>
         ) : listsQuery.isError && !listsQuery.data ? (
-          <PullToRefresh
-            refreshing={listsQuery.isRefetching}
-            onRefresh={() => listsQuery.refetch()}
-          >
+          <PullToRefresh onRefresh={() => listsQuery.refetch()}>
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
@@ -400,10 +397,7 @@ export function HomeLists({ variant }: HomeListsProps) {
             </ScrollView>
           </PullToRefresh>
         ) : isEmpty ? (
-          <PullToRefresh
-            refreshing={listsQuery.isRefetching}
-            onRefresh={() => listsQuery.refetch()}
-          >
+          <PullToRefresh onRefresh={() => listsQuery.refetch()}>
             <ScrollView contentContainerStyle={screenColumnStyle}>
               <HomeEmpty
                 hiddenCount={hiddenCount}
@@ -416,10 +410,7 @@ export function HomeLists({ variant }: HomeListsProps) {
           </PullToRefresh>
         ) : (
           <Reveal when={listsRevealed}>
-            <PullToRefresh
-              refreshing={listsQuery.isRefetching}
-              onRefresh={() => listsQuery.refetch()}
-            >
+            <PullToRefresh onRefresh={() => listsQuery.refetch()}>
               <FlatList
                 data={entries}
                 keyExtractor={(e) => e.key}

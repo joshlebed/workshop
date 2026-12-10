@@ -156,7 +156,6 @@ export function ListDetail({ list, members, sources, token }: Props) {
   const [filter, setFilter] = useState("");
   // Selected tag chips (AND). Stored as an array for stable identity in deps.
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const itemsKey = queryKeys.items.byList(list.id);
 
@@ -1316,15 +1315,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
               onRowMenu={onRowMenu}
               onRowPressBody={onRowPressBody}
               onToggleComplete={toggleComplete}
-              refreshing={manualRefreshing}
-              onRefresh={async () => {
-                setManualRefreshing(true);
-                try {
-                  await itemsQuery.refetch();
-                } finally {
-                  setManualRefreshing(false);
-                }
-              }}
+              onRefresh={() => itemsQuery.refetch()}
             />
           </Reveal>
         )}

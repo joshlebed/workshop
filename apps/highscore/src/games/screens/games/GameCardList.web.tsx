@@ -26,7 +26,6 @@ export function GameCardList({
   games,
   renderCard,
   onReorder,
-  refreshing,
   onRefresh,
   bottomInset = 0,
   footer = null,
@@ -64,7 +63,7 @@ export function GameCardList({
 
   return (
     <DndContext sensors={sensors} onDragEnd={handleDragEnd} collisionDetection={closestCenter}>
-      <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+      <PullToRefresh onRefresh={onRefresh}>
         <ScrollView
           contentContainerStyle={[
             styles.listContent,

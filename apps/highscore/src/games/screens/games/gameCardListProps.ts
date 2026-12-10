@@ -20,8 +20,7 @@ export interface GameCardListProps {
    */
   renderCard: (game: MyGame, isDragging: boolean, onLongPressBody?: () => void) => ReactNode;
   onReorder: (event: GameReorderEvent) => void;
-  refreshing: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   /** Extra tail padding so the last card clears a bar floating over the list. */
   bottomInset?: number;
   /** Scroll content under the last card (the "Add more games" card). Never a drag item. */

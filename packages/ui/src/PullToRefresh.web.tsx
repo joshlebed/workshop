@@ -10,7 +10,7 @@
 // attach touch listeners on the host; when a touch starts at scrollTop === 0
 // and the user drags down, render an `ActivityIndicator` translated +
 // rotated by the pull distance. Releasing past the threshold calls
-// `onRefresh`; while `refreshing` stays true the spinner pins to its
+// `onRefresh`; until the promise it returns settles the spinner pins to its
 // "refreshing" position. Same API shape as `PullToRefresh.tsx` so callers
 // share a single import.
 
@@ -43,12 +43,23 @@ const SPINNER_REST_Y = -36;
 const SPINNER_REFRESH_Y = 12;
 
 export interface PullToRefreshProps {
-  refreshing: boolean;
-  onRefresh: () => void;
+  /**
+   * Runs the refresh. The spinner shows from the pull until this settles, and
+   * only then: the wrapper owns that state, so it can never be driven by a
+   * background read (a query's `isRefetching` is also true for refetches no
+   * one pulled for, and on iOS a `RefreshControl` told to refresh while its
+   * screen is covered comes back with the spinner frozen).
+   */
+  onRefresh: () => Promise<unknown>;
   children: ReactElement;
 }
 
-export function PullToRefresh({ refreshing, onRefresh, children }: PullToRefreshProps) {
+export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    void onRefresh().finally(() => setRefreshing(false));
+  };
   const scrollTopRef = useRef(0);
   const startYRef = useRef<number | null>(null);
   const pullRef = useRef(0);
@@ -154,7 +165,7 @@ export function PullToRefresh({ refreshing, onRefresh, children }: PullToRefresh
           useNativeDriver: true,
         }),
       ]).start();
-      onRefresh();
+      refresh();
       return;
     }
     // Didn't reach the threshold — snap back.

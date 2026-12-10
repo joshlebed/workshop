@@ -68,6 +68,5 @@ export interface ItemListProps {
   onRowMenu: (item: Item, section: Section) => void;
   onRowPressBody: (item: Item, section: Section) => void;
   onToggleComplete: (item: Item, nextCompleted: boolean) => void;
-  refreshing: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
 }

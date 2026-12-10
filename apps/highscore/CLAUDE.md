@@ -466,14 +466,6 @@ reads or sniffs the clipboard.** The "You copied a link · Add it" suggestion (#
 in Dec 2026: any copied URL (a Slack message link) became a game with one tap. Don't bring it
 back, nor a fake-input paste box or a "Type a URL instead" mode switch.
 
-## Pull-to-refresh shows a pull, never a background read
-
-Every `PullToRefresh` takes its `refreshing` / `onRefresh` from `usePullRefresh(() => query.refetch())`
-(`src/hooks/usePullRefresh.ts`). Never bind `refreshing` to `isRefetching` / `isFetching`: opening a
-board refetches the home's games list (its own observer on the same key, 30s `staleTime`), so the
-home's iOS `RefreshControl` was told to refresh while the board covered it and came back with the
-spinner frozen at the top of the list (Dec 2026).
-
 ## Reorder activation vs. taps (Games home)
 
 Every Games-home card is both a drag handle and a stack of tap targets, and once a drag
