@@ -1,5 +1,6 @@
-// The player's threads with the HighScore team (`/feedback`, from the You
-// page's Feedback group, team rows in the inbox and their pushes). Every
+// The player's threads with the HighScore team (`/feedback`, from You →
+// Help → Feedback once there is a thread, team rows in the inbox and their
+// pushes). "Send new feedback" opens the Feedback sheet: a new thread. Every
 // feedback they sent, newest activity first, with what HighScore wrote back
 // and their own answers; and, once the team has written to them directly,
 // "Messages from HighScore". `?thread=<id>` puts one thread first.
@@ -101,8 +102,7 @@ export default function MyFeedbackScreen() {
               HighScore reads everything you send. Replies show up here and in your inbox.
             </Text>
             <Button
-              label="Send feedback"
-              variant="secondary"
+              label="Send new feedback"
               onPress={() => openFeedback()}
               testID="my-feedback-send"
             />

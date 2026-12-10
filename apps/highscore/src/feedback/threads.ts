@@ -39,6 +39,17 @@ export function youFeedbackSummary(threads: readonly MyFeedbackThread[]): string
   return parts.join(" · ") || "Messages from HighScore";
 }
 
+/**
+ * What You → Help → Feedback does: open the sheet when the player has no
+ * thread at all, else the feedback page. Before the list has loaded (or when
+ * it failed) it opens the page, which shows both and has its own send button.
+ */
+export function feedbackRowAction(
+  threads: readonly MyFeedbackThread[] | undefined,
+): "compose" | "page" {
+  return threads !== undefined && threads.length === 0 ? "compose" : "page";
+}
+
 /** Send is on for 1 to `PLAYER_MESSAGE_MAX_LENGTH` characters after trimming. */
 export function canSendReply(text: string): boolean {
   const trimmed = text.trim();

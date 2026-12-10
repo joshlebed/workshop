@@ -612,7 +612,8 @@ the hands and menu icons (opacity 0.35, still tappable for the toast) and never 
 (`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
 only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
 `FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
-`FriendsHome` — and the "Send feedback" row on the You page. Rules and copy are in the pure,
+`FriendsHome` — and You → Help → Feedback (the sheet until the player has a thread, then
+`/feedback`, whose "Send new feedback" opens the sheet). Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
 
 - **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
@@ -658,9 +659,10 @@ is locked until the server's preview on screen matches the current selection and
 
 **Threads with the team** (root CLAUDE.md → "The admin answers players in the app"): the player
 reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested
-`threads.ts`), reached from the You page's Feedback group (hidden until there is a thread), an
-inbox row or the push. The sheet invalidates `myFeedbackQueryKey` after a send so the group
-appears. The admin answers under each row of the Feedback tab and writes to anyone from
+`threads.ts`), reached from You → Help → Feedback, an inbox row or the push. That row opens
+the Feedback sheet while the player has no thread and the page otherwise (`feedbackRowAction`);
+the page's "Send new feedback" opens the sheet for a new thread. The sheet invalidates
+`myFeedbackQueryKey` after a send so the row switches to the page. The admin answers under each row of the Feedback tab and writes to anyone from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is

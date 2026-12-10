@@ -452,8 +452,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   picture: a fourth source in `lib/inbox.ts`, counted in the badge) and a push to every device
   (`data.kind: "team_message"`, `url` → `/feedback?thread=<id>`); `pushed` records whether Expo
   took one, and the admin's toast says which. The player reads every thread at `/feedback`
-  (`src/feedback/MyFeedbackScreen.tsx`), reached from the You page's Feedback group (shown once
-  `GET /v1/feedback/mine` has a thread). Player answers are in `actionRows` and the digest's
+  (`src/feedback/MyFeedbackScreen.tsx`, with a "Send new feedback" button for a new thread),
+  reached from You → Help → Feedback (which opens the Feedback sheet instead while
+  `GET /v1/feedback/mine` has no thread). Player answers are in `actionRows` and the digest's
   `actions` CTE. **Sending is the operator's alone, by hand** — it pushes to a real phone, so
   agents never call either admin send route (`docs/push-runbook.md`).
 

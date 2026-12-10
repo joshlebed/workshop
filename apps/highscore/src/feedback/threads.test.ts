@@ -2,6 +2,7 @@ import type { MyFeedbackThread, PlayerMessage } from "@workshop/shared/feedback"
 import { describe, expect, it } from "vitest";
 import {
   canSendReply,
+  feedbackRowAction,
   feedbackThreadHref,
   orderThreads,
   teamWroteLast,
@@ -65,5 +66,14 @@ describe("feedback threads", () => {
     expect(canSendReply("   ")).toBe(false);
     expect(canSendReply(" ok ")).toBe(true);
     expect(canSendReply("x".repeat(2001))).toBe(false);
+  });
+});
+
+describe("You → Help → Feedback", () => {
+  it("opens the sheet with no threads, the page otherwise or while loading", () => {
+    expect(feedbackRowAction([])).toBe("compose");
+    expect(feedbackRowAction([thread("a")])).toBe("page");
+    expect(feedbackRowAction([thread("direct", [message(true)])])).toBe("page");
+    expect(feedbackRowAction(undefined)).toBe("page");
   });
 });

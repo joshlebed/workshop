@@ -1,6 +1,7 @@
 // The in-app Feedback sheet, mounted once at the root. Any screen opens it
-// with `useOpenFeedback()`; the floating `FeedbackButton` and the You page's
-// "Send feedback" row are the two entry points. One text box, keyboard up on
+// with `useOpenFeedback()`; the floating `FeedbackButton`, the You page's
+// Help → Feedback row (while nothing has been sent yet) and the feedback
+// page's "Send new feedback" are the entry points. One text box, keyboard up on
 // open, Send. The words go to `POST /v1/feedback` with where the person was,
 // which the sheet does not spell out (the privacy page does). Rules and copy:
 // `src/lib/feedback.ts`.

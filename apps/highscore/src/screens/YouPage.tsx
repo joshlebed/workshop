@@ -8,8 +8,6 @@
 //   2. Friend requests: the only thing here that waits on you, so it sits
 //      first under your name, Accept and Decline on each; gone when empty.
 //   3. Friends: the count, the one way into the friends list.
-//   4. Feedback: only once you have sent some (or HighScore has written to
-//      you); the way into `/feedback`, where the threads with the team are.
 //   then the settings lists, regrouped (Admin, Account, Help, Legal), sign
 //   out, and account deletion last. The rows and their rules are the old
 //   page's own components (exported from `EditProfile.tsx`), so nothing they
@@ -34,7 +32,7 @@ import { Platform, Pressable, StyleSheet, TextInput, type TextStyle, View } from
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { fetchMyFeedback, myFeedbackQueryKey } from "../api/feedback";
 import { useOpenFeedback } from "../feedback/FeedbackProvider";
-import { feedbackThreadHref, teamWroteLast, youFeedbackSummary } from "../feedback/threads";
+import { feedbackRowAction, feedbackThreadHref, youFeedbackSummary } from "../feedback/threads";
 import { FriendAction, FriendRow } from "../games/components/FriendRow";
 import { useOpenProfile } from "../games/hooks/useOpenProfile";
 import { friendCountLabel } from "../games/lib/inbox";
@@ -148,8 +146,6 @@ export default function YouPage() {
           </Pressable>
         </Group>
 
-        <FeedbackGroup token={token} />
-
         <AdminGroup />
 
         <Group title="Account">
@@ -170,7 +166,7 @@ export default function YouPage() {
         </Group>
 
         <Group title="Help">
-          <LinkRow label="Send feedback" onPress={() => openFeedback()} testID="send-feedback" />
+          <FeedbackRow token={token} onCompose={() => openFeedback()} />
           <LinkRow
             label="Support"
             onPress={() => router.push(SUPPORT_ROUTE)}
@@ -208,44 +204,27 @@ export default function YouPage() {
 }
 
 /**
- * The way into your threads with the team. Nothing at all until you have sent
- * feedback or HighScore has written to you.
+ * Help → Feedback: with nothing sent yet (and nothing from HighScore) it opens
+ * the Feedback sheet; otherwise it opens `/feedback`, the threads with the
+ * team, which has its own button to send more. The line under it says how much
+ * was sent and whether HighScore answered.
  */
-function FeedbackGroup({ token }: { token: string | null }) {
+function FeedbackRow({ token, onCompose }: { token: string | null; onCompose: () => void }) {
   const router = useRouter();
   const query = useQuery({
     queryKey: myFeedbackQueryKey,
     queryFn: () => fetchMyFeedback(token),
     enabled: !!token,
   });
-  const threads = query.data?.threads ?? [];
-  if (threads.length === 0) return null;
-  const summary = youFeedbackSummary(threads);
-  const replied = threads.some(teamWroteLast);
+  const threads = query.data?.threads;
+  const action = feedbackRowAction(threads);
   return (
-    <Group title="Feedback">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Your feedback, ${summary}`}
-        onPress={() => router.push(feedbackThreadHref())}
-        testID="you-feedback"
-        style={({ pressed, hovered }) => [styles.row, (pressed || hovered) && styles.rowHover]}
-      >
-        <PixelIcon name="message" size={24} color={tokens.text.secondary} />
-        <View style={styles.rowText}>
-          <Text numberOfLines={1}>Your feedback</Text>
-          <Text
-            variant="caption"
-            tone={replied ? "spotlight" : "secondary"}
-            numberOfLines={1}
-            testID="you-feedback-summary"
-          >
-            {summary}
-          </Text>
-        </View>
-        <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
-      </Pressable>
-    </Group>
+    <LinkRow
+      label="Feedback"
+      {...(threads && threads.length > 0 ? { detail: youFeedbackSummary(threads) } : {})}
+      onPress={() => (action === "compose" ? onCompose() : router.push(feedbackThreadHref()))}
+      testID="send-feedback"
+    />
   );
 }
 
