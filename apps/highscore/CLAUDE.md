@@ -459,16 +459,10 @@ fix them the same way when touched.
 
 ## Add-game "add by link" footer
 
-`src/games/screens/games/addByUrl/AddByUrlFooter.tsx` is a plain input + Add with a one-tap
-"You copied a link · Add it" suggestion above it (#544 compared five treatments; this won).
-Two rules it relies on: `clipboardHasLink` only sniffs pasteboard _types_ (`expo-clipboard`
-`hasUrlAsync`, which iOS allows without the paste prompt) so the suggestion can appear on
-mount and on foreground without a tap, and every content read (`readClipboardLink`) happens
-behind the user's tap — that tap is what triggers the prompt. `isLikelyGameUrl` is the
-client-side twin of the server's `normalizeGameUrl` gate, so a pasted score never gets POSTed
-as a URL; non-link text lands in the box with a hint. Web never sees the suggestion (browsers
-can't sniff types) and gets the bare input. Don't bring back a fake-input paste box or a
-"Type a URL instead" mode switch.
+`src/games/screens/games/addByUrl/AddByUrlFooter.tsx` is a plain input + Add and **never
+reads or sniffs the clipboard.** The "You copied a link · Add it" suggestion (#544) was removed
+in Dec 2026: any copied URL (a Slack message link) became a game with one tap. Don't bring it
+back, nor a fake-input paste box or a "Type a URL instead" mode switch.
 
 ## Pull-to-refresh shows a pull, never a background read
 

@@ -30,7 +30,6 @@ export const footerStyles = StyleSheet.create({
     // ≥16 or iOS Safari zooms the page on focus (see root CLAUDE.md).
     fontSize: tokens.font.size.md,
   },
-  hint: { minHeight: 16 },
 });
 
 export const INPUT_PLACEHOLDER = "wordle.com or any game's link";
