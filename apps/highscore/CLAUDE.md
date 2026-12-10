@@ -319,6 +319,23 @@ once a pre-1.3.0 runtime is re-added (it won't be). Rules:
   (`enableBackgroundRemoteNotifications` → `remote-notification` mode), notification sounds, and
   a custom notification icon are all plugin options and are deliberately left off.
 
+## Crash reports (`src/lib/crashReport/`) — the only window into an iOS crash
+
+There is no crash SDK (adding one is a native dep → new binary), so a crash used to leave no
+trace: one before sign-in never reaches the API log. The recorder is OTA-only (RN's own
+`ErrorUtils` + `deviceCache`), iOS Release only, and sends to the public, log-only
+`POST /v1/client/crash-report` (`apps/backend/src/lib/clientCrashReports.ts`), which pings
+`#highscore-alerts` as `client crash reported` (kind · iOS version · app version; the error text
+stays in the log: `./scripts/logs.sh --since 1d --filter '"client crash reported"'`). Three
+kinds: `fatal` (global handler; written to the device first, then sent, and RN's handler is
+called after the send or 1.5s), `render` (the root `_layout.tsx` `ErrorBoundary`, which now shows
+"Something went wrong / Try again" instead of a blank screen) and `incomplete_launch` (the last
+launch started JS but AuthGate never committed: what a native crash after start looks like).
+**`install.ts` must stay the first import of `app/_layout.tsx`**; anything evaluated before it
+crashes unrecorded. A crash before JS starts (dyld, native init) is still invisible here: ask the
+user for the `.ips` file (Settings → Privacy & Security → Analytics & Improvements → Analytics
+Data) or check Xcode Organizer → Crashes.
+
 ## Play reminders (push) — `src/lib/pushNotifications.ts` is the only door
 
 **`src/lib/pushNotifications.ts` is the only module that may load `expo-notifications`**, and it

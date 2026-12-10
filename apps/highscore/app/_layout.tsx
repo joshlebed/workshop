@@ -1,3 +1,5 @@
+// First, so a crash in any module evaluated after it is recorded.
+import "../src/lib/crashReport/install";
 import { PressStart2P_400Regular } from "@expo-google-fonts/press-start-2p";
 import {
   SpaceGrotesk_400Regular,
@@ -10,7 +12,7 @@ import { configureApiClient } from "@workshop/api-client/api";
 import { stashSignupLanding } from "@workshop/api-client/signupAcquisition";
 import { getItem } from "@workshop/api-client/storage";
 import { useFonts } from "expo-font";
-import { type Href, Stack, useRouter, useSegments } from "expo-router";
+import { type ErrorBoundaryProps, type Href, Stack, useRouter, useSegments } from "expo-router";
 import { useShareIntent } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
@@ -37,6 +39,7 @@ import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useClearNotificationsOnForeground } from "../src/hooks/useNotificationClearing";
 import { useUnhandledLinkNotice } from "../src/hooks/useUnhandledLinkNotice";
 import { signedInAuthScreenAction } from "../src/lib/authGate";
+import { flushCrashReports, markLaunchCompleted, recordRenderError } from "../src/lib/crashReport";
 import { usePokesV2 } from "../src/lib/pokesV2";
 import { isPublicRoute } from "../src/lib/publicRoutes";
 import { addResponseListener, notificationPath } from "../src/lib/pushNotifications";
@@ -52,6 +55,9 @@ import { Button, Text, ToastProvider, tokens } from "../src/theme";
 void stashSignupLanding();
 
 configureApiClient({ client: "highscore" });
+// Crash reports saved by an earlier launch (or this one's start) go out now,
+// before anything else can fail.
+void flushCrashReports();
 
 function useApplyOtaUpdatesOnArrival() {
   const { isUpdatePending } = Updates.useUpdates();
@@ -198,6 +204,11 @@ function usePushNotifications(status: ReturnType<typeof useAuth>["status"]) {
 function AuthGate() {
   const { status, refresh, user } = useAuth();
   const userCreatedAt = user?.createdAt ?? null;
+  // The launch reached its first screen; a launch that never does is reported
+  // next time (src/lib/crashReport).
+  useEffect(() => {
+    markLaunchCompleted();
+  }, []);
   const shareIntentPending = useShareIntentRedirect(status);
   usePushNotifications(status);
   // Widen to `string[]` so index access typechecks without the typed-routes
@@ -359,6 +370,34 @@ const centered = {
   justifyContent: "center",
   backgroundColor: tokens.bg.canvas,
 } as const;
+
+/**
+ * A render error anywhere under the root: recorded for the crash report and
+ * shown as a way back instead of a blank screen.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const reported = useRef<unknown>(null);
+  useEffect(() => {
+    if (reported.current === error) return;
+    reported.current = error;
+    recordRenderError(error);
+  }, [error]);
+  // Same shape as AuthGate's "Can't connect" screen, minus SafeAreaView:
+  // the boundary may sit above the providers.
+  return (
+    <View style={{ ...centered, paddingHorizontal: tokens.space.xl }}>
+      <View style={{ width: "100%", maxWidth: 340, gap: tokens.space.md }}>
+        <Text variant="heading" style={{ textAlign: "center" }}>
+          Something went wrong
+        </Text>
+        <Text tone="secondary" style={{ textAlign: "center" }}>
+          Try again, or close and reopen HighScore.
+        </Text>
+        <Button label="Try again" size="lg" onPress={() => void retry()} />
+      </View>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   useApplyOtaUpdatesOnArrival();

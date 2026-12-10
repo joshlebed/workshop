@@ -10,6 +10,7 @@ import type {
   AdminAnalyticsBucket,
   AdminAnalyticsPlatform,
   AdminAnalyticsRange,
+  ClientCrashKind,
   ClientReleasePlatform,
   PushPromptStage,
   WorkshopClient,
@@ -282,6 +283,30 @@ export interface ClientReleaseResponse {
   minimumVersion: string | null;
   storeUrl: string | null;
   message: string | null;
+}
+
+/**
+ * One HighScore crash report (`POST /v1/client/crash-report`, body
+ * `{ reports: ClientCrashReport[] }`). Public and log-only: written by the app
+ * on the launch that crashed (and again on the next launch if that send never
+ * left). No user id, no token: the crash may come before sign-in.
+ */
+export interface ClientCrashReport {
+  kind: ClientCrashKind;
+  /** ISO time on the device when it happened. */
+  occurredAt: string;
+  name?: string | null;
+  message?: string | null;
+  stack?: string | null;
+  componentStack?: string | null;
+  /** `Platform.Version` (iOS: "17.5.1"). */
+  osVersion?: string | null;
+  runtimeVersion?: string | null;
+  updateId?: string | null;
+  /** True when the JS that crashed was the binary's own bundle, not an OTA. */
+  isEmbeddedLaunch?: boolean | null;
+  /** `incomplete_launch` only: how many launches in a row never drew a screen. */
+  consecutive?: number | null;
 }
 
 /** `PUT /v1/admin/client-release` body — operator-only (admin dashboard). */
