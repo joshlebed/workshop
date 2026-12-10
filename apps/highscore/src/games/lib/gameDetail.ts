@@ -14,6 +14,15 @@ function nameOf(displayName: string | null | undefined): string {
   return displayName?.trim() || NAMELESS;
 }
 
+export interface AlsoPlay {
+  /** The (at most two) people named; each name opens their profile. */
+  people: { userId: string; name: string }[];
+  /** How many more, shown as "+N". */
+  more: number;
+  /** The whole line as plain text (its accessibility label). */
+  text: string;
+}
+
 /**
  * "Also play: Sam, Riley +3" — friends who have the game in My Games but are
  * not on the board for the day shown. Null when there is nobody to name.
@@ -21,14 +30,15 @@ function nameOf(displayName: string | null | undefined): string {
 export function alsoPlayLine(
   friendsWithGame: readonly PokesPerson[],
   boardUserIds: ReadonlySet<string>,
-): string | null {
-  const names = friendsWithGame
+): AlsoPlay | null {
+  const all = friendsWithGame
     .filter((f) => !boardUserIds.has(f.id))
-    .map((f) => nameOf(f.displayName));
-  if (names.length === 0) return null;
-  const shown = names.slice(0, 2).join(", ");
-  const more = names.length - 2;
-  return `Also play: ${shown}${more > 0 ? ` +${more}` : ""}`;
+    .map((f) => ({ userId: f.id, name: nameOf(f.displayName) }));
+  if (all.length === 0) return null;
+  const people = all.slice(0, 2);
+  const more = Math.max(0, all.length - 2);
+  const shown = people.map((p) => p.name).join(", ");
+  return { people, more, text: `Also play: ${shown}${more > 0 ? ` +${more}` : ""}` };
 }
 
 /**

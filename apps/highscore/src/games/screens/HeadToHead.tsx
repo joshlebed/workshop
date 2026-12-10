@@ -401,7 +401,14 @@ export default function HeadToHeadScreen() {
                     {all.losses}
                   </Text>
                 </View>
-                <View style={styles.player}>
+                {/* Came here from their profile: tapping them goes back to it. */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityHint="Opens their profile"
+                  onPress={back}
+                  style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}
+                  testID="h2h-friend"
+                >
                   <Avatar
                     name={data.friend.displayName}
                     imageUrl={userAvatarImageUrl(data.friend.userId)}
@@ -410,7 +417,7 @@ export default function HeadToHeadScreen() {
                   <Text variant="label" numberOfLines={1}>
                     {friendName}
                   </Text>
-                </View>
+                </Pressable>
               </View>
               <RecordBar wins={all.wins} ties={all.ties} losses={all.losses} height={14} />
               {games.length === 0 ? (
@@ -493,6 +500,7 @@ const styles = StyleSheet.create({
 
   versus: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
   player: { flex: 1, minWidth: 0, alignItems: "center", gap: tokens.space.xs },
+  playerPressed: { opacity: 0.6 },
   bigRecord: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
   bigNumber: { ...scoreType(28) },
   bigDash: { ...scoreType(18), color: tokens.text.secondary },

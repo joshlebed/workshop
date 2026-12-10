@@ -837,6 +837,7 @@ export default function GameBoard() {
               {extras.pinned ? (
                 <PinnedChallengeScore
                   pinned={extras.pinned}
+                  via={challengeToken}
                   requested={extras.pinnedRequested}
                   pending={extras.joinPending}
                   onAdd={extras.onJoin}
@@ -942,7 +943,7 @@ export default function GameBoard() {
                   />
                 );
               })}
-              {extras.alsoPlay ? <AlsoPlayLine text={extras.alsoPlay} /> : null}
+              {extras.alsoPlay ? <AlsoPlayLine line={extras.alsoPlay} /> : null}
               {nudgeLabel ? (
                 <View style={styles.nudgeAllowance} testID="game-board-nudge-allowance">
                   <PixelIcon name="poke" size={16} color={tokens.text.muted} />

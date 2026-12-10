@@ -20,6 +20,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { fetchAdminPlayTime, fetchAdminPlayTimeDay } from "../api/admin";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { Button, Card, Chip, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { Explainer, useAdminContentWidth } from "./parts";
@@ -255,7 +256,15 @@ function PlayerDetail({
   return (
     <View style={styles.detailBody}>
       <Card>
-        <Text variant="heading">{player.displayName ?? player.email ?? "Unnamed"}</Text>
+        <ProfileName
+          userId={player.id}
+          variant="heading"
+          tone="link"
+          pressableStyle={styles.alignStart}
+          testID="admin-playtime-profile"
+        >
+          {player.displayName ?? player.email ?? "Unnamed"}
+        </ProfileName>
         <Text variant="caption" tone="secondary">
           {player.timezone}
           {player.timezoneAssumed ? " (assumed — no push token)" : ""} · avg{" "}
@@ -497,6 +506,7 @@ function EventRow({ event, color }: { event: AdminPlayEvent; color: string }) {
 }
 
 const styles = StyleSheet.create({
+  alignStart: { alignSelf: "flex-start" },
   body: { gap: tokens.space.md },
   row: { flexDirection: "row", gap: tokens.space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },

@@ -8,6 +8,7 @@ import { errorMessage } from "@workshop/api-client/api";
 import type { AdminFeedbackItem } from "@workshop/shared/feedback";
 import { formatRelative } from "@workshop/ui";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ProfileName } from "../components/ProfileName";
 import { Button, PixelIcon, Text, tokens } from "../theme";
 import { AdminNav, type AdminNavBadges } from "./AdminNav";
 import { SeriesChart, useAdminAnalytics } from "./AnalyticsPanel";
@@ -175,28 +176,40 @@ function AttentionRow({ item, onPress }: { item: AttentionItem; onPress: () => v
   );
 }
 
+// The sender's name opens their profile; the rest of the row opens the
+// Feedback tab. Two siblings, not one button holding another (nested
+// `<button>`s on web).
 function FeedbackPreviewRow({ item, onPress }: { item: AdminFeedbackItem; onPress: () => void }) {
   const sender = item.user.displayName?.trim() || item.user.email || "Someone";
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.previewRow, pressed ? styles.pressed : null]}
-      testID="admin-today-feedback-row"
-    >
+    <View style={styles.previewRow} testID="admin-today-feedback-row">
       <View style={styles.previewHead}>
-        <Text variant="label" numberOfLines={1} style={styles.flex}>
+        <ProfileName
+          userId={item.user.id}
+          variant="label"
+          tone="link"
+          testID="admin-today-feedback-sender"
+        >
           {sender}
-        </Text>
+        </ProfileName>
+        <View style={styles.flex} />
         <Text variant="caption" tone="muted">
           {formatRelative(item.createdAt)}
         </Text>
       </View>
-      {/* Written by an app user: rendered as text only. */}
-      <Text tone="secondary" numberOfLines={3}>
-        {item.body}
-      </Text>
-    </Pressable>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityHint="Opens Feedback"
+        style={({ pressed }) => (pressed ? styles.pressed : null)}
+        testID="admin-today-feedback-open"
+      >
+        {/* Written by an app user: rendered as text only. */}
+        <Text tone="secondary" numberOfLines={3}>
+          {item.body}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 

@@ -44,18 +44,26 @@ describe("alsoPlayLine", () => {
   });
 
   it("names one or two, then counts the rest", () => {
-    expect(alsoPlayLine([person("a", "Sam")], new Set())).toBe("Also play: Sam");
-    expect(alsoPlayLine([person("a", "Sam"), person("b", "Riley")], new Set())).toBe(
+    expect(alsoPlayLine([person("a", "Sam")], new Set())?.text).toBe("Also play: Sam");
+    expect(alsoPlayLine([person("a", "Sam"), person("b", "Riley")], new Set())?.text).toBe(
       "Also play: Sam, Riley",
     );
     const five = ["Sam", "Riley", "Quinn", "Casey", "Alex"].map((n, i) => person(`${i}`, n));
-    expect(alsoPlayLine(five, new Set())).toBe("Also play: Sam, Riley +3");
+    const line = alsoPlayLine(five, new Set());
+    expect(line?.text).toBe("Also play: Sam, Riley +3");
+    expect(line?.people).toEqual([
+      { userId: "0", name: "Sam" },
+      { userId: "1", name: "Riley" },
+    ]);
+    expect(line?.more).toBe(3);
   });
 
   it("leaves out people on the board and names the nameless", () => {
-    expect(alsoPlayLine([person("a", "Sam"), person("b", " ")], new Set(["a"]))).toBe(
-      "Also play: Someone",
-    );
+    expect(alsoPlayLine([person("a", "Sam"), person("b", " ")], new Set(["a"]))).toEqual({
+      people: [{ userId: "b", name: "Someone" }],
+      more: 0,
+      text: "Also play: Someone",
+    });
   });
 });
 

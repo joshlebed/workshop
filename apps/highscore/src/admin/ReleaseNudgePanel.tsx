@@ -12,6 +12,7 @@ import { CLIENT_RELEASE_VERSION_PATTERN } from "@workshop/shared/constants";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { fetchAdminClientRelease, saveAdminClientRelease } from "../api/release";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { compareReleaseVersions } from "../lib/appRelease";
 import { Button, bodyType, Text, tokens, useToast } from "../theme";
@@ -135,11 +136,25 @@ function ReleaseNudgeForm({ current }: { current: AdminClientReleaseResponse }) 
         onPress={() => save.mutate()}
         testID="release-save"
       />
-      <Text variant="caption" tone="muted" testID="release-updated">
-        {current.updatedAt
-          ? `Updated by ${current.updatedBy?.displayName ?? current.updatedBy?.id ?? "unknown"} at ${new Date(current.updatedAt).toLocaleString()}`
-          : "Never set — no nudge is showing."}
-      </Text>
+      {current.updatedAt && current.updatedBy ? (
+        <View style={styles.updatedRow} testID="release-updated">
+          <Text variant="caption" tone="muted">
+            Updated by
+          </Text>
+          <ProfileName userId={current.updatedBy.id} variant="caption" tone="link">
+            {current.updatedBy.displayName ?? current.updatedBy.id}
+          </ProfileName>
+          <Text variant="caption" tone="muted">
+            at {new Date(current.updatedAt).toLocaleString()}
+          </Text>
+        </View>
+      ) : (
+        <Text variant="caption" tone="muted" testID="release-updated">
+          {current.updatedAt
+            ? `Updated by unknown at ${new Date(current.updatedAt).toLocaleString()}`
+            : "Never set — no nudge is showing."}
+        </Text>
+      )}
     </View>
   );
 }
@@ -189,6 +204,7 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  updatedRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   panel: { gap: tokens.space.lg, width: "100%", maxWidth: 560 },
   form: { gap: tokens.space.sm },
   field: { gap: 4 },

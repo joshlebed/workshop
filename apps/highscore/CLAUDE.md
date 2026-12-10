@@ -46,6 +46,8 @@ The profile's Friends section reads `FriendProfileResponse.friends`: only accept
 
 HighScore friend lists use `games/components/FriendList` (shared request state) and `FriendRow` / `FriendAction` (presentation), including onboarding; incoming requests and the challenge picker reuse the row with their own actions. Names open profiles, Add sends a request and becomes Requested, and an incoming request offers Accept. Keep removal on individual profiles, not beside every friend; rows have no cards or navigation carets. Keep discovery rows stable after a send so onboarding does not disappear when its last suggestion is requested. The browser regression runs with `HIGHSCORE_E2E_URL=http://localhost:8083 pnpm exec playwright test highscore-friends` against the local backend.
 
+**Every printed name opens that person's profile**, admin pages included: a name on its own is `src/components/ProfileName.tsx` (never inside another button Pressable: nested `<button>`s on web), an inline name is a nested `Text` with `onPress` (`AlsoPlayLine`), a row is `useOpenProfile()`. The real admin gets past the profile's anti-probe 404 (`GET /v1/friends/users/:id`) and sees what a stranger sees; everyone else still needs a friend, a mutual or a `via` link.
+
 ## Universal links claim the whole domain
 
 The AASA (`functions/.well-known/apple-app-site-association.ts`) ends with a catch-all, so every
