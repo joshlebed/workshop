@@ -24,7 +24,9 @@ jobs:
   # Skip the migrate job when this push doesn't touch a migration. Migrations
   # are idempotent so re-running them is safe, but it costs ~30s per deploy and
   # widens the window for a transient SSM/Postgres failure to fail an unrelated
-  # code-only deploy. workflow_dispatch always runs migrate (safe default).
+  # code-only deploy. workflow_dispatch always runs migrate (safe default), and
+  # so does a push that edits this file: a change to the deploy path itself
+  # should run the whole of it (and catch up a backlog left by a broken deploy).
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -41,9 +43,19 @@ jobs:
             migrations:
               - 'apps/backend/drizzle/**'
               - 'apps/backend/src/db/**'
+              - '.github/workflows/deploy-backend.yml'
 
+  # Where to deploy. These used to be read from HCP Terraform state
+  # (`terraform init` + `terraform output`), which made every backend deploy
+  # depend on app.terraform.io being reachable: from 2026-12-09 23:17Z it
+  # wasn't, and five deploys in a row failed at `terraform init`. The values are
+  # fixed names derived from `local.prefix` ("workshop-prod") in infra/, so they
+  # live here as constants. If you rename one in infra/ (lambda.tf
+  # `function_name`, ssm.tf `db/url`, or a recreated API Gateway), change it
+  # here in the same PR; a wrong Lambda name fails the upload and a wrong API
+  # URL fails the /health smoke test, so drift is loud, not silent.
   terraform:
-    name: Read Terraform outputs
+    name: Resolve deploy targets
     runs-on: ubuntu-latest
     outputs:
       lambda_name: ${{ steps.out.outputs.lambda_name }}
@@ -51,30 +63,14 @@ jobs:
       log_group: ${{ steps.out.outputs.log_group }}
       api_url: ${{ steps.out.outputs.api_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.17.1
-          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
-
-      # `terraform apply` runs in .github/workflows/terraform.yml under a
-      # separate, privileged OIDC role. This workflow's role is narrow
-      # (Lambda code + SSM read) — we init here only to read HCP state for
-      # the outputs below.
-      - name: terraform init
-        working-directory: infra
-        run: terraform init
-
-      - name: Capture outputs
+      - name: Deploy targets
         id: out
-        working-directory: infra
         run: |
           {
-            echo "lambda_name=$(terraform output -raw lambda_function_name)"
-            echo "db_url_param=$(terraform output -raw db_url_ssm_param)"
-            echo "log_group=$(terraform output -raw cloudwatch_log_group)"
-            echo "api_url=$(terraform output -raw api_url)"
+            echo "lambda_name=workshop-prod-api"
+            echo "db_url_param=/workshop-prod/db/url"
+            echo "log_group=/aws/lambda/workshop-prod-api"
+            echo "api_url=https://flaqpucm3f.execute-api.us-east-1.amazonaws.com"
           } >> "$GITHUB_OUTPUT"
 
   migrate:
