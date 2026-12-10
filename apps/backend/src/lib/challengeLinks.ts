@@ -33,9 +33,8 @@ import type { DbClient } from "./sql.js";
 const DAY_MS = 86_400_000;
 
 /**
- * Old links (`/g/:token` play links, `/friends/accept/:token` invites) stop
- * forming friendships at once when pokes v2 goes public: from then on Add
- * sends an ordinary request. One function so tests can cover both states.
+ * The public switch makes play links request-only and applies the bounded
+ * instant-join rule to friend invites. Kept for flag-off client compatibility.
  */
 export function oldLinksSendRequests(): boolean {
   return POKES_V2_PUBLIC;

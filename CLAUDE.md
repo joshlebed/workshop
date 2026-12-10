@@ -476,7 +476,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   spec.** The gate, `usePokesV2()` / `pokesV2Enabled()` and the old screens and rules they guarded
   are still in the tree and now unreachable: wherever this file or the per-app guides say "v2
   viewers", "admins until the switch" or "until `POKES_V2_PUBLIC` flips", read "everyone". Old
-  invite and play links send a friend request. Removing the gate and the dead halves is a
+  play links send a friend request; friend invites use the challenge-link limits below. Removing the gate and the dead halves is a
   follow-up; setting the constant back to `false` is the off switch until then (admins keep v2).
   Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
   detail now renders a game outside My Games (its header then shows only Add) and a
@@ -489,7 +489,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   badge, inbox with `GamesResponse.inboxUnread`, calendar; no copy button, no friends icon),
   `/inbox` is `src/games/screens/Inbox.tsx`, `/profile` is `src/screens/YouPage.tsx` (requests
   with Accept/Decline at the top, the friend count as the way into `/friends`) and `/friends`
-  drops the invite card and the requests section. Everyone else gets `HomeAccountButtons` + copy,
+  offers `InviteFriends` at the top (one button that copies a friend link) and keeps requests on You. Everyone else gets `HomeAccountButtons` + copy,
   `EditProfile.tsx` and the old Friends screen; `app/profile.tsx` and `GamesHome` choose with
   `usePokesV2()`. The You page reuses `EditProfile.tsx`'s exported rows (admin, blocked users,
   delete account), so delete the old page by moving those, not copying them.
@@ -563,10 +563,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   sets `friendships.requested_by` / `source`** (`FriendshipOrigin` on `addFriendship`); directed
   requests go through `lib/friendRequests.ts`, which also sends the `friend_accepted` push to
   whoever asked. **Old links flip with `POKES_V2_PUBLIC` only** (`oldLinksSendRequests()`): a play
-  token in `POST /v1/friends/requests { via }` and `POST /v1/friends/requests/:token/accept` then
-  send a pending request instead of forming the friendship (the accept answers `status: "pending"`
+  token in `POST /v1/friends/requests { via }` then sends a pending request. Friend invites (`POST /v1/friends/requests/:token/accept`) use the same seven-day, ten-instant-join limits as challenge links (`lib/friendInvites.ts`, `friend_invite_joins`). Reset starts a new window but keeps join history; a removed instant joiner cannot bypass removal by switching between invite and challenge links. Existing invite ages use `created_at`, resets use `invite_issued_at`. Outside the limits the accept answers `status: "pending"`
   to a client that sent `?pending=1`, which `acceptFriendRequest` does from v2 on; older JS reads any
-  2xx as "friends now", so it gets a 409 whose message it shows); both tokens, and challenge tokens, still vouch `?via=` on a profile. Push
+  2xx as "friends now", so it gets a 409 whose message it shows; both tokens, and challenge tokens, still vouch `?via=` on a profile. Push
   `data.kind`s: `friend_request` (now with `url: highscore:///profile`), `friend_accepted`,
   `link_joined` (`url` = `highscore:///friends/<id>`). New accounts holding a challenge token send
   `acquisition.challengeLinkToken` → `signup_source = 'challenge_link'`. The HighScore client (`/c/:token`

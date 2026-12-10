@@ -107,10 +107,10 @@ account made within the hour, which is the landing's new-account form (Add, quie
 landing clears the other link stashes when it stashes its own (the link opened last wins);
 precedence otherwise is friend invite > challenge > play link, as in signup attribution
 (`acquisition.challengeLinkToken`). **Old links flip on `POKES_V2_PUBLIC` itself, never the
-viewer** (`oldLinkDestination`): from then on `/g/` and `/friends/accept/` resolve the sender
+viewer** (`oldLinkDestination`): from then on `/g/` resolves the sender
 and replace the route with their profile (`/friends/<id>?via=<token>`; play, challenge and
 invite tokens all vouch, `resolveVouchOwner`), whose Add sends a request; your own link does what
-the old flow does. Until then they are exactly the flow above. Its people step says "Some more
+the old flow does. `/friends/accept/` keeps a public inviter preview through sign-in. The server's `instant` preview selects Add or Send friend request: friend invites use the same seven-day, ten-instant-join limits as challenge links. A pending response explains the wait and offers the catalog; an accepted response enters the optional people/game picker. No game is attached to an invite or added automatically. Until the switch the play link uses the flow above. Its people step says "Some more
 people you might know", like the challenge flow's. Verify with synthetic accounts: the
 sim build's dev auto-sign-in is the operator's real account, and `/sign-in` crashes natively in
 the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) is passed.
@@ -257,8 +257,7 @@ challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `Game
 header on the tap and fills in when My Games / `GET /v1/games/:id` land. The header
 badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
 at the same height. The You page is `src/screens/YouPage.tsx`; its settings rows
-are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` hides
-the invite card and requests for v2 viewers.
+are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` keeps requests on You and puts `InviteFriends` at the top: one button copies the personal friend link, with a toast. No game attachments or share-option menus (operator choice). The stable link loads before the tap so Safari can copy inside the user gesture.
 
 ## Supported OTA runtimes
 

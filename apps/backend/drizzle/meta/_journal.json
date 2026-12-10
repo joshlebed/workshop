@@ -505,6 +505,13 @@
       "when": 1796705508525,
       "tag": "0071_pokes_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796912417145,
+      "tag": "0072_friend_invite_instant_joins",
+      "breakpoints": true
     }
   ]
 }

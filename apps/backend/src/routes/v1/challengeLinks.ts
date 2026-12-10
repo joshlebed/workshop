@@ -53,6 +53,7 @@ import {
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import { toIsoString } from "../../lib/dates.js";
+import { previouslyJoinedInvite } from "../../lib/friendInvites.js";
 import { sendLinkJoinedPush } from "../../lib/friendRequestPush.js";
 import {
   deletePendingBetween,
@@ -199,6 +200,7 @@ async function usedUpInstantJoin(
   link: ChallengeLinkRow,
   db: Tx | ReturnType<typeof getDb> = getDb(),
 ): Promise<boolean> {
+  if (await previouslyJoinedInvite(link.challengerId, userId, db)) return true;
   const [prior] = await db
     .select({ linkId: challengeLinkJoins.linkId })
     .from(challengeLinkJoins)

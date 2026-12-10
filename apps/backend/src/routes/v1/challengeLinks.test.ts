@@ -553,7 +553,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     expect(await edge(sharer, holder)).toEqual({ requested_by: holder, source: "play_link" });
   });
 
-  it("after the switch: both old links send an ordinary request instead", async () => {
+  it("after the switch: an expired invite and a play link send ordinary requests", async () => {
     expect(oldLinksSendRequests()).toBe(false);
     flags.public = true;
     expect(oldLinksSendRequests()).toBe(true);
@@ -561,6 +561,10 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     const inviter = await user("Ivo Inviter");
     const opener = await user("Ora Opener");
     const invite = await call("POST", "/v1/friends/invite", inviter);
+    await rows(
+      "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
+      [invite.body.token],
+    );
     // JS from before v2 sends no `pending=1` and reads any 2xx as "friends
     // now": it gets a refusal it shows as-is, and the request is still sent.
     const legacy = await call("POST", `/v1/friends/requests/${invite.body.token}/accept`, opener);
@@ -640,6 +644,152 @@ describe("challenge tokens vouch for the challenger's profile", () => {
     expect((await call("GET", `/v1/friends/users/${inviter}?via=${token}`, holder)).status).toBe(
       404,
     );
+  });
+});
+
+describe("friend invites use the challenge-link limits", () => {
+  it("adds immediately, clears pending requests, records milestones, and never adds games", async () => {
+    flags.public = true;
+    const owner = await user("Invite Owner");
+    const recipient = await user("Invite Recipient");
+    const { body: invite } = await call("POST", "/v1/friends/invite", owner);
+    expect(
+      (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
+    ).toBe(true);
+    await call("POST", "/v1/friends/requests", recipient, { userId: owner });
+    const path = `/v1/friends/requests/${invite.token}/accept?pending=1`;
+    expect((await call("POST", path, recipient)).body.status).toBe("accepted");
+    expect(await edge(owner, recipient)).toEqual({
+      requested_by: recipient,
+      source: "invite_link",
+    });
+    expect((await call("POST", path, recipient)).body.status).toBe("accepted");
+    expect(
+      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
+    ).toHaveLength(1);
+    expect(
+      await rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
+        recipient,
+        owner,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await rows("SELECT 1 FROM user_milestones WHERE user_id = $1 AND key = 'first_friend'", [
+        recipient,
+      ]),
+    ).toHaveLength(1);
+    expect(await rows("SELECT 1 FROM user_games WHERE user_id = $1", [recipient])).toHaveLength(0);
+    await deleteUserAccount(recipient);
+    expect(
+      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
+    ).toHaveLength(0);
+  });
+
+  it("admits only one of two recipients racing for the tenth use", async () => {
+    flags.public = true;
+    const owner = await user("Invite Race Owner");
+    const { body: invite } = await call("POST", "/v1/friends/invite", owner);
+    const path = `/v1/friends/requests/${invite.token}/accept?pending=1`;
+    for (let i = 0; i < 9; i++) {
+      expect((await call("POST", path, await user(`Invite Early ${i}`))).body.status).toBe(
+        "accepted",
+      );
+    }
+    const a = await user("Invite Racer A");
+    const b = await user("Invite Racer B");
+    expect((await call("GET", `/v1/friends/requests/${invite.token}`, a)).body.instant).toBe(true);
+    const results = await Promise.all([call("POST", path, a), call("POST", path, b)]);
+    expect(results.map((r) => r.body.status).sort()).toEqual(["accepted", "pending"]);
+    expect((await call("GET", `/v1/friends/requests/${invite.token}`)).body.instant).toBe(false);
+    expect(
+      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1 AND friendship_created", [
+        invite.token,
+      ]),
+    ).toHaveLength(10);
+  });
+
+  it("expires at seven days, and a reset starts a new window without changing the stable row", async () => {
+    flags.public = true;
+    const owner = await user("Invite Age Owner");
+    const recipient = await user("Invite Age Recipient");
+    const { body: invite } = await call("POST", "/v1/friends/invite", owner);
+    await rows(
+      "UPDATE friend_requests SET created_at = now() - interval '6 days 23 hours' WHERE token = $1",
+      [invite.token],
+    );
+    expect(
+      (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
+    ).toBe(true);
+    await rows(
+      "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
+      [invite.token],
+    );
+    expect(
+      (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
+    ).toBe(false);
+    expect(
+      (await call("POST", `/v1/friends/requests/${invite.token}/accept?pending=1`, recipient)).body
+        .status,
+    ).toBe("pending");
+    const reset = await call("POST", "/v1/friends/invite/reset", owner);
+    expect((await call("GET", `/v1/friends/requests/${invite.token}`)).status).toBe(404);
+    expect(
+      (await call("GET", `/v1/friends/requests/${reset.body.token}`, recipient)).body.instant,
+    ).toBe(true);
+    expect(
+      (await call("POST", `/v1/friends/requests/${reset.body.token}/accept?pending=1`, recipient))
+        .body.status,
+    ).toBe("accepted");
+    expect((await call("POST", "/v1/friends/invite", owner)).body.token).toBe(reset.body.token);
+  });
+
+  it("removed recipients cannot re-add through the same, reset, or challenge link", async () => {
+    flags.public = true;
+    const owner = await user("Invite Removal Owner");
+    const recipient = await user("Invite Removal Recipient");
+    const { body: invite } = await call("POST", "/v1/friends/invite", owner);
+    const path = `/v1/friends/requests/${invite.token}/accept?pending=1`;
+    expect((await call("POST", path, recipient)).body.status).toBe("accepted");
+    await call("DELETE", `/v1/friends/${recipient}`, owner);
+    expect(await edge(owner, recipient)).toBeNull();
+    expect(
+      (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
+    ).toBe(false);
+    expect((await call("POST", path, recipient)).body.status).toBe("pending");
+    const reset = await call("POST", "/v1/friends/invite/reset", owner);
+    expect(
+      (await call("GET", `/v1/friends/requests/${reset.body.token}`, recipient)).body.instant,
+    ).toBe(false);
+    expect(
+      (await call("POST", `/v1/friends/requests/${reset.body.token}/accept?pending=1`, recipient))
+        .body.status,
+    ).toBe("pending");
+    const challenge = await mintToken(await game("Removal Game"), owner);
+    expect((await join(challenge, recipient)).body.status).toBe("pending");
+    expect(await edge(owner, recipient)).toBeNull();
+  });
+
+  it("a challenge-link removal cannot be bypassed with an invite; self and blocks remain refused", async () => {
+    flags.public = true;
+    const owner = await user("Challenge Removal Owner");
+    const recipient = await user("Challenge Removal Recipient");
+    const challenge = await mintToken(await game("Removal Other Game"), owner);
+    await join(challenge, recipient);
+    await call("DELETE", `/v1/friends/${recipient}`, owner);
+    const { body: invite } = await call("POST", "/v1/friends/invite", owner);
+    const path = `/v1/friends/requests/${invite.token}/accept?pending=1`;
+    expect(
+      (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
+    ).toBe(false);
+    expect((await call("POST", path, recipient)).body.status).toBe("pending");
+    expect((await call("POST", path, owner)).status).toBe(400);
+    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+      recipient,
+      owner,
+    ]);
+    expect((await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).status).toBe(404);
+    expect((await call("POST", path, recipient)).status).toBe(404);
+    expect(await edge(owner, recipient)).toBeNull();
   });
 });
 
