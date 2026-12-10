@@ -30,8 +30,16 @@ import type { GameCategory } from "@workshop/shared/gameRegistry";
 import type { Game } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePullRefresh } from "../../../hooks/usePullRefresh";
@@ -84,6 +92,15 @@ export function AddGame() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<GameCategory | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+  // The chip row scrolls sideways; a chosen chip is scrolled into view so it
+  // never sits half off the edge.
+  const chipsRef = useRef<ScrollViewInstance>(null);
+  const chipX = useRef(new Map<GameCategory, number>());
+  const pickCategory = (next: GameCategory | null) => {
+    setCategory(next);
+    const x = next ? (chipX.current.get(next) ?? 0) : 0;
+    chipsRef.current?.scrollTo({ x: Math.max(0, x - homeLayout.horizontalInset), animated: true });
+  };
 
   const friendsQuery = useQuery({
     queryKey: queryKeys.friends.all,
@@ -264,6 +281,7 @@ export function AddGame() {
 
         {searched.length > 1 ? (
           <ScrollView
+            ref={chipsRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -274,7 +292,7 @@ export function AddGame() {
             <Chip
               label="All types"
               selected={activeCategory === null}
-              onPress={() => setCategory(null)}
+              onPress={() => pickCategory(null)}
               testID="add-game-type-all"
             />
             {searched.map((s) => (
@@ -282,7 +300,8 @@ export function AddGame() {
                 key={s.category}
                 label={`${s.title} ${s.data.length}`}
                 selected={activeCategory === s.category}
-                onPress={() => setCategory(activeCategory === s.category ? null : s.category)}
+                onPress={() => pickCategory(activeCategory === s.category ? null : s.category)}
+                onLayout={(e) => chipX.current.set(s.category, e.nativeEvent.layout.x)}
                 testID={`add-game-type-${s.category}`}
               />
             ))}
