@@ -49,6 +49,8 @@ export function feedbackScreenLabel(screen: string, gameTitle?: string): string 
       return "Friend profile";
     case "/profile":
       return "You page";
+    case "/admin":
+      return "Admin dashboard";
     default:
       return null;
   }

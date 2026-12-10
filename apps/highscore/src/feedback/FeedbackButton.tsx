@@ -1,6 +1,7 @@
 // The Feedback button on HighScore's main screens: a small outlined pill
 // floating bottom-left, the corner opposite the Games home's pink "+", in the
-// same place on every screen that has it (home, a game board, friends). One
+// same place on every screen that has it (home, a game board, friends, the
+// admin dashboard). One
 // tap opens the Feedback sheet with the keyboard up.
 //
 // It stays out of the way of typing: hidden while the keyboard is open, so it

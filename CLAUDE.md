@@ -415,7 +415,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **In-app feedback is a table, not an email: one rule set, in `apps/backend/src/lib/feedback.ts`.**
   HighScore's Feedback button (`apps/highscore/src/feedback/`: a floating pill bottom-left on the
-  Games home, every game board and Friends, plus the You page's "Send feedback" row) opens one
+  Games home, every game board, Friends and the admin dashboard, plus the You page's "Send feedback" row) opens one
   sheet, mounted once at the root by `FeedbackProvider`: a text box with the keyboard already up,
   and Send. `POST /v1/feedback` stores a `feedback` row (text 1–2,000 characters, `status`
   `new`, the route template in `screen`, the game and day on a board, and `client` / `platform` /
