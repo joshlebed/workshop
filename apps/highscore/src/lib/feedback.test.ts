@@ -27,7 +27,8 @@ describe("feedbackScreenLabel", () => {
     expect(feedbackScreenLabel("/games/[id]")).toBe("Game board");
     expect(feedbackScreenLabel("/friends")).toBe("Friends");
     expect(feedbackScreenLabel("/profile")).toBe("You page");
-    expect(feedbackScreenLabel("/admin")).toBeNull();
+    expect(feedbackScreenLabel("/admin")).toBe("Admin dashboard");
+    expect(feedbackScreenLabel("/inbox")).toBeNull();
   });
 });
 
