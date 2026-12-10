@@ -25,9 +25,13 @@ export interface PickedFeedbackImages {
   tooLarge: number;
 }
 
-function mimeOf(asset: ImagePicker.ImagePickerAsset): string {
-  if (asset.mimeType === "image/png" || /\.png(\?|$)/i.test(asset.uri)) return "image/png";
-  return "image/jpeg";
+/**
+ * The upload's type, read from its bytes. Not `asset.mimeType` or the file
+ * name: on iOS the picker always encodes `base64` as JPEG, while `mimeType`
+ * still names the source file (`image/png` for a screenshot).
+ */
+export function mimeOfBase64(base64: string): string {
+  return base64.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
 }
 
 /** Open the system picker for up to `limit` images. Empty when cancelled. */
@@ -49,7 +53,7 @@ export async function pickFeedbackImages(limit: number): Promise<PickedFeedbackI
       continue;
     }
     picked.images.push({
-      dataUrl: `data:${mimeOf(asset)};base64,${asset.base64}`,
+      dataUrl: `data:${mimeOfBase64(asset.base64)};base64,${asset.base64}`,
       previewUri: asset.uri,
     });
   }
