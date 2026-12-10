@@ -440,7 +440,24 @@ export interface InboxLinkJoinedItem extends InboxItemBase {
   periodKey: string;
 }
 
-export type InboxItem = InboxNudgeItem | InboxFriendAcceptedItem | InboxLinkJoinedItem;
+/**
+ * A message from the HighScore team: an answer to the viewer's feedback, or a
+ * direct message. `user` is the team (`displayName` "HighScore", no picture),
+ * never the admin's own account. Opens the thread on `/feedback`.
+ */
+export interface InboxTeamMessageItem extends InboxItemBase {
+  kind: "team_message";
+  /** The feedback the message answers; null for a direct message. */
+  feedbackId: string | null;
+  /** The message, cut to `INBOX_MESSAGE_PREVIEW_CHARS`. */
+  text: string;
+}
+
+export type InboxItem =
+  | InboxNudgeItem
+  | InboxFriendAcceptedItem
+  | InboxLinkJoinedItem
+  | InboxTeamMessageItem;
 
 /** `GET /v1/inbox`: received items from the last `INBOX_DAYS`, newest first. */
 export interface InboxResponse {

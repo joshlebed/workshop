@@ -156,3 +156,34 @@ describe("knownInboxItems", () => {
     expect(knownInboxItems(undefined)).toEqual([]);
   });
 });
+
+describe("team messages", () => {
+  const team = { id: "u-admin", displayName: "HighScore", avatarVersion: null };
+  const reply: InboxItem = {
+    id: "message:m-1",
+    at: "2026-12-09T10:00:00.000Z",
+    user: team,
+    kind: "team_message",
+    feedbackId: "fb-1",
+    text: "Fixed, thanks!",
+  };
+  const direct: InboxItem = { ...reply, id: "message:m-2", feedbackId: null, text: "Welcome" };
+
+  it("say who wrote and what, with a message icon", () => {
+    expect(inboxCopyText(reply)).toBe("HighScore replied to your feedback: Fixed, thanks!");
+    expect(inboxCopyText(direct)).toBe("HighScore: Welcome");
+    expect(inboxKindIcon("team_message")).toBe("message");
+  });
+
+  it("open their thread on the feedback page", () => {
+    expect(inboxRowTarget(reply, "2026-12-10")).toEqual({ kind: "thread", threadId: "fb-1" });
+    expect(inboxRowTarget(direct, "2026-12-10")).toEqual({ kind: "thread", threadId: "direct" });
+  });
+
+  it("are kept when well formed", () => {
+    expect(knownInboxItems([reply, direct, { ...reply, id: "bad", text: 3 }])).toEqual([
+      reply,
+      direct,
+    ]);
+  });
+});

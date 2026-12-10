@@ -135,6 +135,12 @@ export const CHALLENGE_LINK_INSTANT_USES = 10;
 /** How far back the inbox shows received pokes, challenges and friend news. */
 export const INBOX_DAYS = 7;
 
+/** Longest message text an inbox row carries (a team message; the thread has it whole). */
+export const INBOX_MESSAGE_PREVIEW_CHARS = 140;
+
+/** The name team messages go out under (inbox rows, pushes, threads). */
+export const TEAM_DISPLAY_NAME = "HighScore";
+
 // Operator-set "update from the App Store" nudge (`client_releases`, read by
 // `GET /v1/client/release`, written ONLY by the operator through
 // `PUT /v1/admin/client-release` from the admin dashboard — see

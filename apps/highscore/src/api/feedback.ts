@@ -1,16 +1,25 @@
-// In-app feedback: the send (`POST /v1/feedback`) and the admin dashboard's
-// triage calls (`/v1/admin/feedback`, 403 for everyone but the admin).
+// In-app feedback: the send (`POST /v1/feedback`), the player's threads with
+// the team (`/v1/feedback/mine`, `/v1/feedback/replies`), and the admin
+// dashboard's triage and message calls (`/v1/admin/feedback`,
+// `/v1/admin/messages`, 403 for everyone but the admin).
 
 import { apiRequest } from "@workshop/api-client/api";
 import type {
+  AdminConversationResponse,
+  AdminConversationsResponse,
   AdminFeedbackItem,
   AdminFeedbackListResponse,
+  AdminFeedbackReplyResponse,
+  AdminMessageUsersResponse,
+  AdminSendMessageResponse,
   CreateFeedbackRequest,
   CreateFeedbackResponse,
   FeedbackBuildPreviewResponse,
   FeedbackBuildRequest,
   FeedbackSort,
   FeedbackStatus,
+  MyFeedbackResponse,
+  PlayerReplyResponse,
   StartFeedbackBuildRequest,
   StartFeedbackBuildResponse,
   UpdateFeedbackRequest,
@@ -108,5 +117,92 @@ export function uploadFeedbackImage(
     path: "/v1/feedback/images",
     token,
     body: { image },
+  });
+}
+
+// --- Threads with the team ---------------------------------------------------------
+
+/** The viewer's feedback threads; the You page's Feedback group reads it too. */
+export const myFeedbackQueryKey = ["feedback", "mine"] as const;
+
+export function fetchMyFeedback(token: string | null): Promise<MyFeedbackResponse> {
+  return apiRequest<MyFeedbackResponse>({ method: "GET", path: "/v1/feedback/mine", token });
+}
+
+/** Answer the team in a thread: a feedback id, or `DIRECT_THREAD_ID`. */
+export function sendPlayerReply(
+  token: string | null,
+  threadId: string,
+  body: string,
+): Promise<PlayerReplyResponse> {
+  return apiRequest<PlayerReplyResponse>({
+    method: "POST",
+    path: "/v1/feedback/replies",
+    token,
+    body: { threadId, body },
+  });
+}
+
+/** The admin answers a feedback row in the app: the sender's inbox, thread and devices. */
+export function replyToFeedback(
+  token: string | null,
+  id: string,
+  body: string,
+): Promise<AdminFeedbackReplyResponse> {
+  return apiRequest<AdminFeedbackReplyResponse>({
+    method: "POST",
+    path: `/v1/admin/feedback/${encodeURIComponent(id)}/replies`,
+    token,
+    body: { body },
+  });
+}
+
+/** Every admin Messages query starts with this key. */
+export const adminMessagesQueryKey = ["admin", "messages"] as const;
+
+export function fetchAdminConversations(token: string | null): Promise<AdminConversationsResponse> {
+  return apiRequest<AdminConversationsResponse>({
+    method: "GET",
+    path: "/v1/admin/messages",
+    token,
+  });
+}
+
+export function fetchAdminConversation(
+  token: string | null,
+  userId: string,
+): Promise<AdminConversationResponse> {
+  return apiRequest<AdminConversationResponse>({
+    method: "GET",
+    path: `/v1/admin/messages/${encodeURIComponent(userId)}`,
+    token,
+  });
+}
+
+export function searchAdminMessageUsers(
+  token: string | null,
+  q: string,
+): Promise<AdminMessageUsersResponse> {
+  return apiRequest<AdminMessageUsersResponse>({
+    method: "GET",
+    path: `/v1/admin/messages/users?${new URLSearchParams({ q }).toString()}`,
+    token,
+  });
+}
+
+/**
+ * Write to one player as the team. Only the dashboard's Messages section calls
+ * this, when the operator presses Send: it pushes to the player's devices.
+ */
+export function sendAdminMessage(
+  token: string | null,
+  userId: string,
+  body: string,
+): Promise<AdminSendMessageResponse> {
+  return apiRequest<AdminSendMessageResponse>({
+    method: "POST",
+    path: "/v1/admin/messages",
+    token,
+    body: { userId, body },
   });
 }

@@ -10,6 +10,7 @@ import {
   buildNudgeNotification,
   buildOwnershipTransferredNotification,
   buildParserTaughtNotification,
+  buildPlayerReplyNotification,
   buildPushPromptNotification,
   buildScoreSpecTaughtNotification,
   buildSessionsRevokedNotification,
@@ -63,6 +64,23 @@ describe("ops notification builders", () => {
       adminUrl: "u",
     });
     expect(withImages.content).toBe("💬 feedback — Josh (/ · 2 images)\n> hi\n<u>");
+  });
+
+  it("a player's answer to the team quotes their text and links the right tab", () => {
+    expect(
+      buildPlayerReplyNotification("Sam", {
+        body: "It was\nWordle @everyone",
+        onFeedback: true,
+        adminUrl: "https://highscore.live/admin?tab=feedback",
+      }),
+    ).toEqual({
+      content:
+        "↩️ reply — Sam answered on their feedback\n> It was Wordle @\u200beveryone\n<https://highscore.live/admin?tab=feedback>",
+      kind: "feedback_reply",
+    });
+    expect(
+      buildPlayerReplyNotification("Sam", { body: "hi", onFeedback: false, adminUrl: "u" }).content,
+    ).toBe("↩️ reply — Sam answered your message\n> hi\n<u>");
   });
 
   it("feedback cannot ping the channel or run past Discord's limit", () => {

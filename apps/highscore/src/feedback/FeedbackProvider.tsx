@@ -9,7 +9,7 @@
 // never loses what someone typed: reopening shows it again. It is cleared on
 // a successful send and when the signed-in account changes.
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 import { useSegments } from "expo-router";
 import {
@@ -31,7 +31,7 @@ import {
   type TextInputKeyPressEvent,
   View,
 } from "react-native";
-import { sendFeedback, uploadFeedbackImage } from "../api/feedback";
+import { myFeedbackQueryKey, sendFeedback, uploadFeedbackImage } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 import {
   canSendFeedback,
@@ -66,6 +66,7 @@ const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) |
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
   // Non-null while the sheet is open; `snapshot` keeps the content rendered
   // through the exit animation.
   const [open, setOpen] = useState<FeedbackContext | null>(null);
@@ -129,6 +130,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       sent.current = true;
       showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
       setOpen(null);
+      // The You page's Feedback group and the feedback page list it now.
+      void queryClient.invalidateQueries({ queryKey: myFeedbackQueryKey });
     },
     onError: (error) => {
       showToast({ message: feedbackSendErrorMessage(error), tone: "danger" });

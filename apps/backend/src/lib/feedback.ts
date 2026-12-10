@@ -28,6 +28,7 @@ import { feedback, games, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
 import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
+import { loadFeedbackThreads } from "./playerMessages.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
 import type { DbClient } from "./sql.js";
@@ -234,13 +235,18 @@ export async function listAdminFeedback(
   }
 
   const items = rows.slice(0, FEEDBACK_PAGE_SIZE).map((row) => toItem(row, imageUrl));
-  const builds = await loadBuildRefs(
-    db,
-    items.map((item) => item.id),
-  );
+  const ids = items.map((item) => item.id);
+  const [builds, threads] = await Promise.all([
+    loadBuildRefs(db, ids),
+    loadFeedbackThreads(db, ids),
+  ]);
   return {
     buildAvailable: (await getFeedbackBuildConfig()) !== null,
-    items: items.map((item) => ({ ...item, builds: builds.get(item.id) ?? [] })),
+    items: items.map((item) => ({
+      ...item,
+      builds: builds.get(item.id) ?? [],
+      messages: threads.get(item.id) ?? [],
+    })),
     counts,
     nextOffset: rows.length > FEEDBACK_PAGE_SIZE ? offset + FEEDBACK_PAGE_SIZE : null,
   };
@@ -263,8 +269,24 @@ export async function updateAdminFeedback(
     .where(eq(feedback.id, id))
     .returning({ id: feedback.id });
   if (updated.length === 0) return null;
+  return loadAdminFeedbackItem(db, id, imageUrl);
+}
+
+/** One row as the admin list shows it, with its builds and thread; null when gone. */
+export async function loadAdminFeedbackItem(
+  db: DbClient,
+  id: string,
+  imageUrl: ImageUrlFor,
+): Promise<AdminFeedbackItem | null> {
   const [row] = await selectItems(db).where(eq(feedback.id, id)).limit(1);
   if (!row) return null;
-  const builds = await loadBuildRefs(db, [id]);
-  return { ...toItem(row, imageUrl), builds: builds.get(id) ?? [] };
+  const [builds, threads] = await Promise.all([
+    loadBuildRefs(db, [id]),
+    loadFeedbackThreads(db, [id]),
+  ]);
+  return {
+    ...toItem(row, imageUrl),
+    builds: builds.get(id) ?? [],
+    messages: threads.get(id) ?? [],
+  };
 }

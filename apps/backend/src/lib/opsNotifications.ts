@@ -205,6 +205,22 @@ export function buildFeedbackNotification(
 }
 
 /**
+ * A player answered the team in the app: in a feedback thread, or in their
+ * direct conversation. A person is waiting on the operator, so it pings like
+ * feedback; the text is quoted, never trusted.
+ */
+export function buildPlayerReplyNotification(
+  user: string,
+  opts: { body: string; onFeedback: boolean; adminUrl: string },
+): Notification {
+  const where = opts.onFeedback ? "on their feedback" : "your message";
+  return {
+    content: `↩️ reply — ${quoteUserText(user, 80)} answered ${where}\n> ${quoteUserText(opts.body, 600)}\n<${opts.adminUrl}>`,
+    kind: "feedback_reply",
+  };
+}
+
+/**
  * The admin sent feedback to a Niteshift task ("send to build"). It starts a
  * privileged agent on user-written text, so it always pings, like impersonation.
  */
@@ -471,6 +487,23 @@ export async function notifyFeedback(
     buildFeedbackNotification(await loadUserLabel(userId), {
       ...feedback,
       adminUrl: `${getConfig().isLocal ? "http://localhost:8083" : "https://highscore.live"}/admin?tab=feedback`,
+    }),
+  );
+}
+
+export async function notifyPlayerReply(
+  userId: string,
+  reply: { body: string; feedbackId: string | null },
+): Promise<void> {
+  const origin = getConfig().isLocal ? "http://localhost:8083" : "https://highscore.live";
+  const adminUrl = reply.feedbackId
+    ? `${origin}/admin?tab=feedback`
+    : `${origin}/admin?tab=messages&user=${userId}`;
+  await safeNotify(async () =>
+    buildPlayerReplyNotification(await loadUserLabel(userId), {
+      body: reply.body,
+      onFeedback: reply.feedbackId !== null,
+      adminUrl,
     }),
   );
 }

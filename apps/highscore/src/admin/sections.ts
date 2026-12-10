@@ -15,6 +15,7 @@ export type AdminSection =
   | "health"
   | "users"
   | "impersonate"
+  | "messages"
   | "push"
   | "release";
 
@@ -59,6 +60,7 @@ export const ADMIN_GROUPS: AdminSectionGroup[] = [
   {
     label: "Send to players",
     sections: [
+      { key: "messages", label: "Messages", summary: "Write to one player; read their answers" },
       { key: "push", label: "Push", summary: "Write a notification by hand" },
       { key: "release", label: "App update", summary: "The App Store update nudge" },
     ],

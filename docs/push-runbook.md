@@ -5,6 +5,12 @@ agent, Niteshift task, automation, CI job, cron, script, migration or seed may s
 even when another task asks. Agents must never call `POST /v1/admin/push/send`, never POST to
 `exp.host` (or any Expo push endpoint) with production tokens, and never automate sends.
 
+The same rule covers the two routes that write to one player as HighScore and push it:
+`POST /v1/admin/messages` (dashboard → Messages) and `POST /v1/admin/feedback/:id/replies`
+(dashboard → Feedback, the reply box under a row). Each stores the message in the player's
+inbox and thread (`player_messages`, `apps/backend/src/lib/playerMessages.ts`) and pushes it to
+every device they registered, with `data.kind: "team_message"`.
+
 ## Who it reaches
 
 Every user with at least one row in `push_tokens` — i.e. anyone on the 1.2.0+ iOS binary who

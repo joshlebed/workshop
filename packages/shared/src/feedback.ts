@@ -53,7 +53,7 @@ export interface AdminFeedbackItem {
   id: string;
   body: string;
   status: FeedbackStatus;
-  /** Private to the admin; never shown to the sender. */
+  /** Private to the admin; never shown to the sender (unlike `messages`). */
   adminNote: string | null;
   createdAt: string;
   /** Last status or note change; equals `createdAt` until triaged. */
@@ -74,6 +74,8 @@ export interface AdminFeedbackItem {
   builds?: AdminFeedbackBuildRef[];
   /** URLs of the images attached to this row. Absent from a pre-images backend. */
   images?: string[];
+  /** The thread with the sender, oldest first. Absent from a pre-messages backend. */
+  messages?: PlayerMessage[];
 }
 
 /** `GET /v1/admin/feedback?status=&sort=&offset=` */
@@ -175,4 +177,121 @@ export interface UploadFeedbackImageResponse {
   /** Pass back in `CreateFeedbackRequest.imageKeys`. */
   key: string;
   url: string;
+}
+
+// --- Messages with the team ------------------------------------------------------
+// The admin can answer a feedback row in the app, and write to any player
+// directly. Each feedback row is its own thread; a player's direct messages
+// are one more thread (`DIRECT_THREAD_ID`). The team's messages land in the
+// player's inbox and are pushed to their devices; the player answers in the
+// thread once the team has written there. Only the admin writes as the team.
+// Rules: `apps/backend/src/lib/playerMessages.ts`.
+
+/** Longest message in a thread, either side, after trimming. */
+export const PLAYER_MESSAGE_MAX_LENGTH = 2000;
+
+/** Replies one player can send per UTC day, across every thread. */
+export const PLAYER_REPLY_DAILY_LIMIT = 30;
+
+/** The thread id of a player's direct conversation with the team. */
+export const DIRECT_THREAD_ID = "direct";
+
+/** One message in a thread. */
+export interface PlayerMessage {
+  id: string;
+  /** True when the team wrote it; false when the player did. */
+  fromAdmin: boolean;
+  body: string;
+  createdAt: string;
+}
+
+/** One of the player's threads, as `GET /v1/feedback/mine` returns it. */
+export interface MyFeedbackThread {
+  /** The feedback id, or `DIRECT_THREAD_ID` for the direct conversation. */
+  id: string;
+  /** The feedback that started the thread; null for the direct conversation. */
+  feedback: { id: string; body: string; createdAt: string; images: string[] } | null;
+  /** Oldest first. */
+  messages: PlayerMessage[];
+  /** The player may answer once the team has written in the thread. */
+  canReply: boolean;
+  /** The newest thing in the thread (ISO): the last message, else the feedback. */
+  updatedAt: string;
+}
+
+/** `GET /v1/feedback/mine`: every thread, newest activity first. */
+export interface MyFeedbackResponse {
+  threads: MyFeedbackThread[];
+}
+
+/** `POST /v1/feedback/replies` */
+export interface PlayerReplyRequest {
+  /** A feedback id, or `DIRECT_THREAD_ID`. */
+  threadId: string;
+  body: string;
+}
+
+export interface PlayerReplyResponse {
+  thread: MyFeedbackThread;
+}
+
+/** How a team message reached the player. It is in their inbox either way. */
+export interface TeamMessageDelivery {
+  /** Devices the player has registered for push. */
+  devices: number;
+  /** Expo took the push for at least one of them. */
+  pushed: boolean;
+}
+
+/** `POST /v1/admin/feedback/:id/replies` */
+export interface AdminFeedbackReplyRequest {
+  body: string;
+}
+
+export interface AdminFeedbackReplyResponse {
+  item: AdminFeedbackItem;
+  delivery: TeamMessageDelivery;
+}
+
+/** A player as the admin's Messages section shows them. */
+export interface AdminMessageUser {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+  /** Devices registered for push. */
+  devices: number;
+}
+
+/** `GET /v1/admin/messages/users?q=` */
+export interface AdminMessageUsersResponse {
+  users: AdminMessageUser[];
+}
+
+/** One direct conversation in the admin's list. */
+export interface AdminConversationSummary {
+  user: AdminMessageUser;
+  lastMessage: PlayerMessage;
+}
+
+/** `GET /v1/admin/messages`: direct conversations, newest activity first. */
+export interface AdminConversationsResponse {
+  conversations: AdminConversationSummary[];
+}
+
+/** `GET /v1/admin/messages/:userId` */
+export interface AdminConversationResponse {
+  user: AdminMessageUser;
+  /** The direct conversation, oldest first. */
+  messages: PlayerMessage[];
+}
+
+/** `POST /v1/admin/messages` */
+export interface AdminSendMessageRequest {
+  userId: string;
+  body: string;
+}
+
+export interface AdminSendMessageResponse {
+  conversation: AdminConversationResponse;
+  delivery: TeamMessageDelivery;
 }

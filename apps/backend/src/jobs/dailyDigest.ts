@@ -107,6 +107,9 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       UNION ALL
       SELECT user_id, created_at FROM feedback, bounds
         WHERE client = 'highscore' AND created_at >= week_start_at AND created_at < end_at
+      UNION ALL
+      SELECT user_id, created_at FROM player_messages, bounds
+        WHERE NOT from_admin AND created_at >= week_start_at AND created_at < end_at
     ),
     active AS (
       SELECT

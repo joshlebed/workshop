@@ -37,6 +37,7 @@ import {
 import {
   adminFeedbackQuerySchema,
   listAdminFeedback,
+  loadAdminFeedbackItem,
   updateAdminFeedback,
   updateFeedbackSchema,
 } from "../../lib/feedback.js";
@@ -49,6 +50,16 @@ import {
 import { imageUrlMaker } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
 import { notifyFeedbackBuild } from "../../lib/opsNotifications.js";
+import {
+  adminFeedbackReplySchema,
+  adminMessageUsersQuerySchema,
+  adminSendMessageSchema,
+  feedbackSender,
+  listAdminConversations,
+  loadAdminConversation,
+  searchMessageUsers,
+  sendTeamMessage,
+} from "../../lib/playerMessages.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { getRequestClientContext } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
@@ -300,6 +311,122 @@ adminRoutes.patch("/feedback/:id", async (c) => {
   c.header("Cache-Control", "no-store");
   return ok(c, updated);
 });
+
+/**
+ * Answer a feedback row in the app, as the team. Real-admin only; the text
+ * goes through the content filter like an operator push. The reply lands in
+ * the sender's inbox and thread and is pushed to their devices
+ * (lib/playerMessages.ts).
+ */
+adminRoutes.post("/feedback/:id/replies", async (c) => {
+  const { denied, adminUserId } = await realAdmin(c);
+  if (denied) return denied;
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "feedback not found");
+  const parsed = await parseJsonBody(c, adminFeedbackReplySchema);
+  if (!parsed.ok) return parsed.response;
+  if (containsObjectionableContent(parsed.data.body)) {
+    return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
+  }
+  const db = getDb();
+  const senderId = await feedbackSender(db, id);
+  if (!senderId) return err(c, "NOT_FOUND", "feedback not found");
+  const { message, delivery } = await sendTeamMessage(db, {
+    adminId: adminUserId,
+    userId: senderId,
+    feedbackId: id,
+    body: parsed.data.body,
+  });
+  logger.info("feedback reply sent", {
+    feedbackId: id,
+    messageId: message.id,
+    devices: delivery.devices,
+    pushed: delivery.pushed,
+    adminUserId,
+  });
+  const item = await loadAdminFeedbackItem(db, id, imageUrlMaker(c));
+  if (!item) return err(c, "NOT_FOUND", "feedback not found");
+  c.header("Cache-Control", "no-store");
+  return ok(c, { item, delivery }, 201);
+});
+
+/** Direct conversations with players, newest activity first. Real-admin only. */
+adminRoutes.get("/messages", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  return ok(c, { conversations: await listAdminConversations(getDb()) });
+});
+
+/** Players to write to, by name or email. Real-admin only. */
+adminRoutes.get("/messages/users", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  const parsed = adminMessageUsersQuerySchema.safeParse(c.req.query());
+  if (!parsed.success) return err(c, "VALIDATION", "invalid query", parsed.error.flatten());
+  c.header("Cache-Control", "no-store");
+  return ok(c, { users: await searchMessageUsers(getDb(), parsed.data.q) });
+});
+
+/** One player's direct conversation with the team. Real-admin only. */
+adminRoutes.get("/messages/:userId", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  const userId = c.req.param("userId");
+  if (!z.string().uuid().safeParse(userId).success) return err(c, "NOT_FOUND", "user not found");
+  const conversation = await loadAdminConversation(getDb(), userId);
+  if (!conversation) return err(c, "NOT_FOUND", "user not found");
+  c.header("Cache-Control", "no-store");
+  return ok(c, conversation);
+});
+
+/**
+ * Write to one player as the team: a row in their inbox and their direct
+ * conversation, and a push to their devices. Real-admin only, content filter
+ * like an operator push. One player per call, by hand from the dashboard's
+ * Messages section; agents, scripts and jobs never call it (it sends a push:
+ * docs/push-runbook.md).
+ */
+adminRoutes.post(
+  "/messages",
+  rateLimit({
+    family: "v1.admin.messages.send",
+    limit: 100,
+    windowSec: 3600,
+    key: (c) => c.get("impersonatorUserId") ?? c.get("userId") ?? null,
+  }),
+  async (c) => {
+    const { denied, adminUserId } = await realAdmin(c);
+    if (denied) return denied;
+    const parsed = await parseJsonBody(c, adminSendMessageSchema);
+    if (!parsed.ok) return parsed.response;
+    if (containsObjectionableContent(parsed.data.body)) {
+      return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, {
+        code: "OBJECTIONABLE_CONTENT",
+      });
+    }
+    const db = getDb();
+    if (!(await loadAdminConversation(db, parsed.data.userId))) {
+      return err(c, "NOT_FOUND", "user not found");
+    }
+    const { message, delivery } = await sendTeamMessage(db, {
+      adminId: adminUserId,
+      userId: parsed.data.userId,
+      feedbackId: null,
+      body: parsed.data.body,
+    });
+    logger.info("team message sent", {
+      userId: parsed.data.userId,
+      messageId: message.id,
+      devices: delivery.devices,
+      pushed: delivery.pushed,
+      adminUserId,
+    });
+    const conversation = await loadAdminConversation(db, parsed.data.userId);
+    c.header("Cache-Control", "no-store");
+    return ok(c, { conversation, delivery }, 201);
+  },
+);
 
 /**
  * What a "send to build" of these feedback rows would hand the Niteshift task:

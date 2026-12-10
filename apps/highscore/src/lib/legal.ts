@@ -40,7 +40,7 @@ export const SUPPORT_SECTIONS: LegalSection[] = [
     heading: "Getting a faster answer",
     body: [
       "Include the game and date you were looking at, plus the display name on your account. Screenshots help — the paste box and the leaderboard row usually show what went wrong.",
-      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the You page. It sends your text with the screen you were on, your app version and your platform. For a reply, email.",
+      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the You page. It sends your text with the screen you were on, your app version and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your You page, and you can answer there.",
     ],
   },
   {
@@ -66,7 +66,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Your inbox — a poke or challenge a friend sends you is stored and listed in your inbox for 7 days whether or not you have notifications on, and the time you last opened the inbox is stored so the inbox badge can count what is new.",
       "Challenge links — a challenge link you share shows your display name, profile picture, the game and your score for that day to anyone who has the link. For 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them. After that it sends you a friend request instead. HighScore records who joined through each link.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
-      "Feedback — what you write in the Feedback box and any images you attach (stored without their location and other metadata), with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform.",
+      "Feedback — what you write in the Feedback box and any images you attach (stored without their location and other metadata), with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform; and the messages you and the developer exchange in the app about it, or that the developer sends you directly.",
       "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs.",
       "Notification settings — only if you allow notifications: your device's push token and time zone, whether and at what hour you want the daily play reminder, and whether you want poke and challenge notifications (you can turn those off in Notifications). Signing out removes that device's token.",
     ],
@@ -98,7 +98,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: tap your picture on the home screen to open your profile, then Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
+      "You can delete your account at any time from the app: tap your picture on the home screen to open your profile, then Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback (and the messages about it) and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],
