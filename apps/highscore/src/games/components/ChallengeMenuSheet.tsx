@@ -28,11 +28,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
-import { Button, bodyType, PixelIcon, Sheet, Text, tokens } from "../../theme";
+import { Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import {
@@ -47,6 +46,7 @@ import {
 import { withPendingNudgesOnMenu } from "../lib/pendingNudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
 import { FriendRow } from "./FriendRow";
+import { SearchField } from "./SearchField";
 
 export interface ChallengeMenuTarget {
   gameId: string;
@@ -193,7 +193,14 @@ export function ChallengeMenuSheet({
         </Text>
       ) : (
         <View style={styles.listBlock}>
-          {searchShown ? <SearchField value={search} onChange={setSearch} /> : null}
+          {searchShown ? (
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Search friends"
+              testID="challenge-menu-search"
+            />
+          ) : null}
           <ScrollView
             style={[
               styles.scroll,
@@ -276,48 +283,6 @@ function useKeyboardHeight(): number {
   return keyboardHeight;
 }
 
-/**
- * A quiet inset field: a filled pill with the magnifier and a placeholder,
- * no border until focused (then the one pink focus color), and a clear
- * button once there is text.
- */
-function SearchField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={[styles.search, focused && styles.searchFocused]}>
-      <PixelIcon name="search" size={16} color={focused ? tokens.neon.pink : tokens.text.muted} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder="Search friends"
-        placeholderTextColor={tokens.text.muted}
-        accessibilityLabel="Search friends"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        returnKeyType="search"
-        clearButtonMode="never"
-        style={styles.searchInput}
-        testID="challenge-menu-search"
-      />
-      {value ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-          onPress={() => onChange("")}
-          hitSlop={8}
-          style={styles.searchClear}
-          testID="challenge-menu-search-clear"
-        >
-          <PixelIcon name="close" size={16} color={tokens.text.secondary} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
 function CandidateRow({
   candidate,
   state,
@@ -392,32 +357,6 @@ const styles = StyleSheet.create({
   centerText: { textAlign: "center" },
   empty: { paddingVertical: tokens.space.md, textAlign: "center" },
   listBlock: { gap: tokens.space.sm },
-  search: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
-    paddingLeft: tokens.space.md,
-    paddingRight: tokens.space.xs,
-    borderRadius: tokens.radius.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: tokens.bg.canvas,
-  },
-  searchFocused: { borderColor: tokens.neon.pink },
-  searchInput: {
-    ...bodyType(),
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: tokens.space.sm,
-    color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
-    fontSize: tokens.font.size.md,
-    // The pill's own border is the focus ring; the browser's would box it.
-    outlineStyle: "solid",
-    outlineWidth: 0,
-  },
-  searchClear: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   // The rows' press fill bleeds past the text column; the scroll view makes
   // room for it so nothing overflows sideways.
   scroll: { marginHorizontal: -tokens.space.sm },

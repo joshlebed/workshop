@@ -1,41 +1,60 @@
 // Add a game — a full screen (like Paste score), reached from the home
-// action bar's "Add game" and the empty state. A "Friends only" checkbox
-// (default on) over one sectioned list (`GameCatalogList`, grouped by game
-// type via `lib/catalogSections`):
+// action bar's "Add game" and the empty state. Top to bottom:
 //
-//   on  — only games your friends play, each saying how many and which
-//         friends; types ordered by the game most of your friends play.
-//         Backed by `GET /v1/games/discovery?includeOwned=1`.
-//   off — the official catalog (operator-reviewed, see
+//   - a two-way switch (`CatalogViewSwitch`):
+//       "Friends play" — only games your friends play, each saying how many
+//         and which friends; backed by `GET /v1/games/discovery?includeOwned=1`.
+//       "All games" — the official catalog (operator-reviewed, see
 //         docs/catalog-ops-runbook.md): every listed game with a
-//         platform-wide player count and no names. Same ordering.
+//         platform-wide player count and no names.
+//     The default is "Friends play", except a v2 viewer with no friends.
+//   - a search box (name or site) and, when the view has more than one game
+//     type, a row of type chips that narrow the list to one type;
+//   - one sectioned list (`GameCatalogList`, grouped by game type via
+//     `lib/catalogSections`; games you can still add first in each type).
 //
-// Both modes add in place: tap Add, the row flips to "✓ Added", keep browsing.
-// A game you already have opens its board. The footer keeps the bootstrap
+// Both views add in place: tap Add, the row's button turns into a lit check,
+// keep browsing. Tapping a row opens the game. The footer keeps the bootstrap
 // path — paste any game's URL (spec §3.3: known dailies collapse onto their
 // catalog row, unknown URLs get a link-preview title + favicon) — which adds
-// and returns home. That footer is `addByUrl/AddByUrlFooter.tsx`.
+// and returns home. That footer is `addByUrl/AddByUrlFooter.tsx`; it steps
+// aside while the search box has the keyboard on a phone, so the results keep
+// the room.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { fetchFriends } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
+import type { GameCategory } from "@workshop/shared/gameRegistry";
 import type { Game } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePullRefresh } from "../../../hooks/usePullRefresh";
 import { usePokesV2 } from "../../../lib/pokesV2";
-import { Button, EmptyState, PixelIcon, Screen, Text, tokens, useToast } from "../../../theme";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  homeLayout,
+  PixelIcon,
+  Screen,
+  Text,
+  tokens,
+  useToast,
+} from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
-import { FriendsOnlyToggle } from "../../components/FriendsOnlyToggle";
+import { CatalogViewSwitch } from "../../components/CatalogViewSwitch";
+import { SearchField } from "../../components/SearchField";
 import {
   type CatalogRow,
+  catalogNoMatch,
   catalogRows,
+  filterCatalogSections,
   friendsFeedRows,
   groupCatalogRows,
 } from "../../lib/catalogSections";
@@ -62,6 +81,9 @@ export function AddGame() {
   // Per-row add state so each row shows its own spinner / "✓ Added" pill.
   const [addingIds, setAddingIds] = useState<string[]>([]);
   const [addedIds, setAddedIds] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<GameCategory | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const friendsQuery = useQuery({
     queryKey: queryKeys.friends.all,
@@ -89,12 +111,27 @@ export function AddGame() {
   const activeQuery = onFriends ? discoveryQuery : catalogQuery;
   const pull = usePullRefresh(() => activeQuery.refetch());
 
-  const sections = useMemo(
+  const allSections = useMemo(
     () =>
-      onFriends
-        ? groupCatalogRows(friendsFeedRows(discoveryQuery.data?.games ?? []))
-        : groupCatalogRows(catalogRows(catalogQuery.data?.games ?? [])),
-    [onFriends, discoveryQuery.data, catalogQuery.data],
+      groupCatalogRows(
+        onFriends
+          ? friendsFeedRows(discoveryQuery.data?.games ?? [])
+          : catalogRows(catalogQuery.data?.games ?? []),
+        addedIds,
+      ),
+    [onFriends, discoveryQuery.data, catalogQuery.data, addedIds],
+  );
+  // Chips list the types the search leaves; a chosen type that is gone
+  // (another view, a narrower search) quietly means every type.
+  const searched = useMemo(
+    () => filterCatalogSections(allSections, { query, category: null }),
+    [allSections, query],
+  );
+  const activeCategory =
+    category && searched.some((s) => s.category === category) ? category : null;
+  const sections = useMemo(
+    () => filterCatalogSections(searched, { query: "", category: activeCategory }),
+    [searched, activeCategory],
   );
 
   const invalidateGameLists = () =>
@@ -134,6 +171,26 @@ export function AddGame() {
 
   const empty = activeQuery.isPending ? (
     <ActivityIndicator color={tokens.accent.default} />
+  ) : allSections.length > 0 ? (
+    // Games exist; the search found none of them.
+    <EmptyState
+      title={catalogNoMatch(query)}
+      description={
+        onFriends
+          ? "None of your friends play it yet. Look in every game, or add it by its link below."
+          : "Check the spelling, or add it by its link below."
+      }
+      action={
+        onFriends ? (
+          <Button
+            label="Search all games"
+            variant="secondary"
+            onPress={() => setFriendsOnly(false)}
+            testID="add-game-search-all"
+          />
+        ) : undefined
+      }
+    />
   ) : activeQuery.isError ? (
     <EmptyState
       title={onFriends ? "Couldn't load your friends' games" : "Couldn't load the catalog"}
@@ -157,7 +214,7 @@ export function AddGame() {
       title="No games yet"
       description="Your friends haven't added any games. Browse the catalog to find one."
       action={
-        <Button label="Show every game" variant="secondary" onPress={() => setFriendsOnly(false)} />
+        <Button label="Show all games" variant="secondary" onPress={() => setFriendsOnly(false)} />
       }
     />
   ) : (
@@ -193,7 +250,44 @@ export function AddGame() {
           <View style={styles.navButton} />
         </View>
 
-        <FriendsOnlyToggle value={friendsOnly} onChange={setFriendsOnly} />
+        <View style={styles.controls}>
+          <CatalogViewSwitch friendsOnly={friendsOnly} onChange={setFriendsOnly} />
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder={onFriends ? "Search your friends' games" : "Search all games"}
+            testID="add-game-search"
+            onFocusChange={setSearchFocused}
+            style={styles.search}
+          />
+        </View>
+
+        {searched.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.chipsScroll}
+            contentContainerStyle={styles.chips}
+            testID="add-game-types"
+          >
+            <Chip
+              label="All types"
+              selected={activeCategory === null}
+              onPress={() => setCategory(null)}
+              testID="add-game-type-all"
+            />
+            {searched.map((s) => (
+              <Chip
+                key={s.category}
+                label={`${s.title} ${s.data.length}`}
+                selected={activeCategory === s.category}
+                onPress={() => setCategory(activeCategory === s.category ? null : s.category)}
+                testID={`add-game-type-${s.category}`}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.body}>
           <GameCatalogList
@@ -205,13 +299,14 @@ export function AddGame() {
             openAny={pokesV2}
             refreshing={pull.refreshing}
             onRefresh={pull.onRefresh}
-            bottomInset={0}
             empty={empty}
             testIDPrefix={onFriends ? "friends-games" : "catalog-games"}
           />
         </View>
 
-        <AddByUrlFooter onAdded={onUrlAdded} />
+        {/* On a phone the keyboard is up while searching; the footer would ride
+            on it and squeeze the results, so it waits for the search to end. */}
+        {searchFocused && Platform.OS !== "web" ? null : <AddByUrlFooter onAdded={onUrlAdded} />}
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -235,5 +330,19 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
+  controls: {
+    gap: tokens.space.sm,
+    paddingHorizontal: homeLayout.horizontalInset,
+    paddingBottom: tokens.space.sm,
+  },
+  search: { backgroundColor: tokens.bg.surface },
+  // flexGrow 0: a horizontal ScrollView in a column otherwise takes a share
+  // of the screen's height on web.
+  chipsScroll: { flexGrow: 0, flexShrink: 0 },
+  chips: {
+    gap: tokens.space.sm,
+    paddingHorizontal: homeLayout.horizontalInset,
+    paddingBottom: tokens.space.xs,
+  },
   body: { flex: 1, minHeight: 0 },
 });

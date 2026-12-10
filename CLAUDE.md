@@ -238,10 +238,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   Verify: `curl -X OPTIONS -H "Origin: https://workshop-a2v.pages.dev" -H "Access-Control-Request-Method: PUT" <api>/v1/whatever -i`.
 
 - **The HighScore catalog is operator-curated code, not a DB flag.** Add a game (`/games/add`,
-  `apps/highscore/src/games/screens/games/AddGame.tsx`) has a **Friends only** checkbox
-  (default on) over one list grouped by game type: **on** (`/discovery?includeOwned=1`, says how many and which friends play each game)
-  and **off** = the catalog (`GET /v1/games/catalog`: platform-wide `playerCount`, **never a name**).
-  Types sort by their most-played game, rows by popularity (`lib/catalogSections.ts`). Game
+  `apps/highscore/src/games/screens/games/AddGame.tsx`) has a **Friends play / All games**
+  switch (default Friends play) over one list grouped by game type: **Friends play** (`/discovery?includeOwned=1`, says how many and which friends play each game)
+  and **All games** = the catalog (`GET /v1/games/catalog`: platform-wide `playerCount`, **never a name**).
+  Types sort by their most-played game, rows by popularity with games you already have last (`lib/catalogSections.ts`). Game
   types are `category` on each `GameDefinition` in `packages/shared/src/gameRegistry.ts`
   (`GAME_CATEGORIES` is the fallback order; `other` catches every unknown URL). Unlisted games
   a friend plays get their type from `UNLISTED_GAME_CATEGORIES` (same file; categorizing never lists). "Listed" means

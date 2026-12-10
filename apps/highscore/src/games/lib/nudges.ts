@@ -7,6 +7,7 @@ import type {
   GameNudgeState,
   GamesResponse,
 } from "@workshop/shared/games";
+import { searchFold } from "./searchText";
 
 /**
  * Every friend on the board gets the hand once the viewer has played; what a
@@ -292,11 +293,6 @@ export const CHALLENGE_MENU_SEARCH_MIN = 8;
 
 export function challengeMenuSearchShown(candidateCount: number): boolean {
   return candidateCount > CHALLENGE_MENU_SEARCH_MIN;
-}
-
-/** Case, accents and repeated spaces don't count ("José" is found by "jose"). */
-function searchFold(text: string): string {
-  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 /**
