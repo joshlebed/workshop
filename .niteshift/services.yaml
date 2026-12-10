@@ -22,10 +22,11 @@ services:
       - name: EXPO_NO_TELEMETRY
         value: "1"
 
-  # Workshop.dev web (:8082) against the same backend.
+  # Workshop.dev web against the same backend. :8084 in cloud sandboxes; a
+  # laptop `pnpm dev` stays on :8082.
   - name: workshop
     command: scripts/devenv/expo-web.sh workshop-app
-    port: 8082
+    port: 8084
     environment:
       - name: EXPO_PUBLIC_DEV_AUTH
         value: "1"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Service wrapper for an Expo web dev server: `expo-web.sh <pnpm-filter>`.
-# Used by the `workshop` (workshop-app, :8082) and `highscore` (highscore-app,
+# Used by the `workshop` (workshop-app, :8084) and `highscore` (highscore-app,
 # :8083) services on both Niteshift and Amp.
 #
 # Expo CLI's CorsMiddleware only whitelists `localhost` plus
@@ -12,7 +12,7 @@
 # NITESHIFT_PORT_<port>_URL (present on tasks started after the manifest was
 # committed) or the preview URL template, or on Amp from the portal's
 # PUBLIC_URL (same reason: `*.onamp.dev` origins). Clear the legacy named-port variable
-# so HighScore doesn't inherit Workshop's :8082 origin.
+# so HighScore doesn't inherit Workshop's origin.
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
