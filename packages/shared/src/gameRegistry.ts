@@ -732,9 +732,11 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "bandle.app": "music-movies",
   "bandle.app/menu": "music-movies",
   "blamenick.com/crease": "puzzles", // Crease: origami folding
+  "chainle.io": "words", // Chainle: find the word that links the clues
   "chainle.org": "words", // word association
   "cliffle.net": "trivia", // top-10 lists
   "cosmillion.com": "trivia", // rarest-answer prompts, like Krillion
+  "crowdict.com": "trivia", // Crowdict (formerly Noillirk): most common answer
   "dailysortie.com": "trivia", // Sortie!: rare-answer prompts
   "dartle.net": "trivia",
   "flagle.io": "geography",
@@ -758,16 +760,21 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "orbitdailygame.com": "geography", // rare answers, around the world
   "originle.io": "geography", // guess a person's country
   "peakle.net": "trivia",
+  "perceptle.com": "puzzles", // five quick perception tests
   "playseldom.com": "trivia", // rarest answer wins
+  "playzebra.io": "trivia", // medical Krillion: rarer answers score more
   "polygonle.com": "words", // word puzzle with a shape clue
+  "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
   "redactle.net": "words", // uncover a redacted Wikipedia article
   "redactle.net/fr": "words",
+  "semantle.com": "words", // guess the word by meaning
   "spotle.io/unshuffle": "music-movies",
   "spotle.movie": "music-movies",
   "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
   "termo.pt": "words", // Portuguese Wordle
   "thegravityreport.com/longshot": "trivia", // Long Shot: NBA trivia
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
+  "wonderhop.io/en": "trivia", // survey trivia: most common / rarest answer
   "wordgrid.clevergoat.com": "trivia", // category grid, rarity scored
   "wordle.com": "words",
 };
