@@ -1385,6 +1385,12 @@ updates through Terraform. If an apply is ever red, a Lambda env var can be set 
 set) — but a hand-set value is not marked sensitive in state, so `terraform plan` prints it in
 plaintext to the public Actions log until the next green apply. Fix the apply instead.
 
+**Backend code deploys don't touch HCP.** `deploy-backend.yml` used to `terraform init` only to
+read four outputs, so an app.terraform.io outage (Dec 9–10 2026) blocked every Lambda deploy. The
+Lambda name, DB-URL SSM param, log group and API URL are now constants in its "Resolve deploy
+targets" job; rename one in `infra/` and you must change it there too (a wrong value fails the
+upload or the `/health` smoke test). An HCP outage now blocks only infra changes.
+
 **Recovery**: `gh run view <run-id> --log` shows failure. Plan failed → fix on a new PR.
 Apply failed partway → HCP locks; next push retries, or run locally with same vars (state in
 HCP). State lock stuck → see "HCP Terraform state lock" above.
