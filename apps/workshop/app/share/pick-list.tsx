@@ -29,7 +29,7 @@ import { fetchLinkPreview } from "../../src/api/linkPreview";
 import { fetchLists } from "../../src/api/lists";
 import { useAuth } from "../../src/hooks/useAuth";
 import { addSurfaceHref } from "../../src/lib/createFromTemplate";
-import { shareSaveErrorMessage } from "../../src/lib/errorCopy";
+import { loadErrorMessage, shareSaveErrorMessage } from "../../src/lib/errorCopy";
 import { homeListOrder } from "../../src/lib/homeListOrder";
 import { noteItemAdded } from "../../src/lib/recentlyAdded";
 import {
@@ -45,6 +45,7 @@ import {
   sharePickOrder,
   stashPendingShare,
 } from "../../src/lib/sharePayload";
+import { homeRowCount } from "../../src/screens/home/homeRow";
 
 /** How long a save waits for a link's preview before saving without it. */
 const PREVIEW_WAIT_MS = 2500;
@@ -55,7 +56,6 @@ const KIND_LABEL: Partial<Record<ItemKind, string>> = {
   book: "Books",
   link: "Links",
   spotify_album: "Album shelf",
-  plain: "List",
 };
 
 /**
@@ -234,7 +234,7 @@ export default function PickList() {
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
-                description="Check your connection and try again."
+                description={loadErrorMessage(listsQuery.error)}
                 action={
                   <Button
                     label="Try again"
@@ -300,11 +300,11 @@ function PickRow({
   onPress: () => void;
 }) {
   const accent = tokens.list[list.color as ListColorKey] ?? tokens.accent.default;
-  const kind = (list.itemKind && KIND_LABEL[list.itemKind]) || "List";
-  const count =
-    list.itemCount === 0 ? "Empty" : `${list.itemCount} ${list.itemCount === 1 ? "item" : "items"}`;
-  const subtitle =
-    list.memberCount > 1 ? `${kind} · ${list.memberCount} members` : `${kind} · ${count}`;
+  // The count in the list's own words, as on home ("12 to watch", "4 albums").
+  // An empty list has no noun to name its kind, so it says the kind instead.
+  const kind = list.itemKind ? KIND_LABEL[list.itemKind] : undefined;
+  const count = list.itemCount === 0 && kind ? `${kind} · Empty` : homeRowCount(list);
+  const subtitle = list.memberCount > 1 ? `${count} · ${list.memberCount} members` : count;
   return (
     <ListRow
       title={list.name}

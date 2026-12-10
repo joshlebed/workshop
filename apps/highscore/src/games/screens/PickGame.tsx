@@ -348,7 +348,7 @@ export default function PickGame() {
                 <GameRow
                   key={mg.gameId}
                   title={mg.game.title}
-                  subtitle={shortHost(mg.game.url) ?? "Game"}
+                  subtitle={shortHost(mg.game.url)}
                   gameId={mg.gameId}
                   testID={`share-game-row-${mg.gameId}`}
                   {...rowState(target)}
@@ -482,7 +482,7 @@ function GameRow({
   testID,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: string | null;
   gameId: string;
   disabled: boolean;
   loading: boolean;
@@ -516,9 +516,11 @@ function GameRow({
         <Text variant="game" numberOfLines={1} style={styles.rowTitle}>
           {title}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
-          {subtitle}
-        </Text>
+        {subtitle ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       {loading ? (
         <ActivityIndicator color={tokens.accent.default} size="small" />

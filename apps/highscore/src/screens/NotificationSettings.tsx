@@ -52,7 +52,7 @@ export default function NotificationSettings() {
           </Text>
         </View>
         <IconButton
-          accessibilityLabel="Close notification settings"
+          accessibilityLabel="Close"
           onPress={() => goBack("/")}
           testID="notification-settings-close"
         >
@@ -178,7 +178,7 @@ function ReminderControls() {
     return (
       <Card style={styles.card}>
         <Text tone="secondary">
-          {prefsQuery.isError ? "Couldn't load your reminder settings." : "Loading…"}
+          {prefsQuery.isError ? "Couldn't load your notification settings." : "Loading…"}
         </Text>
         {prefsQuery.isError ? (
           <Button label="Try again" variant="secondary" onPress={() => void prefsQuery.refetch()} />
@@ -209,7 +209,7 @@ function ReminderControls() {
         <Card style={styles.card}>
           <ToggleRow
             label="Pokes and challenges"
-            detail="Pokes and challenges always show in your inbox."
+            detail="They always show in your inbox"
             value={prefs.pokesEnabled ?? true}
             disabled={savePokes.isPending}
             onChange={(next) => {

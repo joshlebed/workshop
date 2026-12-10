@@ -153,7 +153,7 @@ export default function GameShareLanding() {
         setRequestSent(true);
       }
     },
-    onError: (e) => setError(errorMessage(e, "Couldn't add your friend")),
+    onError: (e) => setError(errorMessage(e, "Check your connection and try again.")),
   });
 
   if (showAppPrompt) {
@@ -191,7 +191,7 @@ export default function GameShareLanding() {
         <Card style={styles.card} elevated>
           <Text variant="title">Couldn't open the link</Text>
           <Text tone="secondary" testID="game-share-no-viewer">
-            Check your connection and try again.
+            Check your connection.
           </Text>
           <Button
             label="Try again"

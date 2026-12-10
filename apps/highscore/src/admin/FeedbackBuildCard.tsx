@@ -95,7 +95,6 @@ export function FeedbackBuildCard({
       setConfirmText("");
       onClear();
       void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
-      showToast({ message: "Niteshift task started", tone: "success" });
     },
     onError: (e) =>
       showToast({ message: errorMessage(e, "Couldn't start the task."), tone: "danger" }),
@@ -236,7 +235,7 @@ export function FeedbackBuildCard({
         </View>
       ) : preview ? (
         <Text variant="caption" tone="muted">
-          Changed since the preview. Preview again.
+          Changed since the preview.
         </Text>
       ) : null}
 
@@ -247,7 +246,7 @@ export function FeedbackBuildCard({
           </Text>
         </Pressable>
         <Button
-          label={current ? "Preview again" : "Preview"}
+          label={preview ? "Preview again" : "Preview"}
           variant="secondary"
           onPress={() => previewMutation.mutate({ key, ids, comment: comment.trim() })}
           disabled={!hasComment || previewMutation.isPending}

@@ -136,9 +136,9 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     completedVerb: "tried",
     features: BASIC_FEATURES,
     syncSources: [],
-    add: { mode: "quick", bulk: true, title: "Add items" },
+    add: { mode: "quick", bulk: true, title: "Add links" },
     empty: {
-      title: "Nothing saved yet",
+      title: "No links yet",
       action: "Add a link",
     },
     cover: true,
@@ -189,7 +189,7 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     syncSources: [],
     add: { mode: "search", bulk: true, title: "Add books" },
     empty: {
-      title: "Nothing on the shelf yet",
+      title: "No books yet",
       action: "Add a book",
     },
     cover: true,

@@ -25,7 +25,7 @@ export class AccountDeletionBlockedError extends Error {
     super(
       reason === "impersonating"
         ? "Stop impersonating before deleting an account."
-        : "You need to be signed in to delete your account.",
+        : "Sign in to delete your account.",
     );
     this.name = "AccountDeletionBlockedError";
   }
@@ -115,7 +115,7 @@ export async function runAccountDeletion(
 export function accountDeletionErrorMessage(error: unknown): string {
   if (error instanceof AccountDeletionBlockedError) return error.message;
   if (error instanceof ApiError) {
-    return errorMessage(error, "Could not delete your account. Please try again.");
+    return errorMessage(error, "Couldn't delete your account. Try again.");
   }
-  return "Could not delete your account. Check your connection and try again.";
+  return "Couldn't delete your account. Check your connection and try again.";
 }

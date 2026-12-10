@@ -183,7 +183,9 @@ export function buildOgDescription(preview: InvitePreview): string {
   const typeLabel = buildSummaryLabel({ itemKind: preview.itemKind, modules: preview.modules });
   const owner = preview.ownerName ? ` by ${preview.ownerName}` : "";
   const items = preview.itemCount === 1 ? "1 item" : `${preview.itemCount} items`;
-  return `${typeLabel}${owner} · ${items}. Join on Workshop.dev.`;
+  // A view-only link has nothing to join.
+  const action = preview.shareVisibility === "view" ? "View" : "Join";
+  return `${typeLabel}${owner} · ${items}. ${action} on Workshop.dev.`;
 }
 
 /**
@@ -286,7 +288,7 @@ export function buildDefaultMetaTags(opts: { origin: string }): string {
  */
 export function buildLockedListMetaTags(opts: { url: string; origin: string }): string {
   return buildMetaTagsRaw({
-    title: `${LOCKED_LIST_OG_TITLE} — ${LOCKED_LIST_OG_SUBTITLE}`,
+    title: `${LOCKED_LIST_OG_SUBTITLE} · ${LOCKED_LIST_OG_TITLE}`,
     description: LOCKED_LIST_OG_DESCRIPTION,
     url: opts.url,
     image: `${opts.origin}/og/locked-list.png`,

@@ -67,7 +67,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         }
       : {
           meta: buildLockedListMetaTags({ url: request.url, origin }),
-          title: `Workshop.dev — ${LOCKED_LIST_OG_SUBTITLE}`,
+          title: `${LOCKED_LIST_OG_SUBTITLE} · Workshop.dev`,
         };
 
   // Strip the default OG tags inherited from index.html so the recipient's

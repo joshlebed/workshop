@@ -4,7 +4,6 @@
 
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { AdminGraphNode, AdminGraphResponse } from "@workshop/shared";
-import { formatRelative } from "@workshop/ui";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -13,6 +12,7 @@ import { Avatar, Button, bodyType, Card, Text, tokens } from "../../theme";
 import {
   ACTIVITY_BAND_LABEL,
   activityBand,
+  countLabel,
   displayName,
   formatDate,
   friendsOf,
@@ -114,7 +114,7 @@ export function UserDetailPanel({
               {nameLabel}
             </ProfileName>
             <Text variant="caption" tone="muted" numberOfLines={1}>
-              {node.email ?? "no email"}
+              {node.email ?? "No email"}
             </Text>
             <Text variant="caption" tone="secondary">
               Joined {formatDate(node.createdAt)} · {ACTIVITY_BAND_LABEL[band]}
@@ -152,7 +152,7 @@ export function UserDetailPanel({
           <Stat label="First score" value={formatDate(node.firstScoreAt)} />
           <Stat label="Last score" value={formatDate(node.lastScoreAt)} />
           <Stat label="Platforms" value={node.platforms.length ? node.platforms.join(", ") : "—"} />
-          <Stat label="Share sheet" value={node.usedShareExtension ? "yes" : "no"} />
+          <Stat label="Share sheet" value={node.usedShareExtension ? "Yes" : "No"} />
           <Stat label="Requests in / out" value={`${node.pendingIn} / ${node.pendingOut}`} />
         </View>
 
@@ -183,7 +183,8 @@ export function UserDetailPanel({
               <View style={styles.friendText}>
                 <Text numberOfLines={1}>{displayName(f)}</Text>
                 <Text variant="caption" tone="muted" numberOfLines={1}>
-                  {f.friendCount} friends · {f.scoreCount} scores · friends {formatRelative(since)}
+                  {countLabel(f.friendCount, "friend")} · {countLabel(f.scoreCount, "score")} ·
+                  friends since {formatDate(since)}
                 </Text>
               </View>
             </Pressable>

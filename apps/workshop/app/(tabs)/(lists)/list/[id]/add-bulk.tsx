@@ -121,21 +121,25 @@ export default function AddBulk() {
         key: FAILURE_TOAST_KEY,
         message:
           added > 0
-            ? `Added ${added}, then something went wrong. The rest are still here.`
+            ? `Added ${added}. Couldn't add the rest. Try again.`
             : failureMessage(e, "Couldn't add those."),
         tone: "danger",
       });
     },
   });
 
-  const skippedNote = skipped.length > 0 ? `${skipped.length} already on the list` : null;
-  const countLabel =
+  // Nothing new to add says so once, without the count beside it.
+  const statusLine =
     fresh.length === 0
       ? skipped.length > 0
-        ? "Everything here is already on the list."
-        : null
-      : `${fresh.length} ${fresh.length === 1 ? "item" : "items"} to add`;
-  const statusLine = [countLabel, skippedNote].filter(Boolean).join(" · ");
+        ? "Everything here is already on the list"
+        : ""
+      : [
+          `${fresh.length} ${fresh.length === 1 ? "item" : "items"} to add`,
+          skipped.length > 0 ? `${skipped.length} already on the list` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
 
   // Web: Escape closes, ⌘Enter adds everything (5.7b).
   const isFocused = useIsFocused();
@@ -216,7 +220,7 @@ export default function AddBulk() {
               ))}
               {fresh.length > 8 ? (
                 <Text variant="caption" tone="muted" style={styles.previewMore}>
-                  + {fresh.length - 8} more
+                  and {fresh.length - 8} more
                 </Text>
               ) : null}
             </View>

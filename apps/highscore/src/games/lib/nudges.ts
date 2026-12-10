@@ -40,7 +40,7 @@ export function nudgeAllowanceLabel(
   friendCount: number,
 ): string | null {
   if (!state || friendCount === 0) return null;
-  if (state.remaining !== null && state.remaining <= 0) return "No pokes left today";
+  if (state.remaining !== null && state.remaining <= 0) return OUT_OF_POKES_MESSAGE;
   return `Poke a friend · ${state.remaining ?? "∞"} left today`;
 }
 
@@ -78,7 +78,7 @@ export function pokeBlockedMessage(
 export const POKE_SEND_FAILED_MESSAGE = "Couldn't send that";
 
 /** A poke or challenge tapped while an admin views someone else's account. */
-export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking.";
+export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking";
 
 /**
  * Why push registration did not end in `ready`, as the toast's key. Only a

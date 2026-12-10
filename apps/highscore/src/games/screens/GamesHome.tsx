@@ -230,7 +230,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       ]);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't add that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't add that game"), tone: "danger" });
     },
     onSettled: (_data, _e, game) => {
       setAddingDiscoveryIds((ids) => ids.filter((id) => id !== game.game.id));
@@ -253,7 +253,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       }
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't create an invite link."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't create an invite link"), tone: "danger" });
     },
   });
 
@@ -299,7 +299,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         tone: ok ? "success" : "danger",
       });
     } catch (e) {
-      showToast({ message: errorMessage(e, "Couldn't create a share link."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't create a share link"), tone: "danger" });
     } finally {
       setCopyingScores(false);
     }
@@ -331,7 +331,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     },
     onError: (e, _vars, ctx) => {
       if (ctx?.previous) queryClient.setQueryData(gamesKey, ctx.previous);
-      showToast({ message: errorMessage(e, "Couldn't move that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't move that game"), tone: "danger" });
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: gamesKey });

@@ -66,7 +66,7 @@ export function FriendGameSuggestions({
             {owned ? (
               <View style={styles.addedPill} testID={`${testIDPrefix}-owned-${dg.game.id}`}>
                 <Text variant="label" style={styles.addedText} numberOfLines={1}>
-                  ✓ In your games
+                  In your games
                 </Text>
               </View>
             ) : added ? (

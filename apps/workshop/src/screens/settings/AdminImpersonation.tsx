@@ -132,11 +132,9 @@ export function AdminImpersonationRow({ onSessionChanged }: { onSessionChanged: 
           {selectedTarget?.email ??
             (loadingTargets
               ? "Loading users…"
-              : targetsQuery.isError
-                ? "Couldn't load users"
-                : targets.length === 0
-                  ? "No users with email"
-                  : "Select a user")}
+              : targets.length === 0 && !targetsQuery.isError
+                ? "No users with email"
+                : "Select a user")}
         </Text>
         <Icon
           name="chevron-down"
@@ -188,7 +186,7 @@ export function AdminImpersonationRow({ onSessionChanged }: { onSessionChanged: 
       {targetsQuery.isError ? (
         <View style={accountActionStyles.retryRow}>
           <Text variant="caption" tone="muted" style={accountActionStyles.retryText}>
-            Couldn't load user emails.
+            Couldn't load users.
           </Text>
           <Button
             label="Try again"

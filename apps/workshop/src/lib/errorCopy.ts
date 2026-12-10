@@ -34,7 +34,7 @@ export function signInErrorMessage(provider: SignInProvider, error: unknown): st
       return `${name} didn't confirm it was you. Try again.`;
     }
     if (error.status === 429) return "Too many tries in a row. Wait a minute, then try again.";
-    return "Workshop couldn't finish signing you in. Try again in a moment.";
+    return "Couldn't sign you in. Try again in a moment.";
   }
   // `fetch` rejects with a TypeError when the request never got out.
   if (error instanceof TypeError) {
@@ -70,7 +70,7 @@ export function linkLoadError(error: unknown): {
   }
   return {
     title: "Couldn't open this list",
-    message: "Something went wrong on our side. Try again in a moment.",
+    message: "Something went wrong. Try again in a moment.",
     notFound: false,
   };
 }
@@ -98,7 +98,7 @@ export function shareSaveErrorMessage(listName: string, error: unknown): string 
  */
 export function loadErrorMessage(error: unknown): string {
   if (isNetworkError(error)) return "Check your connection and try again.";
-  return "Something went wrong on our side. Try again in a moment.";
+  return "Something went wrong. Try again in a moment.";
 }
 
 /** Creating a list failed. */

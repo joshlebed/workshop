@@ -72,7 +72,6 @@ export function FeedbackButton({ context, lift = 0 }: FeedbackButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Send feedback"
       onPress={() => openFeedback(context)}
       hitSlop={6}
       testID="feedback-button"

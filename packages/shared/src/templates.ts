@@ -80,7 +80,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "shared_todo",
     displayName: "To-do list",
     defaultName: "To-do",
-    description: "A shared checklist",
+    description: "Shared checklist",
     group: "simple",
     defaults: {
       itemKind: "plain",
@@ -165,7 +165,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     },
     requiresSource: {
       kind: "spotify_playlist",
-      promptCopy: "Every album on the playlist becomes a row on your shelf, and new ones follow.",
+      promptCopy: "Adds every album on the playlist, and new ones as they appear.",
     },
   },
   {
@@ -181,7 +181,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     },
     requiresSource: {
       kind: "letterboxd_list",
-      promptCopy: "Every film on the list becomes a row here, and new ones follow.",
+      promptCopy: "Adds every film on the list, and new ones as they appear.",
     },
   },
   {

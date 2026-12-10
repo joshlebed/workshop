@@ -6,7 +6,7 @@ import type { AdminGraphNode } from "@workshop/shared";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar, bodyType, PixelIcon, Text, tokens } from "../../theme";
-import { displayName } from "./model";
+import { countLabel, displayName } from "./model";
 
 interface Props {
   nodes: AdminGraphNode[];
@@ -77,7 +77,8 @@ export function UserSearch({ nodes, onPick, value, onChange, placeholder }: Prop
               <View style={styles.optionText}>
                 <Text numberOfLines={1}>{displayName(n)}</Text>
                 <Text variant="caption" tone="muted" numberOfLines={1}>
-                  {n.email ?? "—"} · {n.friendCount} friends · {n.scoreCount} scores
+                  {n.email ?? "—"} · {countLabel(n.friendCount, "friend")} ·{" "}
+                  {countLabel(n.scoreCount, "score")}
                 </Text>
               </View>
             </Pressable>

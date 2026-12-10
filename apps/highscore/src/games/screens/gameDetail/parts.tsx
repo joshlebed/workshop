@@ -21,7 +21,7 @@ export function AddGameHeaderButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Add ${title} to My Games`}
+      accessibilityLabel={`Add ${title} to your games`}
       onPress={onPress}
       disabled={pending}
       testID="game-board-add"

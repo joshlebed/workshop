@@ -73,7 +73,7 @@ describe("nudgeRowStatus", () => {
 describe("nudgeAllowanceLabel", () => {
   it("says what the hand does and what is left", () => {
     expect(nudgeAllowanceLabel(state({ remaining: 4 }), 3)).toBe("Poke a friend · 4 left today");
-    expect(nudgeAllowanceLabel(state({ remaining: 0 }), 3)).toBe("No pokes left today");
+    expect(nudgeAllowanceLabel(state({ remaining: 0 }), 3)).toBe("You're out of pokes for today");
     expect(nudgeAllowanceLabel(state({ limit: null, remaining: null }), 3)).toBe(
       "Poke a friend · ∞ left today",
     );

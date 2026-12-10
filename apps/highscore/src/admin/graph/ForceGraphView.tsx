@@ -17,6 +17,7 @@ import {
   cohortLabel,
   cohortOf,
   cohorts,
+  countLabel,
   displayName,
   formatDay,
   type GraphViewProps,
@@ -210,7 +211,7 @@ export function ForceGraphView({
               palette={palette}
             />
             <ChromeButton
-              label="Labels"
+              label="Names"
               active={showLabels}
               onPress={() => setShowLabels((v) => !v)}
               palette={palette}
@@ -254,7 +255,8 @@ export function ForceGraphView({
               />
             </View>
             <Text variant="caption" style={{ color: palette.text }}>
-              {formatDay(t)} · {nodes.length} users · {edges.length} friendships
+              {formatDay(t)} · {countLabel(nodes.length, "user")} ·{" "}
+              {countLabel(edges.length, "friendship")}
             </Text>
             <ChromeLegend items={legend} palette={palette} inline />
           </View>

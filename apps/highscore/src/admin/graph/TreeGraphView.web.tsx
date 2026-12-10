@@ -16,7 +16,14 @@ import {
   overlayGroup,
   overlayTop,
 } from "./canvasControls";
-import { displayName, edgeKey, type GraphViewProps, inferInviteTree, radiusFor } from "./model";
+import {
+  countLabel,
+  displayName,
+  edgeKey,
+  type GraphViewProps,
+  inferInviteTree,
+  radiusFor,
+} from "./model";
 
 type LayoutName = "breadthfirst" | "cose";
 
@@ -329,7 +336,7 @@ export function TreeGraphView({
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Reset view"
+            title="Fit"
             onClick={() =>
               cyRef.current?.animate({
                 fit: { eles: cyRef.current.elements(), padding: 40 },
@@ -346,12 +353,13 @@ export function TreeGraphView({
           palette={palette}
           items={[
             ...generations,
-            { color: palette.muted, label: "brought in (arrow → newcomer)", shape: "line" },
-            { color: palette.border, label: "other friendship", shape: "dashed" },
+            { color: palette.muted, label: "Brought in (arrow → newcomer)", shape: "line" },
+            { color: palette.border, label: "Other friendship", shape: "dashed" },
           ]}
         />
         <span style={{ fontSize: 12, color: palette.muted }}>
-          {tree.roots.length} seeds · {data.nodes.length - tree.roots.length} brought in
+          {countLabel(tree.roots.length, "seed")} · {data.nodes.length - tree.roots.length} brought
+          in
         </span>
       </div>
     </div>

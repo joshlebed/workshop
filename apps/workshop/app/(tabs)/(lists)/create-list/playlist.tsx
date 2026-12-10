@@ -55,7 +55,7 @@ interface SourceCopy {
 const SOURCE_COPY: Record<SourceKind, SourceCopy> = {
   spotify_playlist: {
     lead: "Paste a Spotify playlist link",
-    defaultPrompt: "Every album on the playlist becomes a row on your shelf.",
+    defaultPrompt: "Adds every album on the playlist.",
     fieldLabel: "Playlist link",
     placeholder: "https://open.spotify.com/playlist/…",
     hint: "The playlist has to be public. No Spotify sign-in needed.",
@@ -66,7 +66,7 @@ const SOURCE_COPY: Record<SourceKind, SourceCopy> = {
   },
   letterboxd_list: {
     lead: "Paste a Letterboxd list link",
-    defaultPrompt: "Every film on the list becomes a row here.",
+    defaultPrompt: "Adds every film on the list.",
     fieldLabel: "List link",
     placeholder: "https://letterboxd.com/name/list/…",
     hint: "The list has to be public. No Letterboxd sign-in needed.",
@@ -300,7 +300,7 @@ export default function CreateListPlaylist() {
             disabled={!canSubmit || mutation.isPending}
             loading={mutation.isPending}
             onPress={() => mutation.mutate()}
-            accessibilityHint={`Creates "${name}"`}
+            accessibilityHint={`Creates “${name}”`}
           />
         </View>
       </KeyboardStickyView>

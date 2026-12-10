@@ -153,7 +153,7 @@ export function ListPublicLanding({ preview, viewer, returnPath, onJoin, onBefor
           </View>
         ) : visibility === "view" ? (
           <Text tone="muted" style={styles.readOnly} testID="list-landing-read-only">
-            Read-only. Only members can change it.
+            Only members can change this list.
           </Text>
         ) : (
           <View style={styles.cta}>

@@ -35,6 +35,7 @@ import {
   cohortLabel,
   cohortOf,
   cohorts,
+  countLabel,
   displayName,
   formatDay,
   type GraphViewProps,
@@ -432,11 +433,11 @@ export function ForceGraphView({
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Toggle labels"
+            title="Show names"
             active={showLabels}
             onClick={() => setShowLabels((v) => !v)}
           >
-            Labels
+            Names
           </CanvasButton>
         </div>
         <div style={overlayGroup}>
@@ -446,7 +447,7 @@ export function ForceGraphView({
           <CanvasButton palette={palette} title="Zoom out" onClick={() => zoomBy(1 / 1.4)}>
             −
           </CanvasButton>
-          <CanvasButton palette={palette} title="Reset view" onClick={resetZoom}>
+          <CanvasButton palette={palette} title="Fit" onClick={resetZoom}>
             ⟲
           </CanvasButton>
         </div>
@@ -482,7 +483,8 @@ export function ForceGraphView({
             data-testid="admin-graph-force-scrubber"
           />
           <span style={{ fontSize: 12, color: palette.text, minWidth: 190, textAlign: "right" }}>
-            {formatDay(t)} · {nodes.length} users · {links.length} friendships
+            {formatDay(t)} · {countLabel(nodes.length, "user")} ·{" "}
+            {countLabel(links.length, "friendship")}
           </span>
         </div>
         <LegendRow items={legend} palette={palette} />

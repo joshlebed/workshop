@@ -71,7 +71,7 @@ export function FeedbackPanel() {
   const [selected, setSelected] = useState<Map<string, AdminFeedbackItem>>(new Map());
   const toggleSelected = (item: AdminFeedbackItem) => {
     if (!selected.has(item.id) && selected.size >= FEEDBACK_BUILD_MAX_ITEMS) {
-      showToast({ message: `${FEEDBACK_BUILD_MAX_ITEMS} rows max per task.` });
+      showToast({ message: `${FEEDBACK_BUILD_MAX_ITEMS} rows max per task` });
       return;
     }
     setSelected((prev) => {

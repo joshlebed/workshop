@@ -198,8 +198,8 @@ export function Dig({
         </Card>
       ) : (
         <Card>
-          <Text variant="heading">That's everything</Text>
-          <Text tone="secondary">No more albums match. {dig.kept.length} kept.</Text>
+          <Text variant="heading">No more albums match</Text>
+          <Text tone="secondary">{dig.kept.length} kept</Text>
         </Card>
       )}
       {queue.length > 1 ? (

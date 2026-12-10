@@ -101,8 +101,8 @@ function featureWarningCopy(
       };
     case MODULE_REMOVAL_WARNINGS.letterboxd:
       return {
-        title: `Keep ${n} ${n === 1 ? "suggestion" : "suggestions"} as regular films?`,
-        message: "Matching stops. Turn it on again to bring suggestions back.",
+        title: "Turn off Letterboxd match?",
+        message: `${n} ${n === 1 ? "suggestion stays" : "suggestions stay"} on the list as regular films.`,
         confirm: "Turn off",
       };
     default:

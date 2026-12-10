@@ -55,7 +55,7 @@ export default function Settings() {
   const onFeedback = () => {
     const subject = encodeURIComponent("Workshop feedback");
     const body = encodeURIComponent(
-      `\n\nFeedback context\nWorkshop v${version} · ${Platform.OS}${user?.id ? ` · ${user.id.slice(0, 8)}` : ""}`,
+      `\n\nWorkshop v${version} · ${Platform.OS}${user?.id ? ` · ${user.id.slice(0, 8)}` : ""}`,
     );
     Linking.openURL(`mailto:joshlebed@gmail.com?subject=${subject}&body=${body}`).catch(() => {});
   };

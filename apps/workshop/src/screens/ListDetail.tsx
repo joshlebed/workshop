@@ -577,7 +577,13 @@ export function ListDetail({ list, members, sources, token }: Props) {
       if (n >= 2) {
         map.set(it.id, `On ${n} watchlists · ${lb.watchlistOf.map(nameOf).join(", ")}`);
       } else if (n === 1) {
-        map.set(it.id, `Only on ${nameOf(lb.watchlistOf[0] ?? "")}'s watchlist now`);
+        const only = lb.watchlistOf[0] ?? "";
+        map.set(
+          it.id,
+          only === selfId
+            ? "Only on your watchlist now"
+            : `Only on ${nameOf(only)}'s watchlist now`,
+        );
       } else if (lb.acceptances.length > 0) {
         map.set(it.id, `Accepted by ${lb.acceptances.map((a) => nameOf(a.userId)).join(", ")}`);
       } else {
@@ -911,6 +917,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     setTimeout(() => filterInputRef.current?.focus?.(), 0);
   }, []);
   const filtering = filterActive || tagFilterActive;
+  const searchLabel = isSpotifyShelf ? "Search this shelf" : "Search this list";
   const filterSummary = filterActive
     ? `“${filter.trim()}”`
     : selectedTags.length === 1
@@ -950,8 +957,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
               value={filter}
               onChangeText={setFilter}
               onClear={() => setFilter("")}
-              placeholder={isSpotifyShelf ? "Search this shelf" : "Search this list"}
-              accessibilityLabel="Search this list"
+              placeholder={searchLabel}
+              accessibilityLabel={searchLabel}
               onSubmitEditing={() => filterInputRef.current?.blur()}
               // react-native-web's TextInput stops keydown propagation, so the
               // window-level Escape handler never sees keys typed in here.
@@ -1076,7 +1083,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
                 ) : (
                   <IconButton
                     icon="search"
-                    accessibilityLabel="Search this list"
+                    accessibilityLabel={searchLabel}
                     onPress={scrollToField}
                     testID="list-detail-bar-search"
                   />

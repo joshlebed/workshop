@@ -625,7 +625,6 @@ interface KindHeroProps {
  */
 function KindHero({ item, view, accent, onOpenUrl }: KindHeroProps) {
   const isMedia = item.kind === "movie" || item.kind === "tv" || item.kind === "book";
-  const isLink = item.kind === "link";
   const isPlain = item.kind === "plain";
 
   if (isPlain) {
@@ -678,7 +677,7 @@ function KindHero({ item, view, accent, onOpenUrl }: KindHeroProps) {
             testID="item-open-link"
           >
             <Text variant="caption" style={[styles.openLinkText, { color: accent }]}>
-              {isLink ? "Open page" : "Open"}
+              Open link
             </Text>
             <Icon name="external" size={14} color={accent} />
           </Pressable>

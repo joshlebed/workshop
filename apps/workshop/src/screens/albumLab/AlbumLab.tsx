@@ -90,10 +90,16 @@ export default function AlbumLab() {
   }, []);
   const pickMany = useCallback(
     (ids: string[]) => {
+      const fresh = ids.filter((id) => !picked.includes(id));
       setPicked((cur) => [...cur, ...ids.filter((id) => !cur.includes(id))]);
-      showToast({ message: `${ids.length} album${ids.length === 1 ? "" : "s"} added to the list` });
+      showToast({
+        message:
+          fresh.length === 0
+            ? "No new albums to add"
+            : `${fresh.length} album${fresh.length === 1 ? "" : "s"} added`,
+      });
     },
-    [showToast],
+    [picked, showToast],
   );
   const keep = useCallback((id: string) => {
     setPicked((cur) => (cur.includes(id) ? cur : [...cur, id]));
@@ -165,7 +171,7 @@ export default function AlbumLab() {
               <Text variant="caption" tone="muted" testID="album-lab-count">
                 {search.trim()
                   ? `${visible.length} of ${library.length}`
-                  : `${library.length} albums`}
+                  : `${library.length} album${library.length === 1 ? "" : "s"}`}
               </Text>
             </View>
             <TextField
@@ -181,7 +187,7 @@ export default function AlbumLab() {
             />
             {guessed > 0 ? (
               <Text variant="caption" tone="muted">
-                Genre and vibe tags are a model's judgment; {guessed} are guessed from the artist.
+                Genre and vibe tags are a model's judgment. {guessed} guessed from the artist.
               </Text>
             ) : null}
           </ScreenColumn>
@@ -279,7 +285,8 @@ export default function AlbumLab() {
                   {detail.artists.join(", ")}
                 </Text>
                 <Text variant="caption" tone="muted">
-                  {detail.year} · {detail.albumType} · {detail.trackCount} tracks
+                  {detail.year} · {detail.albumType} · {detail.trackCount} track
+                  {detail.trackCount === 1 ? "" : "s"}
                 </Text>
                 <Text variant="caption" tone="muted">
                   Saved {detail.savedAt.slice(0, 10)}
@@ -359,7 +366,9 @@ export default function AlbumLab() {
         testID="album-lab-save"
       >
         <View style={styles.sheet}>
-          <Text variant="heading">Save {picked.length} albums as a list</Text>
+          <Text variant="heading">
+            Save {picked.length} album{picked.length === 1 ? "" : "s"} as a list
+          </Text>
           <TextField
             label="List name"
             value={listName}

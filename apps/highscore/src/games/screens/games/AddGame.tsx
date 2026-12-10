@@ -136,14 +136,14 @@ export function AddGame() {
     <ActivityIndicator color={tokens.accent.default} />
   ) : activeQuery.isError ? (
     <EmptyState
-      title={onFriends ? "Couldn't load your friends' games" : "Couldn't load the catalog"}
+      title={onFriends ? "Couldn't load your friends' games" : "Couldn't load games"}
       description={errorMessage(activeQuery.error)}
       action={<Button label="Retry" variant="secondary" onPress={() => activeQuery.refetch()} />}
     />
   ) : onFriends && !friendsQuery.isPending && friends.length === 0 ? (
     <EmptyState
-      title="See what your friends play"
-      description="Their games show up here."
+      title="No friends yet"
+      description="Games your friends play show up here."
       action={
         <Button
           label="Add friends"
@@ -161,7 +161,7 @@ export function AddGame() {
       }
     />
   ) : (
-    <EmptyState title="The catalog is empty" description="Paste a game's URL below to add one." />
+    <EmptyState title="No games yet" description="Add one by link below." />
   );
 
   return (

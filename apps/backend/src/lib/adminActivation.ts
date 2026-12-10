@@ -265,7 +265,7 @@ export async function loadPushFunnel(db: Db, since: Date): Promise<AdminPushFunn
   return {
     label: "Push permission funnel",
     description:
-      "Users reaching each stage in the range, by what asked. Shown = our own sheet (after a score, pokes launch); the others ask directly. OS granted / denied = the iOS dialog's answer.",
+      "Users reaching each stage in the range, by what asked. Shown = the app's own sheet (after a score, pokes launch); the others ask directly. OS granted / denied = the iOS dialog's answer.",
     rows: out,
   };
 }

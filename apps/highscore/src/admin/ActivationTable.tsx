@@ -82,11 +82,11 @@ export function ActivationTable({ activation }: { activation: AdminActivationCoh
       explain={activation.description}
       testID="activation-cohorts"
     >
-      <CohortTable rows={activation.weeks} first="Signup week" />
+      <CohortTable rows={activation.weeks} first="Week" />
       {activation.bySource.length > 0 ? (
         <View style={styles.section} testID="activation-by-source">
           <Text variant="label">By signup source</Text>
-          <CohortTable rows={activation.bySource} first="Signup source" />
+          <CohortTable rows={activation.bySource} first="Source" />
         </View>
       ) : null}
     </ChartCard>

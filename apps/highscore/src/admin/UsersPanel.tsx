@@ -39,7 +39,7 @@ const VIEWS: { key: UsersView; label: string; hint: string }[] = [
   {
     key: "force",
     label: "Growth",
-    hint: "Color = join month or activity; size = scores. ▶ replays sign-ups and friendships.",
+    hint: "Color = join month or activity; size = scores. ▶ replays signups and friendships.",
   },
   {
     key: "clusters",
@@ -49,7 +49,7 @@ const VIEWS: { key: UsersView; label: string; hint: string }[] = [
   {
     key: "tree",
     label: "Invite tree",
-    hint: "Inferred: a user's parent is the older account in their earliest friendship. Seeds in the middle.",
+    hint: "Inferred: a user's parent is the older user in their earliest friendship. Seeds in the middle.",
   },
   {
     key: "list",

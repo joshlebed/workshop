@@ -90,7 +90,7 @@ export default function EditProfile() {
       setBusy(false);
     } catch (e) {
       // Say it where the user is looking, not only in a toast that fades.
-      setSaveError(errorMessage(e, "Could not save your profile. Try again."));
+      setSaveError(errorMessage(e, "Couldn't save your profile. Try again."));
       setBusy(false);
     }
   }

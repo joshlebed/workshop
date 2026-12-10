@@ -73,6 +73,7 @@ import {
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
   nudgeRowStatus,
+  OUT_OF_POKES_MESSAGE,
   pokeAllowanceLabelV2,
   pokeBlockedMessage,
   pokeHandLabel,
@@ -340,7 +341,7 @@ export default function GameBoard() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't remove that game"), tone: "danger" });
     },
   });
 
@@ -353,8 +354,8 @@ export default function GameBoard() {
       if (data.applied) await queryClient.invalidateQueries({ queryKey: ["games"] });
       showToast({
         message: data.applied
-          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first.`
-          : "It changes when one more player agrees.",
+          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first`
+          : "The ranking changes when one more player agrees",
         tone: "success",
       });
     },
@@ -400,7 +401,7 @@ export default function GameBoard() {
         userId,
       );
       if (status === "unreachable") throw new PokeBlocked(friendUnreachableMessage(name));
-      if (status === "spent") throw new PokeBlocked("You're out of pokes for today");
+      if (status === "spent") throw new PokeBlocked(OUT_OF_POKES_MESSAGE);
       return sendGameNudge(gameId, { userId, periodKey }, token);
     },
     onSuccess: (data, { userId, name, periodKey }) => {
@@ -599,7 +600,7 @@ export default function GameBoard() {
     const ok = await copyToClipboard(`${myScore}\n\n${HIGHSCORE_WEB_URL}`);
     showToast(
       ok
-        ? { message: "Copied your score", tone: "success" }
+        ? { message: "Score copied", tone: "success" }
         : { message: "Couldn't copy", tone: "danger" },
     );
   };
@@ -853,7 +854,7 @@ export default function GameBoard() {
               </Text>
               <View style={styles.scoresErrorAction}>
                 <Button
-                  label="Try again"
+                  label="Retry"
                   variant="secondary"
                   size="md"
                   onPress={() => boardQuery.refetch()}

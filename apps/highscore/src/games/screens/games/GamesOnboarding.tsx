@@ -65,7 +65,7 @@ export function GamesOnboarding({
             Add friends to compare scores
           </Text>
           <Text tone="secondary" style={styles.introBody}>
-            Invite someone you play with. Their games and today's scores will show up here.
+            Their games and today's scores show up here.
           </Text>
         </View>
         <View style={styles.ctaStack}>
@@ -76,7 +76,7 @@ export function GamesOnboarding({
             testID="games-empty-add-friends"
           />
           <Button
-            label="Add a game"
+            label="Add game"
             variant="ghost"
             onPress={onAddByUrl}
             testID="games-empty-add-url"
@@ -151,12 +151,7 @@ export function GamesOnboarding({
         </Text>
       )}
 
-      <Button
-        label="Add a game"
-        variant="ghost"
-        onPress={onAddByUrl}
-        testID="games-empty-add-url"
-      />
+      <Button label="Add game" variant="ghost" onPress={onAddByUrl} testID="games-empty-add-url" />
     </ScrollView>
   );
 }

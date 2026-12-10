@@ -222,7 +222,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
                   <View style={styles.acceptedTag}>
                     <Icon name="check" size={12} tone="muted" />
                     <Text variant="caption" tone="muted">
-                      in
+                      You're in
                     </Text>
                   </View>
                 ) : (

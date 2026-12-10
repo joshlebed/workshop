@@ -118,7 +118,7 @@ export default function FriendProfileScreen() {
       await invalidateFriendsAndGames();
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't send that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't send that request"), tone: "danger" });
     },
   });
 
@@ -128,7 +128,7 @@ export default function FriendProfileScreen() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.friends.all });
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't cancel that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't cancel that request"), tone: "danger" });
     },
   });
 
@@ -143,7 +143,7 @@ export default function FriendProfileScreen() {
       await invalidateFriendsAndGames();
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't accept that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't accept that request"), tone: "danger" });
     },
   });
 
@@ -156,7 +156,7 @@ export default function FriendProfileScreen() {
       goBack(routes.friends);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't decline that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't decline that request"), tone: "danger" });
     },
   });
 
@@ -169,7 +169,7 @@ export default function FriendProfileScreen() {
       goBack(routes.friends);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that friend."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't remove that friend"), tone: "danger" });
     },
   });
 
@@ -179,12 +179,12 @@ export default function FriendProfileScreen() {
     mutationFn: () => blockUser(userId, token),
     onSuccess: async () => {
       haptics.medium();
-      showToast({ message: `${name} is blocked.`, tone: "success" });
+      showToast({ message: `Blocked ${name}`, tone: "success" });
       await invalidateFriendsAndGames();
       goBack(routes.friends);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't block that user."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't block them"), tone: "danger" });
     },
   });
 
@@ -213,7 +213,7 @@ export default function FriendProfileScreen() {
       ]);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't add that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't add that game"), tone: "danger" });
     },
     onSettled: (_data, _err, game) => {
       setAddingGameIds((ids) => ids.filter((id) => id !== game.game.id));
@@ -424,11 +424,7 @@ export default function FriendProfileScreen() {
             ) : profile.games.length === 0 ? (
               <View style={styles.group}>
                 <Text style={styles.sectionLabel}>Games</Text>
-                <Text tone="secondary">
-                  {isSelf
-                    ? "You haven't added any games yet."
-                    : `${name} hasn't added any games yet.`}
-                </Text>
+                <Text tone="secondary">No games yet</Text>
               </View>
             ) : (
               <View style={styles.group} testID="friend-profile-games">
@@ -591,7 +587,6 @@ function ProfileFriends({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}${!isSelf && mutualIds.length > 0 ? `, ${mutualIds.length} in common` : ""}`}
-        accessibilityHint={expanded ? "Hide friend list" : "Show friend list"}
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
         onPress={() => setExpanded(!expanded)}

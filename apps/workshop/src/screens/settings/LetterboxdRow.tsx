@@ -84,7 +84,7 @@ export function LetterboxdRow() {
         <View style={styles.form} testID="settings-letterboxd-form">
           <TextField
             label="Letterboxd username"
-            hint="Match lists use your watchlist to suggest films."
+            hint="Match lists show films on your watchlist and another member's."
             value={username}
             onChangeText={setUsername}
             placeholder={connected ? `@${connected}` : "username"}

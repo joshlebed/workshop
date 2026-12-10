@@ -722,7 +722,7 @@ export async function buildAdminAnalytics(
       {
         key: "items",
         label: `Items added per ${per}`,
-        description: "Archived items excluded.",
+        description: "Deleted items excluded.",
         points: ws.items,
         stack: ws.itemsStack,
         stackMode: "sum",
@@ -730,7 +730,7 @@ export async function buildAdminAnalytics(
       {
         key: "lists",
         label: `Lists created per ${per}`,
-        description: "Archived lists excluded.",
+        description: "Deleted lists excluded.",
         points: ws.lists,
       },
     );

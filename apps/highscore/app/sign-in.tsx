@@ -30,7 +30,7 @@ export default function SignIn() {
       if (!result) return;
       await signInWithApple(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Apple sign-in failed");
+      setError(e instanceof Error ? e.message : "Couldn't sign in with Apple. Try again.");
     } finally {
       setBusy(null);
     }
@@ -42,7 +42,7 @@ export default function SignIn() {
       setError(null);
       await signInWithGoogle(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Google sign-in failed");
+      setError(e instanceof Error ? e.message : "Couldn't sign in with Google. Try again.");
     } finally {
       setBusy(null);
     }
@@ -54,7 +54,7 @@ export default function SignIn() {
       setError(null);
       await signInDev({ email: "joshlebed@gmail.com", displayName: "Josh" });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Sign in failed");
+      setError(e instanceof Error ? e.message : "Couldn't sign in. Try again.");
     } finally {
       setBusy(null);
     }

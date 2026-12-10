@@ -1,6 +1,6 @@
 // Map: every album as a small cover placed on two axes (mood across and
 // energy up by default). Pan by scrolling both ways; zoom with the buttons.
-// "Add what's in view" picks every album currently on screen.
+// "Add all in view" picks every album currently on screen.
 
 import { Button, Chip, layout, ScreenColumn, Text, tokens } from "@workshop/ui";
 import { memo, useMemo, useRef, useState } from "react";
@@ -141,7 +141,7 @@ export function VibeMap({ albums, matching, picked, onOpen, onPickMany }: VibeMa
           {genreCounts.map(({ key, count }) => (
             <Chip
               key={key}
-              label={`${key} ${count}`}
+              label={`${key} (${count})`}
               selected={genres.includes(key)}
               onPress={() =>
                 setGenres((cur) =>
@@ -220,7 +220,7 @@ export function VibeMap({ albums, matching, picked, onOpen, onPickMany }: VibeMa
         />
         <View style={styles.spacer} />
         <Button
-          label="Add what's in view"
+          label="Add all in view"
           variant="secondary"
           onPress={addInView}
           testID="album-map-add-view"

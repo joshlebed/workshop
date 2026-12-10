@@ -33,6 +33,10 @@ function recipientName(r: { displayName: string | null; email?: string | null; i
   return r.displayName?.trim() || r.email || r.id.slice(0, 8);
 }
 
+function platformName(platform: string) {
+  return platform === "ios" ? "iOS" : platform === "web" ? "Web" : platform;
+}
+
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -187,12 +191,7 @@ export function PushPanel() {
 
   const composeCard = (
     <Card style={[styles.panel, wide && styles.half]} testID="admin-push-compose">
-      <View style={styles.headerRow}>
-        <Text variant="label">Message</Text>
-        <Text variant="caption" tone="muted">
-          Goes to every device of each selected user.
-        </Text>
-      </View>
+      <Text variant="label">Message</Text>
       <Field label="Title" count={title.length} max={ADMIN_PUSH_TITLE_MAX}>
         <TextInput
           value={title}
@@ -210,8 +209,6 @@ export function PushPanel() {
           onChangeText={setBody}
           maxLength={ADMIN_PUSH_BODY_MAX}
           multiline
-          placeholder="What should they know?"
-          placeholderTextColor={tokens.text.secondary}
           style={[styles.input, styles.multiline]}
           testID="push-body"
         />
@@ -342,7 +339,7 @@ function RecipientRow({
           {recipientName(r)}
         </ProfileName>
         <Text variant="caption" tone="muted" numberOfLines={1}>
-          {r.platforms.join(", ")} · {plural(r.tokenCount, "device")} · seen{" "}
+          {r.platforms.map(platformName).join(", ")} · {plural(r.tokenCount, "device")} · seen{" "}
           {formatRelative(r.lastSeenAt)}
         </Text>
       </View>
@@ -431,7 +428,6 @@ const styles = StyleSheet.create({
   layoutWide: { flexDirection: "row", alignItems: "flex-start" },
   half: { flex: 1, minWidth: 0 },
   panel: { gap: tokens.space.md },
-  headerRow: { gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm, flexWrap: "wrap" },
   flex: { flex: 1 },
   list: { gap: 2 },

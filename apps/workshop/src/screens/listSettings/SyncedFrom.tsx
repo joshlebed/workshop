@@ -100,8 +100,12 @@ export function SyncedFrom({ listId, itemKind, sources, isOwner, token }: Props)
     onSuccess: async (res) => {
       setUrl("");
       await refresh();
+      const added = res.addedCount ?? 0;
       showToast({
-        message: `Connected. ${countToast(res.addedCount ?? 0, kind.noun.one, kind.noun.many)}.`,
+        message:
+          added === 0
+            ? "Connected"
+            : `Connected. ${countToast(added, kind.noun.one, kind.noun.many)}.`,
         tone: "success",
       });
     },

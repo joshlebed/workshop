@@ -85,6 +85,8 @@ function median(values: number[]): number {
   return s.length % 2 ? (s[mid] as number) : ((s[mid - 1] as number) + (s[mid] as number)) / 2;
 }
 
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
 const pct = (minute: number) =>
   `${(Math.min(DAY_MINUTES, Math.max(0, minute)) / DAY_MINUTES) * 100}%` as const;
 
@@ -128,7 +130,7 @@ export function PlayTimePanel() {
       </View>
       <Explainer
         label="How this is estimated"
-        text={`Estimated from score-post times: posts under ${query.data?.sessionGapMinutes ?? 20} min apart are one sitting, and each counts the time since the one before. A sitting's first post counts the game's own timer, or that game's median.`}
+        text={`From score-post times: posts under ${query.data?.sessionGapMinutes ?? 20} min apart are one sitting, and each counts the time since the one before. A sitting's first post counts the game's own timer, or that game's median.`}
         testID="admin-playtime-method"
       />
 
@@ -213,7 +215,8 @@ function PlayerList({
                   />
                 </View>
                 <Text variant="caption" tone="muted">
-                  {p.activeDays} days · {p.scores} scores · {formatDuration(p.totalSeconds)} total
+                  {count(p.activeDays, "day")} · {count(p.scores, "score")} ·{" "}
+                  {formatDuration(p.totalSeconds)} total
                 </Text>
               </View>
               <Text variant="label">{formatDuration(p.avgSecondsPerActiveDay)}</Text>
@@ -328,7 +331,7 @@ function PlayerDetail({
             <Text variant="heading">{formatDay(day)}</Text>
             <Text variant="caption" tone="secondary" testID="admin-playtime-day-total">
               {dayQuery.data
-                ? `${formatDuration(dayQuery.data.seconds)} estimated · ${dayQuery.data.events.length} posts · ${dayQuery.data.sessions.length} ${dayQuery.data.sessions.length === 1 ? "sitting" : "sittings"}`
+                ? `${formatDuration(dayQuery.data.seconds)} estimated · ${count(dayQuery.data.events.length, "score")} · ${count(dayQuery.data.sessions.length, "sitting")}`
                 : " "}
             </Text>
           </View>
@@ -438,7 +441,7 @@ function SessionLane({
     <View style={styles.session} testID={`admin-playtime-session-${index}`}>
       <Text variant="label">
         Sitting {index + 1}: {formatClock(session.startMinute)}–{formatClock(session.endMinute)} ·{" "}
-        {formatDuration(session.seconds)} · {session.scores} games
+        {formatDuration(session.seconds)} · {count(session.scores, "score")}
       </Text>
       <View style={styles.lane}>
         {events.map((e, i) => {
