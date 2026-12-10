@@ -443,7 +443,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   for no permission and cannot resize, so it re-encodes at low quality and refuses anything over
   the cap). Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
   30 a day) and the message then names the keys (`imageKeys`); the row keeps them in
-  `feedback.image_keys`. An upload must parse as a PNG or JPEG (the label is not trusted), be at
+  `feedback.image_keys`. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
   most 3 MB and 12,000 pixels a side, and is stored **without its metadata**: EXIF, XMP, IPTC and
   PNG text chunks are dropped, because a photo's EXIF says where it was taken (a JPEG's
   orientation alone is written back). Keys are `feedback/<writer id>/<hash>.<ext>`; a key that is

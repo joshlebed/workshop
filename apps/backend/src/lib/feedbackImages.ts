@@ -194,8 +194,11 @@ function cleanUpload(dataUrl: string): Cleaned | "too_large" {
   if (!match) return null;
   const raw = Buffer.from(match[2] ?? "", "base64");
   if (raw.length > FEEDBACK_IMAGE_MAX_BYTES) return "too_large";
-  // The label picks the parser; the parser decides whether it is that format.
-  if (match[1] === "png") {
+  // The bytes pick the parser, not the label: iOS's image picker hands back
+  // JPEG base64 for a PNG screenshot while still reporting `image/png`, and an
+  // old client labels the upload from that. The parser then decides whether
+  // the file really is that format.
+  if (raw.subarray(0, 8).equals(PNG_SIGNATURE)) {
     const body = cleanPng(raw);
     return body ? { body, ext: "png" } : null;
   }

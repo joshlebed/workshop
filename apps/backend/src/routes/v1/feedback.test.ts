@@ -276,6 +276,50 @@ describe("feedback images", () => {
     expect(Buffer.from(await served.arrayBuffer())).toEqual(stored);
   });
 
+  it("reads the format from the bytes, not the label (iOS sends JPEG labelled PNG)", async () => {
+    // expo-image-picker on iOS always encodes base64 as JPEG, while the asset's
+    // mimeType still says image/png for a screenshot.
+    const jpeg = Buffer.from([
+      0xff,
+      0xd8, // SOI
+      0xff,
+      0xc0,
+      0x00,
+      0x0b,
+      0x08,
+      0x00,
+      0x10,
+      0x00,
+      0x10,
+      0x01,
+      0x01,
+      0x11,
+      0x00, // SOF0 16x16
+      0xff,
+      0xda,
+      0x00,
+      0x08,
+      0x01,
+      0x01,
+      0x00,
+      0x00,
+      0x3f,
+      0x00,
+      0xd2,
+      0xcf,
+      0x20, // SOS + data
+      0xff,
+      0xd9, // EOI
+    ]);
+    const asPng = await upload(dataUrl(jpeg, "png"));
+    expect(asPng.status).toBe(201);
+    expect(((await asPng.json()) as { key: string }).key).toMatch(/\.jpg$/);
+
+    const asJpeg = await upload(dataUrl(png("x"), "jpeg"));
+    expect(asJpeg.status).toBe(201);
+    expect(((await asJpeg.json()) as { key: string }).key).toMatch(/\.png$/);
+  });
+
   it("refuses what is not a PNG or JPEG, what is too large, and the signed-out", async () => {
     expect((await upload(dataUrl(png("x")), null)).status).toBe(401);
     for (const bad of [
@@ -283,7 +327,6 @@ describe("feedback images", () => {
       "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
       dataUrl(Buffer.from("GIF89a not accepted"), "gif"),
       dataUrl(Buffer.from("plain text labelled as a png")),
-      dataUrl(png("x"), "jpeg"), // a PNG labelled as a JPEG
       dataUrl(png("x", 20_000, 10)), // declares an enormous picture
       42,
     ]) {
