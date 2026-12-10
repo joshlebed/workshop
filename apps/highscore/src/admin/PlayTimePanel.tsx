@@ -33,7 +33,7 @@ const SOURCE_LABEL: Record<AdminPlayEstimateSource, string> = {
   gap: "since previous post",
   timer: "game's own timer",
   typical: "typical for this game",
-  backfill: "old day pasted late — not counted",
+  backfill: "old day pasted late",
 };
 // Alternating block colours in the session lanes, so neighbours read apart.
 const BLOCK_COLORS = [tokens.neon.pink, tokens.neon.yellow, tokens.neon.chartreuse];
@@ -128,7 +128,7 @@ export function PlayTimePanel() {
       </View>
       <Explainer
         label="How this is estimated"
-        text={`Estimated from when scores were posted. Posts under ${query.data?.sessionGapMinutes ?? 20} min apart are one sitting; each post counts the time since the one before it. A sitting's first post counts the game's own timer, or the median time players spend on that game.`}
+        text={`Estimated from score-post times: posts under ${query.data?.sessionGapMinutes ?? 20} min apart are one sitting, and each counts the time since the one before. A sitting's first post counts the game's own timer, or that game's median.`}
         testID="admin-playtime-method"
       />
 
@@ -178,10 +178,10 @@ function PlayerList({
   return (
     <Card style={[styles.list, style]} testID="admin-playtime-players">
       <View style={styles.listHeader}>
-        <Text variant="overline" tone="muted" style={styles.flex}>
-          Player · by total time
+        <Text variant="caption" tone="muted" style={styles.flex}>
+          Player, by total time
         </Text>
-        <Text variant="overline" tone="muted">
+        <Text variant="caption" tone="muted">
           Avg / day
         </Text>
       </View>
@@ -267,7 +267,7 @@ function PlayerDetail({
         </ProfileName>
         <Text variant="caption" tone="secondary">
           {player.timezone}
-          {player.timezoneAssumed ? " (assumed — no push token)" : ""} · avg{" "}
+          {player.timezoneAssumed ? " (assumed)" : ""} · avg{" "}
           {formatDuration(player.avgSecondsPerActiveDay)} · median {formatDuration(med)} per active
           day · {player.activeDays} of {rangeDays} days
         </Text>
@@ -359,9 +359,6 @@ function DayView({ data }: { data: AdminPlayTimeDayResponse }) {
   }
   return (
     <View style={styles.gapTop}>
-      <Text variant="overline" tone="muted">
-        24 hours ({data.timezone})
-      </Text>
       <View style={styles.dayTrack} testID="admin-playtime-track">
         {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
           <View key={h} style={[styles.hourLine, { left: pct(h * 60) }]} />
@@ -413,7 +410,7 @@ function DayView({ data }: { data: AdminPlayTimeDayResponse }) {
 
       {data.events.some((e) => e.source === "backfill") ? (
         <View style={styles.gapTop}>
-          <Text variant="overline" tone="muted">
+          <Text variant="caption" tone="muted">
             Not counted
           </Text>
           {data.events

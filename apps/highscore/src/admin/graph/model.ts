@@ -253,19 +253,17 @@ export function signupSourceLabel(
 ): string | null {
   if (node.signupSource === undefined) return null;
   const source = node.signupSource;
-  if (source === null) return "Signup source: not recorded (joined before attribution)";
+  if (source === null) return "Signup source not recorded";
   const link = SIGNUP_LINK_LABEL[source];
   if (link) {
     if (!node.referredByUserId) return `Signed up from a ${link} that no longer resolves`;
     const referrer = nodesById.get(node.referredByUserId);
-    const who = referrer ? displayName(referrer) : "a user outside this graph";
+    const who = referrer ? displayName(referrer) : "an unknown user";
     if (source !== "play_link") return `Invited by ${who} (${link})`;
-    return referrer
-      ? `Signed up via ${who}'s play link`
-      : "Signed up via a play link (sharer not in this graph)";
+    return referrer ? `Signed up via ${who}'s play link` : "Signed up via a play link";
   }
   if (source === "web_referral") return "Signed up from a web referral";
-  if (source === "none") return "Signup source: no referral (App Store / direct)";
+  if (source === "none") return "No referral (App Store or direct)";
   return `Signup source: ${source}`;
 }
 

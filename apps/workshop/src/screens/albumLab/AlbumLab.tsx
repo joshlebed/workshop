@@ -117,17 +117,13 @@ export default function AlbumLab() {
         leading="back"
         onLeadingPress={() => goBack("/")}
         leadingTestID="album-lab-close"
-        eyebrow="Admin"
         title="Album lab"
         style={styles.header}
       />
 
       {!isAdmin ? (
         <ScreenColumn style={styles.pad}>
-          <Card>
-            <Text variant="heading">Admins only</Text>
-            <Text tone="secondary">The album lab is only available to Workshop admins.</Text>
-          </Card>
+          <Text variant="heading">Admins only</Text>
         </ScreenColumn>
       ) : query.isError ? (
         <ScreenColumn style={styles.pad}>

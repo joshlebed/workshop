@@ -83,7 +83,7 @@ export interface ListKindProfile {
     title: string;
   };
   /** The zero-rows empty state when nothing feeds the list. */
-  empty: { title: string; description: string; action: string };
+  empty: { title: string; description?: string; action: string };
   /** Rows show an artwork tile. */
   cover: boolean;
   /** Placeholder glyph for a row or item with no artwork. */
@@ -105,7 +105,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "quick", bulk: true, title: "Add items" },
     empty: {
       title: "Nothing here yet",
-      description: "Add the first thing you want to remember.",
       action: "Add an item",
     },
     cover: false,
@@ -123,7 +122,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "quick", bulk: true, title: "Add items" },
     empty: {
       title: "Nothing here yet",
-      description: "Add the first thing you want to remember.",
       action: "Add an item",
     },
     cover: false,
@@ -141,7 +139,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "quick", bulk: true, title: "Add items" },
     empty: {
       title: "Nothing saved yet",
-      description: "Add the first link you want to come back to.",
       action: "Add a link",
     },
     cover: true,
@@ -159,7 +156,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "search", bulk: true, title: "Add movies" },
     empty: {
       title: "No movies yet",
-      description: "Add the first one you want to watch.",
       action: "Add a movie",
     },
     cover: true,
@@ -177,7 +173,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "search", bulk: true, title: "Add shows" },
     empty: {
       title: "No shows yet",
-      description: "Add the first one you want to watch.",
       action: "Add a show",
     },
     cover: true,
@@ -195,7 +190,6 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "search", bulk: true, title: "Add books" },
     empty: {
       title: "Nothing on the shelf yet",
-      description: "Add the first book you want to read.",
       action: "Add a book",
     },
     cover: true,
@@ -290,14 +284,14 @@ export const SYNC_SOURCE_COPY: Readonly<Record<SyncSourceKind, SyncSourceCopy>> 
     connect: "Connect a Spotify playlist",
     configKey: "spotifyPlaylistUrl",
     placeholder: "open.spotify.com/playlist/…",
-    help: "Every album on a public playlist becomes a row here, and new ones follow.",
+    help: "Adds every album on a public playlist, and new ones as they appear.",
   },
   letterboxd_list: {
     name: "Letterboxd list",
     connect: "Connect a Letterboxd list",
     configKey: "letterboxdUrl",
     placeholder: "letterboxd.com/you/list/…",
-    help: "Every film on a public list becomes a row here, and new ones follow.",
+    help: "Adds every film on a public list, and new ones as they appear.",
   },
 };
 

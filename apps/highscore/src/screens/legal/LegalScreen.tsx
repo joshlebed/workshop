@@ -13,7 +13,6 @@ import type { LegalSection } from "../../lib/legal";
 import { Button, Card, Screen, Text, tokens } from "../../theme";
 
 interface LegalScreenProps {
-  eyebrow: string;
   title: string;
   intro: string;
   effectiveDate?: string;
@@ -25,7 +24,6 @@ interface LegalScreenProps {
 }
 
 export function LegalScreen({
-  eyebrow,
   title,
   intro,
   effectiveDate,
@@ -55,9 +53,6 @@ export function LegalScreen({
         testID={`${testID}-scroll`}
       >
         <View style={styles.titleBlock}>
-          <Text variant="caption" tone="muted" style={styles.eyebrow}>
-            {eyebrow}
-          </Text>
           <Text variant="title" accessibilityRole="header">
             {title}
           </Text>
@@ -124,7 +119,6 @@ const styles = StyleSheet.create({
     gap: tokens.space.lg,
   },
   titleBlock: { gap: tokens.space.sm },
-  eyebrow: { letterSpacing: 0.4, textTransform: "uppercase" },
   section: { gap: tokens.space.sm },
   bulletRow: { flexDirection: "row", gap: tokens.space.sm },
   bulletGlyph: { lineHeight: 22 },

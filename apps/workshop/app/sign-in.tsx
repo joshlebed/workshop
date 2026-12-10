@@ -19,7 +19,7 @@ import { type SignInContext, useSignInContext } from "../src/hooks/useSignInCont
 import { takeDeletionNotice } from "../src/lib/accountDeletion";
 import { type SignInProvider, signInErrorMessage } from "../src/lib/errorCopy";
 import { GOOGLE_SIGN_IN_CONFIGURED } from "../src/lib/googleSignIn";
-import { shareCaption } from "../src/lib/sharePayload";
+import { shareSignInPrompt } from "../src/lib/sharePayload";
 
 const DEV_AUTH_ENABLED = process.env.EXPO_PUBLIC_DEV_AUTH === "1";
 
@@ -201,7 +201,7 @@ function Intro({ context }: { context: SignInContext }) {
       </Text>
       {context?.kind === "share" ? (
         <Text variant="caption" tone="muted" testID="sign-in-share-context">
-          {`${shareCaption(context.payload)}. Sign in and pick a list for it.`}
+          {shareSignInPrompt(context.payload)}
         </Text>
       ) : null}
     </View>

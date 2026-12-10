@@ -103,8 +103,9 @@ export function loadErrorMessage(error: unknown): string {
 
 /** Creating a list failed. */
 export function createListErrorMessage(error: unknown): string {
-  if (isNetworkError(error)) return "Couldn't make the list. Check your connection and try again.";
-  return "Couldn't make the list. Try again in a moment.";
+  if (isNetworkError(error))
+    return "Couldn't create the list. Check your connection and try again.";
+  return "Couldn't create the list. Try again in a moment.";
 }
 
 /** Toasts for failed writes share this key, so a burst of failures shows one. */

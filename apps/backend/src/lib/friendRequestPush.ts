@@ -51,7 +51,7 @@ export function buildFriendRequestPushMessages(
   return toMessages(
     {
       title: "New friend request",
-      body: `${name} wants to be friends on HighScore`,
+      body: `${name} wants to be friends`,
       data: { kind: "friend_request", userId: inviter.id, url },
     },
     tokens,

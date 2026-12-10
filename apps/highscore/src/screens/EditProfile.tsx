@@ -445,9 +445,7 @@ export function BlockedUsersRow() {
         <View style={blockedStyles.panel}>
           {blocked.length === 0 ? (
             <Text variant="caption" tone="secondary">
-              {query.isError
-                ? "Couldn't load your blocked users."
-                : "Nobody blocked. Block someone from their profile and they'll show up here."}
+              {query.isError ? "Couldn't load your blocked users." : "Nobody blocked."}
             </Text>
           ) : (
             blocked.map((b) => (

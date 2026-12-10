@@ -98,9 +98,7 @@ export function ReportSheet({ target, token, onClose, onClosed }: ReportSheetPro
               {title}
             </Text>
             <Text variant="caption" tone="muted">
-              {snapshot.kind === "score"
-                ? "Tell us what's wrong with this post. Reports are reviewed by a person within 24 hours."
-                : "Tell us what's wrong with this name or photo. Reports are reviewed by a person within 24 hours."}
+              Reviewed by a person within 24 hours.
             </Text>
           </View>
           <View style={styles.reasons}>

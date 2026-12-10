@@ -21,11 +21,11 @@ const NUM_WIDTH = 100;
 function HeaderRow({ first, columns }: { first: string; columns: readonly string[] }) {
   return (
     <View style={[styles.row, styles.headerRow]}>
-      <Text variant="overline" tone="muted" style={styles.labelCell}>
+      <Text variant="caption" tone="muted" style={styles.labelCell}>
         {first}
       </Text>
       {columns.map((c) => (
-        <Text key={c} variant="overline" tone="muted" style={styles.numCell}>
+        <Text key={c} variant="caption" tone="muted" style={styles.numCell}>
           {c}
         </Text>
       ))}
@@ -85,7 +85,7 @@ export function ActivationTable({ activation }: { activation: AdminActivationCoh
       <CohortTable rows={activation.weeks} first="Signup week" />
       {activation.bySource.length > 0 ? (
         <View style={styles.section} testID="activation-by-source">
-          <Text variant="label">Same weeks, by signup source</Text>
+          <Text variant="label">By signup source</Text>
           <CohortTable rows={activation.bySource} first="Signup source" />
         </View>
       ) : null}

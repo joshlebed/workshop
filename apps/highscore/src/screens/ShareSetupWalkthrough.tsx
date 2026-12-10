@@ -165,9 +165,6 @@ export default function ShareSetupWalkthrough() {
     <Screen style={styles.root} testID="share-setup">
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text variant="caption" tone="muted" style={styles.eyebrow}>
-            Setup
-          </Text>
           <Text variant="heading" numberOfLines={1} accessibilityRole="header">
             Add HighScore to Share
           </Text>
@@ -208,9 +205,6 @@ export default function ShareSetupWalkthrough() {
               <Text style={styles.stepGlyph}>📲</Text>
             )}
             <View style={styles.stepText} testID={`share-setup-step-${stepIndex}`}>
-              <Text variant="caption" tone="muted" style={styles.eyebrow}>
-                {stepIndex + 1} of {steps.length}
-              </Text>
               {/* Back from the practice page: the question replaces the instructions. */}
               <Text variant="title" style={styles.stepTitle}>
                 {confirming ? "Is HighScore at the front of the row?" : step?.title}
@@ -317,7 +311,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.md,
   },
   headerText: { flex: 1, minWidth: 0 },
-  eyebrow: { textTransform: "uppercase", letterSpacing: 1 },
   body: {
     flexGrow: 1,
     justifyContent: "center",

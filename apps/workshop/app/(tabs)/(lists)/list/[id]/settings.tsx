@@ -607,7 +607,7 @@ export default function ListSettings() {
                       />
                     }
                     title={`${m.displayName ?? "No name"}${isSelf ? " (you)" : ""}`}
-                    subtitle={m.role === "owner" ? "Owner" : "Member"}
+                    subtitle={m.role === "owner" ? "Owner" : undefined}
                     trailing={
                       canManage ? (
                         <IconButton
@@ -815,8 +815,8 @@ export default function ListSettings() {
                 title="Duplicate list"
                 subtitle={
                   kind.syncSources.length > 0
-                    ? "Copies the items. Checked-off state and syncing start fresh."
-                    : "Copies the items. Checked-off state starts fresh."
+                    ? "Copies the items, unchecked and unsynced."
+                    : "Copies the items, unchecked."
                 }
                 onPress={() => duplicateMutation.mutate()}
                 disabled={duplicateMutation.isPending}
@@ -835,11 +835,7 @@ export default function ListSettings() {
             <View>
               <SectionHeader title={isOwner ? "Delete list" : "Leave list"} />
               <View style={styles.fields}>
-                <Text tone="secondary">
-                  {isOwner
-                    ? "Deletes the list for everyone on it. This can't be undone."
-                    : "Items you added stay on the list."}
-                </Text>
+                {isOwner ? null : <Text tone="secondary">Items you added stay on the list.</Text>}
                 <View style={styles.dangerRow}>
                   {isOwner ? (
                     <Button

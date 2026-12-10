@@ -33,36 +33,28 @@ import { Explainer, useAdminContentWidth } from "./parts";
 
 type UsersView = "force" | "clusters" | "tree" | "list";
 
-// `nativeHint` describes the iOS canvases, which pan/pinch/tap instead of
-// drag-nodes/scroll/hover and draw the invite tree without arrowheads.
-const VIEWS: { key: UsersView; label: string; hint: string; nativeHint: string }[] = [
+// One hint for both platforms: it says how to read the picture, not how to
+// move around it (the web and iOS canvases differ there).
+const VIEWS: { key: UsersView; label: string; hint: string }[] = [
   {
     key: "force",
     label: "Growth",
-    hint: "Drag the timeline or press ▶ to replay sign-ups and friendships. Colour = join month or activity; size = scores. Drag nodes, scroll to zoom.",
-    nativeHint:
-      "Drag the timeline or press ▶ to replay sign-ups and friendships. Colour = join month or activity; size = scores. Drag to pan, pinch to zoom, tap a user for details.",
+    hint: "Color = join month or activity; size = scores. ▶ replays sign-ups and friendships.",
   },
   {
     key: "clusters",
     label: "Groups",
-    hint: "Friend groups found by community detection, each named after its best-connected member. Hover to light up a neighbourhood; size = friends.",
-    nativeHint:
-      "Friend groups found by community detection, each named after its best-connected member. Tap a user to light up their neighbourhood; size = friends. Drag to pan, pinch to zoom.",
+    hint: "Each group is named after its best-connected member. Size = friends.",
   },
   {
     key: "tree",
     label: "Invite tree",
-    hint: "Who brought whom: a user's parent is the older account in their earliest friendship. Seeds in the middle, arrows point to newcomers.",
-    nativeHint:
-      "Who brought whom: a user's parent is the older account in their earliest friendship. Seeds in the middle, newcomers on the outer rings; tap a user to light their lineage.",
+    hint: "Inferred: a user's parent is the older account in their earliest friendship. Seeds in the middle.",
   },
   {
     key: "list",
     label: "List",
-    hint: "Every user as a row. Click a column to sort; the dot is activity (green this week, amber this month, grey dormant).",
-    nativeHint:
-      "Every user as a row. Tap a column to sort; the dot is activity (green this week, amber this month, grey dormant).",
+    hint: "Dot = activity: green this week, amber this month, grey dormant.",
   },
 ];
 
@@ -251,7 +243,7 @@ export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
       </View>
       <Explainer
         label="How to read this view"
-        text={(native ? activeView?.nativeHint : activeView?.hint) ?? ""}
+        text={activeView?.hint ?? ""}
         testID="admin-users-hint"
       />
 
@@ -299,8 +291,7 @@ export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
           {/* Native has no room under the canvas: it fills the screen. */}
           {native ? null : (
             <Text variant="caption" tone="muted">
-              {graphQuery.data.nodes.length} users, {graphQuery.data.edges.length} friendships,
-              computed {new Date(graphQuery.data.generatedAt).toLocaleString()}
+              As of {new Date(graphQuery.data.generatedAt).toLocaleString()}
             </Text>
           )}
         </>

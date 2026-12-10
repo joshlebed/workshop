@@ -45,7 +45,7 @@ export default function ListShortLink() {
     return (
       <LinkErrorScreen
         title="This link is incomplete"
-        message="It's missing the part that names the list. Ask whoever sent it to share it again."
+        message="Ask whoever sent it to share it again."
       />
     );
   }

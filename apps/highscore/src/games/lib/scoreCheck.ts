@@ -28,7 +28,7 @@ export type ScoreCheckView =
 export const SCORE_COPY = {
   noResult: "No score today. This posts and ranks last.",
   unread: "Couldn't read a score. Tap yours:",
-  noResultText: "We got the link but not your result. Paste your result to post a score.",
+  noResultText: "That's only the link. Paste your result.",
   notRight: "Not right?",
   didNotFinish: "I didn't finish",
   checking: "Checking…",

@@ -240,7 +240,7 @@ describe("nudges", () => {
         recipientId: target,
         to: `ExponentPushToken[${target.slice(-4)}]`,
         title: `Mia poked you in ${gameTitle}`,
-        body: "Tap to see the leaderboard",
+        body: "See today's board",
         data: {
           kind: "nudge",
           userId: me,

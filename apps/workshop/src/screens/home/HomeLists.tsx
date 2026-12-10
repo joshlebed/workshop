@@ -441,7 +441,7 @@ export function HomeLists({ variant }: HomeListsProps) {
                           const first = entries.find((e) => e.kind === "list");
                           if (first?.kind === "list") openList(first.list.id);
                         }}
-                        accessibilityLabel="Search lists by name"
+                        accessibilityLabel="Search lists"
                         returnKeyType="search"
                         testID="home-search"
                       />

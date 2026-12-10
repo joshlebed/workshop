@@ -130,7 +130,7 @@ export function SyncedFrom({ listId, itemKind, sources, isOwner, token }: Props)
     const name = sourceDisplayName(source.kind);
     const ok = await confirm({
       title: `Stop syncing from this ${name}?`,
-      message: `${kind.noun.many.charAt(0).toUpperCase()}${kind.noun.many.slice(1)} already here stay on the list. You can connect it again later.`,
+      message: `${kind.noun.many.charAt(0).toUpperCase()}${kind.noun.many.slice(1)} already here stay on the list.`,
       confirmLabel: "Stop syncing",
       destructive: true,
     });

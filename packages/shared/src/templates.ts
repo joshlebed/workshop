@@ -67,7 +67,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "blank_list",
     displayName: "Blank list",
     defaultName: "New list",
-    description: "Start from nothing. Add what you like.",
+    description: "Anything",
     group: "simple",
     defaults: {
       itemKind: null,
@@ -80,7 +80,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "shared_todo",
     displayName: "To-do list",
     defaultName: "To-do",
-    description: "A checklist you can share.",
+    description: "A shared checklist",
     group: "simple",
     defaults: {
       itemKind: "plain",
@@ -93,7 +93,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "movie_watchlist",
     displayName: "Movie watchlist",
     defaultName: "Movies to watch",
-    description: "Films to catch, in your order. Check them off as you go.",
+    description: "Movies to watch",
     group: "watch_read",
     defaults: {
       itemKind: "movie",
@@ -106,7 +106,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "tv_watchlist",
     displayName: "TV watchlist",
     defaultName: "Shows to watch",
-    description: "Shows to start, in your order.",
+    description: "Shows to watch",
     group: "watch_read",
     defaults: {
       itemKind: "tv",
@@ -119,7 +119,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "reading_list",
     displayName: "Reading list",
     defaultName: "Books to read",
-    description: "Books to read, in the order you choose.",
+    description: "Books to read",
     group: "watch_read",
     defaults: {
       itemKind: "book",
@@ -131,7 +131,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
   {
     id: "date_ideas",
     displayName: "Date ideas",
-    description: "Places, links, shared favorites.",
+    description: "Places and links",
     group: "plans",
     defaults: {
       itemKind: "link",
@@ -143,7 +143,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
   {
     id: "trip_plan",
     displayName: "Trip plan",
-    description: "Stops on an upcoming trip.",
+    description: "Stops on a trip",
     group: "plans",
     defaults: {
       itemKind: "link",
@@ -155,7 +155,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
   {
     id: "album_shelf",
     displayName: "Album shelf",
-    description: "Albums from a public Spotify playlist.",
+    description: "Albums from a Spotify playlist",
     group: "import",
     defaults: {
       itemKind: "spotify_album",
@@ -171,7 +171,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
   {
     id: "letterboxd_watchlist",
     displayName: "Letterboxd watchlist",
-    description: "A public Letterboxd list, kept in step.",
+    description: "Films from a Letterboxd list",
     group: "import",
     defaults: {
       itemKind: "movie",
@@ -188,7 +188,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     id: "letterboxd_match",
     displayName: "Letterboxd match",
     defaultName: "Films we all want to see",
-    description: "Films everyone on the list wants to see.",
+    description: "Films everyone on the list wants to see",
     group: "import",
     defaults: {
       itemKind: "movie",

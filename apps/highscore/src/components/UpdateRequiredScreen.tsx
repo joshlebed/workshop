@@ -21,8 +21,7 @@ export function UpdateRequiredScreen({
             UPDATE REQUIRED
           </Text>
           <Text tone="secondary" style={styles.centerText}>
-            {message ??
-              "This version of HighScore is no longer supported. Update from the App Store to keep playing."}
+            {message ?? "This version of HighScore no longer works."}
           </Text>
           <Button
             label="Update on the App Store"

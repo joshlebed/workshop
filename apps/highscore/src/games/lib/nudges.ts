@@ -63,13 +63,13 @@ export function pokeBlockedMessage(
   if (readiness === "impersonating") return IMPERSONATING_POKE_MESSAGE;
   // An installed app too old to have notifications: updating is the fix.
   if (readiness === "outdated") {
-    return "Update HighScore from the App Store and enable notifications to send pokes";
+    return "Update HighScore to send pokes";
   }
   if (readiness === "denied") {
     return "Turn on notifications for HighScore in Settings to poke friends";
   }
   if (readiness === "unsupported") {
-    return "Download the HighScore iPhone app and enable notifications to send pokes";
+    return "Pokes need the HighScore iPhone app";
   }
   return "Turn on notifications to poke friends";
 }
@@ -97,7 +97,7 @@ export function pokePushBlockReason(
 
 /** The friend can't be poked until they turn notifications on. */
 export function friendUnreachableMessage(name: string): string {
-  return `${name} doesn't have push notifications. They need to enable notifications to receive pokes.`;
+  return `${name} has notifications off`;
 }
 
 /** The toast for a send the server refused. */

@@ -249,7 +249,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       if (result === "copied") {
         showToast({ message: "Invite link copied", tone: "success" });
       } else if (result === "failed") {
-        showToast({ message: "Couldn't copy — copy the link below manually.", tone: "danger" });
+        showToast({ message: "Couldn't copy. The link is below.", tone: "danger" });
       }
     },
     onError: (e) => {
@@ -272,10 +272,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       dateKey: todayKey,
     });
     if (!preview) {
-      showToast({
-        message: "No scores from you today yet. Post one to share a recap.",
-        tone: "default",
-      });
+      showToast({ message: "No scores to copy yet today", tone: "default" });
       return;
     }
 
@@ -298,7 +295,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       const ok = await copyToClipboard(summary);
       if (ok) haptics.light();
       showToast({
-        message: ok ? "Today's scores copied to clipboard" : "Couldn't copy to clipboard",
+        message: ok ? "Today's scores copied" : "Couldn't copy",
         tone: ok ? "success" : "danger",
       });
     } catch (e) {
@@ -600,7 +597,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
               )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Copy today's scores to clipboard"
+                accessibilityLabel="Copy today's scores"
                 onPress={onCopyScores}
                 disabled={copyingScores}
                 testID="games-copy-scores"

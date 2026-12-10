@@ -57,10 +57,7 @@ export function Dig({
         testID="album-dig-start"
       >
         <Text variant="heading">Dig through your library</Text>
-        <Text tone="secondary">
-          Pick a starting point. You get one album at a time: keep it or skip it, and the next picks
-          follow what you keep.
-        </Text>
+        <Text tone="secondary">One album at a time. Picks follow what you keep.</Text>
         <Text variant="eyebrow" tone="muted" style={styles.section}>
           Quick starts
         </Text>
@@ -105,9 +102,6 @@ export function Dig({
           style={styles.section}
           testID="album-dig-go"
         />
-        <Text variant="caption" tone="muted">
-          You can also open any album and choose "Dig from here".
-        </Text>
       </ScrollView>
     );
   }

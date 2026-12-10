@@ -5,8 +5,8 @@ import { GamesMovedScreen } from "../../../src/screens/gamesMoved/GamesMovedScre
 
 const FRIENDS_MOVED_COPY = {
   glyph: "👋",
-  title: "Friends live in HighScore",
-  body: "Open the invite there to accept it. Same account.",
+  title: "Friends moved to HighScore",
+  body: "Same account.",
 };
 
 // Friend invite (`/friends/accept/:token`). Workshop has no friends surface

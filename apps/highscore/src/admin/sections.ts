@@ -37,13 +37,13 @@ export const ADMIN_GROUPS: AdminSectionGroup[] = [
     label: null,
     sections: [
       { key: "today", label: "Today", summary: "What needs you, and how today is going" },
-      { key: "feedback", label: "Feedback", summary: "What players wrote, for triage" },
+      { key: "feedback", label: "Feedback", summary: "What players wrote" },
     ],
   },
   {
     label: "Metrics",
     sections: [
-      { key: "overview", label: "Activity", summary: "Active players, scores, sign-ups" },
+      { key: "overview", label: "Activity", summary: "Active users, scores, new users" },
       { key: "activation", label: "Activation", summary: "First-day milestones, push opt-in" },
       { key: "playtime", label: "Play time", summary: "Estimated time per player per day" },
       { key: "health", label: "API & versions", summary: "Requests, errors, versions in use" },
@@ -52,15 +52,15 @@ export const ADMIN_GROUPS: AdminSectionGroup[] = [
   {
     label: "People",
     sections: [
-      { key: "users", label: "Users", summary: "Friend graph and the full user list" },
+      { key: "users", label: "Users", summary: "Friend graph and user list" },
       { key: "impersonate", label: "Impersonate", summary: "Sign in as a player" },
     ],
   },
   {
     label: "Send to players",
     sections: [
-      { key: "push", label: "Push", summary: "Write a notification by hand" },
-      { key: "release", label: "App update", summary: "The App Store update nudge" },
+      { key: "push", label: "Push", summary: "Send a notification" },
+      { key: "release", label: "App update", summary: "Latest and minimum version" },
     ],
   },
 ];

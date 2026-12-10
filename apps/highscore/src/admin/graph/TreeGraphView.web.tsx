@@ -265,7 +265,7 @@ export function TreeGraphView({
         <div style={overlayGroup}>
           <CanvasButton
             palette={palette}
-            title="Concentric generations"
+            title="One ring per generation"
             active={layoutName === "breadthfirst"}
             onClick={() => switchLayout("breadthfirst")}
           >
@@ -329,7 +329,7 @@ export function TreeGraphView({
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Fit"
+            title="Reset view"
             onClick={() =>
               cyRef.current?.animate({
                 fit: { eles: cyRef.current.elements(), padding: 40 },
@@ -351,8 +351,7 @@ export function TreeGraphView({
           ]}
         />
         <span style={{ fontSize: 12, color: palette.muted }}>
-          Parent = the older account in a user's earliest friendship. {tree.roots.length} seeds ·{" "}
-          {data.nodes.length - tree.roots.length} brought in by someone.
+          {tree.roots.length} seeds · {data.nodes.length - tree.roots.length} brought in
         </span>
       </div>
     </div>

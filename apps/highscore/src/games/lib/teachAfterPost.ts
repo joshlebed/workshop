@@ -52,7 +52,7 @@ export function teachOutcomeMessage(
   switch (result?.outcome) {
     case "accepted":
     case "switched":
-      return `Got it. ${gameTitle} scores will be read this way from now on.`;
+      return `${gameTitle} scores will be read this way from now on.`;
     case "conflict":
       return `Your score is saved. Someone else reads ${gameTitle} differently, so the game stays as it is for now.`;
     default:

@@ -74,7 +74,7 @@ scheme once and keeps a real anchor for browsers requiring a tap. Never promise 
 forced handoff: Messenger controls it. Keep the exact token in each native target,
 cancel manual-open fallback timers when the page loses focus/visibility, and retain
 the per-tab web choice across sign-in (`useInAppBrowserPrompt`) to avoid reopening
-the app after “Continue here”. Desktop browser checks cannot prove the final
+the app after “Continue in browser”. Desktop browser checks cannot prove the final
 Messenger-to-installed-iOS-app transition; that requires an iPhone check.
 
 Both link kinds converge after the friendship forms. `/friends/accept/:token`
@@ -225,7 +225,7 @@ so iOS leaves these in the browser where a reviewer expects them.
   sheet caption both say scores are uploaded and shown to friends; the privacy page says the same
   and that there is no global leaderboard. `legal.test.ts` pins those sentences.
 - **Guideline 1.2 (UGC):** `/terms` EULA, Report (profile page + long-press a friend's score on
-  the per-game board → `ReportSheet`), Block (profile page; unblock in Edit profile → Blocked
+  the per-game board → `ReportSheet`), Block (profile page; unblock on the You page → Blocked
   users). Emoji reactions were removed from the HighScore client; the backend reaction
   endpoints stay for old binaries. Backend + operator side:
   `docs/moderation-runbook.md`.

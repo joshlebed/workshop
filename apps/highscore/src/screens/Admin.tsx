@@ -39,7 +39,7 @@ import { TodayPanel } from "../admin/TodayPanel";
 import { UsersPanel } from "../admin/UsersPanel";
 import { FeedbackButton, feedbackButtonInset } from "../feedback/FeedbackButton";
 import { useAuth } from "../hooks/useAuth";
-import { Card, IconButton, PixelIcon, Text, tokens } from "../theme";
+import { IconButton, PixelIcon, Text, tokens } from "../theme";
 
 /** Window width from which the sidebar shows. Below it, home carries the menu. */
 const SIDEBAR_FROM = 1000;
@@ -151,9 +151,6 @@ export default function Admin() {
       {sidebar ? (
         <View style={styles.sidebar} testID="admin-sidebar">
           <View style={styles.brand}>
-            <Text variant="overline" tone="muted">
-              HighScore
-            </Text>
             <Text variant="heading">Admin</Text>
           </View>
           <ScrollView contentContainerStyle={styles.sidebarScroll}>
@@ -195,12 +192,7 @@ export default function Admin() {
 
         {!isAdmin ? (
           <View style={[styles.body, { paddingHorizontal: gutter }]}>
-            <Card>
-              <Text variant="heading">Admins only</Text>
-              <Text tone="secondary" style={styles.gap}>
-                This dashboard is only available to HighScore admins.
-              </Text>
-            </Card>
+            <Text variant="heading">Admins only</Text>
           </View>
         ) : (
           <ScrollView
@@ -243,7 +235,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.xl,
     paddingTop: tokens.space.xl,
     paddingBottom: tokens.space.lg,
-    gap: 2,
   },
   sidebarScroll: { paddingHorizontal: tokens.space.md, paddingBottom: tokens.space.xl },
   main: { flex: 1, minWidth: 0 },
@@ -260,5 +251,4 @@ const styles = StyleSheet.create({
   close: { marginRight: -tokens.space.sm },
   title: { flex: 1, minWidth: 0 },
   body: { paddingTop: BODY_TOP, paddingBottom: tokens.space.xxl },
-  gap: { marginTop: tokens.space.sm },
 });

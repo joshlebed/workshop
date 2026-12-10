@@ -198,7 +198,7 @@ export function ForceGraphView({
         >
           <ChromeTop>
             <ChromeButton
-              label="Cohort"
+              label="Join month"
               active={colorMode === "cohort"}
               onPress={() => setColorMode("cohort")}
               palette={palette}

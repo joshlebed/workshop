@@ -116,13 +116,7 @@ export function PushPanel() {
 
   const recipientsCard = (
     <Card style={[styles.panel, wide && styles.half]} testID="admin-push-recipients">
-      <View style={styles.headerRow}>
-        <Text variant="label">Recipients</Text>
-        <Text variant="caption" tone="muted">
-          Everyone with a registered device. This reaches users regardless of their play-reminder
-          setting unless “Reminders on only” is ticked.
-        </Text>
-      </View>
+      <Text variant="label">Recipients</Text>
       <TextInput
         value={filter}
         onChangeText={setFilter}
@@ -158,12 +152,12 @@ export function PushPanel() {
       </View>
       <Text variant="caption" tone="secondary" testID="push-count">
         {query.data
-          ? `${plural(query.data.total, "user")} with push enabled${remindersOnly ? " and reminders on" : ""}${query.data.total > shown.length ? ` · showing ${shown.length}` : ""}`
+          ? `${plural(query.data.total, "user")}${query.data.total > shown.length ? ` · showing ${shown.length}` : ""}`
           : query.isLoading
             ? "Loading…"
             : ""}
         {selected.size > 0 ? ` · ${selected.size} selected` : ""}
-        {hiddenSelected > 0 ? ` (+${hiddenSelected} selected not shown)` : ""}
+        {hiddenSelected > 0 ? ` (${hiddenSelected} hidden)` : ""}
       </Text>
       {query.isError ? (
         <View style={styles.controls}>
@@ -196,7 +190,7 @@ export function PushPanel() {
       <View style={styles.headerRow}>
         <Text variant="label">Message</Text>
         <Text variant="caption" tone="muted">
-          Operator only, by hand. Goes to every device of each selected user.
+          Goes to every device of each selected user.
         </Text>
       </View>
       <Field label="Title" count={title.length} max={ADMIN_PUSH_TITLE_MAX}>
@@ -222,7 +216,7 @@ export function PushPanel() {
           testID="push-body"
         />
       </Field>
-      <Field label="Deep link (opened on tap)">
+      <Field label="Link opened on tap">
         <TextInput
           value={url}
           onChangeText={setUrl}
@@ -239,9 +233,6 @@ export function PushPanel() {
           </Text>
         ) : null}
       </Field>
-      <Text variant="overline" tone="muted">
-        Preview
-      </Text>
       <NotificationPreview title={title} body={body} />
       <Button
         label={
@@ -355,9 +346,11 @@ function RecipientRow({
           {formatRelative(r.lastSeenAt)}
         </Text>
       </View>
-      <Text variant="caption" tone={r.playReminderEnabled ? "success" : "muted"}>
-        {r.playReminderEnabled ? "Reminder on" : "Reminder off"}
-      </Text>
+      {r.playReminderEnabled ? null : (
+        <Text variant="caption" tone="muted">
+          Reminders off
+        </Text>
+      )}
     </View>
   );
 }
@@ -418,10 +411,9 @@ function SendResult({ result }: { result: AdminPushSendResponse }) {
   return (
     <View style={styles.result} testID="push-result">
       <Text variant="label">
-        Sent {result.sent} · Failed {result.failed} · Pruned {result.pruned}
-      </Text>
-      <Text variant="caption" tone="secondary">
-        {plural(result.recipients, "user")}, {plural(result.tokens, "device")}.
+        Sent to {plural(result.sent, "device")} ({plural(result.recipients, "user")})
+        {result.failed > 0 ? ` · ${result.failed} failed` : ""}
+        {result.pruned > 0 ? ` · ${plural(result.pruned, "dead device")} removed` : ""}
       </Text>
       {problems.map((u) => (
         <Text key={u.userId} variant="caption" tone="danger">

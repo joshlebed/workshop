@@ -102,14 +102,9 @@ export function FixScoreSheet({
     >
       {snapshot ? (
         <>
-          <View style={styles.header}>
-            <Text variant="heading" numberOfLines={1}>
-              Fix your {snapshot.gameTitle} score
-            </Text>
-            <Text variant="caption" tone="muted">
-              Your result stays as you posted it. Pick what counts as the score.
-            </Text>
-          </View>
+          <Text variant="heading" numberOfLines={1}>
+            Fix your {snapshot.gameTitle} score
+          </Text>
           <View style={styles.rawBox}>
             <Text style={styles.raw} testID="fix-score-raw">
               {snapshot.scoreRaw}
@@ -133,7 +128,6 @@ export function FixScoreSheet({
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 2 },
   rawBox: {
     borderWidth: tokens.bezel,
     borderColor: tokens.border.default,

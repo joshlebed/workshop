@@ -150,7 +150,7 @@ export function TreeGraphView({
               { color: palette.muted, label: "brought in", shape: "line" },
               { color: palette.border, label: "other friendship", shape: "dashed" },
             ]}
-            note={`Parent = the older account in a user's earliest friendship. ${tree.roots.length} seeds · ${data.nodes.length - tree.roots.length} brought in by someone.`}
+            note={`${tree.roots.length} seeds · ${data.nodes.length - tree.roots.length} brought in`}
           />
         </NativeGraphCanvas>
       ) : null}

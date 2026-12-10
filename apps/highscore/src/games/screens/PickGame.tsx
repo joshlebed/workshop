@@ -216,10 +216,7 @@ export default function PickGame() {
 
   const postScore = (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
     if (isResultlessShare(scoreDraft) || serverResultless) {
-      showToast({
-        message: "That's just a link. Paste your result text to post a score.",
-        tone: "danger",
-      });
+      showToast({ message: "That's just a link. Paste your result.", tone: "danger" });
       return;
     }
     submitScore.mutate(target);
@@ -256,7 +253,7 @@ export default function PickGame() {
         </Pressable>
         <View style={styles.headerTitleBlock}>
           <Text variant="title" style={styles.title}>
-            Add score
+            Post score
           </Text>
         </View>
       </View>
@@ -271,7 +268,7 @@ export default function PickGame() {
             testID="share-game-score-input"
             value={scoreDraft}
             onChangeText={setScoreDraft}
-            placeholder="Paste score text"
+            placeholder="Paste your result"
             placeholderTextColor={tokens.text.secondary}
             // Opened by hand (home's Paste score) there is nothing to post yet,
             // so land in the box with the keyboard up. A share-intent arrival
@@ -342,14 +339,7 @@ export default function PickGame() {
             }
           />
         ) : myGames.length === 0 ? (
-          <EmptyState
-            title="No games yet"
-            description={
-              suggestion
-                ? `Post above and we'll add ${suggestion.title} to your games.`
-                : "Add a game above, then paste a score to post it here."
-            }
-          />
+          <EmptyState title="No games yet" />
         ) : (
           <View style={styles.gameList}>
             {myGames.map((mg) => {
@@ -396,13 +386,13 @@ function DetectedScoreSuggestion({
   onPost: () => void;
 }) {
   // The share carried the game's link but not the result text. Don't offer
-  // one-tap post — the paste field is right below, so ask for the result.
+  // one-tap post — the paste field is right above, so ask for the result.
   if (resultless) {
     return (
       <View style={styles.suggestionBox} testID="share-game-detection-resultless">
-        <Text variant="label">{label} link detected</Text>
+        <Text variant="label">That's only the {label} link</Text>
         <Text variant="caption" tone="muted">
-          We got the link but not your result. Paste your result below to post a score.
+          Paste your result above.
         </Text>
       </View>
     );
@@ -445,7 +435,7 @@ function DetectedScoreSuggestion({
           </Text>
           {suggestion.gameId ? null : (
             <Text variant="caption" tone="muted" numberOfLines={1}>
-              New · adds it to your games
+              Adds it to your games
             </Text>
           )}
         </View>

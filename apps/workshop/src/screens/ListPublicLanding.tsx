@@ -3,7 +3,6 @@ import { setItem } from "@workshop/api-client/storage";
 import type { Item, ListPreview } from "@workshop/shared";
 import {
   Button,
-  Card,
   EmojiBadge,
   Icon,
   type ListColorKey,
@@ -118,22 +117,21 @@ export function ListPublicLanding({ preview, viewer, returnPath, onJoin, onBefor
         </View>
 
         {viewer.isMember ? (
-          <Card style={styles.cta} elevated>
-            <Text variant="heading">You're on this list</Text>
+          <View style={styles.cta}>
+            <Text variant="heading" style={styles.centered}>
+              You're on this list
+            </Text>
             <Button
               label="Open list"
               size="lg"
               onPress={() => router.replace(`/list/${preview.id}` as Href, { withAnchor: true })}
               testID="list-landing-open"
             />
-          </Card>
+          </View>
         ) : visibility === "join" ? (
-          <Card style={styles.cta} elevated>
-            <Text variant="heading">Join this list</Text>
-            <Text tone="secondary">
-              {owner
-                ? `${owner} shared it with you. Joining lets you add to it, and it shows up on your home.`
-                : "Joining lets you add to it, and it shows up on your home."}
+          <View style={styles.cta}>
+            <Text tone="secondary" style={styles.centered}>
+              {owner ? `${owner} shared this list. Join to add to it.` : "Join to add to it."}
             </Text>
             {viewer.authenticated ? (
               <Button
@@ -152,17 +150,20 @@ export function ListPublicLanding({ preview, viewer, returnPath, onJoin, onBefor
                 testID="list-landing-sign-in"
               />
             )}
-          </Card>
+          </View>
         ) : visibility === "view" ? (
           <Text tone="muted" style={styles.readOnly} testID="list-landing-read-only">
-            {owner ? `${owner} shared this list to read.` : "This list is shared to read."} Only its
-            members can change it.
+            Read-only. Only members can change it.
           </Text>
         ) : (
-          <Card style={styles.cta} elevated>
-            <Text variant="heading">This link doesn't let you join</Text>
-            <Text tone="secondary">Ask {owner ?? "the owner"} for a new link.</Text>
-          </Card>
+          <View style={styles.cta}>
+            <Text variant="heading" style={styles.centered}>
+              This link doesn't let you join
+            </Text>
+            <Text tone="secondary" style={styles.centered}>
+              Ask {owner ?? "the owner"} for a new link.
+            </Text>
+          </View>
         )}
 
         {readOnly ? (
@@ -236,7 +237,7 @@ export function ListPublicLandingSkeleton() {
       </View>
       <View style={screenColumnStyle}>
         <View style={styles.ctaSkeleton}>
-          <Skeleton.Block height={160} radius={tokens.radius.lg} />
+          <Skeleton.Block height={52} radius={tokens.radius.md} />
         </View>
       </View>
     </Screen>
@@ -257,7 +258,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.space.xl,
     marginHorizontal: layout.gutter,
     gap: tokens.space.md,
-    padding: tokens.space.xl,
   },
   readOnly: {
     marginTop: tokens.space.lg,

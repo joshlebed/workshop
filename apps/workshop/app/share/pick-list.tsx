@@ -186,7 +186,6 @@ export default function PickList() {
   const newListRow = (
     <ListRow
       title="New list"
-      subtitle={payload ? "Make a list and add this to it" : undefined}
       leading={
         <View style={styles.createGlyphBadge}>
           <Icon name="plus" size={18} tone="secondary" />
@@ -209,13 +208,16 @@ export default function PickList() {
         title="Add to a list"
       />
       {payload ? (
-        <View style={[styles.urlPillHost, screenColumnStyle]}>
-          <View style={styles.urlPill} testID="share-pick-url">
-            <View style={styles.urlDot} />
-            <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.urlText}>
-              {shareCaption(payload)}
-            </Text>
-          </View>
+        <View style={screenColumnStyle}>
+          <Text
+            variant="caption"
+            tone="secondary"
+            numberOfLines={1}
+            style={styles.caption}
+            testID="share-pick-url"
+          >
+            {shareCaption(payload)}
+          </Text>
         </View>
       ) : null}
 
@@ -232,7 +234,7 @@ export default function PickList() {
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
-                description="Check your connection and try again. What you shared is still here."
+                description="Check your connection and try again."
                 action={
                   <Button
                     label="Try again"
@@ -246,9 +248,7 @@ export default function PickList() {
         ) : lists.length === 0 ? (
           <ScrollView contentContainerStyle={[styles.listContent, screenColumnStyle]}>
             <Text tone="secondary" style={styles.emptyLead}>
-              {payload
-                ? "You don't have a list yet. Make one for this."
-                : "You don't have a list yet."}
+              No lists yet.
             </Text>
             {newListRow}
           </ScrollView>
@@ -329,34 +329,13 @@ function PickRow({
 const ROW_BADGE = 44;
 
 const styles = StyleSheet.create({
-  urlPillHost: {},
   root: {
     flex: 1,
     backgroundColor: tokens.bg.canvas,
     paddingBottom: tokens.space.lg,
     gap: tokens.space.md,
   },
-  urlPill: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xsm,
-    marginHorizontal: layout.gutter,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.xs,
-    borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.bg.surface,
-    borderWidth: 1,
-    borderColor: tokens.border.subtle,
-    maxWidth: "100%",
-  },
-  urlDot: {
-    width: 6,
-    height: 6,
-    borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.accent.default,
-  },
-  urlText: { flexShrink: 1 },
+  caption: { paddingHorizontal: layout.gutter, paddingVertical: tokens.space.xs },
   body: { flex: 1 },
   center: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
   listContent: { paddingTop: tokens.space.xs, paddingBottom: tokens.space.xxl },

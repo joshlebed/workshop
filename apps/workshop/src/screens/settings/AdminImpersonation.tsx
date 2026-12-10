@@ -99,7 +99,6 @@ export function AdminImpersonationRow({ onSessionChanged }: { onSessionChanged: 
     return (
       <ListRow
         title="Impersonate a user"
-        subtitle="See the app as someone else"
         onPress={() => setEditing(true)}
         testID="open-admin-impersonation"
       />

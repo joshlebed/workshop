@@ -109,7 +109,7 @@ export function ClusterGraphView({
               color: colorOf(c.id),
               label: `${c.members.length === 1 ? "Solo" : `Group ${c.id + 1}`} · ${c.members.length} · ${displayName(c.anchor)}${selectedCommunity === c.id ? " ◀" : ""}`,
             }))}
-            note={`${layout.communities.filter((c) => c.members.length > 1).length} friend groups (Louvain) · size = friend count · tap a user to light up their neighbourhood`}
+            note={`${layout.communities.filter((c) => c.members.length > 1).length} friend groups`}
           />
         </NativeGraphCanvas>
       ) : null}

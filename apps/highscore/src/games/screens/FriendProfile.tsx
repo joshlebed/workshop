@@ -111,7 +111,7 @@ export default function FriendProfileScreen() {
       haptics.medium();
       if (data.status === "accepted") {
         showToast({
-          message: `You're now friends with ${data.friend?.displayName?.trim() || "them"}!`,
+          message: `You're friends with ${data.friend?.displayName?.trim() || "them"}`,
           tone: "success",
         });
       }
@@ -137,7 +137,7 @@ export default function FriendProfileScreen() {
     onSuccess: async (data) => {
       haptics.medium();
       showToast({
-        message: `You're now friends with ${data.friend.displayName?.trim() || "them"}!`,
+        message: `You're friends with ${data.friend.displayName?.trim() || "them"}`,
         tone: "success",
       });
       await invalidateFriendsAndGames();
@@ -192,7 +192,7 @@ export default function FriendProfileScreen() {
     const ok = await confirm({
       title: `Block ${name}?`,
       message:
-        "They'll be removed from your friends, you'll stop seeing each other's scores right away, and they can't send you friend requests. HighScore is notified. You can unblock from Edit profile.",
+        "You'll stop seeing each other's scores, and they can't send you friend requests. HighScore is notified. Unblock on the You page.",
       confirmLabel: "Block",
       destructive: true,
     });
@@ -224,7 +224,7 @@ export default function FriendProfileScreen() {
     const name = profile?.user.displayName?.trim() || "this friend";
     const ok = await confirm({
       title: `Remove ${name}?`,
-      message: "You'll stop seeing each other's scores. Past scores stay put.",
+      message: "You'll stop seeing each other's scores.",
       confirmLabel: "Remove",
       destructive: true,
     });
@@ -236,8 +236,7 @@ export default function FriendProfileScreen() {
     ? mutualFriendsLabel(profile.mutualFriends.map((f) => f.displayName?.trim() || "Someone"))
     : null;
   const isFriend = profile?.relationship === "friends";
-  // The panel's lines are short on purpose: a first name fits a small phone
-  // where "See how you and <full name> stack up" was cut off.
+  // A first name keeps the panel's accessibility label short.
   const firstName = shortName(profile?.user.displayName);
 
   // Same key as the head-to-head screen's default range, so opening it is instant.
@@ -369,7 +368,7 @@ export default function FriendProfileScreen() {
             {isFriend && versusShown ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`See how you and ${firstName} stack up`}
+                accessibilityLabel={`Head to head with ${firstName}`}
                 onPress={() => router.push(routes.headToHead(userId) as Href)}
                 testID="friend-profile-head-to-head"
                 style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -406,7 +405,7 @@ export default function FriendProfileScreen() {
                 )}
                 <View style={styles.versusCta}>
                   <Text style={styles.versusCtaLabel} testID="friend-profile-versus-cta">
-                    See how you and {firstName} stack up
+                    All games
                   </Text>
                   <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
                 </View>

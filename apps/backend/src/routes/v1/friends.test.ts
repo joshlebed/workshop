@@ -1021,7 +1021,7 @@ describe("POST /v1/friends/requests — recipient push", () => {
         recipientId: recipient,
         to,
         title: "New friend request",
-        body: "Sendy wants to be friends on HighScore",
+        body: "Sendy wants to be friends",
         data: { kind: "friend_request", userId: sender, url: "highscore:///friends" }, // v2 is off for this recipient
         sound: "default",
       })),
@@ -1038,7 +1038,7 @@ describe("POST /v1/friends/requests — recipient push", () => {
     const res = await sendRequest(anonymous, recipient);
     expect(res.status).toBe(201);
     expect(sendExpoPushMessages.mock.calls[0]?.[0][0]).toMatchObject({
-      body: "Someone wants to be friends on HighScore",
+      body: "Someone wants to be friends",
     });
   });
 

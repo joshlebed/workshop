@@ -11,7 +11,6 @@ export default function Privacy() {
   return (
     <LegalScreen
       testID="privacy-screen"
-      eyebrow="Your data"
       title="Privacy policy"
       intro={PRIVACY_INTRO}
       effectiveDate={PRIVACY_EFFECTIVE_DATE}

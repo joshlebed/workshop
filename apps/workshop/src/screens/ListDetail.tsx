@@ -287,7 +287,10 @@ export function ListDetail({ list, members, sources, token }: Props) {
         setScrollToItemId([...fresh][0] ?? null);
       }
       showToast({
-        message: added === 0 ? "Nothing new" : `${added} new ${added === 1 ? "item" : "items"}`,
+        message:
+          added === 0
+            ? "Nothing new"
+            : `${added} new ${added === 1 ? kind.noun.one : kind.noun.many}`,
         tone: added === 0 ? "default" : "success",
       });
     },
@@ -948,7 +951,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
               onChangeText={setFilter}
               onClear={() => setFilter("")}
               placeholder={isSpotifyShelf ? "Search this shelf" : "Search this list"}
-              accessibilityLabel="Search items in this list"
+              accessibilityLabel="Search this list"
               onSubmitEditing={() => filterInputRef.current?.blur()}
               // react-native-web's TextInput stops keydown propagation, so the
               // window-level Escape handler never sees keys typed in here.
@@ -1019,8 +1022,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
           tagFilterActive && !filterActive
             ? `Nothing in this list is tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")}.`
             : tagFilterActive
-              ? `Nothing tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")} matches “${filter.trim()}.”`
-              : `Nothing in this list matches “${filter.trim()}.”`
+              ? `Nothing tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")} matches “${filter.trim()}”.`
+              : `Nothing in this list matches “${filter.trim()}”.`
         }
         action={
           <Button
@@ -1160,8 +1163,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
                         title="No films in common yet"
                         description={
                           members.length < 2
-                            ? "Share this list with a friend and connect your Letterboxd accounts. Films you both want to watch show up here."
-                            : "Once two members connect Letterboxd, films on both watchlists show up here. You can also suggest one above."
+                            ? "Share this list. Films on both your Letterboxd watchlists show up here."
+                            : "Films on two members' Letterboxd watchlists show up here."
                         }
                         action={
                           <Button
@@ -1207,7 +1210,9 @@ export function ListDetail({ list, members, sources, token }: Props) {
                     description={
                       isOwner
                         ? kind.empty.description
-                        : `${kind.empty.description} The owner can connect one in list settings.`
+                        : [kind.empty.description, "The owner can connect one in list settings."]
+                            .filter(Boolean)
+                            .join(" ")
                     }
                     action={
                       isOwner ? (
@@ -1225,7 +1230,11 @@ export function ListDetail({ list, members, sources, token }: Props) {
                     illustration={<ListEmptyHalo accent={accent} emoji={list.emoji} />}
                     title={kind.empty.title}
                     description={kind.empty.description}
-                    accessibilityLabel={`${kind.empty.title}. ${kind.empty.description}`}
+                    accessibilityLabel={
+                      kind.empty.description
+                        ? `${kind.empty.title}. ${kind.empty.description}`
+                        : undefined
+                    }
                     action={
                       <Button
                         label={kind.empty.action}
@@ -1244,7 +1253,6 @@ export function ListDetail({ list, members, sources, token }: Props) {
                           >
                             Shared with {members.length - 1}{" "}
                             {members.length === 2 ? "other" : "others"}
-                            {". "}Anything you add shows up for them too.
                           </Text>
                         ) : null}
                         {showKeyHints ? (
@@ -1254,10 +1262,10 @@ export function ListDetail({ list, members, sources, token }: Props) {
                             testID="list-detail-empty-kbd"
                           >
                             <Text variant="caption" tone="muted">
-                              press
+                              Press
                             </Text>
                             <Text variant="caption" style={styles.emptyKbd} tone="secondary">
-                              n
+                              N
                             </Text>
                             <Text variant="caption" tone="muted">
                               to add

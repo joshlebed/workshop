@@ -17,20 +17,13 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
  */
 export const HOME_STARTER_IDS = ["movie_watchlist", "date_ideas", "shared_todo"] as const;
 
-const STARTER_SUBTITLE: Record<string, string> = {
-  movie_watchlist: "Films you mean to see, checked off as you go",
-  date_ideas: "Places and links for a free evening",
-  shared_todo: "A checklist anyone on it can tick off",
-  blank_list: "Name it and add whatever you like",
-};
-
 function starters(): ListTemplate[] {
   return HOME_STARTER_IDS.map((id) => getTemplate(id)).filter((t): t is ListTemplate => !!t);
 }
 
 /**
- * Home with nothing on it. Brand new: one sentence on what a list is here,
- * then starters (the only create affordance; there is no FAB while empty).
+ * Home with nothing on it. Brand new: starters (the only create affordance;
+ * there is no FAB while empty).
  * Every list hidden: says so and links to them.
  */
 export function HomeEmpty({
@@ -50,11 +43,10 @@ export function HomeEmpty({
     return (
       <View style={styles.root} testID="home-all-hidden">
         <Text tone="secondary" style={[styles.lead, styles.leadAboveRow]}>
-          Every list you have is hidden from home.
+          All your lists are hidden.
         </Text>
         <ListRow
           title={`${hiddenCount} hidden ${hiddenCount === 1 ? "list" : "lists"}`}
-          subtitle="Unhide one to bring it back here"
           chevron
           onPress={onOpenHidden}
           testID="home-hidden-link"
@@ -78,7 +70,7 @@ export function HomeEmpty({
     <ListRow
       key={t.id}
       title={title}
-      subtitle={STARTER_SUBTITLE[t.id] ?? t.description}
+      subtitle={t.description}
       leading={
         <EmojiBadge
           emoji={t.defaults.emoji}
@@ -93,17 +85,13 @@ export function HomeEmpty({
       disabled={busy}
       onPress={() => onCreate(t)}
       accessibilityLabel={title}
-      accessibilityHint="Makes the list and opens it"
+      accessibilityHint="Creates the list and opens it"
       testID={testID}
     />
   );
 
   return (
     <View style={styles.root} testID="home-empty">
-      <Text tone="secondary" style={styles.lead}>
-        A list is one place for the films, plans or errands you're keeping, and everyone you share
-        it with can add to it.
-      </Text>
       <SectionHeader title="Start with" />
       {/* The same names as the template picker (5, critique: home said
           "Movies to watch", the picker "Movie watchlist"). */}

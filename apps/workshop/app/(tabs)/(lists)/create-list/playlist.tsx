@@ -59,10 +59,10 @@ const SOURCE_COPY: Record<SourceKind, SourceCopy> = {
     fieldLabel: "Playlist link",
     placeholder: "https://open.spotify.com/playlist/…",
     hint: "The playlist has to be public. No Spotify sign-in needed.",
-    submitLabel: "Make shelf",
+    submitLabel: "Create shelf",
     checkingLabel: "Looking at the playlist…",
     errorFallback: "Couldn't read that playlist. Check the link and try again.",
-    createErrorFallback: "Couldn't make the album shelf. Try again in a moment.",
+    createErrorFallback: "Couldn't create the album shelf. Try again in a moment.",
   },
   letterboxd_list: {
     lead: "Paste a Letterboxd list link",
@@ -70,10 +70,10 @@ const SOURCE_COPY: Record<SourceKind, SourceCopy> = {
     fieldLabel: "List link",
     placeholder: "https://letterboxd.com/name/list/…",
     hint: "The list has to be public. No Letterboxd sign-in needed.",
-    submitLabel: "Make watchlist",
+    submitLabel: "Create watchlist",
     checkingLabel: "Looking at the list…",
     errorFallback: "Couldn't read that list. Check the link and try again.",
-    createErrorFallback: "Couldn't make the watchlist. Try again in a moment.",
+    createErrorFallback: "Couldn't create the watchlist. Try again in a moment.",
   },
   // letterboxd_match never routes through this screen (it's attached as an
   // autoSource with no URL prompt); the entry keeps the record exhaustive
@@ -87,7 +87,7 @@ const SOURCE_COPY: Record<SourceKind, SourceCopy> = {
     submitLabel: "Create list",
     checkingLabel: "Checking…",
     errorFallback: "Couldn't set up Letterboxd matching. Try again in a moment.",
-    createErrorFallback: "Couldn't make the list. Try again in a moment.",
+    createErrorFallback: "Couldn't create the list. Try again in a moment.",
   },
 };
 
@@ -300,7 +300,7 @@ export default function CreateListPlaylist() {
             disabled={!canSubmit || mutation.isPending}
             loading={mutation.isPending}
             onPress={() => mutation.mutate()}
-            accessibilityHint={`Makes "${name}"`}
+            accessibilityHint={`Creates "${name}"`}
           />
         </View>
       </KeyboardStickyView>

@@ -59,7 +59,7 @@ export function AddByUrlFooter({ onAdded }: { onAdded: (game: Game) => void | Pr
     // to the box so the user can see and fix it.
     setHasLink(false);
     if (read.kind === "text") add.setDraft(read.text);
-    setHint("Couldn't read a link from your clipboard. Paste or type it below.");
+    setHint("That wasn't a link. Type it instead.");
   };
 
   const showSuggestion = hasLink && !dismissed && !add.pending;

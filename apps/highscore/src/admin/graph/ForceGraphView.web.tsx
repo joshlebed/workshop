@@ -319,7 +319,7 @@ export function ForceGraphView({
           if (e.key === "Escape") onSelect(null);
         }}
         role="img"
-        aria-label="Force-directed friend graph"
+        aria-label="Friend graph"
       >
         <g transform={`translate(${transform.x},${transform.y}) scale(${transform.k})`}>
           {simLinks.map((l) => {
@@ -416,15 +416,15 @@ export function ForceGraphView({
         <div style={overlayGroup}>
           <CanvasButton
             palette={palette}
-            title="Color by join cohort"
+            title="Color by join month"
             active={colorMode === "cohort"}
             onClick={() => setColorMode("cohort")}
           >
-            Cohort
+            Join month
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Color by activity recency"
+            title="Color by last active"
             active={colorMode === "activity"}
             onClick={() => setColorMode("activity")}
           >
@@ -456,7 +456,7 @@ export function ForceGraphView({
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <CanvasButton
             palette={palette}
-            title={playing ? "Pause replay" : "Replay growth from the first sign-up"}
+            title={playing ? "Pause replay" : "Replay growth"}
             onClick={() => {
               if (playing) setPlaying(false);
               else {

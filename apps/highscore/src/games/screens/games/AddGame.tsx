@@ -143,7 +143,7 @@ export function AddGame() {
   ) : onFriends && !friendsQuery.isPending && friends.length === 0 ? (
     <EmptyState
       title="See what your friends play"
-      description="Add a friend and their games show up here, grouped by type."
+      description="Their games show up here."
       action={
         <Button
           label="Add friends"
@@ -155,7 +155,7 @@ export function AddGame() {
   ) : onFriends ? (
     <EmptyState
       title="No games yet"
-      description="Your friends haven't added any games. Browse the catalog to find one."
+      description="Your friends haven't added any games."
       action={
         <Button label="Show every game" variant="secondary" onPress={() => setFriendsOnly(false)} />
       }

@@ -406,7 +406,7 @@ describe("friend invite previews", () => {
     it("falls back to a generic description with no name", () => {
       const out = buildFriendOgDescription(null);
       expect(out).not.toContain("undefined");
-      expect(out).toContain("Workshop.dev");
+      expect(out).toContain("HighScore");
     });
   });
 

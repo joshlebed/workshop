@@ -272,9 +272,6 @@ export default function Activity() {
           />
           {filterChips.people.length > 1 ? (
             <View style={styles.chipGroup} role="group" aria-label="People">
-              <Text variant="eyebrow" style={styles.chipGroupLabel}>
-                People
-              </Text>
               {filterChips.people.map((p) => (
                 <Chip
                   key={`actor-${p.id}`}
@@ -290,9 +287,6 @@ export default function Activity() {
           {filterChips.lists.length > 1 ? (
             <View style={styles.chipGroup} role="group" aria-label="Lists">
               <View style={styles.chipDivider} />
-              <Text variant="eyebrow" style={styles.chipGroupLabel}>
-                Lists
-              </Text>
               {filterChips.lists.map((l) => (
                 <Chip
                   key={`list-${l.id}`}
@@ -326,10 +320,7 @@ export default function Activity() {
         </View>
       ) : events.length === 0 ? (
         <View style={styles.center}>
-          <EmptyState
-            title="No activity yet"
-            description="When you or the people on your lists add, move or finish something, it shows up here."
-          />
+          <EmptyState title="No activity yet" description="Changes to your lists show up here." />
         </View>
       ) : filteredEvents.length === 0 ? (
         <View style={styles.center}>
@@ -351,12 +342,7 @@ export default function Activity() {
               contentContainerStyle={[styles.body, screenColumnStyle]}
               renderItem={({ item, index }) =>
                 item.kind === "new" ? (
-                  <SectionHeader
-                    title="New"
-                    first={index === 0}
-                    trailing={<View style={styles.freshDot} />}
-                    testID="activity-new-divider"
-                  />
+                  <SectionHeader title="New" first={index === 0} testID="activity-new-divider" />
                 ) : item.kind === "heading" ? (
                   <SectionHeader
                     title={item.label}
@@ -496,7 +482,6 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space.sm,
   },
   chipGroup: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
-  chipGroupLabel: { marginLeft: tokens.space.sm, marginRight: tokens.space.xxs },
   chipDivider: {
     width: StyleSheet.hairlineWidth,
     height: 20,

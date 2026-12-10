@@ -107,7 +107,7 @@ export function FeedbackBuildCard({
       <Card style={styles.card} testID="admin-feedback-build-started">
         <Text variant="label">Task started</Text>
         <Text variant="caption" tone="muted">
-          New rows moved to Planned. The task opens a pull request and does not merge.
+          New rows moved to Planned.
         </Text>
         <View style={styles.actions}>
           <Button label="Dismiss" variant="ghost" onPress={() => setStarted(null)} />
@@ -133,8 +133,7 @@ export function FeedbackBuildCard({
       <View style={styles.headerRow}>
         <Text variant="heading">Send to build</Text>
         <Text variant="caption" tone="muted">
-          Starts a Niteshift task with your instruction and this feedback. Read the preview before
-          sending.
+          Starts a Niteshift task. Read the preview before sending.
         </Text>
       </View>
 
@@ -195,8 +194,6 @@ export function FeedbackBuildCard({
         <TextInput
           value={comment}
           onChangeText={setComment}
-          placeholder="Your instruction to the task"
-          placeholderTextColor={tokens.text.secondary}
           accessibilityLabel="What should be built"
           multiline
           maxLength={FEEDBACK_BUILD_COMMENT_MAX}
@@ -237,13 +234,11 @@ export function FeedbackBuildCard({
             testID="admin-feedback-build-confirm"
           />
         </View>
-      ) : (
+      ) : preview ? (
         <Text variant="caption" tone="muted">
-          {preview
-            ? "Changed since the preview. Preview again."
-            : "Preview shows what the task receives."}
+          Changed since the preview. Preview again.
         </Text>
-      )}
+      ) : null}
 
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" onPress={onClear} hitSlop={8} style={styles.clear}>

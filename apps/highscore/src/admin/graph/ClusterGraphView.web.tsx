@@ -199,8 +199,7 @@ export function ClusterGraphView({
           }))}
         />
         <span style={{ fontSize: 12, color: palette.muted }}>
-          {communities.filter((c) => c.members.length > 1).length} friend groups (Louvain) · size =
-          friend count · hover to light up a neighbourhood
+          {communities.filter((c) => c.members.length > 1).length} friend groups
         </span>
       </div>
     </div>

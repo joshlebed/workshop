@@ -31,9 +31,8 @@ export function ReleaseNudgePanel() {
   return (
     <View style={styles.panel} testID="admin-release-nudge">
       <Text tone="secondary">
-        The App Store update nudge for iOS. Below Minimum: a blocking “Update required” screen.
-        Below Latest: a dismissible banner on the Games home. Empty turns it off. Operator only:
-        nothing else may change these.
+        iOS only. Below Minimum: blocking “Update required” screen. Below Latest: dismissible banner
+        on Games home. Empty = off.
       </Text>
       {query.isLoading ? (
         <Text variant="caption" tone="muted">
@@ -122,7 +121,7 @@ function ReleaseNudgeForm({ current }: { current: AdminClientReleaseResponse }) 
         </Text>
       ) : null}
       <Field
-        label={`Type ${CONFIRM_WORD} to enable Save`}
+        label={`Type ${CONFIRM_WORD} to save`}
         value={confirmText}
         onChange={setConfirmText}
         placeholder={CONFIRM_WORD}

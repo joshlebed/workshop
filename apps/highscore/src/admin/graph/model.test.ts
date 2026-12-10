@@ -120,7 +120,7 @@ describe("signupSourceLabel", () => {
       "Signed up via B's play link",
     );
     expect(signupSourceLabel({ signupSource: "play_link", referredByUserId: "zz" }, byId)).toBe(
-      "Signed up via a play link (sharer not in this graph)",
+      "Signed up via a play link",
     );
   });
 
@@ -129,10 +129,10 @@ describe("signupSourceLabel", () => {
       "Signed up from a friend invite link that no longer resolves",
     );
     expect(signupSourceLabel({ signupSource: null, referredByUserId: null }, byId)).toBe(
-      "Signup source: not recorded (joined before attribution)",
+      "Signup source not recorded",
     );
     expect(signupSourceLabel({ signupSource: "none", referredByUserId: null }, byId)).toBe(
-      "Signup source: no referral (App Store / direct)",
+      "No referral (App Store or direct)",
     );
     expect(signupSourceLabel({}, byId)).toBeNull();
   });

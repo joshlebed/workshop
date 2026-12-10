@@ -109,7 +109,7 @@ export default function SignIn() {
         ) : null}
         {!apple.available && !GOOGLE_CONFIGURED && !DEV_AUTH_ENABLED ? (
           <Text tone="muted" style={styles.help} testID="sign-in-providers-unconfigured">
-            Sign-in providers are still being configured.
+            Sign-in isn't available right now.
           </Text>
         ) : null}
         {error ? (

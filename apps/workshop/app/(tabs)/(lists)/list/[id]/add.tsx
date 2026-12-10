@@ -226,7 +226,7 @@ export default function AddItem() {
       <Screen style={styles.root}>
         <ScreenHeader leading="close" leadingLabel="Close" onLeadingPress={() => goBack("/")} />
         <View style={styles.body}>
-          <Text tone="secondary">This link doesn't point at a list. Pick one from your lists.</Text>
+          <Text tone="secondary">This link is incomplete.</Text>
           <Button label="Go to your lists" variant="secondary" onPress={() => goBack("/")} />
         </View>
       </Screen>
@@ -254,9 +254,7 @@ export default function AddItem() {
       <Screen style={styles.root}>
         {header}
         <View style={[styles.body, screenColumnStyle]} testID="add-item-sync-only">
-          <Text tone="secondary">
-            {`${kind.empty.description} New ${kind.noun.many} arrive when it syncs.`}
-          </Text>
+          <Text tone="secondary">Albums come from the linked Spotify playlist.</Text>
           <Button
             label={source ? "Open list settings" : "Back to the list"}
             variant="secondary"
@@ -463,7 +461,7 @@ function QuickAdd({
         ]}
       >
         <Text variant="label" tone="secondary">
-          {detailsOpen ? "Hide details" : "Details"}
+          Details
         </Text>
         <Icon
           name="chevron-down"
@@ -629,12 +627,6 @@ function SearchFlow({
         accessibilityHint="Return adds the top result"
       />
 
-      {typed.length < 2 ? (
-        <Text tone="muted" style={styles.helper} testID="add-item-search-prompt">
-          Type at least 2 characters to search.
-        </Text>
-      ) : null}
-
       {showLoading ? (
         <View
           style={styles.resultSkeletons}
@@ -655,12 +647,12 @@ function SearchFlow({
           testID="add-item-search-error"
           accessibilityRole="alert"
         >
-          Search isn't working right now. You can still add it by name.
+          Search isn't working right now.
         </Text>
       ) : null}
       {noMatches ? (
         <Text tone="secondary" style={styles.helper} testID="add-item-search-empty">
-          No matches. Check the spelling, or add it by name.
+          No matches.
         </Text>
       ) : null}
 
@@ -776,7 +768,7 @@ function LinkPreviewSection({
   if (failed && !preview) {
     return (
       <Text tone="muted" variant="caption" testID="link-preview-error">
-        No preview for this link. It's saved as the address.
+        No preview for this link.
       </Text>
     );
   }

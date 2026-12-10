@@ -68,7 +68,7 @@ export function LetterboxdRow() {
     <View>
       <ListRow
         title="Letterboxd"
-        subtitle={connected ? `Connected as @${connected}` : "Not connected"}
+        subtitle={connected ? `Connected as @${connected}` : undefined}
         trailing={
           <Text variant="label" tone="secondary">
             {open ? "Close" : connected ? "Change" : "Connect"}

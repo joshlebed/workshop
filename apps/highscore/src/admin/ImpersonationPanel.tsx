@@ -14,7 +14,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { fetchImpersonationTargets } from "../api/users";
 import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
-import { Avatar, Button, bodyType, Card, Text, tokens, useToast } from "../theme";
+import { Avatar, Button, bodyType, Text, tokens, useToast } from "../theme";
 
 function labelFor(u: { displayName: string | null; email: string | null }): string {
   return u.displayName?.trim() || u.email || "user";
@@ -103,15 +103,15 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
 
   if (impersonation) {
     return (
-      <Card style={styles.panel}>
+      <View style={styles.panel}>
         <ImpersonationStatus onSessionChanged={onSessionChanged} />
-      </Card>
+      </View>
     );
   }
 
   return (
     <View style={styles.panel} testID="admin-impersonation-form">
-      <Text tone="secondary">Signs you in as them until you stop. Every request is audited.</Text>
+      <Text tone="secondary">Requests made while impersonating are logged.</Text>
       <TextInput
         value={query}
         onChangeText={setQuery}
@@ -125,7 +125,7 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
       {targetsQuery.isError ? (
         <View style={styles.retryRow}>
           <Text variant="caption" tone="muted" style={styles.retryText}>
-            User emails could not be loaded.
+            Couldn't load users.
           </Text>
           <Button
             label="Retry"
@@ -175,7 +175,7 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
         ))}
         {targets.length > 60 ? (
           <Text variant="caption" tone="muted">
-            Showing the first 60 — narrow the search.
+            First 60 shown. Narrow the search.
           </Text>
         ) : null}
       </View>

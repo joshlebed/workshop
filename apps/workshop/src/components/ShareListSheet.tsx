@@ -118,7 +118,7 @@ export function ShareListSheet({
       setSlug(res.shareSlug);
       patchCaches(listId, { shareSlug: res.shareSlug });
       refresh(listId);
-      showToast({ message: "New link made. The old one no longer works.", tone: "success" });
+      showToast({ message: "Link reset", tone: "success" });
     },
     onError: (e) => {
       showToast({
@@ -145,7 +145,7 @@ export function ShareListSheet({
     if (!list) return;
     const ok = await confirm({
       title: `Reset the link for “${list.name}”?`,
-      message: "The current link stops working everywhere it was sent. Members keep access.",
+      message: "The current link stops working. Members keep access.",
       confirmLabel: "Reset link",
       destructive: true,
     });

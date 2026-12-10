@@ -48,6 +48,7 @@ export default function GameShareLanding() {
   const openProfile = useOpenProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [requestSent, setRequestSent] = useState(false);
   const [acceptedFriend, setAcceptedFriend] = useState<{
     userId: string;
     displayName: string | null;
@@ -149,7 +150,7 @@ export default function GameShareLanding() {
       if (data.status === "accepted" && data.friend) {
         setAcceptedFriend({ userId: data.friend.userId, displayName: data.friend.displayName });
       } else {
-        setError("Request sent — you'll see each other's scores once they accept.");
+        setRequestSent(true);
       }
     },
     onError: (e) => setError(errorMessage(e, "Couldn't add your friend")),
@@ -171,7 +172,7 @@ export default function GameShareLanding() {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">Link missing token</Text>
+          <Text variant="title">Link not found</Text>
           <Text tone="secondary">Ask your friend to send you a fresh link.</Text>
           <Button
             label="Go home"
@@ -244,6 +245,24 @@ export default function GameShareLanding() {
     );
   }
 
+  if (requestSent) {
+    return (
+      <Centered>
+        <Card style={styles.card} elevated>
+          <Text variant="title">Request sent</Text>
+          <Text tone="secondary" testID="game-share-request-sent">
+            You'll see each other's scores once they accept.
+          </Text>
+          <Button
+            label="Go home"
+            onPress={() => router.replace(routes.root as Href)}
+            testID="game-share-home"
+          />
+        </Card>
+      </Centered>
+    );
+  }
+
   // Friends now — pick which of the sharer's games to add (skippable).
   if (acceptedFriend) {
     return (
@@ -291,7 +310,7 @@ export default function GameShareLanding() {
               </Text>
             </Pressable>
             <Text tone="secondary" style={styles.inviterCaption}>
-              Add {sharerName} to see each other's daily scores on the games you share.
+              You'll see each other's scores on games you both play.
             </Text>
           </View>
           <Button

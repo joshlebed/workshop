@@ -138,7 +138,7 @@ export default function InboxScreen() {
             <View style={styles.center} testID="inbox-empty">
               <EmptyState
                 title="Nothing yet"
-                description="When a friend pokes you, challenges you to a game, or accepts your friend request, it shows up here."
+                description="Pokes, challenges and accepted friend requests show up here."
               />
             </View>
           </ScrollView>

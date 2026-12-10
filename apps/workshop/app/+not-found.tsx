@@ -12,7 +12,7 @@ export default function NotFound() {
           There’s nothing at this address.
         </Text>
         <Button
-          label="Back to lists"
+          label="Go to your lists"
           size="lg"
           onPress={() => router.replace("/")}
           testID="not-found-home"

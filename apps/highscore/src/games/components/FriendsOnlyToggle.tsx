@@ -38,14 +38,9 @@ export function FriendsOnlyToggle({
       <View style={[styles.box, value && styles.boxChecked]}>
         {value ? <PixelIcon name="check" size={16} color={tokens.text.onAccent} /> : null}
       </View>
-      <View style={styles.text}>
-        <Text variant="label" style={styles.label}>
-          Friends only
-        </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
-          {value ? "Games your friends play" : "Every game in the catalog"}
-        </Text>
-      </View>
+      <Text variant="label" style={styles.label}>
+        Friends only
+      </Text>
     </Pressable>
   );
 }
@@ -75,6 +70,5 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.elevated,
   },
   boxChecked: { backgroundColor: tokens.neon.pink, borderColor: tokens.neon.pink },
-  text: { flex: 1, minWidth: 0, gap: 1 },
-  label: { fontSize: tokens.font.size.md, color: tokens.text.primary },
+  label: { flex: 1, minWidth: 0, fontSize: tokens.font.size.md, color: tokens.text.primary },
 });

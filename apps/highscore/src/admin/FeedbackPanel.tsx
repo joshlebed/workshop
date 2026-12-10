@@ -201,7 +201,7 @@ export function FeedbackPanel() {
       ) : items.length === 0 ? (
         <Text tone="secondary" style={styles.empty} testID="admin-feedback-empty">
           {status === "new"
-            ? "No new feedback. Everything sent so far has been triaged."
+            ? "No new feedback."
             : status
               ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
               : "No feedback yet."}

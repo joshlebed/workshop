@@ -1,4 +1,4 @@
-// The one-time "daily nudge?" pre-prompt. Offered right after the first
+// The one-time "daily reminder?" pre-prompt. Offered right after the first
 // successful score post of a session (every post surface calls
 // `usePlayReminderOffer()` via `usePostedScoreNotice`), never on launch, and
 // only when push works on this binary, the OS permission is still
@@ -92,9 +92,7 @@ export function PlayReminderPromptProvider({ children }: { children: ReactNode }
           const hour = result.prefs.playReminderHour;
           showToast({
             message:
-              hour === null
-                ? "Reminders on"
-                : `Reminders on — around ${formatReminderHour(hour)}. Change it in Notifications.`,
+              hour === null ? "Reminders on" : `Reminders on, around ${formatReminderHour(hour)}`,
             tone: "success",
           });
         } else if (result.status === "denied") {
@@ -118,11 +116,10 @@ export function PlayReminderPromptProvider({ children }: { children: ReactNode }
       >
         <View style={styles.content}>
           <Text variant="heading" accessibilityRole="header">
-            Get a daily nudge when your games are ready?
+            Daily reminder to play?
           </Text>
           <Text tone="secondary">
-            One notification a day at the hour you usually play — skipped if you&apos;ve already
-            posted. Change or turn it off any time in Notifications.
+            One a day, around when you usually play. Skipped once you&apos;ve posted.
           </Text>
           <Button
             label="Turn on"

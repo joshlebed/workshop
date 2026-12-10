@@ -71,10 +71,6 @@ export function UserDetailPanel({
     return (
       <Card style={[styles.panel, style]} testID="admin-graph-panel-empty">
         <Text variant="label">Pick a user</Text>
-        <Text tone="secondary" style={styles.gap}>
-          Click any node to see who they are, how active they've been and who they're friends with.
-          Click a friend in the list to jump to them.
-        </Text>
         <View style={styles.summary}>
           <Stat label="Users" value={data.nodes.length} />
           <Stat label="Friendships" value={data.edges.length} />
@@ -140,10 +136,8 @@ export function UserDetailPanel({
           <Text tone="secondary" style={styles.lineage} testID="admin-graph-panel-lineage">
             {parent
               ? `Likely brought in by ${displayName(parent)} (generation ${tree.depth.get(node.id) ?? 0})`
-              : "Seed user — joined without an older friend"}
-            {broughtIn !== null && broughtIn > 0
-              ? ` · brought in ${broughtIn} ${broughtIn === 1 ? "user" : "users"} downstream`
-              : ""}
+              : "Seed user"}
+            {broughtIn !== null && broughtIn > 0 ? ` · brought in ${broughtIn}` : ""}
           </Text>
         ) : null}
 
@@ -159,7 +153,7 @@ export function UserDetailPanel({
           <Stat label="Last score" value={formatDate(node.lastScoreAt)} />
           <Stat label="Platforms" value={node.platforms.length ? node.platforms.join(", ") : "—"} />
           <Stat label="Share sheet" value={node.usedShareExtension ? "yes" : "no"} />
-          <Stat label="Pending in / out" value={`${node.pendingIn} / ${node.pendingOut}`} />
+          <Stat label="Requests in / out" value={`${node.pendingIn} / ${node.pendingOut}`} />
         </View>
 
         <View style={styles.friendsHeader}>
@@ -230,23 +224,17 @@ const styles = StyleSheet.create({
   nameLink: { alignSelf: "flex-start" },
   panel: { padding: tokens.space.md, minHeight: 200 },
   scroll: { gap: tokens.space.md },
-  gap: { marginTop: tokens.space.sm },
   summary: { flexDirection: "row", gap: tokens.space.md, marginTop: tokens.space.md },
   identity: { flexDirection: "row", gap: tokens.space.md, alignItems: "center" },
   identityText: { flex: 1, minWidth: 0, gap: 2 },
   lineage: { fontSize: tokens.font.size.sm },
-  statGrid: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
-  stat: {
-    flexBasis: "30%",
-    flexGrow: 1,
-    backgroundColor: tokens.bg.elevated,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    paddingVertical: tokens.space.sm,
-    paddingHorizontal: tokens.space.md,
-    gap: 2,
+  statGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: tokens.space.md,
+    rowGap: tokens.space.md,
   },
+  stat: { flexBasis: "30%", flexGrow: 1, gap: 2 },
   statValue: { ...bodyType("semibold"), fontSize: tokens.font.size.lg },
   friendsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   friendRow: {

@@ -95,18 +95,12 @@ describe("messages", () => {
     expect(pokeBlockedMessage("denied")).toBe(
       "Turn on notifications for HighScore in Settings to poke friends",
     );
-    expect(pokeBlockedMessage("outdated")).toBe(
-      "Update HighScore from the App Store and enable notifications to send pokes",
-    );
-    expect(pokeBlockedMessage("unsupported")).toBe(
-      "Download the HighScore iPhone app and enable notifications to send pokes",
-    );
+    expect(pokeBlockedMessage("outdated")).toBe("Update HighScore to send pokes");
+    expect(pokeBlockedMessage("unsupported")).toBe("Pokes need the HighScore iPhone app");
   });
 
   it("maps the server's refusals, else keeps the fallback", () => {
-    expect(nudgeRefusalMessage("unreachable", "Renata", "x")).toBe(
-      "Renata doesn't have push notifications. They need to enable notifications to receive pokes.",
-    );
+    expect(nudgeRefusalMessage("unreachable", "Renata", "x")).toBe("Renata has notifications off");
     expect(nudgeRefusalMessage("sender_unreachable", "Renata", "x")).toBe(
       "Turn on notifications to poke friends",
     );
