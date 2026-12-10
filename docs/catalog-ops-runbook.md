@@ -1,6 +1,6 @@
 # Catalog ops runbook
 
-The HighScore **catalog** (Add a game → untick "Friends only") is the one place a user-added game reaches
+The HighScore **catalog** (Add a game → "All games") is the one place a user-added game reaches
 people outside the adder's friend graph. It shows the **official catalog** only: catalog registry
 games plus the operator-reviewed `OFFICIAL_CATALOG_EXTRAS` in
 `packages/shared/src/gameRegistry.ts`. Nothing reaches it without a human merge — that is the
@@ -67,7 +67,7 @@ starts a task that:
 
 ## Game types for unlisted games
 
-The "Friends only" view of Add a game shows every game a friend plays, listed or not, grouped
+The "Friends play" view of Add a game shows every game a friend plays, listed or not, grouped
 by type. An unlisted game's type comes from `UNLISTED_GAME_CATEGORIES` in
 `packages/shared/src/gameRegistry.ts` (normalized URL → category, reviewed against the game's
 page); without an entry it lands in **Other**. An entry there never lists a game. The audit's
