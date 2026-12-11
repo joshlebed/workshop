@@ -1,13 +1,11 @@
-import { ImageResponse } from "workers-og";
 import { loadOgFonts, OG_CARD_CACHE_CONTROL } from "../../_lib/fonts.js";
 import {
   buildGameShareOgImageHtml,
   fetchGameSharePreview,
-  OG_IMAGE_HEIGHT,
-  OG_IMAGE_WIDTH,
   ogAssetsFor,
   type PagesEnv,
 } from "../../_lib/og.js";
+import { renderOgPng } from "../../_lib/render.js";
 
 interface PagesContext {
   env: PagesEnv;
@@ -28,11 +26,5 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   ]);
   const html = buildGameShareOgImageHtml(preview, ogAssetsFor(context.request.url));
 
-  return new ImageResponse(html, {
-    width: OG_IMAGE_WIDTH,
-    height: OG_IMAGE_HEIGHT,
-    format: "png",
-    fonts,
-    headers: { "Cache-Control": OG_CARD_CACHE_CONTROL },
-  });
+  return renderOgPng(html, fonts, OG_CARD_CACHE_CONTROL);
 };

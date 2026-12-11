@@ -1,12 +1,6 @@
-import { ImageResponse } from "workers-og";
 import { loadOgFonts, OG_CARD_CACHE_CONTROL } from "../_lib/fonts.js";
-import {
-  buildDefaultOgImageHtml,
-  OG_IMAGE_HEIGHT,
-  OG_IMAGE_WIDTH,
-  ogAssetsFor,
-  type PagesEnv,
-} from "../_lib/og.js";
+import { buildDefaultOgImageHtml, ogAssetsFor, type PagesEnv } from "../_lib/og.js";
+import { renderOgPng } from "../_lib/render.js";
 
 interface PagesContext {
   env: PagesEnv;
@@ -21,11 +15,5 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
 
   const fonts = await loadOgFonts(context.env, context.request.url);
   const assets = ogAssetsFor(context.request.url);
-  return new ImageResponse(buildDefaultOgImageHtml(assets), {
-    width: OG_IMAGE_WIDTH,
-    height: OG_IMAGE_HEIGHT,
-    format: "png",
-    fonts,
-    headers: { "Cache-Control": OG_CARD_CACHE_CONTROL },
-  });
+  return renderOgPng(buildDefaultOgImageHtml(assets), fonts, OG_CARD_CACHE_CONTROL);
 };

@@ -58,6 +58,15 @@ describe("Lambda bundle", () => {
     expect(handler).not.toMatch(/require\(["']@resvg\//);
   });
 
+  it("ships the challenge card's background, icon and font beside the handler", () => {
+    const handler = readFileSync(join(outDir, "lambda.js"), "utf8");
+    for (const file of ["og-bg.png", "icon-source.png", "fonts/Inter-700.ttf"]) {
+      expect(statSync(join(outDir, "card-assets", file)).size).toBeGreaterThan(10_000);
+    }
+    expect(handler).toContain('"card-assets"');
+    expect(handler).not.toContain("__CARD_ASSETS_DIR__");
+  });
+
   it("runs a parse job in the bundled worker", async () => {
     const worker = new Worker(join(outDir, "gameCodeWorker.cjs"), { env: {} });
     try {

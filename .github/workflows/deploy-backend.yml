@@ -6,6 +6,10 @@ on:
     paths:
       - "apps/backend/**"
       - "packages/shared/**"
+      # Drawn into the challenge preview card by the Lambda (lib/challengeCard.ts).
+      - "apps/highscore/public/og-bg.png"
+      - "apps/highscore/public/icon-source.png"
+      - "apps/highscore/public/fonts/**"
       - "infra/**"
       - ".github/workflows/deploy-backend.yml"
       - "package.json"

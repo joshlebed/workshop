@@ -15,7 +15,6 @@ import {
   CHALLENGE_OG_FALLBACK_TITLE,
   challengeCardCacheControl,
   challengeCardImageUrl,
-  challengeCardPictureUrls,
   HIGH_SCORE_OG_DESCRIPTION,
   HIGH_SCORE_OG_TITLE,
   OG_CARD_SHORT_CACHE_CONTROL,
@@ -128,9 +127,6 @@ describe("HighScore Open Graph helpers", () => {
       challengerName: "Robin O'Hara",
       gameTitle: "MapTap",
       scoreDisplay: "937",
-      challengerId: "user-1",
-      avatarVersion: "abc123",
-      gameId: "game-1",
     };
     expect(buildChallengeThumbnail(preview)).toBeNull();
     expect(buildChallengeOgTitle(preview)).toBe("Robin scored 937 in MapTap. Can you beat it?");
@@ -150,20 +146,6 @@ describe("HighScore Open Graph helpers", () => {
       const needle = `${attr?.[1]}="${attr?.[2]}"`;
       expect(tags.split(needle).length - 1).toBe(1);
     }
-    // A scored link fetches the same two pictures as one without a score.
-    expect(challengeCardPictureUrls(preview, "https://api.test")).toEqual({
-      avatar: "https://api.test/v1/users/user-1/avatar?v=abc123",
-      gameIcon: "https://api.test/v1/game-icons/game-1",
-    });
-    const pictures = {
-      avatar: "data:image/jpeg;base64,AAAA",
-      gameIcon: "data:image/png;base64,BBBB",
-    };
-    const image = buildChallengeOgImageHtml(preview, ASSETS, pictures);
-    expect(image).toContain(`data-card-picture="avatar" src="${pictures.avatar}"`);
-    expect(image).toContain(`data-card-picture="game" src="${pictures.gameIcon}"`);
-    expect(image).not.toContain("937");
-    expect(image).not.toContain("Robin");
   });
 
   it("without a score: a picture card with no words, named by the link title", () => {
@@ -171,43 +153,12 @@ describe("HighScore Open Graph helpers", () => {
       challengerName: "Dee O'Neil",
       gameTitle: "Bo's Puzzle",
       scoreDisplay: null,
-      challengerId: "user-1",
-      avatarVersion: "abc123",
-      gameId: "game-1",
     };
     expect(buildChallengeThumbnail(preview)).toBeNull();
     expect(buildChallengeOgTitle(preview)).toBe("Dee wants to play Bo's Puzzle");
     expect(buildChallengeOgTitle({ ...preview, challengerName: null })).toBe(
       "A friend wants to play Bo's Puzzle",
     );
-
-    // Both pictures come from our own API; the game icon is the cached copy.
-    expect(challengeCardPictureUrls(preview, "https://api.test/")).toEqual({
-      avatar: "https://api.test/v1/users/user-1/avatar?v=abc123",
-      gameIcon: "https://api.test/v1/game-icons/game-1",
-    });
-    expect(
-      challengeCardPictureUrls({ ...preview, avatarVersion: null }, "https://api.test")?.avatar,
-    ).toBeNull();
-    // The text card (an unresolved link) fetches no pictures.
-    expect(challengeCardPictureUrls(null, "https://api.test")).toBeNull();
-
-    const pictures = {
-      avatar: "data:image/jpeg;base64,AAAA",
-      gameIcon: "data:image/png;base64,BBBB",
-    };
-    const card = buildChallengeOgImageHtml(preview, ASSETS, pictures);
-    expect(card).toContain(`data-card-picture="avatar" src="${pictures.avatar}"`);
-    expect(card).toContain(`data-card-picture="game" src="${pictures.gameIcon}"`);
-    expect(card).not.toContain("Bo's Puzzle");
-    expect(card).not.toContain("Dee");
-
-    // No photo: their initial. No game icon: the HighScore icon in its place.
-    const bare = buildChallengeOgImageHtml(preview, ASSETS, { avatar: null, gameIcon: null });
-    expect(bare).toContain('data-card-picture="initial"');
-    expect(bare).toContain(">D</div>");
-    expect(bare).toContain('data-card-picture="brand"');
-    expect(bare.match(/data-brand-icon/g)).toHaveLength(1);
   });
 
   it("never repeats the sender's message in the link title under the card", () => {
@@ -229,6 +180,10 @@ describe("HighScore Open Graph helpers", () => {
     });
     expect(tags).toContain(`content="${CHALLENGE_OG_FALLBACK_TITLE}"`);
     expect(tags).not.toContain(`og:title" content="${HIGH_SCORE_OG_TITLE}"`);
+    // The image function draws this one itself only when the API has no picture card.
+    const image = buildChallengeOgImageHtml(ASSETS);
+    expect(image).toContain(CHALLENGE_OG_FALLBACK_TITLE);
+    expect(image).toContain("data-og-background");
   });
 
   it("names a versioned image so a newer card is a new cache entry; fallbacks are never held long", () => {
@@ -249,13 +204,11 @@ describe("HighScore Open Graph helpers", () => {
     expect(challengeCardImageUrl("https://highscore.live", "tok", null)).toBe(
       "https://highscore.live/og/c/tok.png",
     );
-    expect(challengeCardCacheControl(played, "abc123", LONG)).toBe(LONG);
-    // Fallback card (API failed or rate limited), a stale or missing version: short.
+    expect(challengeCardCacheControl("abc123", "abc123", LONG)).toBe(LONG);
+    // No drawn card (API failed or rate limited), a stale or missing version: short.
     expect(challengeCardCacheControl(null, "abc123", LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
-    expect(challengeCardCacheControl(played, "old", LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
-    expect(challengeCardCacheControl(played, null, LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
-    expect(challengeCardCacheControl({ ...played, cardVersion: null }, null, LONG)).toBe(
-      OG_CARD_SHORT_CACHE_CONTROL,
-    );
+    expect(challengeCardCacheControl("abc123", "old", LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
+    expect(challengeCardCacheControl("abc123", null, LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
+    expect(challengeCardCacheControl(null, null, LONG)).toBe(OG_CARD_SHORT_CACHE_CONTROL);
   });
 });

@@ -20,6 +20,12 @@ const GAME_CODE_WORKER_FILE = "gameCodeWorker.cjs";
 // beside it and read from disk on first use.
 const RESVG_WASM_FILE = "resvg.wasm";
 
+// The challenge preview card (src/lib/challengeCard.ts) draws HighScore's own
+// background, icon and font; copied from apps/highscore/public into this
+// folder beside the handler.
+const CARD_ASSETS_DIR = "card-assets";
+const CARD_ASSET_FILES = ["og-bg.png", "icon-source.png", "fonts/Inter-700.ttf", "fonts/OFL.txt"];
+
 // `--out-dir=<dir>` builds somewhere other than dist/ and `--no-zip` skips
 // lambda.zip — the bundle test (src/lib/gameCode/bundle.test.ts) uses both to
 // check the real build without touching the deployable artifacts.
@@ -58,6 +64,7 @@ async function run() {
     define: {
       __GAME_CODE_WORKER_FILE__: JSON.stringify(GAME_CODE_WORKER_FILE),
       __RESVG_WASM_FILE__: JSON.stringify(RESVG_WASM_FILE),
+      __CARD_ASSETS_DIR__: JSON.stringify(CARD_ASSETS_DIR),
     },
     logOverride: { "empty-import-meta": "silent" },
     logLevel: "info",
@@ -79,6 +86,13 @@ async function run() {
     createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm"),
     resolve(outDir, RESVG_WASM_FILE),
   );
+
+  const highscorePublic = resolve(projectRoot, "../highscore/public");
+  for (const file of CARD_ASSET_FILES) {
+    const dest = resolve(outDir, CARD_ASSETS_DIR, file);
+    await mkdir(dirname(dest), { recursive: true });
+    await copyFile(resolve(highscorePublic, file), dest);
+  }
 
   // Include the drizzle migrations alongside the handler so a one-shot
   // Lambda invocation can run them from production.
