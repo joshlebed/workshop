@@ -44,6 +44,13 @@ const { sendExpoPushMessages } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
+// The card route reads the game's icon; never reach the internet for it.
+const { readGameIcon } = vi.hoisted(() => ({
+  readGameIcon: vi.fn(async (): Promise<{ contentType: string; body: Buffer } | null> => null),
+}));
+vi.mock("../../lib/gameIcons.js", () => ({ readGameIcon }));
+
+import { readFileSync } from "node:fs";
 import { buildApp } from "../../app.js";
 import { deleteUserAccount } from "../../lib/accountDeletion.js";
 import {
@@ -333,6 +340,38 @@ describe("GET /v1/challenge-links/:token (resolve)", () => {
       [link?.id, await user("Tenth")],
     );
     expect((await resolve(token)).body.instant).toBe(false);
+  });
+});
+
+describe("GET /v1/challenge-links/:token/card.png (the preview picture)", () => {
+  const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
+
+  it("draws a 1200x630 PNG without a session and names the link's card version", async () => {
+    const challenger = await user("Ivy Icon");
+    const g = await game("Pixel Park");
+    const token = await mintToken(g, challenger);
+    readGameIcon.mockResolvedValueOnce({
+      contentType: "image/png",
+      body: readFileSync(new URL("../../../../highscore/public/icon-source.png", import.meta.url)),
+    });
+
+    const res = await buildApp().request(`/v1/challenge-links/${token}/card.png`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    const png = Buffer.from(await res.arrayBuffer());
+    expect([...png.subarray(0, 4)]).toEqual(PNG_MAGIC);
+    expect(png.readUInt32BE(16)).toBe(1200);
+    expect(png.readUInt32BE(20)).toBe(630);
+    expect(readGameIcon).toHaveBeenCalledWith(g);
+
+    // The same version the resolve hands the `/c` page for `og:image`'s `?v=`.
+    const resolved = await resolve(token);
+    expect(res.headers.get("x-card-version")).toBe(resolved.body.cardVersion);
+  }, 30_000);
+
+  it("404s an unknown token", async () => {
+    const res = await buildApp().request("/v1/challenge-links/nope0000/card.png");
+    expect(res.status).toBe(404);
   });
 });
 

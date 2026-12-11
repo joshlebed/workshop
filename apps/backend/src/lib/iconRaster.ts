@@ -50,6 +50,38 @@ function loadRenderer(): Promise<boolean> {
   return ready;
 }
 
+/**
+ * Rasterizes a whole SVG document at `width` pixels wide, with only the fonts
+ * given (none = text draws nothing). Null when the renderer is unavailable or
+ * cannot read the SVG. Used by the challenge preview card (`challengeCard.ts`).
+ */
+export async function rasterizeSvg(
+  svg: string,
+  width: number,
+  fontBuffers: Uint8Array[] = [],
+): Promise<Buffer | null> {
+  if (!(await loadRenderer())) return null;
+  try {
+    const resvg = new Resvg(svg, {
+      fitTo: { mode: "width", value: width },
+      font: { fontBuffers, defaultFontFamily: "Inter" },
+    });
+    try {
+      const image = resvg.render();
+      try {
+        return Buffer.from(image.asPng());
+      } finally {
+        image.free();
+      }
+    } finally {
+      resvg.free();
+    }
+  } catch (error) {
+    logger.warn("svg rasterize failed", { error });
+    return null;
+  }
+}
+
 interface Rendered {
   png: Buffer;
   /** RGBA, `width * height * 4` bytes. */

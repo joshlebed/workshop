@@ -1730,7 +1730,9 @@ table, plus the friend-invite, challenge-link and play-link cards:
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
 6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
    `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: every resolved link is
-   a **picture card with no words** (the challenger's photo beside the game's icon). The link
+   a **picture card with no words** (the challenger's photo beside the game's icon), **drawn by
+   the API** (`GET /v1/challenge-links/:token/card.png`, `apps/backend/src/lib/challengeCard.ts`,
+   resvg in the Lambda) and only proxied by `og/c/[token].ts`. The link
    title carries the words: with a score to beat (while the link's day is current) "{name}
    scored {score} in {game}. Can you beat it?", without one "{name} wants to play {game}" (the
    app's message and the title are read as one stack around the card, so the title never
@@ -1761,7 +1763,17 @@ GET /og/c/:token.png (hs)   → workers-og  → 1200×630 challenge PNG
 GET /og/:name.png           → workers-og  → 1200×630 static PNG (default, locked-list)
 ```
 
-Three non-obvious things:
+Four non-obvious things:
+
+- **The Pages Functions run on Cloudflare's Workers free plan: 10ms of CPU per request.** A
+  satori + resvg card costs 100ms–1s, so renders pass only on burst allowance and fail
+  under any concurrency (Dec 2026: 503s and **empty 200s**). workers-og's `ImageResponse`
+  sends the 200 and `Cache-Control` before it draws, so a killed render was cached as an
+  empty image for a day (the "challenge thumbnail isn't working" bug). HighScore's cards go
+  through `renderOgPng` (`apps/highscore/functions/_lib/render.ts`), which reads the whole
+  PNG before answering, so a failure is an uncached 503. Expensive cards (pictures) belong
+  in the Lambda, like the challenge card; the text cards still fail often until the account
+  is on Workers Paid. Workshop's repo-root `functions/` still return `ImageResponse` directly.
 
 - **One tag per property.** Each route-specific Pages Function strips the default OG tags
   from `index.html` via HTMLRewriter before appending its own. Facebook's spec says "first

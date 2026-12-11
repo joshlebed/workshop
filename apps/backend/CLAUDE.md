@@ -969,6 +969,10 @@ Lambda env refresh — not a code or Terraform change.
   CLAUDE.md → game icons): copied from `@resvg/resvg-wasm`, located through an esbuild `define`
   like the worker, read on first use. `initWasm` may be called once per process, so nothing
   else may initialise resvg. `bundle.test.ts` checks the file ships.
+- A fourth, `dist/card-assets/`, holds HighScore's OG background, icon and Inter-700 font for
+  the challenge preview card (`lib/challengeCard.ts`), copied from `apps/highscore/public/`
+  (so `deploy-backend.yml` also triggers on those files). It shares `iconRaster.ts`'s resvg
+  instance through `rasterizeSvg`; `bundle.test.ts` checks the files ship.
 - The build shells out to `zip`; the Niteshift sandbox image doesn't ship it
   (`apt-get install -y zip`). `--out-dir=<dir> --no-zip` builds without it.
 - Cold start ~300–500ms for a bundled Node.js 20 Hono handler.

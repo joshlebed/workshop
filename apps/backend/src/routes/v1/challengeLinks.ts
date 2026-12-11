@@ -5,6 +5,8 @@
 //        `challengeLinkMintRoutes`, mounted on `/v1/games` AFTER `gameRoutes`,
 //        so it runs behind that router's flag gate, sunset and `requireAuth`.
 //   GET  /v1/challenge-links/:token       optional-auth resolve (OG card + landing)
+//   GET  /v1/challenge-links/:token/card.png  the preview picture, drawn here
+//        (`lib/challengeCard.ts`) and proxied by the Pages `/og/c/:token.png`
 //   POST /v1/challenge-links/:token/join  the landing's Add button
 //
 // `/v1/challenge-links` is its own mount (like `/v1/game-share`) so the resolve
@@ -40,6 +42,7 @@ import {
   users,
 } from "../../db/schema.js";
 import { blockedEitherWay } from "../../lib/blocks.js";
+import { cardInitial, drawablePicture, renderChallengeCard } from "../../lib/challengeCard.js";
 import {
   type ChallengeLinkRow,
   challengeCardImageUrl,
@@ -61,8 +64,9 @@ import {
   sendDirectedRequest,
 } from "../../lib/friendRequests.js";
 import { friendshipEdge, insertFriendshipEdge } from "../../lib/friends.js";
+import { readGameIcon } from "../../lib/gameIcons.js";
 import { gameScoreUnit, gameShapeColumns, toGameShape } from "../../lib/gameShapes.js";
-import { avatarVersionSql } from "../../lib/images.js";
+import { avatarVersionSql, readImage } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
 import { recordFriendMilestones } from "../../lib/milestones.js";
 import { isNudgeablePeriod } from "../../lib/nudges.js";
@@ -347,6 +351,65 @@ challengeLinkRoutes.get(
       cardVersion: card.cardVersion,
     };
     return ok(c, response);
+  },
+);
+
+// --- GET /v1/challenge-links/:token/card.png — the preview picture ---
+// The challenger's photo beside the game's icon, as a 1200×630 PNG. Public
+// (link crawlers fetch it through highscore.live's `/og/c/:token.png`, which
+// adds the edge caching). `X-Card-Version` is the link's current
+// `cardVersion`: the Pages function holds the picture for a day only when the
+// `?v=` it was asked for matches it. Drawn here and not in the Pages function
+// because a Worker on the free plan gets 10ms of CPU and this costs ~1s there
+// (`lib/challengeCard.ts` has the story).
+
+challengeLinkRoutes.get(
+  "/:token/card.png",
+  rateLimit({ family: "v1.challengeLinks.card", limit: 60, windowSec: 60, key: callerIpKey }),
+  async (c) => {
+    const started = Date.now();
+    const link = await withDbRetry(() => resolveChallengeLink(c.req.param("token")));
+    if (!link) return err(c, "NOT_FOUND", "link not found");
+
+    const db = getDb();
+    const [[game], [challenger]] = await Promise.all([
+      db.select(gameShapeColumns).from(games).where(eq(games.id, link.gameId)).limit(1),
+      db
+        .select({
+          displayName: users.displayName,
+          avatarKey: users.avatarKey,
+          avatarVersion: avatarVersionSql,
+        })
+        .from(users)
+        .where(eq(users.id, link.challengerId))
+        .limit(1),
+    ]);
+    if (!game || !challenger) return err(c, "NOT_FOUND", "link not found");
+
+    const [card, avatar, gameIcon] = await Promise.all([
+      cardState(link, game, challenger),
+      challenger.avatarKey ? readImage(challenger.avatarKey) : Promise.resolve(null),
+      readGameIcon(game.id).catch((error: unknown) => {
+        logger.warn("challenge card game icon failed", { error, gameId: game.id });
+        return null;
+      }),
+    ]);
+    const png = await renderChallengeCard({
+      avatar: drawablePicture(avatar),
+      initial: cardInitial(challenger.displayName),
+      gameIcon: drawablePicture(gameIcon),
+    });
+    if (!png) return err(c, "INTERNAL", "card unavailable", undefined, 503);
+    logger.info("challenge card drawn", {
+      linkId: link.id,
+      bytes: png.byteLength,
+      ms: Date.now() - started,
+    });
+    return c.body(new Uint8Array(png), 200, {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=300",
+      "X-Card-Version": card.cardVersion,
+    });
   },
 );
 
