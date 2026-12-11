@@ -498,7 +498,9 @@ day per location, so Messages showed no thumbnail. Now:
   - Play link ("Play games with Josh") and friend invite ("Josh wants to be friends"):
     `GET /v1/game-share/:token/card` and `GET /v1/friends/requests/:token/card`, drawn by
     `apps/backend/src/lib/textCard.ts` (the mark over one line of words, which wraps onto two
-    when it is long) and stored under a hash of the words. A name the card's one font cannot
+    when it is long; the text is measured with the real font, so even a 40-character name is
+    drawn whole, and only a name too wide for two lines is cut, with an ellipsis that touches
+    its last letter) and stored under a hash of the words. A name the card's one font cannot
     draw (anything but Latin, Cyrillic or Greek, or an emoji) gets the nameless line.
   - Challenge link: the challenger's photo beside the game's icon, **no words** (previews are
     shown small, where text in the image stops being readable; the link title says "{name}

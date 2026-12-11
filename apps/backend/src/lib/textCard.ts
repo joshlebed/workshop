@@ -25,7 +25,7 @@ import { logger } from "./logger.js";
  */
 
 /** Raise when the drawing changes, so stored cards are drawn again. */
-const TEXT_CARD_DRAWING = 1;
+const TEXT_CARD_DRAWING = 2;
 
 const PADDING = 80;
 const CONTENT_WIDTH = CARD_WIDTH - PADDING * 2;
@@ -36,8 +36,8 @@ const TITLE_MAX = 112;
 const TITLE_MAX_WITH_SUBTITLE = 92;
 /** Below this a title wraps onto a second line instead of shrinking. */
 const TITLE_MIN = 64;
-/** Two lines that still do not fit (one very long word) shrink to this. */
-const TITLE_FLOOR = 40;
+/** Two lines shrink to this; a name that still does not fit is cut short. */
+const TITLE_FLOOR = 48;
 const TITLE_LINE_HEIGHT = 1.05;
 const TITLE_COLOR = "#F5F2EE";
 const SUBTITLE_SIZE = 40;
@@ -70,11 +70,13 @@ async function titleWidth(text: string, size: number, font: Buffer): Promise<num
 interface TitleLayout {
   lines: string[];
   size: number;
+  /** False when the title is too wide even on two lines at `TITLE_FLOOR`. */
+  fits: boolean;
 }
 
 /**
  * One line as large as fits; a title too long for one line at `TITLE_MIN`
- * wraps onto two.
+ * wraps onto two, split where the longer of the two is shortest.
  */
 async function layoutTitle(title: string, maxSize: number, font: Buffer): Promise<TitleLayout> {
   // Width is proportional to size, so every line is measured once, at maxSize.
@@ -83,27 +85,82 @@ async function layoutTitle(title: string, maxSize: number, font: Buffer): Promis
     Math.min(maxSize, Math.floor((maxSize * CONTENT_WIDTH) / Math.max(1, width)));
 
   const single = sizeFor(await widthAtMax(title));
-  const words = title.split(" ");
-  if (single >= TITLE_MIN || words.length < 2) {
-    return { lines: [title], size: Math.max(TITLE_FLOOR, single) };
-  }
+  if (single >= TITLE_MIN) return { lines: [title], size: single, fits: true };
 
-  // Two lines, split where the longer of the two is shortest.
+  const words = title.split(" ");
   let best: { lines: string[]; widest: number } | null = null;
   for (let i = 1; i < words.length; i++) {
     const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
     const widest = Math.max(...(await Promise.all(lines.map(widthAtMax))));
     if (!best || widest < best.widest) best = { lines, widest };
   }
-  if (!best) return { lines: [title], size: Math.max(TITLE_FLOOR, single) };
+  const size = best ? Math.min(TITLE_MIN, sizeFor(best.widest)) : single;
   return {
-    lines: best.lines,
-    size: Math.max(TITLE_FLOOR, Math.min(TITLE_MIN, sizeFor(best.widest))),
+    lines: best ? best.lines : [title],
+    size: Math.max(TITLE_FLOOR, size),
+    fits: size >= TITLE_FLOOR,
   };
 }
 
+/**
+ * A card's title: a line of words around someone's name (`name` is empty for
+ * a line that names nobody). Only the name is ever cut short.
+ */
+export interface CardTitle {
+  before: string;
+  name: string;
+  after: string;
+}
+
+/** `name` cut to `length` characters and ended with an ellipsis that touches a letter. */
+function cutName(name: string, length: number): string {
+  const kept = Array.from(name)
+    .slice(0, length)
+    .join("")
+    .replace(/[\s.,'’\-_!&()]+$/u, "");
+  return `${kept}…`;
+}
+
+/**
+ * The title laid out whole when it fits on two lines, which a name of up to
+ * about 35 characters does. Past that the name alone is cut, to the longest
+ * beginning that fits.
+ */
+async function layoutCardTitle(
+  title: CardTitle,
+  maxSize: number,
+  font: Buffer,
+): Promise<TitleLayout> {
+  const whole = await layoutTitle(`${title.before}${title.name}${title.after}`, maxSize, font);
+  const length = Array.from(title.name).length;
+  if (whole.fits || length < 2) return whole;
+
+  const withName = (kept: number) =>
+    layoutTitle(`${title.before}${cutName(title.name, kept)}${title.after}`, maxSize, font);
+  let low = 1;
+  let high = length - 1;
+  let best = await withName(low);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    const layout = await withName(middle);
+    if (layout.fits) {
+      low = middle;
+      best = layout;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return best;
+}
+
+/** The lines a title is drawn as and their size in pixels, for a one-line card. */
+export async function textCardLines(title: CardTitle): Promise<{ lines: string[]; size: number }> {
+  const { lines, size } = await layoutCardTitle(title, TITLE_MAX, (await loadCardAssets()).font);
+  return { lines, size };
+}
+
 export interface TextCardContent {
-  title: string;
+  title: CardTitle;
   /** A second, quieter line. Needs `subtitleFont` (Inter 500). */
   subtitle?: string;
 }
@@ -120,7 +177,7 @@ export async function drawTextCard(
 ): Promise<Buffer | null> {
   const files = options.assets ?? (await loadCardAssets());
   const subtitle = options.subtitleFont ? content.subtitle : undefined;
-  const { lines, size } = await layoutTitle(
+  const { lines, size } = await layoutCardTitle(
     content.title,
     subtitle === undefined ? TITLE_MAX : TITLE_MAX_WITH_SUBTITLE,
     files.font,
@@ -163,12 +220,12 @@ ${second}
 }
 
 /**
- * The one-line card for `title`: the stored copy, or drawn now and stored.
- * Null only when it cannot be drawn; the page then shows the static card.
+ * The card for `title`: the stored copy, or drawn now and stored. Null only
+ * when it cannot be drawn; the page then shows the static card.
  */
-export async function readTextCard(title: string): Promise<Buffer | null> {
+export async function readTextCard(title: CardTitle): Promise<Buffer | null> {
   const hash = createHash("sha256")
-    .update(JSON.stringify([TEXT_CARD_DRAWING, title]))
+    .update(JSON.stringify([TEXT_CARD_DRAWING, title.before, title.name, title.after]))
     .digest("hex")
     .slice(0, 32);
   const key = `text-cards/${hash}.png`;
@@ -190,8 +247,6 @@ export async function readTextCard(title: string): Promise<Buffer | null> {
 
 // --- The words ---
 
-const NAME_MAX = 20;
-
 /**
  * A name the card can draw, or null. The card has one font, which covers
  * Latin, Cyrillic and Greek; a name in any other script (or with an emoji)
@@ -205,19 +260,20 @@ function drawableName(name: string | null): string | null {
     : null;
 }
 
-function truncate(input: string, max: number): string {
-  const chars = Array.from(input);
-  return chars.length <= max ? input : `${chars.slice(0, max - 1).join("")}…`;
-}
+const nameless = (line: string): CardTitle => ({ before: line, name: "", after: "" });
 
 /** The play link's card: the sharer's first name only. */
-export function playLinkCardTitle(sharerName: string | null): string {
+export function playLinkCardTitle(sharerName: string | null): CardTitle {
   const first = drawableName(sharerName)?.split(" ")[0];
-  return first ? `Play games with ${truncate(first, NAME_MAX)}` : "Play daily games on HighScore";
+  return first
+    ? { before: "Play games with ", name: first, after: "" }
+    : nameless("Play daily games on HighScore");
 }
 
 /** The friend invite's card. */
-export function friendInviteCardTitle(inviterName: string | null): string {
+export function friendInviteCardTitle(inviterName: string | null): CardTitle {
   const name = drawableName(inviterName);
-  return name ? `${truncate(name, NAME_MAX)} wants to be friends` : "Add a friend on HighScore";
+  return name
+    ? { before: "", name, after: " wants to be friends" }
+    : nameless("Add a friend on HighScore");
 }

@@ -17,7 +17,7 @@ const publicDir = fileURLToPath(new URL("../../highscore/public/", import.meta.u
 const out = `${publicDir}og/default.png`;
 
 const png = await drawTextCard(
-  { title: "HighScore", subtitle: "Compete in daily games" },
+  { title: { before: "HighScore", name: "", after: "" }, subtitle: "Compete in daily games" },
   { subtitleFont: await readFile(`${publicDir}fonts/Inter-500.ttf`) },
 );
 if (!png) throw new Error("the card could not be drawn");
