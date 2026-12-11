@@ -5,6 +5,7 @@
 //        `challengeLinkMintRoutes`, mounted on `/v1/games` AFTER `gameRoutes`,
 //        so it runs behind that router's flag gate, sunset and `requireAuth`.
 //   GET  /v1/challenge-links/:token       optional-auth resolve (OG card + landing)
+//   GET  /v1/challenge-links/:token/card  the link's preview picture (a PNG)
 //   POST /v1/challenge-links/:token/join  the landing's Add button
 //
 // `/v1/challenge-links` is its own mount (like `/v1/game-share`) so the resolve
@@ -40,6 +41,7 @@ import {
   users,
 } from "../../db/schema.js";
 import { blockedEitherWay } from "../../lib/blocks.js";
+import { readChallengeCard } from "../../lib/challengeCard.js";
 import {
   type ChallengeLinkRow,
   challengeCardImageUrl,
@@ -347,6 +349,65 @@ challengeLinkRoutes.get(
       cardVersion: card.cardVersion,
     };
     return ok(c, response);
+  },
+);
+
+// --- GET /v1/challenge-links/:token/card — the preview picture ---
+// The PNG a shared link shows (`lib/challengeCard.ts`): drawn on the first
+// request and read from image storage after that. HighScore's Pages Function
+// `/og/c/<token>.png` passes it through and the edge keeps it, so this runs
+// once per card per edge location. The app requests the picture right after it
+// mints a link (`prewarmGameShareCard`), so the draw happens while the user is
+// still choosing where to paste, never inside the mint. `?v=` is the
+// `cardVersion` the link's page named: only a finished card asked for under
+// its current version may be kept for a day.
+
+const CARD_CACHE_LONG = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=2592000";
+const CARD_CACHE_SHORT = "public, max-age=300, s-maxage=300";
+
+challengeLinkRoutes.get(
+  "/:token/card",
+  rateLimit({ family: "v1.challengeLinks.card", limit: 120, windowSec: 60, key: callerIpKey }),
+  async (c) => {
+    const link = await withDbRetry(() => resolveChallengeLink(c.req.param("token")));
+    if (!link) return err(c, "NOT_FOUND", "link not found");
+
+    const db = getDb();
+    const [[game], [challenger]] = await Promise.all([
+      db.select(gameShapeColumns).from(games).where(eq(games.id, link.gameId)).limit(1),
+      db
+        .select({
+          id: users.id,
+          displayName: users.displayName,
+          avatarKey: users.avatarKey,
+          avatarVersion: avatarVersionSql,
+        })
+        .from(users)
+        .where(eq(users.id, link.challengerId))
+        .limit(1),
+    ]);
+    if (!game || !challenger) return err(c, "NOT_FOUND", "link not found");
+
+    const [card, state] = await Promise.all([
+      readChallengeCard({
+        challengerId: challenger.id,
+        challengerName: challenger.displayName,
+        avatarKey: challenger.avatarKey,
+        gameId: game.id,
+      }),
+      cardState(link, game, challenger),
+    ]);
+    if (!card) return err(c, "INTERNAL", "card unavailable");
+
+    return new Response(card.png, {
+      headers: {
+        "Cache-Control":
+          card.complete && c.req.query("v") === state.cardVersion
+            ? CARD_CACHE_LONG
+            : CARD_CACHE_SHORT,
+        "Content-Type": "image/png",
+      },
+    });
   },
 );
 

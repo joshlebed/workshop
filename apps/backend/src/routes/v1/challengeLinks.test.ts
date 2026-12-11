@@ -7,6 +7,9 @@
 // signup attribution and account deletion. The app is built for real so the
 // mint route's mount behind `gameRoutes` is exercised too.
 
+import { existsSync, readdirSync } from "node:fs";
+import { join as joinPath } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -44,6 +47,15 @@ const { sendExpoPushMessages } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
+// The card draws the game's icon from the icon cache; these games have no
+// site, so the cache is a stub a test fills in.
+const icons = vi.hoisted(() => ({
+  byGame: new Map<string, { contentType: string; body: Buffer }>(),
+}));
+vi.mock("../../lib/gameIcons.js", () => ({
+  readGameIcon: async (gameId: string) => icons.byGame.get(gameId) ?? null,
+}));
+
 import { buildApp } from "../../app.js";
 import { deleteUserAccount } from "../../lib/accountDeletion.js";
 import {
@@ -51,6 +63,8 @@ import {
   oldLinksSendRequests,
   resolveVouchOwner,
 } from "../../lib/challengeLinks.js";
+import { putImageObject } from "../../lib/imageStorage.js";
+import { readImageDimensions } from "../../lib/link-preview/image-validation.js";
 import { dbLinkOwnerLookup, resolveSignupAttribution } from "../../lib/signupAttribution.js";
 
 const ADMIN_EMAIL = "joshlebed@gmail.com"; // the one admin address (lib/admin.ts)
@@ -951,5 +965,127 @@ describe("pre-ship fixes", () => {
     expect(await edge(challenger, joiner)).toBeNull();
     // Someone else still joins the second link at once.
     expect((await join(second, await user("Fresh Joiner"))).body.status).toBe("accepted");
+  });
+
+  describe("the preview picture (GET /:token/card)", () => {
+    /** A real one-colour PNG. */
+    function png(size: number, rgb: [number, number, number]): Buffer {
+      const chunk = (type: string, data: Buffer) => {
+        const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+        const out = Buffer.alloc(body.length + 8);
+        out.writeUInt32BE(data.length, 0);
+        body.copy(out, 4);
+        out.writeUInt32BE(crc32(body), body.length + 4);
+        return out;
+      };
+      const raw = Buffer.alloc(size * (1 + size * 3));
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) raw.set(rgb, y * (1 + size * 3) + 1 + x * 3);
+      }
+      const header = Buffer.alloc(13);
+      header.writeUInt32BE(size, 0);
+      header.writeUInt32BE(size, 4);
+      header.set([8, 2, 0, 0, 0], 8);
+      return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk("IHDR", header),
+        chunk("IDAT", deflateSync(raw)),
+        chunk("IEND", Buffer.alloc(0)),
+      ]);
+    }
+
+    async function card(token: string, version?: string) {
+      const res = await buildApp().request(
+        `/v1/challenge-links/${token}/card${version ? `?v=${version}` : ""}`,
+      );
+      return {
+        status: res.status,
+        type: res.headers.get("Content-Type"),
+        cache: res.headers.get("Cache-Control") ?? "",
+        body: Buffer.from(await res.arrayBuffer()),
+      };
+    }
+
+    const storedCards = () =>
+      existsSync(joinPath(process.env.IMAGE_STORAGE_DIR ?? "", "challenge-cards"))
+        ? readdirSync(joinPath(process.env.IMAGE_STORAGE_DIR ?? "", "challenge-cards"))
+        : [];
+
+    it("draws a 1200x630 PNG once, stores it, and keeps only a current version for a day", async () => {
+      const challenger = await user("Card Carla");
+      const gameId = await game("Card Game");
+      icons.byGame.set(gameId, { contentType: "image/png", body: png(64, [255, 90, 50]) });
+      const avatarKey = `avatars/${challenger}/0123456789abcdef.png`;
+      await putImageObject(avatarKey, png(48, [40, 120, 200]), "image/png");
+      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [avatarKey, challenger]);
+      const token = await mintToken(gameId, challenger);
+      const version = (await call("GET", `/v1/challenge-links/${token}`)).body
+        .cardVersion as string;
+
+      const before = storedCards().length;
+      const first = await card(token, version);
+      expect(first.status).toBe(200);
+      expect(first.type).toBe("image/png");
+      expect(readImageDimensions(first.body)).toEqual({ width: 1200, height: 630 });
+      expect(first.cache).toContain("max-age=86400");
+      expect(storedCards()).toHaveLength(before + 1);
+
+      // The same person and game on another day is another link, the same picture.
+      const again = await card(token, version);
+      expect(again.body.equals(first.body)).toBe(true);
+      expect(storedCards()).toHaveLength(before + 1);
+
+      // An old or missing version must not be kept for a day under that address.
+      expect((await card(token, "stale")).cache).toBe("public, max-age=300, s-maxage=300");
+      expect((await card(token)).cache).toBe("public, max-age=300, s-maxage=300");
+
+      // A new photo is a new picture.
+      const nextKey = `avatars/${challenger}/fedcba9876543210.png`;
+      await putImageObject(nextKey, png(48, [200, 40, 40]), "image/png");
+      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [nextKey, challenger]);
+      const changed = await card(token);
+      expect(changed.body.equals(first.body)).toBe(false);
+      expect(storedCards()).toHaveLength(before + 2);
+    });
+
+    it("no photo draws the initial and is a finished card; a picture that failed to load is not kept", async () => {
+      const challenger = await user("Noah Nophoto");
+      const gameId = await game("Iconless Game");
+      const token = await mintToken(gameId, challenger);
+      const version = (await call("GET", `/v1/challenge-links/${token}`)).body
+        .cardVersion as string;
+
+      // The icon cache has nothing for this game: drawn with HighScore's own
+      // mark, served, held briefly, and not stored.
+      const before = storedCards().length;
+      const withoutIcon = await card(token, version);
+      expect(withoutIcon.status).toBe(200);
+      expect(readImageDimensions(withoutIcon.body)).toEqual({ width: 1200, height: 630 });
+      expect(withoutIcon.cache).toBe("public, max-age=300, s-maxage=300");
+      expect(storedCards()).toHaveLength(before);
+
+      icons.byGame.set(gameId, { contentType: "image/png", body: png(64, [20, 200, 120]) });
+      const withIcon = await card(token, version);
+      expect(withIcon.cache).toContain("max-age=86400");
+      expect(withIcon.body.equals(withoutIcon.body)).toBe(false);
+      expect(storedCards()).toHaveLength(before + 1);
+
+      // A photo whose file is gone: their initial, but not the card to keep.
+      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
+        `avatars/${challenger}/00000000000000aa.png`,
+        challenger,
+      ]);
+      const missingPhoto = await card(
+        token,
+        (await call("GET", `/v1/challenge-links/${token}`)).body.cardVersion as string,
+      );
+      expect(missingPhoto.status).toBe(200);
+      expect(missingPhoto.cache).toBe("public, max-age=300, s-maxage=300");
+      expect(storedCards()).toHaveLength(before + 1);
+    });
+
+    it("an unknown link has no picture", async () => {
+      expect((await card("nope1234")).status).toBe(404);
+    });
   });
 });

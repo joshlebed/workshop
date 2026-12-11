@@ -76,6 +76,38 @@ async function render(svg: string, size: number): Promise<Rendered | null> {
   }
 }
 
+/**
+ * Any SVG as a PNG `width` pixels wide, for callers that compose their own
+ * picture (the challenge card). `fonts` are the only fonts its text can use.
+ * Null when the renderer is unavailable or the SVG cannot be read.
+ */
+export async function rasterizeSvg(
+  svg: string,
+  width: number,
+  fonts: Uint8Array[] = [],
+): Promise<Buffer | null> {
+  if (!(await loadRenderer())) return null;
+  try {
+    const resvg = new Resvg(svg, {
+      fitTo: { mode: "width", value: width },
+      font: { fontBuffers: fonts, loadSystemFonts: false },
+    });
+    try {
+      const image = resvg.render();
+      try {
+        return Buffer.from(image.asPng());
+      } finally {
+        image.free();
+      }
+    } finally {
+      resvg.free();
+    }
+  } catch (error) {
+    logger.warn("svg rasterize failed", { error });
+    return null;
+  }
+}
+
 /** How much of a picture is drawn, and how bright the drawn part is (both 0..1). */
 function pixelStats(pixels: Uint8Array): { coverage: number; luminance: number } {
   let alpha = 0;

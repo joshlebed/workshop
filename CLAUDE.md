@@ -1730,7 +1730,16 @@ table, plus the friend-invite, challenge-link and play-link cards:
    is now the in-app hand-off to HighScore (Workshop has no friends surface since 2026-11-11).
 6. **Challenge link** (HighScore only) — `apps/highscore/functions/c/[token].ts` and
    `og/c/[token].ts` call `GET /v1/challenge-links/:token?src=card`: every resolved link is
-   a **picture card with no words** (the challenger's photo beside the game's icon). The link
+   a **picture card with no words** (the challenger's photo beside the game's icon), **drawn by
+   the backend, not the Pages Function**: `GET /v1/challenge-links/:token/card`
+   (`lib/challengeCard.ts`) composes an SVG, rasterizes it with resvg and stores the PNG in
+   image storage under a hash of what it draws (`challenge-cards/<hash>.png`: one file per
+   person + photo + game icon, shared by all their links); `og/c/[token].ts` passes the bytes
+   through. The draw happens on the first request for the picture, which the app makes right
+   after minting (`prewarmGameShareCard`), never inside the mint. A card drawn with a fallback
+   because a photo or icon failed to load is served, held five minutes and not stored. Its
+   background, mark and font are HighScore's files (`apps/highscore/public`), copied beside
+   the Lambda handler by `scripts/bundle.mjs` (`card-assets/`). The link
    title carries the words: with a score to beat (while the link's day is current) "{name}
    scored {score} in {game}. Can you beat it?", without one "{name} wants to play {game}" (the
    app's message and the title are read as one stack around the card, so the title never

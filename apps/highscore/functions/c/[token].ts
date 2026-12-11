@@ -32,18 +32,9 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   const url = new URL(context.request.url);
   const origin = url.origin;
   const encodedToken = encodeURIComponent(token);
-  // Diagnostic (Dec 2026): an iPhone with the app installed shows no preview
-  // picture for anything on highscore.live, while the same card on
-  // highscore.pages.dev shows. `?ogimg=alt` names the picture on that domain
-  // so the fix can be tried on a phone before it is the default. Remove once
-  // the cause is settled.
-  const imageOrigin =
-    url.hostname === "highscore.live" && url.searchParams.get("ogimg") === "alt"
-      ? "https://highscore.pages.dev"
-      : origin;
   const meta = buildChallengeMetaTags(preview, {
     pageUrl: `${origin}/c/${encodedToken}`,
-    imageUrl: challengeCardImageUrl(imageOrigin, token, preview),
+    imageUrl: challengeCardImageUrl(origin, token, preview),
   });
   const appLinks = buildRouteAppLinkTags(context.request.url);
   const title = `${buildChallengeOgTitle(preview)} · HighScore`;

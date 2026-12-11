@@ -1,16 +1,7 @@
-import { ImageResponse } from "workers-og";
-import { loadOgFonts, OG_CARD_CACHE_CONTROL } from "../../_lib/fonts.js";
 import {
-  buildChallengeOgImageHtml,
-  challengeCardCacheControl,
-  challengeCardPictureUrls,
-  fetchChallengePreview,
-  loadCardPicture,
   OG_CARD_SHORT_CACHE_CONTROL,
-  OG_IMAGE_HEIGHT,
-  OG_IMAGE_WIDTH,
-  ogAssetsFor,
   type PagesEnv,
+  passThroughChallengeCard,
 } from "../../_lib/og.js";
 
 interface PagesContext {
@@ -19,45 +10,32 @@ interface PagesContext {
   request: Request;
 }
 
+/** The pre-drawn card for a link that cannot be resolved (`public/`). */
+const FALLBACK_CARD_PATH = "/og-challenge.png";
+
+// The challenge link's preview picture. Nothing is drawn here: a Pages
+// Function gets 10 ms of CPU and drawing a card takes hundreds, so the backend
+// draws and stores it (`GET /v1/challenge-links/:token/card`) and this only
+// passes the bytes on. No picture from the backend (unknown link, API down):
+// the static card, held briefly.
 export const onRequestGet = async (context: PagesContext): Promise<Response> => {
   const tokenRaw = context.params.token;
   const captured = Array.isArray(tokenRaw) ? tokenRaw[0] : tokenRaw;
   if (!captured) return new Response("not found", { status: 404 });
 
   const token = captured.replace(/\.(png|webp|jpg|jpeg)$/i, "");
-  // The API round-trip and the font load are independent — overlap them.
-  const [preview, fonts] = await Promise.all([
-    fetchChallengePreview(token, context.env),
-    loadOgFonts(context.env, context.request.url),
-  ]);
-  // Fetched here, not by the renderer, so a missing or slow picture falls
-  // back to a drawn one instead of failing the card.
-  const urls = challengeCardPictureUrls(preview, context.env.EXPO_PUBLIC_API_URL);
-  const [avatar, gameIcon] = await Promise.all([
-    loadCardPicture(urls?.avatar ?? null),
-    loadCardPicture(urls?.gameIcon ?? null),
-  ]);
-  const pictureMissed = (!!urls?.avatar && !avatar) || (!!urls?.gameIcon && !gameIcon);
-  const html = buildChallengeOgImageHtml(preview, ogAssetsFor(context.request.url), {
-    avatar,
-    gameIcon,
-  });
+  const card = await passThroughChallengeCard(
+    token,
+    new URL(context.request.url).searchParams.get("v"),
+    context.env.EXPO_PUBLIC_API_URL,
+  );
+  if (card) return card;
 
-  return new ImageResponse(html, {
-    width: OG_IMAGE_WIDTH,
-    height: OG_IMAGE_HEIGHT,
-    format: "png",
-    fonts,
-    headers: {
-      // A card drawn with a fallback because a picture did not load in time
-      // must not be the one the edge keeps for a day.
-      "Cache-Control": pictureMissed
-        ? OG_CARD_SHORT_CACHE_CONTROL
-        : challengeCardCacheControl(
-            preview,
-            new URL(context.request.url).searchParams.get("v"),
-            OG_CARD_CACHE_CONTROL,
-          ),
-    },
+  const fallback = await context.env.ASSETS.fetch(
+    new URL(FALLBACK_CARD_PATH, context.request.url).toString(),
+  );
+  return new Response(fallback.body, {
+    status: fallback.ok ? 200 : 503,
+    headers: { "Cache-Control": OG_CARD_SHORT_CACHE_CONTROL, "Content-Type": "image/png" },
   });
 };

@@ -479,9 +479,9 @@ and keep the native long-press and the web `TouchSensor` delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
-Four cards — default, `/og/g/:token` (play link), `/og/c/:token` (challenge link, two layouts),
-`/og/friend/:token` — share one renderer in
-`functions/_lib/og.ts`. Two things are deliberately **not** done at request time:
+Three cards — default, `/og/g/:token` (play link), `/og/friend/:token` — share one renderer in
+`functions/_lib/og.ts`; the fourth, `/og/c/:token` (challenge link), is drawn by the backend
+(below). Two things are deliberately **not** done at request time:
 
 - **The background is a pre-rendered raster**, `public/og-bg.png`, from
   `pnpm --filter highscore-app run og:background` (`scripts/build-og-background.mjs`, zero deps).
@@ -509,16 +509,25 @@ surface, pre-warm its card the same way.
 **The challenge card is a picture card, with or without a score: the challenger's photo beside
 the game's icon, no words** (previews are shown small, where text in the image stops being
 readable; the link title says "{name} wants to play {game}", or "{name} scored {score} in
-{game}. Can you beat it?" when the link has a current score). Only an unresolved link draws text. `og/c/[token].ts` fetches both pictures itself
-(`loadCardPicture`: our API only, PNG or JPEG, 2.5s cap) and hands the renderer `data:` URLs, so
-a missing or slow picture draws its fallback instead of failing the card: no photo is the
-challenger's initial in a circle, no game icon is the HighScore icon in its place. The game icon
-comes from the backend's cached copy (`GET /v1/game-icons/:gameId`, root CLAUDE.md), never the
-game's site. A photo card costs about 0.3s more to render than a text card and is about twice
-the bytes, which the day-long cache and the pre-warm absorb. To see a card as production draws
-it: `npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787` from
-`apps/highscore`, then `GET /og/c/<token>.png`; a browser render of the same HTML is not proof
-(Satori supports a subset of CSS).
+{game}. Can you beat it?" when the link has a current score). **It is not drawn here.** The
+backend draws and stores it (`apps/backend/src/lib/challengeCard.ts`, root CLAUDE.md →
+"Challenge link") and `og/c/[token].ts` only passes the bytes on (`passThroughChallengeCard`),
+with the backend's `Cache-Control`. It reads the whole body and refuses anything that is not a
+PNG, so an empty or cut-off answer is never the picture the edge keeps; an unknown link or a
+backend failure gets the static `public/og-challenge.png`, held five minutes.
+
+**A Pages Function gets 10 ms of CPU (free plan) and drawing a card takes hundreds.** Until Dec
+2026 every card was drawn in the function; Cloudflare killed it at random, which reads as a
+"200 image/png" with an empty body (or `error code: 1102` under load), and on `highscore.live`
+the edge kept the empty picture for a day per location, so Messages showed no thumbnail. **The
+default, play-link (`/og/g`) and friend-invite (`/og/friend`) cards are still drawn in the
+function and still fail this way**; move them the same way (backend draw, or a static file for
+the default card). Never add drawing to a function, and never test this by sending a burst of
+uncached card requests at production: 48 of them got every card on the site refused for
+minutes. To see the pass-through locally:
+`npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787` from
+`apps/highscore`, then `GET /og/c/<token>.png` (local wrangler enforces no CPU limit, so a card
+that draws locally proves nothing about production).
 
 ## Game icons (`src/games/components/GameIcon.tsx`)
 

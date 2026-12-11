@@ -66,11 +66,11 @@ export function challengeCardImageUrl(
  * A short version of everything the preview card draws: who, which game, the
  * day, whether it is current by the server's rule (the crawler has no date of
  * its own) and the score. Any change gives a new value. `CARD_LAYOUT` is
- * the card's own wording and layout: raise it when `buildChallengeOgImageHtml`
- * (apps/highscore/functions/_lib/og.ts) changes what it draws from the same
- * data, so links already shared get the new card instead of a cached one.
+ * the card's own wording and layout: raise it when the drawing
+ * (`lib/challengeCard.ts`) or the link title changes what it shows from the
+ * same data, so links already shared get the new card instead of a cached one.
  */
-const CARD_LAYOUT = 6;
+const CARD_LAYOUT = 7;
 
 export function challengeCardVersion(parts: {
   periodKey: string;
