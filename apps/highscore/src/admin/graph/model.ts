@@ -239,6 +239,7 @@ export function formatDay(ms: number): string {
 const SIGNUP_LINK_LABEL: Record<string, string> = {
   friend_invite: "friend invite link",
   play_link: "play link",
+  challenge_link: "challenge link",
   list_invite: "list invite",
 };
 
@@ -253,20 +254,23 @@ export function signupSourceLabel(
 ): string | null {
   if (node.signupSource === undefined) return null;
   const source = node.signupSource;
-  if (source === null) return "Signup source: not recorded (joined before attribution)";
+  if (source === null) return "Signup source not recorded";
   const link = SIGNUP_LINK_LABEL[source];
   if (link) {
-    if (!node.referredByUserId) return `Signed up from a ${link} that no longer resolves`;
+    if (!node.referredByUserId) return `Signed up from a ${link}, inviter unknown`;
     const referrer = nodesById.get(node.referredByUserId);
-    const who = referrer ? displayName(referrer) : "a user outside this graph";
+    const who = referrer ? displayName(referrer) : "an unknown user";
     if (source !== "play_link") return `Invited by ${who} (${link})`;
-    return referrer
-      ? `Signed up via ${who}'s play link`
-      : "Signed up via a play link (sharer not in this graph)";
+    return referrer ? `Signed up from ${who}'s play link` : "Signed up from a play link";
   }
   if (source === "web_referral") return "Signed up from a web referral";
-  if (source === "none") return "Signup source: no referral (App Store / direct)";
+  if (source === "none") return "No referral (App Store or direct)";
   return `Signup source: ${source}`;
+}
+
+/** "1 friend", "2 friends", "1,204 scores". */
+export function countLabel(n: number, noun: string): string {
+  return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
 }
 
 export function formatDate(iso: string | null): string {

@@ -90,7 +90,7 @@ export default function EditProfile() {
       setBusy(false);
     } catch (e) {
       // Say it where the user is looking, not only in a toast that fades.
-      setSaveError(errorMessage(e, "Could not save your profile. Try again."));
+      setSaveError(errorMessage(e, "Couldn't save your profile. Try again."));
       setBusy(false);
     }
   }
@@ -445,9 +445,7 @@ export function BlockedUsersRow() {
         <View style={blockedStyles.panel}>
           {blocked.length === 0 ? (
             <Text variant="caption" tone="secondary">
-              {query.isError
-                ? "Couldn't load your blocked users."
-                : "Nobody blocked. Block someone from their profile and they'll show up here."}
+              {query.isError ? "Couldn't load your blocked users." : "Nobody blocked."}
             </Text>
           ) : (
             blocked.map((b) => (

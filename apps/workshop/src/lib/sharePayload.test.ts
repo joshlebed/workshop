@@ -15,6 +15,7 @@ const {
   PENDING_SHARE_TTL_MS,
   shareAddParams,
   shareCaption,
+  shareSignInPrompt,
   sharedItemRequest,
   sharePayloadParams,
   sharePickOrder,
@@ -84,10 +85,15 @@ describe("carrying a share through the flow", () => {
   });
 
   it("captions the picker", () => {
-    expect(shareCaption({ url: "https://www.nytimes.com/x", text: null })).toBe(
-      "Saving from nytimes.com",
+    expect(shareCaption({ url: "https://www.nytimes.com/x", text: null })).toBe("From nytimes.com");
+    expect(shareCaption({ url: null, text: "x" })).toBe("Shared text");
+  });
+
+  it("prompts a signed-out share to sign in", () => {
+    expect(shareSignInPrompt({ url: "https://www.nytimes.com/x", text: null })).toBe(
+      "Sign in to save this from nytimes.com.",
     );
-    expect(shareCaption({ url: null, text: "x" })).toBe("Saving shared text");
+    expect(shareSignInPrompt({ url: null, text: "x" })).toBe("Sign in to save what you shared.");
   });
 });
 

@@ -26,7 +26,7 @@ out (sign-out deletes the device's token). There is no in-app "announcements" sw
    (web: `https://highscore.live/admin?tab=push`).
 2. Filter by name or email; tick users (selection is kept when the filter changes — the count
    line says "+k selected not shown"). **Select all shown** / **Clear** work on the current list.
-3. Write **Title** (≤100) and **Body** (≤500). Optional **Deep link** must start with
+3. Write **Title** (≤100) and **Body** (≤500). Optional **Link opened on tap** must start with
    `highscore://` (default `highscore:///`, the Games home). The preview mimics the iOS banner.
 4. **Send to N users (M devices)** → confirm sheet → type `SEND` → **Send now**.
 5. The result card shows sent / failed / pruned, plus every user that wasn't fully delivered and

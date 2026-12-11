@@ -47,15 +47,12 @@ export default function NotificationSettings() {
     <Screen style={styles.root} testID="notification-settings">
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text variant="caption" tone="muted" style={styles.eyebrow}>
-            Settings
-          </Text>
           <Text variant="heading" numberOfLines={1} accessibilityRole="header">
             Notifications
           </Text>
         </View>
         <IconButton
-          accessibilityLabel="Close notification settings"
+          accessibilityLabel="Close"
           onPress={() => goBack("/")}
           testID="notification-settings-close"
         >
@@ -77,9 +74,7 @@ function UnsupportedBuild() {
     <Card style={styles.card} testID="notification-settings-unsupported">
       <Text variant="heading">Daily play reminder</Text>
       <Text tone="secondary">
-        {web
-          ? "Reminders come from the HighScore iPhone app. Get it on the App Store to turn them on."
-          : "Update HighScore on the App Store to turn on reminders."}
+        {web ? "Reminders need the iPhone app." : "Reminders need a newer version of HighScore."}
       </Text>
       <Button
         label={web ? "Get HighScore on the App Store" : "Update on the App Store"}
@@ -183,7 +178,7 @@ function ReminderControls() {
     return (
       <Card style={styles.card}>
         <Text tone="secondary">
-          {prefsQuery.isError ? "Couldn't load your reminder settings." : "Loading…"}
+          {prefsQuery.isError ? "Couldn't load your notification settings." : "Loading…"}
         </Text>
         {prefsQuery.isError ? (
           <Button label="Try again" variant="secondary" onPress={() => void prefsQuery.refetch()} />
@@ -198,38 +193,23 @@ function ReminderControls() {
 
   return (
     <>
-      <Card style={styles.card} testID="notification-permission">
-        <Text variant="overline" tone="muted">
-          iPhone notifications
-        </Text>
-        <Text>
-          {permission === "granted"
-            ? "Allowed"
-            : denied
-              ? pokesV2
-                ? "Off for HighScore. Nothing can reach you until you allow notifications in Settings."
-                : "Off for HighScore. Reminders can't reach you until you allow them in Settings."
-              : permission === "undetermined"
-                ? pokesV2
-                  ? "Not asked yet — turning on a switch below will ask."
-                  : "Not asked yet — turning on the reminder will ask."
-                : "Checking…"}
-        </Text>
-        {denied ? (
+      {denied ? (
+        <Card style={styles.card} testID="notification-permission">
+          <Text>Notifications are off for HighScore.</Text>
           <Button
             label="Open Settings"
             variant="secondary"
             onPress={() => void Linking.openSettings().catch(() => {})}
             testID="notification-open-settings"
           />
-        ) : null}
-      </Card>
+        </Card>
+      ) : null}
 
       {pokesV2 ? (
         <Card style={styles.card}>
           <ToggleRow
             label="Pokes and challenges"
-            detail="Off stops the notifications. Pokes and challenges still show in your inbox."
+            detail="They always show in your inbox"
             value={prefs.pokesEnabled ?? true}
             disabled={savePokes.isPending}
             onChange={(next) => {
@@ -244,11 +224,7 @@ function ReminderControls() {
       <Card style={styles.card}>
         <ToggleRow
           label="Daily play reminder"
-          detail={
-            enabled
-              ? `Around ${formatReminderHour(hour)}, unless you've already posted`
-              : "One nudge a day when you haven't posted yet"
-          }
+          detail="Skipped once you've posted"
           value={enabled}
           disabled={save.isPending}
           onChange={(next) => {
@@ -351,7 +327,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.md,
   },
   headerText: { flex: 1, minWidth: 0 },
-  eyebrow: { textTransform: "uppercase", letterSpacing: 1 },
   body: { padding: tokens.space.lg, gap: tokens.space.lg, paddingBottom: tokens.space.xxl },
   card: { gap: tokens.space.md },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },

@@ -102,7 +102,7 @@ export default function AcceptFriendInvite() {
       void queryClient.invalidateQueries({ queryKey: ["games"] });
     },
     onError: (e) => {
-      setError(errorMessage(e, "Couldn't accept the invite"));
+      setError(errorMessage(e, "Check your connection."));
     },
   });
 
@@ -122,8 +122,8 @@ export default function AcceptFriendInvite() {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">Invite link missing token</Text>
-          <Text tone="secondary">Ask your friend to send you a fresh invite link.</Text>
+          <Text variant="title">Invite not found</Text>
+          <Text tone="secondary">Ask your friend for a new invite link.</Text>
           <Button
             label="Go home"
             onPress={() => router.replace(routes.root as Href)}
@@ -158,9 +158,6 @@ export default function AcceptFriendInvite() {
     return (
       <Centered testID="friend-accept-loading">
         <ActivityIndicator color={tokens.accent.default} />
-        <Text tone="secondary" style={styles.loadingText}>
-          Sign in to add your friend
-        </Text>
       </Centered>
     );
   }
@@ -189,11 +186,9 @@ export default function AcceptFriendInvite() {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">{dead ? "Invite not found" : "Couldn't load the invitation"}</Text>
+          <Text variant="title">{dead ? "Invite not found" : "Couldn't load the invite"}</Text>
           <Text tone="secondary">
-            {dead
-              ? "This invite link isn't valid anymore."
-              : "Check your connection and try again."}
+            {dead ? "This invite link isn't valid anymore." : "Check your connection."}
           </Text>
           {!dead ? <Button label="Try again" onPress={() => void previewQuery.refetch()} /> : null}
           <Button
@@ -218,7 +213,7 @@ export default function AcceptFriendInvite() {
     return (
       <LinkMessage
         title={`Request sent to ${inviterName}`}
-        body={`Once ${inviterName} accepts, you can compare scores and find people you both know. Pick a game while you wait.`}
+        body={`You'll see each other's scores once ${inviterName} accepts.`}
         actionLabel="Find a game"
         onAction={() => router.replace("/games/add" as Href)}
         secondary={{ label: "Go home", onPress: () => router.replace(routes.home as Href) }}
@@ -273,8 +268,8 @@ export default function AcceptFriendInvite() {
           </Pressable>
           <Text tone="secondary" style={styles.inviterCaption}>
             {!instant
-              ? `Send ${inviterName} a friend request, then find games to play. Once they accept, you’ll see each other’s scores.`
-              : "Accept to start comparing daily scores. You'll see each other on shared games."}
+              ? "You'll see each other's scores once they accept."
+              : "You'll see each other's scores on games you both play."}
           </Text>
         </View>
         <Button

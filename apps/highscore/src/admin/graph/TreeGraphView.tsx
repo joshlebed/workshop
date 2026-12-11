@@ -6,7 +6,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { boundsOf, runRadialTreeLayout } from "./layouts";
-import { displayName, edgeKey, type GraphViewProps, inferInviteTree, radiusFor } from "./model";
+import {
+  countLabel,
+  displayName,
+  edgeKey,
+  type GraphViewProps,
+  inferInviteTree,
+  radiusFor,
+} from "./model";
 import { type CanvasEdge, type CanvasNode, NativeGraphCanvas } from "./NativeGraphCanvas";
 import { ChromeButton, ChromeLegend, ChromeTop } from "./nativeChrome";
 
@@ -136,7 +143,7 @@ export function TreeGraphView({
               palette={palette}
             />
             <ChromeButton
-              label="Labels"
+              label="Names"
               active={showLabels}
               onPress={() => setShowLabels((v) => !v)}
               palette={palette}
@@ -147,10 +154,10 @@ export function TreeGraphView({
             palette={palette}
             items={[
               ...generations,
-              { color: palette.muted, label: "brought in", shape: "line" },
-              { color: palette.border, label: "other friendship", shape: "dashed" },
+              { color: palette.muted, label: "Brought in", shape: "line" },
+              { color: palette.border, label: "Other friendship", shape: "dashed" },
             ]}
-            note={`Parent = the older account in a user's earliest friendship. ${tree.roots.length} seeds · ${data.nodes.length - tree.roots.length} brought in by someone.`}
+            note={`${countLabel(tree.roots.length, "seed")} · ${data.nodes.length - tree.roots.length} brought in`}
           />
         </NativeGraphCanvas>
       ) : null}

@@ -403,7 +403,6 @@ export function SectionHeader({
       </Text>
       {collapsible ? (
         <View style={styles.sectionHeaderToggle}>
-          <Text variant="eyebrow">{collapsible.collapsed ? "Show" : "Hide"}</Text>
           <SectionChevron up={!collapsible.collapsed} />
         </View>
       ) : null}
@@ -417,7 +416,7 @@ export function SectionHeader({
   return (
     <Pressable
       accessibilityRole="button"
-      // Named by its own text ("Done 1 Hide", WCAG 2.5.3); state is aria-expanded.
+      // Named by its own text ("Done 1", WCAG 2.5.3); state is aria-expanded.
       aria-expanded={!collapsible.collapsed}
       onPress={collapsible.onToggle}
       testID={`list-detail-section-${kind}`}
@@ -589,9 +588,6 @@ const styles = StyleSheet.create({
   },
   sectionHeaderToggle: {
     marginLeft: "auto",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xs,
   },
   sectionHeaderPressable: {
     minHeight: tokens.hit,

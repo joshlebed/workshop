@@ -119,12 +119,7 @@ export default function ListDetailRoute() {
   const revealed = useRevealAfterLoading(stillLoading);
 
   if (!id) {
-    return (
-      <LinkErrorScreen
-        title="This link is incomplete"
-        message="It's missing the part that names the list. Pick one from your lists."
-      />
-    );
+    return <LinkErrorScreen title="This link is incomplete" />;
   }
 
   if (detailAvailable) {

@@ -289,20 +289,15 @@ export function GameScorePasteSheet<T extends PasteTarget>({
         <>
           <View style={styles.header}>
             <Avatar name={userName} imageUrl={userAvatarUrl} size="md" />
-            <View style={styles.headerText}>
-              <Text variant="heading" numberOfLines={1}>
-                Played {snapshot.title}?
-              </Text>
-              <Text variant="caption" tone="muted">
-                Paste your result to log today's score.
-              </Text>
-            </View>
+            <Text variant="heading" numberOfLines={1} style={styles.headerText}>
+              Played {snapshot.title}?
+            </Text>
           </View>
           <TextInput
             testID="game-paste-input"
             value={draft}
             onChangeText={editDraft}
-            placeholder={"Paste your result here"}
+            placeholder="Paste your result"
             placeholderTextColor={tokens.text.secondary}
             multiline
             maxLength={2000}
@@ -336,11 +331,11 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               <Text variant="caption" tone="muted">
                 {chosen
                   ? taught
-                    ? `Got it. We'll record ${taught.expectedValue} and score this game the same way from now on.`
-                    : "Couldn't learn that one. This post will keep the raw text."
+                    ? `Score: ${taught.expectedValue}. ${snapshot.title} results will be read this way from now on.`
+                    : "Couldn't read that. Your result posts without a score."
                   : reteaching
                     ? "Tap the score to re-teach this game:"
-                    : "New game! Tap your score so we can rank it:"}
+                    : "Tap your score:"}
               </Text>
               <View style={styles.chips}>
                 {candidates.map((c) => (
@@ -442,7 +437,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.md,
   },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
+  headerText: { flex: 1, minWidth: 0 },
   input: {
     minHeight: 120,
     borderWidth: tokens.bezel,

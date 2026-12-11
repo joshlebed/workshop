@@ -26,7 +26,13 @@ export function HomeAccountButtons() {
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={pending > 0 ? `Friends, ${pending} requests` : "Friends"}
+        accessibilityLabel={
+          pending === 0
+            ? "Friends"
+            : pending === 1
+              ? "Friends, 1 friend request"
+              : `Friends, ${pending} friend requests`
+        }
         onPress={() => router.push("/friends")}
         testID="home-friends"
         hitSlop={6}

@@ -73,6 +73,7 @@ import {
   nudgeAllowanceLabel,
   nudgeRefusalMessage,
   nudgeRowStatus,
+  OUT_OF_POKES_MESSAGE,
   pokeAllowanceLabelV2,
   pokeBlockedMessage,
   pokeHandLabel,
@@ -340,7 +341,7 @@ export default function GameBoard() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't remove that game"), tone: "danger" });
     },
   });
 
@@ -353,8 +354,8 @@ export default function GameBoard() {
       if (data.applied) await queryClient.invalidateQueries({ queryKey: ["games"] });
       showToast({
         message: data.applied
-          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first.`
-          : "Noted. It changes when one more player asks for the same.",
+          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first`
+          : "The ranking changes when one more player agrees",
         tone: "success",
       });
     },
@@ -400,7 +401,7 @@ export default function GameBoard() {
         userId,
       );
       if (status === "unreachable") throw new PokeBlocked(friendUnreachableMessage(name));
-      if (status === "spent") throw new PokeBlocked("You're out of pokes for today");
+      if (status === "spent") throw new PokeBlocked(OUT_OF_POKES_MESSAGE);
       return sendGameNudge(gameId, { userId, periodKey }, token);
     },
     onSuccess: (data, { userId, name, periodKey }) => {
@@ -433,8 +434,8 @@ export default function GameBoard() {
           reason,
           name,
           reason === "push_failed" || !(e instanceof ApiError)
-            ? "Failed to send poke"
-            : errorMessage(e, "Failed to send poke"),
+            ? "Couldn't send poke"
+            : errorMessage(e, "Couldn't send poke"),
         ),
         tone: informational ? "default" : "danger",
       });
@@ -451,7 +452,7 @@ export default function GameBoard() {
   if (!gameId) {
     return (
       <Screen style={styles.center}>
-        <EmptyState title="Missing game id" />
+        <EmptyState title="Game not found" />
       </Screen>
     );
   }
@@ -599,7 +600,7 @@ export default function GameBoard() {
     const ok = await copyToClipboard(`${myScore}\n\n${HIGHSCORE_WEB_URL}`);
     showToast(
       ok
-        ? { message: "Copied your score", tone: "success" }
+        ? { message: "Score copied", tone: "success" }
         : { message: "Couldn't copy", tone: "danger" },
     );
   };
@@ -636,8 +637,6 @@ export default function GameBoard() {
   const composer = (
     <ScoreComposer
       mode={composerMode}
-      isToday={isToday}
-      dateLabel={dateLabel}
       draft={draft}
       baseline={myScore ?? ""}
       onChangeDraft={setDraft}
@@ -671,7 +670,6 @@ export default function GameBoard() {
       onClear={async () => {
         const ok = await confirm({
           title: isToday ? "Clear your score for today?" : `Clear your score for ${dateLabel}?`,
-          message: "Your result is removed. Scores on other days are kept.",
           confirmLabel: "Clear",
           destructive: true,
         });
@@ -800,7 +798,7 @@ export default function GameBoard() {
               onPress={async () => {
                 const ok = await confirm({
                   title: `Remove ${game.title} from My Games?`,
-                  message: "Your past scores stay — re-adding the game brings them back.",
+                  message: "Your scores are kept.",
                   confirmLabel: "Remove",
                   destructive: true,
                 });
@@ -856,7 +854,7 @@ export default function GameBoard() {
               </Text>
               <View style={styles.scoresErrorAction}>
                 <Button
-                  label="Try again"
+                  label="Retry"
                   variant="secondary"
                   size="md"
                   onPress={() => boardQuery.refetch()}
@@ -1232,10 +1230,6 @@ function EntryRow({
 
 interface ScoreComposerProps {
   mode: "new" | "edit";
-  /** Whether the board is showing today; past days get a dated caption. */
-  isToday: boolean;
-  /** "Today" / "Yesterday" / "Sep 4" — the day the paste will be filed under. */
-  dateLabel: string;
   draft: string;
   baseline: string;
   onChangeDraft: (v: string) => void;
@@ -1264,8 +1258,6 @@ interface ScoreComposerProps {
 // Edit/Clear pair (DELETE /v1/games/:id/scores/:periodKey), not in here.
 function ScoreComposer({
   mode,
-  isToday,
-  dateLabel,
   draft,
   baseline,
   onChangeDraft,
@@ -1317,18 +1309,13 @@ function ScoreComposer({
               {userName?.trim() || "You"}
             </Text>
           </View>
-          {isEdit ? (
-            <Text variant="caption" tone="muted">
-              {isToday ? "Edit your result" : `Edit your result for ${dateLabel}`}
-            </Text>
-          ) : null}
         </View>
       </View>
       <TextInput
         testID="game-board-paste-input"
         value={draft}
         onChangeText={onChangeDraft}
-        placeholder={"Paste your result here"}
+        placeholder="Paste your result"
         placeholderTextColor={tokens.text.secondary}
         multiline
         autoFocus={isEdit}

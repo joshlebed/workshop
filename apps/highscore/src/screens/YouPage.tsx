@@ -129,9 +129,6 @@ export default function YouPage() {
         <Group title="Friends">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              friendCount === undefined ? "Friends" : `Friends, ${friendCountLabel(friendCount)}`
-            }
             onPress={() => router.push("/friends")}
             testID="you-friends"
             style={({ pressed, hovered }) => [styles.row, (pressed || hovered) && styles.rowHover]}
@@ -228,7 +225,7 @@ function FriendRequests({ token, livePoll }: { token: string | null; livePoll: n
     onSuccess: async (data) => {
       haptics.medium();
       showToast({
-        message: `You're now friends with ${data.friend.displayName?.trim() || "them"}!`,
+        message: `You're now friends with ${data.friend.displayName?.trim() || "them"}`,
         tone: "success",
       });
       await Promise.all([
@@ -299,7 +296,6 @@ function RequestRow({
   return (
     <FriendRow
       person={request}
-      subtitle="Wants to be friends"
       onPress={onOpen}
       testID={`you-request-${request.userId}`}
       action={
@@ -370,7 +366,7 @@ function ProfileEditor({ onDone }: { onDone: () => void }) {
       setBusy(false);
       onDone();
     } catch (e) {
-      setSaveError(errorMessage(e, "Could not save your profile. Try again."));
+      setSaveError(errorMessage(e, "Couldn't save your profile. Try again."));
       setBusy(false);
     }
   }

@@ -304,7 +304,7 @@ function AuthGate() {
               Can’t connect
             </Text>
             <Text tone="secondary" style={{ textAlign: "center" }}>
-              Your session is still saved. Check your connection and try again.
+              Check your connection.
             </Text>
             <Button label="Try again" size="lg" onPress={() => void refresh()} />
           </View>

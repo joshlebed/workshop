@@ -158,7 +158,9 @@ function FormStrip({ days }: { days: HeadToHeadDay[] }) {
     <View
       style={styles.form}
       accessible
-      accessibilityLabel={`Last ${days.length} matchups: ${summary.join(", ")}`}
+      accessibilityLabel={`${
+        days.length === 1 ? "Last matchup" : `Last ${days.length} matchups`
+      }: ${summary.join(", ")}`}
     >
       {days.map((d) => (
         <View

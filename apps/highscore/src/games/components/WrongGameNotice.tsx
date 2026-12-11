@@ -23,9 +23,8 @@ export function WrongGameNotice({
   if (!other) return null;
   return (
     <View style={styles.notice} testID="wrong-game-notice" accessibilityRole="alert">
-      <Text variant="label">This looks like a {recognizedGameLabel(other)} score</Text>
-      <Text variant="caption" tone="muted">
-        You're posting it to {gameTitle}. Post anyway if that's right.
+      <Text variant="label">
+        This looks like a {recognizedGameLabel(other)} score, not {gameTitle}.
       </Text>
     </View>
   );
@@ -33,7 +32,6 @@ export function WrongGameNotice({
 
 const styles = StyleSheet.create({
   notice: {
-    gap: 2,
     paddingHorizontal: tokens.space.md,
     paddingVertical: tokens.space.sm,
     borderRadius: tokens.radius.sm,

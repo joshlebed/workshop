@@ -812,7 +812,7 @@ v1 or v2 rules (root CLAUDE.md "Nudges" has both). The difference that matters h
 inserted `pushed = true` and **deleted** if Expo refuses (refund); a v2 row is inserted
 `pushed = false`, **never deleted** after the limit re-check, and flipped to `true` only when Expo
 takes the push. A v2 sender with no score that day may still **challenge** (the push body is then
-"Play it today and compare scores."); a poke, and any v1 send, still needs the sender's score
+"Play it today and compare scores"); a poke, and any v1 send, still needs the sender's score
 (`not_played`). Both re-count after the insert and take back the row that lost a race past the
 limit. Tests: `routes/v1/nudges.test.ts` (v1; the admin there is a v2 sender) and
 `routes/v1/pokesV2.test.ts` (mocks `lib/pokesV2.js` so a non-admin is v2 — never flip

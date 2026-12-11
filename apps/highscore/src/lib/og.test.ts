@@ -142,7 +142,8 @@ describe("HighScore Open Graph helpers", () => {
       imageUrl: "https://highscore.live/og/c/AbCd1234.png",
     });
     expect(tags).toContain('content="Robin scored 937 in MapTap. Can you beat it?"');
-    expect(tags).toContain("937 to beat. Play today&#39;s MapTap on HighScore.");
+    expect(tags).toContain('content="Play today&#39;s MapTap on HighScore."');
+    expect(tags).not.toContain("to beat");
     expect(tags).toContain('content="https://highscore.live/og/c/AbCd1234.png"');
     for (const selector of OG_META_SELECTORS) {
       const attr = selector.match(/\[(\w+)="([^"]+)"\]/);

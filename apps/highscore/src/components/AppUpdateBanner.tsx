@@ -1,4 +1,4 @@
-// "A new version of HighScore is on the App Store" — the dismissible
+// "Update available" — the dismissible
 // Games-home banner for the operator-set `latestVersion` nudge.
 
 import { StyleSheet, View } from "react-native";
@@ -11,7 +11,7 @@ export function AppUpdateBanner() {
   return (
     <View style={styles.banner} testID="app-update-banner" accessibilityRole="summary">
       <View style={styles.copy}>
-        <Text variant="label">A new version of HighScore is on the App Store</Text>
+        <Text variant="label">Update available</Text>
         {banner.message ? (
           <Text variant="caption" tone="secondary">
             {banner.message}

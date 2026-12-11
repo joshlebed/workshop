@@ -19,6 +19,8 @@ interface GoogleSignInResult {
 
 const GIS_URL = "https://accounts.google.com/gsi/client";
 const SCRIPT_ID = "google-gsi-script";
+// Shown as is by HighScore's sign-in screen.
+const LOAD_FAILED = "Couldn't load Google sign-in. Reload to try again.";
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -61,7 +63,7 @@ function loadScript(): Promise<void> {
   if (existing) {
     return new Promise((resolve, reject) => {
       existing.addEventListener("load", () => resolve());
-      existing.addEventListener("error", () => reject(new Error("GIS failed to load")));
+      existing.addEventListener("error", () => reject(new Error(LOAD_FAILED)));
     });
   }
   return new Promise((resolve, reject) => {
@@ -71,7 +73,7 @@ function loadScript(): Promise<void> {
     s.async = true;
     s.defer = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("GIS failed to load"));
+    s.onerror = () => reject(new Error(LOAD_FAILED));
     document.head.appendChild(s);
   });
 }
@@ -140,7 +142,7 @@ export function GoogleSignInButton({
           client_id: clientId,
           callback: (response) => {
             if (!response.credential) {
-              onErrorRef.current(new Error("Google returned no credential"));
+              onErrorRef.current(new Error("Google sign-in didn't finish. Try again."));
               return;
             }
             void Promise.resolve(onCredentialRef.current({ idToken: response.credential })).catch(

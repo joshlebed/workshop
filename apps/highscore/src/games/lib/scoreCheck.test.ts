@@ -115,7 +115,7 @@ describe("resolveScoreCheck — the spec's states and copy", () => {
     for (const reason of ["url_only", "title_only"] as const) {
       expect(resolve({ kind: "rejected", reason })).toEqual({
         kind: "no_result_text",
-        copy: "We got the link but not your result. Paste your result to post a score.",
+        copy: "That's only the link. Paste your result.",
       });
     }
   });

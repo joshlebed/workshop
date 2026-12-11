@@ -56,7 +56,7 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   const meta = buildFriendMetaTags(preview, { pageUrl, imageUrl });
 
   const name = preview?.inviterName?.trim();
-  const title = name ? `${name} on Workshop.dev` : "Add a friend · Workshop.dev";
+  const title = name ? `${name} on HighScore` : "Add a friend · HighScore";
 
   // Strip the default OG tags inherited from `index.html` first so the
   // crawler sees exactly one tag per property (Facebook's first-wins parser,

@@ -69,7 +69,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
     onMutate: () => haptics.light(),
     onSuccess: (filmCount) => {
       showToast({
-        message: `Connected. ${filmCount} ${filmCount === 1 ? "film" : "films"} on your watchlist.`,
+        message: `Letterboxd connected. ${filmCount} ${filmCount === 1 ? "film" : "films"} on your watchlist.`,
         tone: "success",
       });
       queryClient.invalidateQueries({ queryKey: queryKeys.letterboxd.status(list.id) });
@@ -79,7 +79,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
     onError: (e) => {
       showToast({
         key: FAILURE_TOAST_KEY,
-        message: failureMessage(e, "Couldn't connect that username."),
+        message: failureMessage(e, "Couldn't connect that Letterboxd account."),
         tone: "danger",
       });
     },
@@ -120,8 +120,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
       if (c.letterboxdUrl) {
         const open = await confirm({
           title: "Add it on Letterboxd too?",
-          message:
-            "Workshop can't edit your Letterboxd watchlist. Open the film's page and add it to your watchlist there.",
+          message: "Open the film's page to add it to your watchlist.",
           confirmLabel: "Open Letterboxd",
         });
         if (open) openExternalUrl(c.letterboxdUrl);
@@ -148,8 +147,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
           <Text variant="heading">Connect your Letterboxd</Text>
           <Text variant="caption" tone="secondary">
             Films on your watchlist and{" "}
-            {connectedCount === 1 ? "another member's" : "other members'"} show up here
-            automatically.
+            {connectedCount === 1 ? "another member's" : "other members'"} show up here.
           </Text>
           <View style={styles.connectRow}>
             <TextField
@@ -224,7 +222,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
                   <View style={styles.acceptedTag}>
                     <Icon name="check" size={12} tone="muted" />
                     <Text variant="caption" tone="muted">
-                      in
+                      You're in
                     </Text>
                   </View>
                 ) : (

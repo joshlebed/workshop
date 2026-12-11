@@ -78,11 +78,11 @@ export default function CreateListType() {
       />
 
       <ScrollView contentContainerStyle={[styles.body, screenColumnStyle]}>
-        <Text tone="secondary" style={styles.lead}>
-          {share
-            ? "Pick a kind of list. What you shared goes in first."
-            : "Pick a kind of list. You can rename it and change anything later."}
-        </Text>
+        {share ? (
+          <Text tone="secondary" style={styles.lead}>
+            What you shared goes in first.
+          </Text>
+        ) : null}
         {groupTemplates().map((group) => (
           <View key={group.id}>
             <SectionHeader title={group.title} />
@@ -95,7 +95,7 @@ export default function CreateListType() {
                     ? "Choose a name and look next"
                     : tpl.requiresSource
                       ? "Paste a link next"
-                      : "Makes the list now"
+                      : "Creates the list now"
                 }
                 onPress={() => onPick(tpl)}
                 disabled={busy}
@@ -123,7 +123,7 @@ export default function CreateListType() {
             setCustomizeFirst(next);
           }}
           label="Customize first"
-          description="Choose the name, emoji and color before the list is made"
+          description="Name, emoji and color"
           testID="create-list-customize-first"
           style={styles.customize}
         />

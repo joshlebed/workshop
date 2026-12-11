@@ -286,7 +286,10 @@ export function ListDetail({ list, members, sources, token }: Props) {
         setScrollToItemId([...fresh][0] ?? null);
       }
       showToast({
-        message: added === 0 ? "Nothing new" : `${added} new ${added === 1 ? "item" : "items"}`,
+        message:
+          added === 0
+            ? "Nothing new"
+            : `${added} new ${added === 1 ? kind.noun.one : kind.noun.many}`,
         tone: added === 0 ? "default" : "success",
       });
     },
@@ -573,7 +576,13 @@ export function ListDetail({ list, members, sources, token }: Props) {
       if (n >= 2) {
         map.set(it.id, `On ${n} watchlists · ${lb.watchlistOf.map(nameOf).join(", ")}`);
       } else if (n === 1) {
-        map.set(it.id, `Only on ${nameOf(lb.watchlistOf[0] ?? "")}'s watchlist now`);
+        const only = lb.watchlistOf[0] ?? "";
+        map.set(
+          it.id,
+          only === selfId
+            ? "Only on your watchlist now"
+            : `Only on ${nameOf(only)}'s watchlist now`,
+        );
       } else if (lb.acceptances.length > 0) {
         map.set(it.id, `Accepted by ${lb.acceptances.map((a) => nameOf(a.userId)).join(", ")}`);
       } else {
@@ -907,6 +916,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     setTimeout(() => filterInputRef.current?.focus?.(), 0);
   }, []);
   const filtering = filterActive || tagFilterActive;
+  const searchLabel = isSpotifyShelf ? "Search this shelf" : "Search this list";
   const filterSummary = filterActive
     ? `“${filter.trim()}”`
     : selectedTags.length === 1
@@ -946,8 +956,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
               value={filter}
               onChangeText={setFilter}
               onClear={() => setFilter("")}
-              placeholder={isSpotifyShelf ? "Search this shelf" : "Search this list"}
-              accessibilityLabel="Search items in this list"
+              placeholder={searchLabel}
+              accessibilityLabel={searchLabel}
               onSubmitEditing={() => filterInputRef.current?.blur()}
               // react-native-web's TextInput stops keydown propagation, so the
               // window-level Escape handler never sees keys typed in here.
@@ -1018,8 +1028,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
           tagFilterActive && !filterActive
             ? `Nothing in this list is tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")}.`
             : tagFilterActive
-              ? `Nothing tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")} matches “${filter.trim()}.”`
-              : `Nothing in this list matches “${filter.trim()}.”`
+              ? `Nothing tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")} matches “${filter.trim()}”.`
+              : `Nothing in this list matches “${filter.trim()}”.`
         }
         action={
           <Button
@@ -1072,7 +1082,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
                 ) : (
                   <IconButton
                     icon="search"
-                    accessibilityLabel="Search this list"
+                    accessibilityLabel={searchLabel}
                     onPress={scrollToField}
                     testID="list-detail-bar-search"
                   />
@@ -1159,8 +1169,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
                         title="No films in common yet"
                         description={
                           members.length < 2
-                            ? "Share this list with a friend and connect your Letterboxd accounts. Films you both want to watch show up here."
-                            : "Once two members connect Letterboxd, films on both watchlists show up here. You can also suggest one above."
+                            ? "Share this list. Films on both your Letterboxd watchlists show up here."
+                            : "Films on two members' Letterboxd watchlists show up here."
                         }
                         action={
                           <Button
@@ -1206,7 +1216,9 @@ export function ListDetail({ list, members, sources, token }: Props) {
                     description={
                       isOwner
                         ? kind.empty.description
-                        : `${kind.empty.description} The owner can connect one in list settings.`
+                        : [kind.empty.description, "The owner can connect one in list settings."]
+                            .filter(Boolean)
+                            .join(" ")
                     }
                     action={
                       isOwner ? (
@@ -1224,7 +1236,11 @@ export function ListDetail({ list, members, sources, token }: Props) {
                     illustration={<ListEmptyHalo accent={accent} emoji={list.emoji} />}
                     title={kind.empty.title}
                     description={kind.empty.description}
-                    accessibilityLabel={`${kind.empty.title}. ${kind.empty.description}`}
+                    accessibilityLabel={
+                      kind.empty.description
+                        ? `${kind.empty.title}. ${kind.empty.description}`
+                        : undefined
+                    }
                     action={
                       <Button
                         label={kind.empty.action}
@@ -1243,7 +1259,6 @@ export function ListDetail({ list, members, sources, token }: Props) {
                           >
                             Shared with {members.length - 1}{" "}
                             {members.length === 2 ? "other" : "others"}
-                            {". "}Anything you add shows up for them too.
                           </Text>
                         ) : null}
                         {showKeyHints ? (
@@ -1253,10 +1268,10 @@ export function ListDetail({ list, members, sources, token }: Props) {
                             testID="list-detail-empty-kbd"
                           >
                             <Text variant="caption" tone="muted">
-                              press
+                              Press
                             </Text>
                             <Text variant="caption" style={styles.emptyKbd} tone="secondary">
-                              n
+                              N
                             </Text>
                             <Text variant="caption" tone="muted">
                               to add

@@ -52,7 +52,7 @@ import { ShareListSheet } from "../../components/ShareListSheet";
 import { useAuth } from "../../hooks/useAuth";
 import { useCreateFromTemplate } from "../../hooks/useCreateFromTemplate";
 import { keepFocusNearRow, keepFocusOn } from "../../lib/a11y/keepFocusNear";
-import { FAILURE_TOAST_KEY, failureMessage, isNetworkError } from "../../lib/errorCopy";
+import { FAILURE_TOAST_KEY, failureMessage, loadErrorMessage } from "../../lib/errorCopy";
 import { homeListOrder } from "../../lib/homeListOrder";
 import { useShortcuts } from "../../lib/shortcuts/useShortcuts";
 import { HomeEmpty } from "./HomeEmpty";
@@ -330,7 +330,7 @@ export function HomeLists({ variant }: HomeListsProps) {
       <Fab
         accessibilityLabel="New list"
         accessibilityHint={Platform.OS === "web" ? "Keyboard shortcut: N" : undefined}
-        tooltip="New list  (N)"
+        tooltip="New list (N)"
         onPress={onCreateList}
         testID="fab-create-list"
       />
@@ -361,7 +361,7 @@ export function HomeLists({ variant }: HomeListsProps) {
               <IconButton
                 icon="plus"
                 accessibilityLabel="New list"
-                tooltip="New list  (N)"
+                tooltip="New list (N)"
                 onPress={onCreateList}
                 testID="sidebar-create-list"
               />
@@ -380,11 +380,7 @@ export function HomeLists({ variant }: HomeListsProps) {
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
-                description={
-                  isNetworkError(listsQuery.error)
-                    ? "Check your connection and try again."
-                    : "Something went wrong on our side. Try again in a moment."
-                }
+                description={loadErrorMessage(listsQuery.error)}
                 action={
                   <Button
                     label="Try again"
@@ -432,7 +428,7 @@ export function HomeLists({ variant }: HomeListsProps) {
                           const first = entries.find((e) => e.kind === "list");
                           if (first?.kind === "list") openList(first.list.id);
                         }}
-                        accessibilityLabel="Search lists by name"
+                        accessibilityLabel="Search lists"
                         returnKeyType="search"
                         testID="home-search"
                       />
@@ -441,7 +437,7 @@ export function HomeLists({ variant }: HomeListsProps) {
                 }
                 ListEmptyComponent={
                   <Text tone="muted" style={styles.noMatch} testID="home-search-empty">
-                    No list called “{search.trim()}”.
+                    No lists match “{search.trim()}”.
                   </Text>
                 }
                 renderItem={({ item, index }) =>

@@ -29,7 +29,7 @@ import { fetchLinkPreview } from "../../src/api/linkPreview";
 import { fetchLists } from "../../src/api/lists";
 import { useAuth } from "../../src/hooks/useAuth";
 import { addSurfaceHref } from "../../src/lib/createFromTemplate";
-import { shareSaveErrorMessage } from "../../src/lib/errorCopy";
+import { loadErrorMessage, shareSaveErrorMessage } from "../../src/lib/errorCopy";
 import { homeListOrder } from "../../src/lib/homeListOrder";
 import { noteItemAdded } from "../../src/lib/recentlyAdded";
 import {
@@ -45,6 +45,7 @@ import {
   sharePickOrder,
   stashPendingShare,
 } from "../../src/lib/sharePayload";
+import { homeRowCount } from "../../src/screens/home/homeRow";
 
 /** How long a save waits for a link's preview before saving without it. */
 const PREVIEW_WAIT_MS = 2500;
@@ -55,7 +56,6 @@ const KIND_LABEL: Partial<Record<ItemKind, string>> = {
   book: "Books",
   link: "Links",
   spotify_album: "Album shelf",
-  plain: "List",
 };
 
 /**
@@ -186,7 +186,6 @@ export default function PickList() {
   const newListRow = (
     <ListRow
       title="New list"
-      subtitle={payload ? "Make a list and add this to it" : undefined}
       leading={
         <View style={styles.createGlyphBadge}>
           <Icon name="plus" size={18} tone="secondary" />
@@ -209,13 +208,16 @@ export default function PickList() {
         title="Add to a list"
       />
       {payload ? (
-        <View style={[styles.urlPillHost, screenColumnStyle]}>
-          <View style={styles.urlPill} testID="share-pick-url">
-            <View style={styles.urlDot} />
-            <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.urlText}>
-              {shareCaption(payload)}
-            </Text>
-          </View>
+        <View style={screenColumnStyle}>
+          <Text
+            variant="caption"
+            tone="secondary"
+            numberOfLines={1}
+            style={styles.caption}
+            testID="share-pick-url"
+          >
+            {shareCaption(payload)}
+          </Text>
         </View>
       ) : null}
 
@@ -229,7 +231,7 @@ export default function PickList() {
             <ScrollView contentContainerStyle={[styles.center, screenColumnStyle]}>
               <EmptyState
                 title="Couldn't load your lists"
-                description="Check your connection and try again. What you shared is still here."
+                description={loadErrorMessage(listsQuery.error)}
                 action={
                   <Button
                     label="Try again"
@@ -243,9 +245,7 @@ export default function PickList() {
         ) : lists.length === 0 ? (
           <ScrollView contentContainerStyle={[styles.listContent, screenColumnStyle]}>
             <Text tone="secondary" style={styles.emptyLead}>
-              {payload
-                ? "You don't have a list yet. Make one for this."
-                : "You don't have a list yet."}
+              No lists yet.
             </Text>
             {newListRow}
           </ScrollView>
@@ -294,11 +294,11 @@ function PickRow({
   onPress: () => void;
 }) {
   const accent = tokens.list[list.color as ListColorKey] ?? tokens.accent.default;
-  const kind = (list.itemKind && KIND_LABEL[list.itemKind]) || "List";
-  const count =
-    list.itemCount === 0 ? "Empty" : `${list.itemCount} ${list.itemCount === 1 ? "item" : "items"}`;
-  const subtitle =
-    list.memberCount > 1 ? `${kind} · ${list.memberCount} members` : `${kind} · ${count}`;
+  // The count in the list's own words, as on home ("12 to watch", "4 albums").
+  // An empty list has no noun to name its kind, so it says the kind instead.
+  const kind = list.itemKind ? KIND_LABEL[list.itemKind] : undefined;
+  const count = list.itemCount === 0 && kind ? `${kind} · Empty` : homeRowCount(list);
+  const subtitle = list.memberCount > 1 ? `${count} · ${list.memberCount} members` : count;
   return (
     <ListRow
       title={list.name}
@@ -323,34 +323,13 @@ function PickRow({
 const ROW_BADGE = 44;
 
 const styles = StyleSheet.create({
-  urlPillHost: {},
   root: {
     flex: 1,
     backgroundColor: tokens.bg.canvas,
     paddingBottom: tokens.space.lg,
     gap: tokens.space.md,
   },
-  urlPill: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xsm,
-    marginHorizontal: layout.gutter,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.xs,
-    borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.bg.surface,
-    borderWidth: 1,
-    borderColor: tokens.border.subtle,
-    maxWidth: "100%",
-  },
-  urlDot: {
-    width: 6,
-    height: 6,
-    borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.accent.default,
-  },
-  urlText: { flexShrink: 1 },
+  caption: { paddingHorizontal: layout.gutter, paddingVertical: tokens.space.xs },
   body: { flex: 1 },
   center: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
   listContent: { paddingTop: tokens.space.xs, paddingBottom: tokens.space.xxl },

@@ -127,7 +127,9 @@ export function buildOgDescription(preview: InvitePreview): string {
   const typeLabel = buildSummaryLabel({ itemKind: preview.itemKind, modules: preview.modules });
   const owner = preview.ownerName ? ` by ${preview.ownerName}` : "";
   const items = preview.itemCount === 1 ? "1 item" : `${preview.itemCount} items`;
-  return `${typeLabel}${owner} · ${items}. Join on Workshop.dev.`;
+  // A view-only link has nothing to join.
+  const action = preview.shareVisibility === "view" ? "View" : "Join";
+  return `${typeLabel}${owner} · ${items}. ${action} on Workshop.dev.`;
 }
 
 export function buildThumbnailSubtitle(preview: InvitePreview): string {
@@ -193,7 +195,7 @@ export function buildDefaultMetaTags(opts: { origin: string }): string {
 
 export function buildLockedListMetaTags(opts: { url: string; origin: string }): string {
   return buildMetaTagsRaw({
-    title: `${LOCKED_LIST_OG_TITLE} — ${LOCKED_LIST_OG_SUBTITLE}`,
+    title: `${LOCKED_LIST_OG_SUBTITLE} · ${LOCKED_LIST_OG_TITLE}`,
     description: LOCKED_LIST_OG_DESCRIPTION,
     url: opts.url,
     image: `${opts.origin}/og/locked-list.png`,
@@ -206,7 +208,7 @@ export function buildLockedListMetaTags(opts: { url: string; origin: string }): 
 
 export const FRIEND_OG_EMOJI = "👋";
 export const FRIEND_OG_GRADIENT = COLOR_GRADIENTS.grape;
-export const FRIEND_OG_FALLBACK_TITLE = "Add a friend on Workshop.dev";
+export const FRIEND_OG_FALLBACK_TITLE = "Add a friend on HighScore";
 
 /** Minimal preview returned by `GET /v1/friends/requests/:token`. */
 export interface FriendInvitePreview {
@@ -227,8 +229,8 @@ export function buildFriendOgTitle(preview: FriendInvitePreview | null): string 
 export function buildFriendOgDescription(preview: FriendInvitePreview | null): string {
   const name = friendName(preview);
   return name
-    ? `${name} invited you to Workshop.dev. Accept to compare your daily game scores.`
-    : "You've been invited to Workshop.dev. Accept to compare your daily game scores.";
+    ? `${name} invited you to HighScore. Accept to compare your daily game scores.`
+    : "You've been invited to HighScore. Accept to compare your daily game scores.";
 }
 
 /** Big title rendered inside the thumbnail image. */
@@ -239,8 +241,8 @@ export function buildFriendThumbnailTitle(preview: FriendInvitePreview | null): 
 /** Subtitle rendered inside the thumbnail image. */
 export function buildFriendThumbnailSubtitle(preview: FriendInvitePreview | null): string {
   return friendName(preview)
-    ? "wants to be friends on Workshop.dev"
-    : "Compare your daily game scores on Workshop.dev";
+    ? "wants to be friends on HighScore"
+    : "Compare your daily game scores on HighScore";
 }
 
 /** Per-friend-invite preview meta tags (same belt-and-suspenders set). */

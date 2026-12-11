@@ -2,7 +2,7 @@
 // variants depending on whether the viewer has any friends yet:
 //
 //   • No friends   → pitch "Add friends" (mints + shares an invite link via the
-//                     G2b machinery), with "Add a game by URL" as the skip /
+//                     G2b machinery), with "Add a game" as the skip /
 //                     bootstrap path for the very first user.
 //   • Has friends  → their games as one-tap suggestions (you likely just
 //                     accepted an invite and have nothing on your home yet).
@@ -10,7 +10,7 @@
 // All data + mutations live in GamesHome; this component is presentational.
 
 import type { DiscoveryGame } from "@workshop/shared/games";
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { Button, homeLayout, Text, tokens } from "../../../theme";
 import { FriendGameSuggestions } from "./FriendGameSuggestions";
 
@@ -65,7 +65,7 @@ export function GamesOnboarding({
             Add friends to compare scores
           </Text>
           <Text tone="secondary" style={styles.introBody}>
-            Invite someone you play with. Their games and today's scores will show up here.
+            Their games and today's scores show up here.
           </Text>
         </View>
         <View style={styles.ctaStack}>
@@ -76,7 +76,7 @@ export function GamesOnboarding({
             testID="games-empty-add-friends"
           />
           <Button
-            label="Add a game by URL"
+            label="Add game"
             variant="ghost"
             onPress={onAddByUrl}
             testID="games-empty-add-url"
@@ -89,16 +89,13 @@ export function GamesOnboarding({
             style={styles.linkHint}
             testID="games-empty-link-hint"
           >
-            Got a link from a friend? Open it again now that you're signed in — it adds them
-            straight away.
+            Got a friend's link? Open it again to add them.
           </Text>
         </View>
         {inviteUrl ? (
           <View style={styles.inviteBlock}>
             <Text variant="caption" tone="muted" style={styles.inviteHint}>
-              {Platform.OS === "web"
-                ? "Send this link. Whoever opens it and taps Accept becomes your friend."
-                : "Share this link. Whoever opens it and taps Accept becomes your friend."}
+              Anyone who opens this link can add you.
             </Text>
             <View style={styles.inviteUrlRow}>
               <View style={styles.inviteUrlField}>
@@ -132,14 +129,9 @@ export function GamesOnboarding({
       keyboardShouldPersistTaps="handled"
       testID="games-onboarding"
     >
-      <View style={styles.intro}>
-        <Text variant="heading" style={styles.introTitle}>
-          Pick a first game
-        </Text>
-        <Text tone="secondary" style={styles.introBody}>
-          Add one your friends already play, or paste a game URL.
-        </Text>
-      </View>
+      <Text variant="heading" style={styles.introTitle}>
+        Pick a first game
+      </Text>
 
       {discoveryLoading ? (
         <View style={styles.center}>
@@ -155,16 +147,11 @@ export function GamesOnboarding({
         />
       ) : (
         <Text tone="secondary" style={styles.emptyHint} testID="games-empty-no-suggestions">
-          Your friends haven't added any games yet. Add one by URL and they'll see it too.
+          Your friends haven't added any games yet.
         </Text>
       )}
 
-      <Button
-        label="Add a game by URL"
-        variant="ghost"
-        onPress={onAddByUrl}
-        testID="games-empty-add-url"
-      />
+      <Button label="Add game" variant="ghost" onPress={onAddByUrl} testID="games-empty-add-url" />
     </ScrollView>
   );
 }

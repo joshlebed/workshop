@@ -24,8 +24,7 @@ describe("account deletion (4.5)", () => {
   it("says the account is shared with HighScore and what happens to owned lists", () => {
     const text = ACCOUNT_DELETION_CONSEQUENCES.join(" ");
     expect(text).toMatch(/HighScore/);
-    expect(text).toMatch(/Lists you own are deleted for everyone on them/);
-    expect(text).toMatch(/can't be undone/);
+    expect(text).toMatch(/deleted, for everyone on those lists/);
   });
 
   it("needs the typed word", () => {

@@ -45,7 +45,7 @@ export function ShareAnnouncementCard({ hasGames }: { hasGames: boolean | undefi
         testID="share-announcement-cta"
       />
       <IconButton
-        accessibilityLabel="Dismiss announcement"
+        accessibilityLabel="Dismiss"
         onPress={dismiss}
         testID="share-announcement-dismiss"
       >

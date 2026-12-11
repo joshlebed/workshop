@@ -657,15 +657,15 @@ export async function buildAdminAnalytics(
     {
       key: "dau",
       label: bucket === "week" ? "Weekly active users" : "Daily active users",
-      description: `Distinct users who ${actionsNoun} ${
-        bucket === "week" ? "during that week" : "that UTC day"
-      }. Each person counts once, however many actions or devices. Opening the app without doing anything doesn't count.`,
+      description: `Users who ${actionsNoun} ${
+        bucket === "week" ? "that week" : "that UTC day"
+      }. Opening the app doesn't count.`,
       points: active.active,
     },
     {
       key: "mau",
       label: "Monthly active users",
-      description: `Distinct users who took an action in the 30 days ending on each ${per} (rolling).`,
+      description: `Users with an action in the 30 days ending that ${per}.`,
       points: active.mau,
     },
   ];
@@ -693,21 +693,21 @@ export async function buildAdminAnalytics(
       {
         key: "scores",
         label: `Scores posted per ${per}`,
-        description: `Game scores first posted that ${per}, by the platform they were posted from (edits to an existing day's score don't count again).`,
+        description: "First posts only; editing a score doesn't count again.",
         points: hs.scores,
         stack: hs.scoresStack,
         stackMode: "sum",
       },
       {
         key: "scorers",
-        label: "Players posting a score",
-        description: `Distinct users who posted at least one score that ${per}.`,
+        label: "Users posting a score",
+        description: "",
         points: hs.scorers,
       },
       {
         key: "push_os_granted",
         label: `Push permission granted per ${per}`,
-        description: `Distinct users who answered Allow on the iOS notification dialog that ${per}, from any trigger (the funnel below splits it).`,
+        description: "Users who tapped Allow on the iOS dialog, from any trigger.",
         points: distinctSeries(buckets, granted),
       },
     );
@@ -722,7 +722,7 @@ export async function buildAdminAnalytics(
       {
         key: "items",
         label: `Items added per ${per}`,
-        description: `Items created that ${per} across all lists, by the platform they were added from (archived items excluded).`,
+        description: "Deleted items excluded.",
         points: ws.items,
         stack: ws.itemsStack,
         stackMode: "sum",
@@ -730,7 +730,7 @@ export async function buildAdminAnalytics(
       {
         key: "lists",
         label: `Lists created per ${per}`,
-        description: `Lists created that ${per} (archived lists excluded).`,
+        description: "Deleted lists excluded.",
         points: ws.lists,
       },
     );
@@ -739,7 +739,7 @@ export async function buildAdminAnalytics(
   series.push({
     key: "new_users",
     label: `New users per ${per}`,
-    description: `Users whose first-ever action in this app fell in that ${per}.`,
+    description: "Counted on their first action in this app, not at signup.",
     points: active.newUsers,
   });
 
@@ -751,7 +751,7 @@ export async function buildAdminAnalytics(
   series.push({
     key: "requests",
     label: `API requests per ${per}`,
-    description: `Every request to the shared backend from any app or bot, by platform header (hourly rollups from the request log; not filtered by app).`,
+    description: "All apps and bots, not only this one.",
     points: req.requests,
     stack: req.requestsStack,
     stackMode: "sum",
@@ -761,14 +761,13 @@ export async function buildAdminAnalytics(
     {
       key: "request_versions",
       label: "API requests by app and version, last 7 days",
-      description:
-        "Request volume per client app, platform and version. '(no header)' is traffic from bots, scripts, and installs that predate the client header.",
+      description: "'(no header)' = bots, scripts and old installs.",
       rows: req.versions,
     },
     {
       key: "routes",
       label: "Top routes, last 7 days",
-      description: "Most-requested API routes across both apps.",
+      description: "Both apps combined.",
       rows: req.routes,
     },
   ];
@@ -783,7 +782,8 @@ export async function buildAdminAnalytics(
     breakdowns,
     versionAdoption: {
       label: `Versions in use per ${per}`,
-      description: `Distinct users on each platform and app version per ${per}, from any request the app made (not only actions). Someone who updates counts on the newer version; someone on iOS and web counts once in each. The iOS version is the JS bundle version (follows OTA updates); web is the deployed build.`,
+      description:
+        "Users per platform and version, from any request (not only actions). Counted once per platform, on their newest version. iOS versions follow OTA updates.",
       segments: active.versions,
     },
     requestsThrough: req.through,

@@ -110,11 +110,11 @@ export function describeActivity(event: ActivityEvent, options: DescribeOptions 
     case "item_suggested":
       return `suggested ${t("a film")}`;
     case "suggestion_accepted":
-      return `kept the suggestion ${t("")}`.trimEnd();
+      return `accepted ${t("a suggestion")}`;
     case "invite_created":
       return "shared the link";
     case "invite_revoked":
-      return "reset the share link";
+      return "reset the link";
     case "module_enabled":
     case "module_disabled": {
       const mod = str(p, "module");

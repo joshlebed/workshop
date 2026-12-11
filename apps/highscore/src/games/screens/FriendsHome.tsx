@@ -108,11 +108,11 @@ export default function FriendsScreen() {
       if (result === "copied") {
         showToast({ message: "Invite link copied", tone: "success" });
       } else if (result === "failed") {
-        showToast({ message: "Couldn't copy — copy the link below manually.", tone: "danger" });
+        showToast({ message: "Couldn't copy. The link is below.", tone: "danger" });
       }
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't create an invite link."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't create an invite link"), tone: "danger" });
     },
   });
 
@@ -123,26 +123,22 @@ export default function FriendsScreen() {
       setInviteUrl(data.url);
       const result = await shareOrCopyLink(data.url);
       if (result === "copied") {
-        showToast({ message: "New link copied — the old one no longer works", tone: "success" });
+        showToast({ message: "New link copied", tone: "success" });
       } else if (result === "failed") {
-        showToast({
-          message: "New link created — copy it below. The old one no longer works.",
-          tone: "danger",
-        });
+        showToast({ message: "Couldn't copy. The new link is below.", tone: "danger" });
       } else {
-        showToast({ message: "New link created — the old one no longer works", tone: "success" });
+        showToast({ message: "New link created", tone: "success" });
       }
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't reset the invite link."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't reset the invite link"), tone: "danger" });
     },
   });
 
   const onReset = async () => {
     const ok = await confirm({
       title: "Reset invite link?",
-      message:
-        "Your current link will stop working. Anyone you've already shared it with won't be able to use it.",
+      message: "The current link will stop working.",
       confirmLabel: "Reset link",
       destructive: true,
     });
@@ -157,7 +153,7 @@ export default function FriendsScreen() {
     onSuccess: async (data) => {
       haptics.medium();
       showToast({
-        message: `You're now friends with ${data.friend.displayName?.trim() || "them"}!`,
+        message: `You're friends with ${data.friend.displayName?.trim() || "them"}`,
         tone: "success",
       });
       await Promise.all([
@@ -166,7 +162,7 @@ export default function FriendsScreen() {
       ]);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't accept that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't accept that request"), tone: "danger" });
     },
     onSettled: (_data, _err, userId) => {
       setAnsweringIds((ids) => ids.filter((id) => id !== userId));
@@ -182,7 +178,7 @@ export default function FriendsScreen() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.friends.all });
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't decline that request."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't decline that request"), tone: "danger" });
     },
     onSettled: (_data, _err, userId) => {
       setAnsweringIds((ids) => ids.filter((id) => id !== userId));
@@ -227,9 +223,7 @@ export default function FriendsScreen() {
               Add a friend
             </Text>
             <Text variant="caption" tone="muted">
-              {Platform.OS === "web"
-                ? "Generate a link and send it however you like. Whoever opens it and taps Accept becomes your friend."
-                : "Generate a link and share it. Whoever opens it and taps Accept becomes your friend."}
+              Whoever opens your invite link can add you.
             </Text>
             <Button
               label={Platform.OS === "web" ? "Create invite link" : "Invite a friend"}
@@ -262,7 +256,6 @@ export default function FriendsScreen() {
                 <View style={styles.resetRow}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Reset invite link"
                     onPress={onReset}
                     disabled={resetMutation.isPending}
                     testID="friends-invite-reset"
@@ -294,7 +287,6 @@ export default function FriendsScreen() {
                 <FriendRow
                   key={request.userId}
                   person={request}
-                  subtitle="Wants to be friends"
                   onPress={() => openProfile(request.userId)}
                   testID={`friend-request-row-${request.userId}`}
                   action={

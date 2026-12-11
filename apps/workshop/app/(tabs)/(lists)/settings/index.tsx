@@ -46,7 +46,6 @@ export default function Settings() {
   const onSignOut = async () => {
     const ok = await confirm({
       title: "Sign out?",
-      message: "You'll need to sign in again to see your lists.",
       confirmLabel: "Sign out",
       destructive: true,
     });
@@ -56,7 +55,7 @@ export default function Settings() {
   const onFeedback = () => {
     const subject = encodeURIComponent("Workshop feedback");
     const body = encodeURIComponent(
-      `\n\nFeedback context\nWorkshop v${version} · ${Platform.OS}${user?.id ? ` · ${user.id.slice(0, 8)}` : ""}`,
+      `\n\nWorkshop v${version} · ${Platform.OS}${user?.id ? ` · ${user.id.slice(0, 8)}` : ""}`,
     );
     Linking.openURL(`mailto:joshlebed@gmail.com?subject=${subject}&body=${body}`).catch(() => {});
   };
@@ -106,7 +105,13 @@ export default function Settings() {
         <Group title="Lists">
           <ListRow
             title="Hidden lists"
-            subtitle={hiddenCount === 0 ? "None hidden" : `${hiddenCount} hidden from home`}
+            trailing={
+              hiddenCount === 0 ? undefined : (
+                <Text variant="label" tone="muted">
+                  {hiddenCount}
+                </Text>
+              )
+            }
             chevron
             onPress={() => router.push("/settings/hidden")}
             testID="settings-hidden-lists"

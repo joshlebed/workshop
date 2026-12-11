@@ -228,7 +228,7 @@ export const StandingsCard = memo(function StandingsCard({
               // through the card). Web keeps today's markup.
               accessible={Platform.OS === "web" ? undefined : true}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${title} leaderboard`}
+              accessibilityLabel={`Open ${title} board`}
               testID={`game-card-body-${cardId}`}
               style={styles.titlePress}
             >

@@ -16,7 +16,14 @@ import {
   overlayGroup,
   overlayTop,
 } from "./canvasControls";
-import { displayName, edgeKey, type GraphViewProps, inferInviteTree, radiusFor } from "./model";
+import {
+  countLabel,
+  displayName,
+  edgeKey,
+  type GraphViewProps,
+  inferInviteTree,
+  radiusFor,
+} from "./model";
 
 type LayoutName = "breadthfirst" | "cose";
 
@@ -265,7 +272,7 @@ export function TreeGraphView({
         <div style={overlayGroup}>
           <CanvasButton
             palette={palette}
-            title="Concentric generations"
+            title="One ring per generation"
             active={layoutName === "breadthfirst"}
             onClick={() => switchLayout("breadthfirst")}
           >
@@ -346,13 +353,13 @@ export function TreeGraphView({
           palette={palette}
           items={[
             ...generations,
-            { color: palette.muted, label: "brought in (arrow → newcomer)", shape: "line" },
-            { color: palette.border, label: "other friendship", shape: "dashed" },
+            { color: palette.muted, label: "Brought in (arrow → newcomer)", shape: "line" },
+            { color: palette.border, label: "Other friendship", shape: "dashed" },
           ]}
         />
         <span style={{ fontSize: 12, color: palette.muted }}>
-          Parent = the older account in a user's earliest friendship. {tree.roots.length} seeds ·{" "}
-          {data.nodes.length - tree.roots.length} brought in by someone.
+          {countLabel(tree.roots.length, "seed")} · {data.nodes.length - tree.roots.length} brought
+          in
         </span>
       </div>
     </div>

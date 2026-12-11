@@ -134,12 +134,16 @@ export function useGameDetailExtras({
     onSuccess: async (data) => {
       haptics.medium();
       setJoined(data.status);
-      const name = challenge?.challenger.displayName?.trim() || "them";
+      const name = challenge?.challenger.displayName?.trim();
       showToast({
         message:
           data.status === "accepted"
-            ? `You and ${name} are friends`
-            : `Friend request sent to ${name}`,
+            ? name
+              ? `You and ${name} are friends`
+              : "You're friends now"
+            : name
+              ? `Friend request sent to ${name}`
+              : "Friend request sent",
         tone: "success",
       });
       await Promise.all([
@@ -151,7 +155,8 @@ export function useGameDetailExtras({
       ]);
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't add them."), tone: "danger" });
+      const name = challenge?.challenger.displayName?.trim() || "them";
+      showToast({ message: errorMessage(e, `Couldn't add ${name}`), tone: "danger" });
     },
   });
 

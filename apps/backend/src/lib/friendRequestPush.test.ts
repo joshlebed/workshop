@@ -67,14 +67,14 @@ describe("buildFriendRequestPushMessages", () => {
       {
         to: "tok-a",
         title: "New friend request",
-        body: "Josh wants to be friends on HighScore",
+        body: "Josh wants to be friends",
         data: { kind: "friend_request", userId: "u-1", url: "highscore:///profile" },
         sound: "default",
       },
       {
         to: "tok-b",
         title: "New friend request",
-        body: "Josh wants to be friends on HighScore",
+        body: "Josh wants to be friends",
         data: { kind: "friend_request", userId: "u-1", url: "highscore:///profile" },
         sound: "default",
       },
@@ -88,7 +88,7 @@ describe("buildFriendRequestPushMessages", () => {
         ["tok"],
         V2_RECIPIENT,
       );
-      expect(message?.body).toBe("Someone wants to be friends on HighScore");
+      expect(message?.body).toBe("Someone wants to be friends");
     }
   });
 
@@ -98,7 +98,7 @@ describe("buildFriendRequestPushMessages", () => {
       ["t"],
       V2_RECIPIENT,
     );
-    expect(message?.body).toBe("Ann wants to be friends on HighScore");
+    expect(message?.body).toBe("Ann wants to be friends");
   });
 
   it("returns nothing without tokens", () => {

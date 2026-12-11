@@ -71,7 +71,7 @@ export function TodayPanel({ onNavigate, showMenu, badges }: Props) {
         </View>
       ) : settled && !analytics.isError && !feedback.isError ? (
         <Text tone="secondary" testID="admin-today-clear">
-          Nothing. No new feedback, no server errors in the last 24 hours.
+          No new feedback or server errors.
         </Text>
       ) : !settled ? (
         <ActivityIndicator color={tokens.accent.default} style={styles.spinner} />

@@ -44,8 +44,8 @@ export const SHORTCUTS: ShortcutEntry[] = [
   {
     id: "undo",
     keys: ["⌘", "Z"],
-    label: "Undo, while its toast is showing",
-    where: "Everywhere",
+    label: "Undo",
+    where: "While the Undo message shows",
   },
   { id: "activity", keys: ["⌘", "/"], label: "Activity", where: "Everywhere" },
   { id: "help", keys: ["?"], label: "Keyboard shortcuts", where: "Everywhere" },

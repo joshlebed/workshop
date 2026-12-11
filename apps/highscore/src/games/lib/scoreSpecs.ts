@@ -77,7 +77,7 @@ export function scorePreviewCaption(
 ): string | null {
   if (server) {
     if (server.parseStatus === "score" && server.scoreValue !== null) {
-      return `Recording score: ${formatScoreValue(server.scoreValue, server.scoreUnit)}`;
+      return `Score: ${formatScoreValue(server.scoreValue, server.scoreUnit)}`;
     }
     // A loss ranks last; a share the game's code could not read has no rank.
     return server.parseStatus === "no_result"
@@ -86,6 +86,6 @@ export function scorePreviewCaption(
   }
   if (!local) return null;
   return local.value !== null
-    ? `Recording score: ${local.value}`
+    ? `Score: ${local.value}`
     : "Couldn't read a score in this. It'll post as “Played”.";
 }

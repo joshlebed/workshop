@@ -522,9 +522,10 @@ export function buildChallengeOgTitle(preview: ChallengePreview | null): string 
 }
 
 export function buildChallengeOgDescription(preview: ChallengePreview | null): string {
-  if (!preview) return "Play today's daily game and compare scores with friends on HighScore.";
+  if (!preview) return "Play today's game and compare scores with friends on HighScore.";
+  // The title already carries the score to beat; don't say it twice.
   return preview.scoreDisplay
-    ? `${preview.scoreDisplay} to beat. Play today's ${preview.gameTitle} on HighScore.`
+    ? `Play today's ${preview.gameTitle} on HighScore.`
     : `Play today's ${preview.gameTitle} and compare scores on HighScore.`;
 }
 

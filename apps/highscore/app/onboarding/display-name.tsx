@@ -21,7 +21,7 @@ export default function DisplayName() {
       setError(null);
       await setDisplayName(trimmed);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(e instanceof Error ? e.message : "Couldn't save your name. Try again.");
       setBusy(false);
     }
   }

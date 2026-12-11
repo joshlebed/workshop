@@ -13,7 +13,7 @@ This page is the operator half of that promise.
 | EULA presented before sign-in | `apps/highscore/app/sign-in.tsx` links `/terms` + `/privacy`; copy in `src/lib/legal.ts`                                                                                                                                                                                                     |
 | Filter                        | `apps/backend/src/lib/contentFilter.ts` — rejects slurs in display names (`PATCH /v1/users/me`) and score pastes (`PUT /v1/games/:id/scores`) with 400 `OBJECTIONABLE_CONTENT`                                                                                                               |
 | Report                        | Profile page **Report** (name/photo) and **Report this score…** in the reaction picker → `POST /v1/reports` → `content_reports` row + `#workshop-admin` ping                                                                                                                                 |
-| Block                         | Profile page **Block** → `POST /v1/users/:id/block` → drops the friendship + pending requests (scores are friends-only, so the pair vanish from each other's boards on the next fetch), refuses every re-friend path, pings `#workshop-admin`. Unblock lives in Edit profile → Blocked users |
+| Block                         | Profile page **Block** → `POST /v1/users/:id/block` → drops the friendship + pending requests (scores are friends-only, so the pair vanish from each other's boards on the next fetch), refuses every re-friend path, pings `#workshop-admin`. Unblock lives in the You page → Blocked users |
 
 ## The 24-hour loop
 

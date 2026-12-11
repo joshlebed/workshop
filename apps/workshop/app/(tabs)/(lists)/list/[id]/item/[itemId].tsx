@@ -360,10 +360,7 @@ export default function ItemDetail() {
   if (!itemId || !listId) {
     return (
       <Screen style={styles.center}>
-        <EmptyState
-          title="This link is incomplete"
-          description="It's missing the part that names the item. Open it from its list."
-        />
+        <EmptyState title="This link is incomplete" description="Open the item from its list." />
       </Screen>
     );
   }
@@ -479,7 +476,7 @@ export default function ItemDetail() {
           onChange={setNote}
           onFocus={onFieldFocus("note")}
           onBlur={onFieldBlur("note")}
-          placeholder={notePlaceholderFor(loadedItem, todoEnabled)}
+          placeholder={notePlaceholderFor(loadedItem)}
         />
 
         <View style={styles.tagSection}>
@@ -628,7 +625,6 @@ interface KindHeroProps {
  */
 function KindHero({ item, view, accent, onOpenUrl }: KindHeroProps) {
   const isMedia = item.kind === "movie" || item.kind === "tv" || item.kind === "book";
-  const isLink = item.kind === "link";
   const isPlain = item.kind === "plain";
 
   if (isPlain) {
@@ -681,7 +677,7 @@ function KindHero({ item, view, accent, onOpenUrl }: KindHeroProps) {
             testID="item-open-link"
           >
             <Text variant="caption" style={[styles.openLinkText, { color: accent }]}>
-              {isLink ? "Open page" : "Open"}
+              Open link
             </Text>
             <Icon name="external" size={14} color={accent} />
           </Pressable>
@@ -856,7 +852,8 @@ function describeItem(item: Item): KindView {
               : undefined;
       const siteName = typeof c.siteName === "string" ? c.siteName : "";
       // Sentence case in the source; the eyebrow variant draws it in capitals.
-      const eyebrow = siteName || "Link";
+      // No site name, no eyebrow: "Link" would only name the item's kind.
+      const eyebrow = siteName;
       const description = typeof c.description === "string" ? c.description : "";
       return {
         ...(image ? { imageUrl: image } : {}),
@@ -878,18 +875,9 @@ function describeItem(item: Item): KindView {
   }
 }
 
-function notePlaceholderFor(item: Item, todoEnabled: boolean): string {
-  if (item.completed) {
-    switch (item.kind) {
-      case "movie":
-      case "tv":
-        return "How was it?";
-      case "book":
-        return "How was it?";
-      default:
-        return "Notes";
-    }
-  }
+function notePlaceholderFor(item: Item): string {
+  const media = item.kind === "movie" || item.kind === "tv" || item.kind === "book";
+  if (item.completed) return media ? "How was it?" : "Add a note";
   switch (item.kind) {
     case "movie":
     case "tv":
@@ -898,10 +886,8 @@ function notePlaceholderFor(item: Item, todoEnabled: boolean): string {
       return "Why we want to read it";
     case "link":
       return "Why we saved this";
-    case "plain":
-      return todoEnabled ? "Notes" : "Add a note";
     default:
-      return "Notes";
+      return "Add a note";
   }
 }
 

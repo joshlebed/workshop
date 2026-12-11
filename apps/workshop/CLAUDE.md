@@ -58,7 +58,7 @@ invite's landing (`PENDING_INVITE_TOKEN_KEY` → `/invite/:token`), the return p
 only `/l/…`, `/list/…` and `/invite/…` honoured), a share that arrived signed out
 (`workshop.pending-share`, 24h, `src/lib/sharePayload.ts`) → `/share/pick-list`, else home. The
 sign-in screen reads the same stashes (`useSignInContext`) to show "Sign in to join <list>" or
-"Saving from <host>". Routes that mount signed out: `/l/:slug`, `/list/:id`, `/invite/:token`,
+"Sign in to save this from <host>." Routes that mount signed out: `/l/:slug`, `/list/:id`, `/invite/:token`,
 `/share*` (to stash), the hand-offs, and `/privacy` + `/terms` (public in every state).
 
 ## First run, create and share (UX pass 4.1–4.4)

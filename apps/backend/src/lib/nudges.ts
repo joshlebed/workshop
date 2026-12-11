@@ -77,14 +77,14 @@ function nudgePushCopy(
 ): { title: string; body: string } {
   const name = senderName?.trim() || "A friend";
   if (kind === "poke") {
-    return { title: `${name} poked you in ${game.title}`, body: "Tap to see the leaderboard" };
+    return { title: `${name} poked you in ${game.title}`, body: "See today's board" };
   }
   return {
     title: `${name} challenged you to ${game.title}`,
     // No score (not posted yet, or a score nothing could read): an invitation.
     body:
       senderScoreValue === null
-        ? "Play it today and compare scores."
+        ? "Play it today and compare scores"
         : `${name} got ${formatScoreValue(senderScoreValue, gameScoreUnit(game))}. Can you beat it?`,
   };
 }
