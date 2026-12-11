@@ -306,9 +306,6 @@ importers:
       sigma:
         specifier: ^4.0.4
         version: 4.0.4(graphology-types@0.24.8)
-      workers-og:
-        specifier: ^0.0.27
-        version: 0.0.27
       zod:
         specifier: 4.6.7
         version: 4.6.7

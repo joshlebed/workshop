@@ -108,6 +108,25 @@ export async function rasterizeSvg(
   }
 }
 
+/**
+ * How wide an SVG's drawing is, in its own units, without rendering it. The
+ * text card uses it to know whether a line fits. Null when it cannot be read
+ * or draws nothing.
+ */
+export async function measureSvgWidth(svg: string, fonts: Uint8Array[]): Promise<number | null> {
+  if (!(await loadRenderer())) return null;
+  try {
+    const resvg = new Resvg(svg, { font: { fontBuffers: fonts, loadSystemFonts: false } });
+    try {
+      return resvg.getBBox()?.width ?? null;
+    } finally {
+      resvg.free();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /** How much of a picture is drawn, and how bright the drawn part is (both 0..1). */
 function pixelStats(pixels: Uint8Array): { coverage: number; luminance: number } {
   let alpha = 0;

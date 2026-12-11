@@ -1739,7 +1739,11 @@ table, plus the friend-invite, challenge-link and play-link cards:
    after minting (`prewarmGameShareCard`), never inside the mint. A card drawn with a fallback
    because a photo or icon failed to load is served, held five minutes and not stored. Its
    background, mark and font are HighScore's files (`apps/highscore/public`), copied beside
-   the Lambda handler by `scripts/bundle.mjs` (`card-assets/`). The link
+   the Lambda handler by `scripts/bundle.mjs` (`card-assets/`). HighScore's play-link and
+   friend-invite cards (the mark over one line of words) are drawn the same way by
+   `lib/textCard.ts` (`GET /v1/game-share/:token/card`, `GET /v1/friends/requests/:token/card`,
+   stored as `text-cards/<hash of the words>.png`), and its default card is a file
+   (`apps/highscore/public/og/default.png`): no HighScore card is drawn in a Pages Function. The link
    title carries the words: with a score to beat (while the link's day is current) "{name}
    scored {score} in {game}. Can you beat it?", without one "{name} wants to play {game}" (the
    app's message and the title are read as one stack around the card, so the title never
@@ -1766,7 +1770,7 @@ GET /og/friend/:token.png   → workers-og  → 1200×630 friend PNG (inviter na
 GET /g/:token               → 301 https://highscore.live/g/:token
 GET /og/g/:token.png        → 301 https://highscore.live/og/g/:token.png
 GET /c/:token (highscore)   → challenge-link preview API → challenger + game (+ score) tags
-GET /og/c/:token.png (hs)   → workers-og  → 1200×630 challenge PNG
+GET /og/{c,g,friend}/:token.png (hs) → backend `…/card` routes, passed through (no drawing in the function)
 GET /og/:name.png           → workers-og  → 1200×630 static PNG (default, locked-list)
 ```
 

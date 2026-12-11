@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CARD_HEIGHT, CARD_WIDTH, dataUrl, escapeXml, loadCardAssets } from "./cardAssets.js";
 import { readGameIcon } from "./gameIcons.js";
 import { rasterizeSvg } from "./iconRaster.js";
 import { getImageObject, imageStorageAvailable, putImageObject } from "./imageStorage.js";
@@ -25,9 +23,6 @@ import { logger } from "./logger.js";
  * shares one file, and a new photo or icon is a new file.
  */
 
-const CARD_WIDTH = 1200;
-const CARD_HEIGHT = 630;
-
 /** Raise when the drawing changes, so stored cards are drawn again. */
 const CARD_DRAWING = 1;
 
@@ -37,53 +32,6 @@ const OVERLAP = 56;
 const TILE = PICTURE + RING * 2;
 const RING_COLOR = "#0F0D14";
 const CORNER_ICON = 96;
-
-// Set by scripts/bundle.mjs to the directory beside the handler that holds
-// the card's static files; undefined when running from source, where they are
-// read from the HighScore app's own copies (one source of truth).
-declare const __CARD_ASSET_DIR__: string | undefined;
-
-const ASSET_FILES = {
-  background: "og-bg.png",
-  brand: "icon-source.png",
-  font: "fonts/Inter-700.ttf",
-} as const;
-
-interface CardAssets {
-  background: Buffer;
-  brand: Buffer;
-  font: Buffer;
-}
-
-let assets: Promise<CardAssets> | null = null;
-
-function loadAssets(): Promise<CardAssets> {
-  assets ??= (async () => {
-    const dir =
-      typeof __CARD_ASSET_DIR__ === "string"
-        ? join(__dirname, __CARD_ASSET_DIR__)
-        : fileURLToPath(new URL("../../../highscore/public/", import.meta.url));
-    const [background, brand, font] = await Promise.all([
-      readFile(join(dir, ASSET_FILES.background)),
-      readFile(join(dir, ASSET_FILES.brand)),
-      readFile(join(dir, ASSET_FILES.font)),
-    ]);
-    return { background, brand, font };
-  })();
-  // A failed read is not kept: the next card tries again.
-  assets.catch(() => {
-    assets = null;
-  });
-  return assets;
-}
-
-function dataUrl(contentType: string, body: Buffer): string {
-  return `data:${contentType};base64,${body.toString("base64")}`;
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 /** The two formats the renderer is known to draw; anything else gets the fallback. */
 function drawable(image: Image | null): image is Image {
@@ -170,7 +118,7 @@ export async function readChallengeCard(
 ): Promise<ChallengeCard | null> {
   const [icon, files] = await Promise.all([
     readGameIcon(subject.gameId).catch(() => null),
-    loadAssets(),
+    loadCardAssets(),
   ]);
   const gameIcon = drawable(icon) ? icon : null;
   const initial = initialOf(subject.challengerName);

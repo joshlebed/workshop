@@ -1,13 +1,4 @@
-import { ImageResponse } from "workers-og";
-import { loadOgFonts, OG_CARD_CACHE_CONTROL } from "../../_lib/fonts.js";
-import {
-  buildFriendOgImageHtml,
-  fetchFriendInvitePreview,
-  OG_IMAGE_HEIGHT,
-  OG_IMAGE_WIDTH,
-  ogAssetsFor,
-  type PagesEnv,
-} from "../../_lib/og.js";
+import { type PagesEnv, serveTokenCard } from "../../_lib/og.js";
 
 interface PagesContext {
   env: PagesEnv;
@@ -15,23 +6,8 @@ interface PagesContext {
   request: Request;
 }
 
-export const onRequestGet = async (context: PagesContext): Promise<Response> => {
-  const tokenRaw = context.params.token;
-  const captured = Array.isArray(tokenRaw) ? tokenRaw[0] : tokenRaw;
-  if (!captured) return new Response("not found", { status: 404 });
-
-  const token = captured.replace(/\.(png|webp|jpg|jpeg)$/i, "");
-  const [preview, fonts] = await Promise.all([
-    fetchFriendInvitePreview(token, context.env),
-    loadOgFonts(context.env, context.request.url),
-  ]);
-  const html = buildFriendOgImageHtml(preview, ogAssetsFor(context.request.url));
-
-  return new ImageResponse(html, {
-    width: OG_IMAGE_WIDTH,
-    height: OG_IMAGE_HEIGHT,
-    format: "png",
-    fonts,
-    headers: { "Cache-Control": OG_CARD_CACHE_CONTROL },
-  });
-};
+// The friend invite's preview picture ("Josh wants to be friends"): the
+// backend's card (`GET /v1/friends/requests/:token/card`), or HighScore's own
+// card for an invite that cannot be resolved.
+export const onRequestGet = (context: PagesContext): Promise<Response> =>
+  serveTokenCard(context, (token) => `/v1/friends/requests/${token}/card`);

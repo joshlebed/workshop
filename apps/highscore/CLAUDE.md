@@ -479,55 +479,53 @@ and keep the native long-press and the web `TouchSensor` delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
-Three cards — default, `/og/g/:token` (play link), `/og/friend/:token` — share one renderer in
-`functions/_lib/og.ts`; the fourth, `/og/c/:token` (challenge link), is drawn by the backend
-(below). Two things are deliberately **not** done at request time:
+**No card is drawn in a Pages Function.** A function gets 10 ms of CPU (free plan) and drawing a
+card takes hundreds. Until Dec 2026 every card was drawn there with workers-og; Cloudflare
+killed the function at random, which reads as a "200 image/png" with an empty body (or
+`error code: 1102` under load), and on `highscore.live` the edge kept the empty picture for a
+day per location, so Messages showed no thumbnail. Now:
 
-- **The background is a pre-rendered raster**, `public/og-bg.png`, from
-  `pnpm --filter highscore-app run og:background` (`scripts/build-og-background.mjs`, zero deps).
-  Satori/resvg interpolate CSS gradients in sRGB with no dither, which greys out and bands on a
-  dark card. The script blends icon-palette colour fields in OKLab and applies a 1-LSB Bayer
-  dither. Keep it ordered dither, not random noise or grain: the card PNG is re-encoded by resvg
-  on every render, and its byte size is most of a cold card's end-to-end time (random dither ≈2x,
-  grain ≈5x the bytes for no visible gain at OG sizes).
-- **Fonts are self-hosted** (`public/fonts/Inter-{500,700}.ttf`, OFL) and loaded through the
-  ASSETS binding by `functions/_lib/fonts.ts`, memoised per isolate. Don't reintroduce
-  `loadGoogleFont`: it keys its cache on the glyph subset (so on the sharer's name), re-fetches
-  the TTF every request, and leaves the colo.
+- **The site's own card is a file**, `public/og/default.png` ("HighScore / Compete in daily
+  games"), served by Pages with no function. Redraw it with
+  `pnpm --filter @workshop/backend run og:default-card` after changing the mark, the background
+  or the layout; its words must match `HIGH_SCORE_OG_TITLE` / `HIGH_SCORE_OG_DESCRIPTION`.
+- **The three per-link cards are drawn and stored by the backend** and the functions
+  `og/g/[token].ts`, `og/friend/[token].ts` and `og/c/[token].ts` only pass the bytes on
+  (`serveTokenCard` in `functions/_lib/og.ts`), with the backend's `Cache-Control`. It reads the
+  whole body and refuses anything that is not a PNG, so an empty or cut-off answer is never the
+  picture the edge keeps; an unknown link or a backend failure gets a static card (the default
+  card, or `public/og-challenge.png` for a challenge link), held five minutes.
+  - Play link ("Play games with Josh") and friend invite ("Josh wants to be friends"):
+    `GET /v1/game-share/:token/card` and `GET /v1/friends/requests/:token/card`, drawn by
+    `apps/backend/src/lib/textCard.ts` (the mark over one line of words, which wraps onto two
+    when it is long) and stored under a hash of the words. A name the card's one font cannot
+    draw (anything but Latin, Cyrillic or Greek, or an emoji) gets the nameless line.
+  - Challenge link: the challenger's photo beside the game's icon, **no words** (previews are
+    shown small, where text in the image stops being readable; the link title says "{name}
+    wants to play {game}", or "{name} scored {score} in {game}. Can you beat it?" with a current
+    score). `GET /v1/challenge-links/:token/card`, `apps/backend/src/lib/challengeCard.ts`, root
+    CLAUDE.md → "Challenge link". Its page names `/og/c/<token>.png?v=<cardVersion>` and only a
+    finished card under its current version gets the day-long cache.
 
-The remaining cold cost (~0.6s) is resvg PNG-encoding a full-entropy 1200x630 image and is not
-tunable from workers-og. So the cards carry a 1-day `s-maxage` + 30-day `stale-while-revalidate`
-(`OG_CARD_CACHE_CONTROL`), and the app **pre-warms** the play and challenge cards the moment a link is minted
-(`prewarmGameShareCard` in `src/games/lib/prewarmShareCard.ts`). The challenge card is live
-(the score appears after posting, "to beat" ends with the day), so its page names
-`/og/c/<token>.png?v=<cardVersion>` and only a resolved card under its current version gets the
-day-long cache; a fallback card or an unversioned URL is held five minutes
-(`challengeCardCacheControl`). The pre-warm uses the mint's `cardImageUrl`, the same URL. iMessage builds the preview on the sender's
-device, so that fetch lands the crawler on the same colo's warm cache. If you add a new share
-surface, pre-warm its card the same way.
+The cards carry a 1-day `s-maxage` + 30-day `stale-while-revalidate`, and the app **pre-warms**
+the play and challenge cards the moment a link is minted (`prewarmGameShareCard` in
+`src/games/lib/prewarmShareCard.ts`; the challenge mint's `cardImageUrl` is the page's URL). That
+request is also what makes the backend draw the card, so the draw never sits inside the mint.
+iMessage builds the preview on the sender's device, so the fetch lands the crawler on the same
+colo's warm cache. If you add a new share surface, pre-warm its card the same way.
 
-**The challenge card is a picture card, with or without a score: the challenger's photo beside
-the game's icon, no words** (previews are shown small, where text in the image stops being
-readable; the link title says "{name} wants to play {game}", or "{name} scored {score} in
-{game}. Can you beat it?" when the link has a current score). **It is not drawn here.** The
-backend draws and stores it (`apps/backend/src/lib/challengeCard.ts`, root CLAUDE.md →
-"Challenge link") and `og/c/[token].ts` only passes the bytes on (`passThroughChallengeCard`),
-with the backend's `Cache-Control`. It reads the whole body and refuses anything that is not a
-PNG, so an empty or cut-off answer is never the picture the edge keeps; an unknown link or a
-backend failure gets the static `public/og-challenge.png`, held five minutes.
+**The background is a pre-rendered raster**, `public/og-bg.png`, from
+`pnpm --filter highscore-app run og:background` (`scripts/build-og-background.mjs`, zero deps):
+resvg interpolates gradients in sRGB with no dither, which greys out and bands on a dark card.
+Keep it an ordered dither, not random noise or grain (random dither ≈2x, grain ≈5x the PNG's
+bytes for no visible gain). The backend reads it, the mark (`public/icon-source.png`) and
+`public/fonts/Inter-700.ttf` from here (copied beside the Lambda by its `scripts/bundle.mjs`).
 
-**A Pages Function gets 10 ms of CPU (free plan) and drawing a card takes hundreds.** Until Dec
-2026 every card was drawn in the function; Cloudflare killed it at random, which reads as a
-"200 image/png" with an empty body (or `error code: 1102` under load), and on `highscore.live`
-the edge kept the empty picture for a day per location, so Messages showed no thumbnail. **The
-default, play-link (`/og/g`) and friend-invite (`/og/friend`) cards are still drawn in the
-function and still fail this way**; move them the same way (backend draw, or a static file for
-the default card). Never add drawing to a function, and never test this by sending a burst of
-uncached card requests at production: 48 of them got every card on the site refused for
-minutes. To see the pass-through locally:
-`npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787` from
-`apps/highscore`, then `GET /og/c/<token>.png` (local wrangler enforces no CPU limit, so a card
-that draws locally proves nothing about production).
+Never add drawing to a function, and never test cards by sending a burst of uncached requests at
+production: 48 of them got every card on the site refused for minutes. To see the pass-through
+locally: `npx wrangler pages dev public --binding EXPO_PUBLIC_API_URL=http://localhost:8787`
+from `apps/highscore`, then `GET /og/g/<token>.png` (local wrangler enforces no CPU limit, so
+anything that draws locally proves nothing about production).
 
 ## Game icons (`src/games/components/GameIcon.tsx`)
 

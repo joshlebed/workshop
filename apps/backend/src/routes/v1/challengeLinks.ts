@@ -41,6 +41,7 @@ import {
   users,
 } from "../../db/schema.js";
 import { blockedEitherWay } from "../../lib/blocks.js";
+import { CARD_CACHE_LONG, CARD_CACHE_SHORT } from "../../lib/cardAssets.js";
 import { readChallengeCard } from "../../lib/challengeCard.js";
 import {
   type ChallengeLinkRow,
@@ -361,9 +362,6 @@ challengeLinkRoutes.get(
 // still choosing where to paste, never inside the mint. `?v=` is the
 // `cardVersion` the link's page named: only a finished card asked for under
 // its current version may be kept for a day.
-
-const CARD_CACHE_LONG = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=2592000";
-const CARD_CACHE_SHORT = "public, max-age=300, s-maxage=300";
 
 challengeLinkRoutes.get(
   "/:token/card",

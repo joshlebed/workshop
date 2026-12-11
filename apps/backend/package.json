@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "og:default-card": "tsx scripts/draw-default-card.ts",
     "db:studio": "drizzle-kit studio",
     "db:push": "drizzle-kit push",
     "admin:eject": "tsx scripts/eject-user.ts",

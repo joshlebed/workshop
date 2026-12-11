@@ -2,7 +2,7 @@
 // `public/og-bg.png`. Run with `pnpm --filter highscore-app run og:background`.
 //
 // Why an offline raster instead of CSS gradients in the Pages function:
-// workers-og (Satori + resvg) rasterises `radial-gradient` by interpolating
+// resvg (which draws the cards) rasterises `radial-gradient` by interpolating
 // in sRGB with two hard stops and no blur, dither, or grain — which is exactly
 // the recipe for grey halos and 8-bit banding on a dark card. Doing it here
 // lets us (1) blend in OKLab so mid-tones stay clean, (2) use a Gaussian

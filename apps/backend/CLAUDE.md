@@ -969,9 +969,10 @@ Lambda env refresh — not a code or Terraform change.
   CLAUDE.md → game icons): copied from `@resvg/resvg-wasm`, located through an esbuild `define`
   like the worker, read on first use. `initWasm` may be called once per process, so nothing
   else may initialise resvg. `bundle.test.ts` checks the file ships.
-- `dist/card-assets/` holds the challenge card's background, mark and font
-  (`lib/challengeCard.ts`), copied from `apps/highscore/public` (the one source; from source
-  the module reads them there). A new file the card draws goes in `CARD_ASSET_FILES` in
+- `dist/card-assets/` holds the preview cards' background, mark and font (`lib/cardAssets.ts`,
+  used by `lib/challengeCard.ts` and `lib/textCard.ts`), copied from `apps/highscore/public`
+  (the one source; from source the module reads them there). Only Inter 700 ships: the one card
+  with a lighter second line is drawn ahead of time (`pnpm run og:default-card`). A new file the card draws goes in `CARD_ASSET_FILES` in
   `scripts/bundle.mjs`; `bundle.test.ts` checks they ship. Other SVG drawing goes through
   `rasterizeSvg` in `lib/iconRaster.ts`, which owns the one resvg instance.
 - The build shells out to `zip`; the Niteshift sandbox image doesn't ship it

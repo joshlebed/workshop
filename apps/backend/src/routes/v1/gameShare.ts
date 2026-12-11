@@ -12,7 +12,8 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../../db/client.js";
 import { withDbRetry } from "../../db/retry.js";
-import { users } from "../../db/schema.js";
+import { gameShareLinks, users } from "../../db/schema.js";
+import { CARD_CACHE_LONG } from "../../lib/cardAssets.js";
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import { friendsOf } from "../../lib/friends.js";
@@ -20,6 +21,7 @@ import { todayPeriodKey } from "../../lib/gameShapes.js";
 import { findOrCreateGameShareLink, resolveGameShareLink } from "../../lib/gameShareLinks.js";
 import { err, ok } from "../../lib/response.js";
 import { isValidShareSlug } from "../../lib/shareSlug.js";
+import { playLinkCardTitle, readTextCard } from "../../lib/textCard.js";
 import { optionalAuth, requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
@@ -109,5 +111,37 @@ gameShareRoutes.get(
       ...(viewer ? { viewer } : {}),
     };
     return ok(c, response);
+  },
+);
+
+// --- GET /v1/game-share/:token/card — the link's preview picture ---
+// The PNG a shared play link shows ("Play games with Josh", `lib/textCard.ts`):
+// drawn on the first request for those words and read from image storage after
+// that. HighScore's Pages Function `/og/g/<token>.png` passes it through and
+// the edge keeps it. The URL does not change when the sharer renames
+// themselves, so a rename shows within the cache's day, as it always has.
+
+gameShareRoutes.get(
+  "/:token/card",
+  rateLimit({ family: "v1.gameShare.card", limit: 120, windowSec: 60, key: callerIpKey }),
+  async (c) => {
+    const token = c.req.param("token");
+    if (!isValidShareSlug(token)) return err(c, "NOT_FOUND", "link not found");
+
+    const [sharer] = await withDbRetry(() =>
+      getDb()
+        .select({ displayName: users.displayName })
+        .from(gameShareLinks)
+        .innerJoin(users, eq(users.id, gameShareLinks.userId))
+        .where(eq(gameShareLinks.token, token))
+        .limit(1),
+    );
+    if (!sharer) return err(c, "NOT_FOUND", "link not found");
+
+    const png = await readTextCard(playLinkCardTitle(sharer.displayName));
+    if (!png) return err(c, "INTERNAL", "card unavailable");
+    return new Response(png, {
+      headers: { "Cache-Control": CARD_CACHE_LONG, "Content-Type": "image/png" },
+    });
   },
 );

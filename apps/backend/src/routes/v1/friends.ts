@@ -39,6 +39,7 @@ import {
 } from "../../db/schema.js";
 import { isAdminUser } from "../../lib/admin.js";
 import { blockedEitherWay, blockedIdsFor } from "../../lib/blocks.js";
+import { CARD_CACHE_LONG } from "../../lib/cardAssets.js";
 import { oldLinksSendRequests, resolveVouchOwner } from "../../lib/challengeLinks.js";
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
@@ -68,6 +69,7 @@ import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { generateShareSlug, isValidShareSlug } from "../../lib/shareSlug.js";
+import { friendInviteCardTitle, readTextCard } from "../../lib/textCard.js";
 import { optionalAuth, requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 
@@ -351,6 +353,37 @@ friendRoutes.get(
       instant: !oldLinksSendRequests() || (await inviteIsInstant({ ...row, token }, viewerId)),
     };
     return ok(c, response);
+  },
+);
+
+// --- GET /v1/friends/requests/:token/card — the invite's preview picture ---
+// The PNG a shared friend invite shows ("Josh wants to be friends",
+// `lib/textCard.ts`): drawn on the first request for those words and read from
+// image storage after that. HighScore's Pages Function `/og/friend/<token>.png`
+// passes it through and the edge keeps it.
+
+friendRoutes.get(
+  "/requests/:token/card",
+  rateLimit({ family: "v1.friends.card", limit: 120, windowSec: 60, key: callerIpKey }),
+  async (c) => {
+    const token = c.req.param("token");
+    if (!isValidShareSlug(token)) return err(c, "NOT_FOUND", "invite not found");
+
+    const [row] = await withDbRetry(() =>
+      getDb()
+        .select({ inviterName: users.displayName })
+        .from(friendRequests)
+        .innerJoin(users, eq(users.id, friendRequests.inviterId))
+        .where(and(eq(friendRequests.token, token), isNull(friendRequests.inviteeId)))
+        .limit(1),
+    );
+    if (!row) return err(c, "NOT_FOUND", "invite not found");
+
+    const png = await readTextCard(friendInviteCardTitle(row.inviterName));
+    if (!png) return err(c, "INTERNAL", "card unavailable");
+    return new Response(png, {
+      headers: { "Cache-Control": CARD_CACHE_LONG, "Content-Type": "image/png" },
+    });
   },
 );
 

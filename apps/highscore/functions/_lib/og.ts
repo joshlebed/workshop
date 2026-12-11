@@ -127,21 +127,6 @@ export function buildRouteAppLinkTags(requestUrl: string): string {
   });
 }
 
-/** Same-origin static assets the card renderer draws. */
-export function ogAssetsFor(requestUrl: string): OgAssets {
-  return {
-    iconUrl: new URL("/icon-source.png", requestUrl).toString(),
-    backgroundUrl: new URL("/og-bg.png", requestUrl).toString(),
-  };
-}
-
-export interface OgAssets {
-  /** `/icon-source.png` — the app icon artwork. */
-  iconUrl: string;
-  /** `/og-bg.png` — pre-rendered background (scripts/build-og-background.mjs). */
-  backgroundUrl: string;
-}
-
 export interface PagesEnv {
   EXPO_PUBLIC_API_URL?: string;
   ASSETS: { fetch: (request: Request | string) => Promise<Response> };
@@ -162,19 +147,6 @@ export interface OgMetaValues {
   image: string;
 }
 
-interface ImageVariant {
-  title: string;
-  /** Second text line. Omit for a single-line card. */
-  subtitle?: string;
-  /** Character cap before an ellipsis. */
-  titleMax?: number;
-}
-
-const DEFAULT_IMAGE_VARIANT: ImageVariant = {
-  title: HIGH_SCORE_OG_TITLE,
-  subtitle: HIGH_SCORE_OG_DESCRIPTION,
-};
-
 const FRIEND_OG_FALLBACK_TITLE = "Add a friend on HighScore";
 
 /** The link title shown under the thumbnail. Kept name-free on purpose. */
@@ -189,16 +161,6 @@ export function escapeXml(input: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-/**
- * Escape text that sits between tags in a card. Satori's HTML parser (via
- * workers-og) decodes `&amp;` / `&lt;` / `&gt;` but prints numeric entities
- * like `&#39;` literally, so an apostrophe ("O'Brien") must stay a raw `'`
- * here. Quotes are harmless outside attributes.
- */
-export function escapeCardText(input: string): string {
-  return input.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 export function truncate(input: string, max: number): string {
@@ -305,86 +267,6 @@ function gameSharerFirstName(preview: GameSharePreview | null): string | null {
   if (!name) return null;
   const [first] = name.split(/\s+/);
   return first && first.length > 0 ? truncate(first, GAME_SHARE_NAME_MAX) : null;
-}
-
-/** The single text line rendered inside the play-link thumbnail. */
-export function buildGameShareThumbnailTitle(preview: GameSharePreview | null): string {
-  const first = gameSharerFirstName(preview);
-  return first ? `Play games with ${first}` : GAME_SHARE_OG_TITLE;
-}
-
-const CARD_PADDING = 80;
-const CONTENT_WIDTH = OG_IMAGE_WIDTH - CARD_PADDING * 2;
-const ICON_SIZE = 300;
-const ICON_TEXT_GAP = 56;
-// Inter Bold averages ~0.56em per glyph at letter-spacing -0.02em; size the
-// title so one line spans the content width, within [64, 112]px.
-const TITLE_EM_PER_CHAR = 0.56;
-const TITLE_MIN_PX = 64;
-const TITLE_MAX_PX = 112;
-
-function fitTitleSize(text: string): number {
-  const chars = Math.max(1, Array.from(text).length);
-  const fit = CONTENT_WIDTH / (chars * TITLE_EM_PER_CHAR);
-  return Math.round(Math.min(TITLE_MAX_PX, Math.max(TITLE_MIN_PX, fit)));
-}
-
-function renderImageHtml(variant: ImageVariant, assets: OgAssets): string {
-  const title = escapeCardText(truncate(variant.title, variant.titleMax ?? 28));
-  // A two-line card has to leave room for the subtitle under a 300px icon.
-  const titleSize = Math.min(fitTitleSize(title), variant.subtitle === undefined ? Infinity : 92);
-  const subtitle =
-    variant.subtitle === undefined
-      ? ""
-      : `\n    <div style="display: flex; flex-shrink: 0; margin-top: 14px; font-size: 40px; font-weight: 500; color: #C9C4BF; line-height: 1.2;">${escapeCardText(variant.subtitle)}</div>`;
-
-  // The background is a pre-rendered raster (OKLab-blended, dithered) rather
-  // than CSS gradients: Satori/resvg interpolate gradients in sRGB with no
-  // dither, which bands and greys out on a dark card.
-  return `
-<div style="display: flex; position: relative; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px; background: #0F0D14; color: #F5F2EE; font-family: 'Inter', sans-serif; overflow: hidden;">
-  <img data-og-background src="${escapeXml(assets.backgroundUrl)}" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" style="position: absolute; top: 0; left: 0; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px;" />
-  <div style="display: flex; flex-direction: column; justify-content: center; position: absolute; top: 0; left: 0; width: ${OG_IMAGE_WIDTH}px; height: ${OG_IMAGE_HEIGHT}px; padding: ${CARD_PADDING}px; box-sizing: border-box;">
-    ${renderBrandIconHtml(assets.iconUrl, ICON_SIZE)}
-    <div style="display: flex; flex-shrink: 0; margin-top: ${ICON_TEXT_GAP}px; font-size: ${titleSize}px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05;">${title}</div>${subtitle}
-  </div>
-</div>`.trim();
-}
-
-function renderBrandIconHtml(iconUrl: string, size: number): string {
-  return `<img data-brand-icon="highscore" src="${escapeXml(iconUrl)}" width="${size}" height="${size}" style="width: ${size}px; height: ${size}px; flex-shrink: 0; object-fit: contain;" />`;
-}
-
-export function buildDefaultOgImageHtml(assets: OgAssets): string {
-  return renderImageHtml(DEFAULT_IMAGE_VARIANT, assets);
-}
-
-export function buildFriendOgImageHtml(
-  preview: FriendInvitePreview | null,
-  assets: OgAssets,
-): string {
-  const name = friendName(preview);
-  return renderImageHtml(
-    {
-      title: name ? `${truncate(name, 20)} wants to be friends` : "Add a friend on HighScore",
-      titleMax: 48,
-    },
-    assets,
-  );
-}
-
-export function buildGameShareOgImageHtml(
-  preview: GameSharePreview | null,
-  assets: OgAssets,
-): string {
-  // App icon + one line ("Play games with <first name>"). No subtitle.
-  return renderImageHtml(
-    {
-      title: buildGameShareThumbnailTitle(preview),
-      titleMax: 64,
-    },
-    assets,
-  );
 }
 
 export async function fetchFriendInvitePreview(
@@ -508,28 +390,33 @@ export function buildChallengeMetaTags(
 const CARD_FETCH_TIMEOUT_MS = 12_000;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 
+/** The pre-drawn HighScore card (`public/og/default.png`), served as a file. */
+export const DEFAULT_CARD_PATH = "/og/default.png";
+
 /**
- * The link's preview picture from the backend, which draws and stores it
- * (`GET /v1/challenge-links/:token/card`), passed on with the backend's
- * `Cache-Control`. Null for anything that is not a whole PNG (unknown link,
- * API down, an empty or cut-off body), so a bad answer is never the picture
- * the edge keeps for a day. The body is read here on purpose: that is the
- * only way to know it arrived whole, and copying it costs about a millisecond.
+ * A preview picture from the backend, which draws and stores every card that
+ * depends on who shared the link, passed on with the backend's
+ * `Cache-Control`. Nothing is drawn in a Pages Function: it gets 10 ms of CPU
+ * and a card costs hundreds, so a function that drew was killed at random and
+ * the edge kept its empty picture for a day (Dec 2026).
+ *
+ * Null for anything that is not a whole PNG (unknown link, API down, an empty
+ * or cut-off body), so a bad answer is never the picture the edge keeps. The
+ * body is read here on purpose: that is the only way to know it arrived whole,
+ * and copying it costs about a millisecond.
  */
-export async function passThroughChallengeCard(
-  token: string,
-  version: string | null,
+async function passThroughCard(
   apiUrl: string | undefined,
+  apiPath: string,
 ): Promise<Response | null> {
   if (!apiUrl) return null;
-  const query = version ? `?v=${encodeURIComponent(version)}` : "";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CARD_FETCH_TIMEOUT_MS);
   try {
-    const upstream = await fetch(
-      `${apiUrl.replace(/\/$/, "")}/v1/challenge-links/${encodeURIComponent(token)}/card${query}`,
-      { headers: { Accept: "image/png" }, signal: controller.signal },
-    );
+    const upstream = await fetch(`${apiUrl.replace(/\/$/, "")}${apiPath}`, {
+      headers: { Accept: "image/png" },
+      signal: controller.signal,
+    });
     if (!upstream.ok) return null;
     const body = new Uint8Array(await upstream.arrayBuffer());
     if (body.byteLength < 64 || !PNG_MAGIC.every((byte, i) => body[i] === byte)) return null;
@@ -545,6 +432,42 @@ export async function passThroughChallengeCard(
   } finally {
     clearTimeout(timer);
   }
+}
+
+interface CardContext {
+  env: PagesEnv;
+  params: { token?: string | string[] };
+  request: Request;
+}
+
+/**
+ * The whole of an `/og/<kind>/<token>.png` function: the backend's card for
+ * the token (`apiPath` builds its path from the encoded token), or the static
+ * `fallbackPath` card, held briefly, when the backend has none.
+ */
+export async function serveTokenCard(
+  context: CardContext,
+  apiPath: (encodedToken: string) => string,
+  fallbackPath: string = DEFAULT_CARD_PATH,
+): Promise<Response> {
+  const raw = context.params.token;
+  const captured = Array.isArray(raw) ? raw[0] : raw;
+  if (!captured) return new Response("not found", { status: 404 });
+
+  const token = captured.replace(/\.(png|webp|jpg|jpeg)$/i, "");
+  const card = await passThroughCard(
+    context.env.EXPO_PUBLIC_API_URL,
+    apiPath(encodeURIComponent(token)),
+  );
+  if (card) return card;
+
+  const fallback = await context.env.ASSETS.fetch(
+    new URL(fallbackPath, context.request.url).toString(),
+  );
+  return new Response(fallback.body, {
+    status: fallback.ok ? 200 : 503,
+    headers: { "Cache-Control": OG_CARD_SHORT_CACHE_CONTROL, "Content-Type": "image/png" },
+  });
 }
 
 export async function fetchChallengePreview(

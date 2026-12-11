@@ -1,31 +1,26 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildChallengeMetaTags,
   buildChallengeOgTitle,
   buildDefaultMetaTags,
-  buildDefaultOgImageHtml,
   buildFriendMetaTags,
-  buildFriendOgImageHtml,
   buildGameShareMetaTags,
-  buildGameShareOgImageHtml,
-  buildGameShareThumbnailTitle,
   buildMetaTagsRaw,
   CHALLENGE_OG_FALLBACK_TITLE,
   challengeCardImageUrl,
   HIGH_SCORE_OG_DESCRIPTION,
   HIGH_SCORE_OG_TITLE,
-  OG_IMAGE_HEIGHT,
-  OG_IMAGE_WIDTH,
   OG_META_SELECTORS,
-  passThroughChallengeCard,
+  serveTokenCard,
 } from "../../functions/_lib/og.js";
 
-const ASSETS = {
-  iconUrl: "https://highscore.live/icon-source.png",
-  backgroundUrl: "https://highscore.live/og-bg.png",
-};
-
 describe("HighScore Open Graph helpers", () => {
+  it("the default card the tags name is a real file in public/", () => {
+    const file = new URL("../../public/og/default.png", import.meta.url);
+    expect(readFileSync(file).subarray(1, 4).toString()).toBe("PNG");
+  });
+
   it("keeps the default tags on the HighScore origin", () => {
     const tags = buildDefaultMetaTags("https://highscore.live");
     expect(tags).toContain(`content="${HIGH_SCORE_OG_TITLE}"`);
@@ -59,38 +54,12 @@ describe("HighScore Open Graph helpers", () => {
         imageUrl: "https://highscore.live/og/g/example.png",
       },
     );
-    const image = buildGameShareOgImageHtml({ sharerName: "Alex" }, ASSETS);
     expect(tags).toContain('og:title" content="Play daily games on HighScore"');
     expect(tags).toContain("Alex is playing daily games on HighScore");
     expect(tags).not.toContain("Workshop.dev");
-    expect(image).toContain("Play games with Alex");
-    expect(image).toContain(`width: ${OG_IMAGE_WIDTH}px`);
-    expect(image).toContain(`height: ${OG_IMAGE_HEIGHT}px`);
   });
 
-  it("renders the play-link card as app icon + one first-name line, no subtitle", () => {
-    const image = buildGameShareOgImageHtml({ sharerName: "Josh Lebedinsky" }, ASSETS);
-    expect(image).toContain('data-brand-icon="highscore"');
-    expect(image).not.toContain("🎮");
-    expect(image).toContain(">Play games with Josh<");
-    expect(image).not.toContain("Lebedinsky");
-    expect(image).toContain('src="https://highscore.live/og-bg.png"');
-    // Exactly one text line: no subtitle row.
-    expect(image).not.toContain("font-size: 40px");
-    expect(image).not.toContain("Join me");
-
-    const anonymous = buildGameShareOgImageHtml(null, ASSETS);
-    expect(anonymous).toContain(">Play daily games on HighScore<");
-    expect(anonymous).not.toContain("font-size: 40px");
-    expect(buildGameShareThumbnailTitle({ sharerName: "  " })).toBe(
-      "Play daily games on HighScore",
-    );
-    expect(buildGameShareThumbnailTitle({ sharerName: "Bartholomew-Christopherson Q" })).toBe(
-      "Play games with Bartholomew-Christo…",
-    );
-  });
-
-  it("rebrands friend-invite tags and artwork", () => {
+  it("rebrands friend-invite tags", () => {
     const tags = buildFriendMetaTags(
       { inviterName: "Alex" },
       {
@@ -98,25 +67,8 @@ describe("HighScore Open Graph helpers", () => {
         imageUrl: "https://highscore.live/og/friend/example.png",
       },
     );
-    const image = buildFriendOgImageHtml({ inviterName: "Alex" }, ASSETS);
     expect(tags).toContain("Alex invited you to HighScore");
     expect(tags).not.toContain("Workshop.dev");
-    expect(image).toContain(">Alex wants to be friends<");
-    expect(image).toContain('data-brand-icon="highscore"');
-  });
-
-  it("renders a branded default PNG surface", () => {
-    const image = buildDefaultOgImageHtml(ASSETS);
-    expect(image).toContain(HIGH_SCORE_OG_TITLE);
-    expect(image).toContain(HIGH_SCORE_OG_DESCRIPTION);
-    expect(image).toContain('data-brand-icon="highscore"');
-    expect(image).toContain(`src="${ASSETS.iconUrl}"`);
-    // One icon, one wordmark — no duplicated brand row under the subtitle.
-    expect(image.match(/data-brand-icon/g)).toHaveLength(1);
-    expect(image).not.toContain("<span>HighScore</span>");
-    expect(image).not.toContain("data-score-grid");
-    expect(image).toContain("#0F0D14");
-    expect(image).toContain('data-og-background src="https://highscore.live/og-bg.png"');
   });
 
   it("with a score to beat: the link title carries the score", () => {
@@ -206,32 +158,70 @@ describe("HighScore Open Graph helpers", () => {
     }
     afterEach(() => vi.unstubAllGlobals());
 
+    const STATIC = new Uint8Array([1, 2, 3]);
+    const requested: string[] = [];
+    function context(token: string, api: { url?: string } = { url: "https://api.test/" }) {
+      requested.length = 0;
+      return {
+        env: {
+          EXPO_PUBLIC_API_URL: api.url,
+          ASSETS: {
+            fetch: async (request: Request | string) => {
+              requested.push(String(request));
+              return new Response(STATIC);
+            },
+          },
+        },
+        params: { token },
+        request: new Request(`https://highscore.live/og/g/${token}`),
+      };
+    }
+    const playCard = (token: string) => `/v1/game-share/${token}/card`;
+    async function bytes(response: Response) {
+      return new Uint8Array(await response.arrayBuffer());
+    }
+
     it("a whole PNG goes out with the backend's cache header", async () => {
       const calls = upstream(
         new Response(PNG, { headers: { "Cache-Control": LONG, "Content-Type": "image/png" } }),
       );
-      const card = await passThroughChallengeCard("tok/en", "abc123", "https://api.test/");
-      expect(calls).toEqual(["https://api.test/v1/challenge-links/tok%2Fen/card?v=abc123"]);
-      expect(card?.headers.get("Cache-Control")).toBe(LONG);
-      expect(card?.headers.get("Content-Type")).toBe("image/png");
-      expect(new Uint8Array((await card?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(PNG);
+      const card = await serveTokenCard(context("tok/en.png"), playCard);
+      expect(calls).toEqual(["https://api.test/v1/game-share/tok%2Fen/card"]);
+      expect(card.status).toBe(200);
+      expect(card.headers.get("Cache-Control")).toBe(LONG);
+      expect(card.headers.get("Content-Type")).toBe("image/png");
+      expect(await bytes(card)).toEqual(PNG);
+      expect(requested).toEqual([]);
     });
 
-    it("an empty, cut-off or non-PNG answer is no picture at all", async () => {
+    it("an empty, cut-off or non-PNG answer is replaced by the static card, held briefly", async () => {
       // The fault this replaces: "200 image/png" with nothing in it, kept for a day.
-      upstream(new Response(new Uint8Array(0), { headers: { "Cache-Control": LONG } }));
-      expect(await passThroughChallengeCard("tok", "v", "https://api.test")).toBeNull();
-      upstream(new Response(PNG.slice(0, 20)));
-      expect(await passThroughChallengeCard("tok", "v", "https://api.test")).toBeNull();
-      upstream(new Response("error code: 1102".padEnd(200, " ")));
-      expect(await passThroughChallengeCard("tok", "v", "https://api.test")).toBeNull();
-      upstream(new Response(PNG, { status: 404 }));
-      expect(await passThroughChallengeCard("tok", null, "https://api.test")).toBeNull();
-      vi.stubGlobal("fetch", async () => {
-        throw new Error("network");
-      });
-      expect(await passThroughChallengeCard("tok", null, "https://api.test")).toBeNull();
-      expect(await passThroughChallengeCard("tok", null, undefined)).toBeNull();
+      const bad: Array<() => void> = [
+        () => upstream(new Response(new Uint8Array(0), { headers: { "Cache-Control": LONG } })),
+        () => upstream(new Response(PNG.slice(0, 20))),
+        () => upstream(new Response("error code: 1102".padEnd(200, " "))),
+        () => upstream(new Response(PNG, { status: 404 })),
+        () =>
+          vi.stubGlobal("fetch", async () => {
+            throw new Error("network");
+          }),
+      ];
+      for (const stub of bad) {
+        stub();
+        const card = await serveTokenCard(context("tok.png"), playCard);
+        expect(card.status).toBe(200);
+        expect(card.headers.get("Cache-Control")).toBe("public, max-age=300, s-maxage=300");
+        expect(await bytes(card)).toEqual(STATIC);
+        expect(requested).toEqual(["https://highscore.live/og/default.png"]);
+      }
+    });
+
+    it("no API configured: the named static card", async () => {
+      const calls = upstream(new Response(PNG));
+      const card = await serveTokenCard(context("tok.png", {}), playCard, "/og-challenge.png");
+      expect(calls).toEqual([]);
+      expect(await bytes(card)).toEqual(STATIC);
+      expect(requested).toEqual(["https://highscore.live/og-challenge.png"]);
     });
   });
 });
