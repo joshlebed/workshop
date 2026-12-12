@@ -1,7 +1,7 @@
 // The in-app Feedback sheet, mounted once at the root. Any screen opens it
 // with `useOpenFeedback()`; the floating `FeedbackButton`, the You page's
 // Help → Feedback row (while nothing has been sent yet) and the feedback
-// page's "Send new feedback" are the entry points. One text box, keyboard up on
+// page's "New" are the entry points. One text box, keyboard up on
 // open, Send. The words go to `POST /v1/feedback` with where the person was,
 // which the sheet does not spell out (the privacy page does). Rules and copy:
 // `src/lib/feedback.ts`.
@@ -19,6 +19,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -64,6 +65,24 @@ interface DraftImage {
 
 const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) | null>(null);
 
+// Reply drafts survive backing out of a conversation. Keep them in memory,
+// scoped to the current account, separate from the new-feedback sheet.
+const ReplyDraftContext = createContext<Map<string, string> | null>(null);
+
+export function useReplyDraft(id: string) {
+  const drafts = useContext(ReplyDraftContext);
+  if (!drafts) throw new Error("useReplyDraft must be used within FeedbackProvider");
+  const [draft, setDraft] = useState(() => drafts.get(id) ?? "");
+  return [
+    draft,
+    (text: string) => {
+      if (text) drafts.set(id, text);
+      else drafts.delete(id);
+      setDraft(text);
+    },
+  ] as const;
+}
+
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
   const { showToast } = useToast();
@@ -85,6 +104,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const sent = useRef(false);
 
   const userId = user?.id ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
+  const drafts = useMemo(() => new Map<string, string>(), [userId]);
   // A draft belongs to the account that typed it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on account change only
   useEffect(() => {
@@ -207,7 +228,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   return (
     <OpenFeedbackContext.Provider value={openFeedback}>
-      {children}
+      <ReplyDraftContext.Provider value={drafts}>{children}</ReplyDraftContext.Provider>
       <Sheet
         visible={open !== null && Boolean(token)}
         onRequestClose={close}

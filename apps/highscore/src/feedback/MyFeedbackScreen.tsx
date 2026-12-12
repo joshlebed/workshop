@@ -1,320 +1,265 @@
-// The player's threads with the HighScore team (`/feedback`, from You →
-// Help → Feedback once there is a thread, team rows in the inbox and their
-// pushes). "Send new feedback" opens the Feedback sheet: a new thread. Every
-// feedback they sent, newest activity first, with what HighScore wrote back
-// and their own answers; and, once the team has written to them directly,
-// "Messages from HighScore". `?thread=<id>` puts one thread first.
-//
-// A player answers in a thread only after the team has written there
-// (`canReply`, decided by the server). Only the admin writes as the team.
-// The text is everyone's own words, rendered only as text. Rules and copy:
-// `threads.ts`.
-
+// /feedback lists the player's conversations. A list tap, push or inbox link
+// opens /feedback?thread=<id> with just that conversation, including "direct".
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type {
-  MyFeedbackResponse,
-  MyFeedbackThread,
-  PlayerMessage,
-} from "@workshop/shared/feedback";
-import { PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import type { MyFeedbackResponse, MyFeedbackThread } from "@workshop/shared/feedback";
 import { formatRelative, haptics } from "@workshop/ui";
 import { goBack } from "@workshop/ui/navigation";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  Platform,
-  StyleSheet,
-  TextInput,
-  type TextStyle,
-  View,
-} from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchMyFeedback, myFeedbackQueryKey, sendPlayerReply } from "../api/feedback";
+import { BrandIcon } from "../components/BrandIcon";
 import { useAuth } from "../hooks/useAuth";
 import {
   Button,
   bodyType,
   EmptyState,
-  glow,
   IconButton,
   PixelIcon,
+  PullToRefresh,
   Screen,
   Text,
   tokens,
-  useToast,
 } from "../theme";
-import { useOpenFeedback } from "./FeedbackProvider";
-import { canSendReply, orderThreads, threadTitle } from "./threads";
+import { Conversation } from "./Conversation";
+import { useOpenFeedback, useReplyDraft } from "./FeedbackProvider";
+import { feedbackThreadHref, replyErrorMessage, threadPreview, withReply } from "./threads";
 
 export default function MyFeedbackScreen() {
-  const { token } = useAuth();
-  const params = useLocalSearchParams<{ thread?: string }>();
+  const { token, user } = useAuth();
+  const { thread: id } = useLocalSearchParams<{ thread?: string }>();
   const openFeedback = useOpenFeedback();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const livePoll = useLivePollingInterval();
   const query = useQuery({
     queryKey: myFeedbackQueryKey,
     queryFn: () => fetchMyFeedback(token),
     enabled: !!token,
     refetchInterval: livePoll,
+    // An inbox link can arrive before the cached list includes the new reply.
+    refetchOnMount: "always",
   });
-  const threads = orderThreads(query.data?.threads ?? [], params.thread);
+  const threads = query.data?.threads ?? [];
+  const thread = threads.find((t) => t.id === id);
+  const header = (
+    <View style={styles.header}>
+      <IconButton
+        accessibilityLabel="Back"
+        onPress={() => goBack(id ? "/feedback" : "/profile")}
+        style={styles.back}
+        testID="my-feedback-back"
+      >
+        <PixelIcon name="chevron-left" color={tokens.text.primary} />
+      </IconButton>
+      <Text variant="title" accessibilityRole="header" style={styles.flex}>
+        {thread ? (thread.feedback ? "Your feedback" : "HighScore") : "Feedback"}
+      </Text>
+      {!id && threads.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New feedback"
+          onPress={() => openFeedback()}
+          testID="my-feedback-send"
+          style={({ pressed }) => [styles.new, pressed && styles.pressed]}
+        >
+          <PixelIcon name="plus" size={16} color={tokens.neon.pink} />
+          <Text tone="link" style={styles.bold}>
+            New
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 
   return (
-    <Screen style={styles.root} testID="my-feedback-screen">
-      <View style={styles.headerNav}>
-        <IconButton
-          accessibilityLabel="Back"
-          onPress={() => goBack("/profile")}
-          testID="my-feedback-back"
-        >
-          <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
-        </IconButton>
-        <Text variant="title">Feedback</Text>
-        <View style={styles.navSpacer} />
-      </View>
-
-      {query.isPending ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={tokens.accent.default} />
-        </View>
-      ) : query.isError && !query.data ? (
-        <View style={styles.center}>
-          <EmptyState
-            title="Couldn't load your feedback"
-            description={errorMessage(query.error)}
-            action={<Button label="Retry" variant="secondary" onPress={() => query.refetch()} />}
-          />
-        </View>
+    <Screen testID="my-feedback-screen">
+      {thread && user ? (
+        <ThreadView
+          key={`${user.id}:${thread.id}`}
+          thread={thread}
+          player={user}
+          token={token}
+          header={header}
+        />
       ) : (
-        <KeyboardAwareScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          bottomOffset={tokens.space.lg}
-          testID="my-feedback-list"
-        >
-          <View style={styles.intro}>
-            <Text tone="secondary" style={styles.flex}>
-              HighScore reads everything you send. Replies show up here and in your inbox.
-            </Text>
-            <Button
-              label="Send new feedback"
-              onPress={() => openFeedback()}
-              testID="my-feedback-send"
-            />
-          </View>
-          {threads.length === 0 ? (
-            <Text tone="secondary" testID="my-feedback-empty">
-              Nothing yet. Feedback you send shows up here.
-            </Text>
-          ) : (
-            threads.map((thread) => (
-              <ThreadView
-                key={thread.id}
-                thread={thread}
-                token={token}
-                focused={thread.id === params.thread}
+        <>
+          {header}
+          {query.isPending || (id && query.isFetching) ? (
+            <View style={styles.center}>
+              <ActivityIndicator color={tokens.accent.default} />
+            </View>
+          ) : query.isError && (!query.data || id) ? (
+            <View style={styles.center}>
+              <EmptyState
+                title="Couldn't load your feedback"
+                description={errorMessage(query.error)}
+                action={
+                  <Button label="Retry" variant="secondary" onPress={() => query.refetch()} />
+                }
               />
-            ))
+            </View>
+          ) : id ? (
+            <View style={styles.center}>
+              <EmptyState
+                title="Conversation unavailable"
+                action={
+                  <Button
+                    label="All feedback"
+                    onPress={() => router.replace(feedbackThreadHref())}
+                  />
+                }
+              />
+            </View>
+          ) : threads.length === 0 ? (
+            <View style={styles.center} testID="my-feedback-empty">
+              <EmptyState
+                title="No feedback yet"
+                description="Feedback you send and replies from HighScore will appear here."
+                action={
+                  <Button
+                    label="New feedback"
+                    onPress={() => openFeedback()}
+                    testID="my-feedback-send"
+                  />
+                }
+              />
+            </View>
+          ) : (
+            <PullToRefresh onRefresh={() => query.refetch()}>
+              <ScrollView
+                testID="my-feedback-list"
+                contentContainerStyle={{ paddingBottom: insets.bottom + tokens.space.xl }}
+              >
+                {threads.map((t) => (
+                  <ThreadRow
+                    key={t.id}
+                    thread={t}
+                    onPress={() => router.push(feedbackThreadHref(t.id))}
+                  />
+                ))}
+              </ScrollView>
+            </PullToRefresh>
           )}
-        </KeyboardAwareScrollView>
+        </>
       )}
     </Screen>
+  );
+}
+
+function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () => void }) {
+  const { subject, reply, author } = threadPreview(thread);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      testID={`my-feedback-thread-${thread.id}`}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.row,
+        (pressed || hovered) && styles.pressed,
+      ]}
+    >
+      <View style={styles.flex}>
+        <Text numberOfLines={2} style={styles.bold}>
+          {subject}
+        </Text>
+        <View style={styles.meta}>
+          {author === "HighScore" ? <BrandIcon size={20} /> : null}
+          <Text variant="label" tone={author === "HighScore" ? "primary" : "secondary"}>
+            {author}
+          </Text>
+          <Text variant="label" tone="secondary">
+            ·
+          </Text>
+          <Text variant="label" tone="secondary">
+            {formatRelative(thread.updatedAt)}
+          </Text>
+          {thread.feedback?.images.length ? <PixelIcon name="image" size={16} /> : null}
+        </View>
+        {reply && (
+          <Text tone="secondary" style={styles.preview} numberOfLines={2}>
+            {reply}
+          </Text>
+        )}
+      </View>
+      <PixelIcon name="chevron-right" size={24} />
+    </Pressable>
   );
 }
 
 function ThreadView({
   thread,
   token,
-  focused,
+  player,
+  header,
 }: {
   thread: MyFeedbackThread;
   token: string | null;
-  focused: boolean;
+  player: { id: string; displayName: string | null };
+  header: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { showToast } = useToast();
-  const [draft, setDraft] = useState("");
-  const [inputFocused, setInputFocused] = useState(false);
-
+  const [draft, setDraft] = useReplyDraft(thread.id);
   const reply = useMutation({
     mutationFn: (body: string) => sendPlayerReply(token, thread.id, body),
     onSuccess: ({ thread: saved }) => {
       haptics.light();
       setDraft("");
       queryClient.setQueryData<MyFeedbackResponse>(myFeedbackQueryKey, (data) =>
-        data
-          ? { ...data, threads: data.threads.map((t) => (t.id === saved.id ? saved : t)) }
-          : data,
+        data ? { ...data, threads: withReply(data.threads, saved) } : data,
       );
     },
-    onError: (e) =>
-      showToast({ message: errorMessage(e, "Couldn't send your reply."), tone: "danger" }),
   });
-  const canSend = canSendReply(draft) && !reply.isPending;
-
   return (
-    <View
-      style={[styles.thread, focused && styles.threadFocused]}
-      testID={`my-feedback-thread-${thread.id}`}
-    >
-      <Text style={styles.threadTitle}>{threadTitle(thread)}</Text>
-
-      {thread.feedback ? (
-        <View style={[styles.bubble, styles.mine]} testID="my-feedback-original">
-          <Text variant="caption" tone="muted">
-            You · {formatRelative(thread.feedback.createdAt)}
-          </Text>
-          <Text selectable>{thread.feedback.body}</Text>
-          {thread.feedback.images.length > 0 ? (
-            <View style={styles.images}>
-              {thread.feedback.images.map((url) => (
-                <Image
-                  key={url}
-                  source={{ uri: url }}
-                  style={styles.image}
-                  accessibilityIgnoresInvertColors
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {thread.messages.map((message) => (
-        <MessageBubble key={message.id} message={message} />
-      ))}
-
-      {thread.canReply ? (
-        <View style={styles.reply}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onFocus={() => setInputFocused(true)}
-            onBlur={() => setInputFocused(false)}
-            placeholder="Reply to HighScore"
-            placeholderTextColor={tokens.text.muted}
-            accessibilityLabel="Reply to HighScore"
-            multiline
-            maxLength={PLAYER_MESSAGE_MAX_LENGTH}
-            editable={!reply.isPending}
-            style={[styles.input, inputFocused && styles.inputFocused]}
-            testID="my-feedback-reply-input"
-          />
-          <Button
-            label="Send"
-            onPress={() => reply.mutate(draft.trim())}
-            disabled={!canSend}
-            loading={reply.isPending}
-            testID="my-feedback-reply-send"
-          />
-        </View>
-      ) : thread.feedback ? (
-        <Text variant="caption" tone="muted">
-          No reply yet. When HighScore answers, you can reply here.
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function MessageBubble({ message }: { message: PlayerMessage }) {
-  return (
-    <View
-      style={[styles.bubble, message.fromAdmin ? styles.team : styles.mine]}
-      testID={message.fromAdmin ? "my-feedback-team-message" : "my-feedback-my-message"}
-    >
-      <Text variant="caption" tone={message.fromAdmin ? "spotlight" : "muted"}>
-        {message.fromAdmin ? "HighScore" : "You"} · {formatRelative(message.createdAt)}
-      </Text>
-      <Text selectable>{message.body}</Text>
-    </View>
+    <Conversation
+      header={header}
+      original={thread.feedback}
+      messages={thread.messages}
+      player={player}
+      canReply={thread.canReply}
+      sending={reply.isPending}
+      sendError={reply.isError ? replyErrorMessage(reply.error) : null}
+      draft={draft}
+      onDraft={setDraft}
+      onSend={() => reply.mutate(draft.trim())}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  headerNav: {
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: tokens.space.sm,
-    paddingTop: tokens.space.xl,
-    paddingBottom: tokens.space.sm,
-  },
-  navSpacer: { width: 40, height: 40 },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: tokens.space.lg,
-  },
-  body: {
-    paddingHorizontal: tokens.space.xl,
-    paddingTop: tokens.space.lg,
-    paddingBottom: tokens.space.xxl * 2,
-    gap: tokens.space.xl,
-  },
-  intro: { gap: tokens.space.md, alignItems: "flex-start" },
-  flex: { flexShrink: 1 },
-  // Ruled, not boxed, like the You page.
-  thread: {
-    gap: tokens.space.sm,
-    paddingTop: tokens.space.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: tokens.border.default,
-  },
-  threadFocused: { borderTopColor: tokens.neon.pink },
-  threadTitle: { ...bodyType("semibold"), color: tokens.text.primary },
-  bubble: {
     gap: tokens.space.xs,
-    maxWidth: "88%",
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    borderRadius: tokens.radius.md,
-    borderWidth: tokens.bezel,
+    paddingHorizontal: tokens.space.lg,
+    paddingTop: tokens.space.lg,
+    paddingBottom: tokens.space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: tokens.border.subtle,
   },
-  // The player's words on the right, the team's on the left.
-  mine: {
-    alignSelf: "flex-end",
-    backgroundColor: tokens.bg.elevated,
-    borderColor: tokens.border.default,
+  back: { width: 44, height: 44, marginLeft: -tokens.space.md },
+  new: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.sm,
   },
-  team: {
-    alignSelf: "flex-start",
-    backgroundColor: tokens.bg.surface,
-    borderColor: tokens.neon.yellow,
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1, minWidth: 0 },
+  bold: { ...bodyType("semibold") },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    paddingVertical: tokens.space.lg,
+    marginHorizontal: tokens.space.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: tokens.border.subtle,
   },
-  images: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
-  image: {
-    width: 72,
-    height: 72,
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.bg.surface,
-  },
-  reply: { gap: tokens.space.sm, alignItems: "flex-end" },
-  input: {
-    ...bodyType(),
-    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
-    alignSelf: "stretch",
-    minHeight: 48,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
-    fontSize: tokens.font.size.md,
-    backgroundColor: tokens.bg.elevated,
-    textAlignVertical: "top",
-  },
-  inputFocused: {
-    borderColor: tokens.neon.pink,
-    ...(glow(tokens.neon.pinkGlow, 8) as TextStyle),
-  },
+  pressed: { backgroundColor: tokens.bg.surface },
+  meta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: tokens.space.sm },
+  preview: { fontSize: 15, lineHeight: 21, marginTop: tokens.space.xs },
 });

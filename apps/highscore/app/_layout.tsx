@@ -336,9 +336,15 @@ function AuthGate() {
         <Stack.Screen name="share/pick-game" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="inbox" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="feedback" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen
+          name="feedback"
+          options={{ animation: "slide_from_right", statusBarStyle: "light" }}
+        />
         <Stack.Screen name="settings/notifications" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="admin/index" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen
+          name="admin/index"
+          options={{ animation: "slide_from_right", statusBarStyle: "light" }}
+        />
         <Stack.Screen name="admin/analytics" />
         <Stack.Screen name="admin/graph" />
         <Stack.Screen name="share-setup" options={{ animation: "slide_from_right" }} />

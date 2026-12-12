@@ -218,6 +218,7 @@ export default function Admin() {
             ]}
             keyboardShouldPersistTaps="handled"
             scrollEnabled={!fixedBody}
+            automaticallyAdjustKeyboardInsets={section === "feedback"}
             onLayout={(e) =>
               setBody({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
             }
@@ -228,7 +229,7 @@ export default function Admin() {
           </ScrollView>
         )}
         {/* Inside `main`, so it sits beside the sidebar, not over it. */}
-        <FeedbackButton />
+        {section !== "feedback" && <FeedbackButton />}
       </View>
     </View>
   );

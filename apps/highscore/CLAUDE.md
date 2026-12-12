@@ -459,6 +459,10 @@ one pads **short by exactly `insets.top`** — the focused field ends up ~60pt u
 and `onboarding/display-name` use the same wrapper without the offset and are likely short too;
 fix them the same way when touched.
 
+A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
+wrapper (see the feedback composer). Adding a shadow only on focus can change the native
+parent in Fabric. On iOS 26 that made the keyboard open and immediately close on a tap.
+
 ## Add-game "add by link" footer
 
 `src/games/screens/games/addByUrl/AddByUrlFooter.tsx` is a plain input + Add and **never
@@ -613,7 +617,7 @@ the hands and menu icons (opacity 0.35, still tappable for the toast) and never 
 only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
 `FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
 `FriendsHome` — and You → Help → Feedback (the sheet until the player has a thread, then
-`/feedback`, whose "Send new feedback" opens the sheet). Rules and copy are in the pure,
+`/feedback`, whose “New” opens the sheet). Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
 
 - **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
@@ -661,8 +665,13 @@ is locked until the server's preview on screen matches the current selection and
 reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested
 `threads.ts`), reached from You → Help → Feedback, an inbox row or the push. That row opens
 the Feedback sheet while the player has no thread and the page otherwise (`feedbackRowAction`);
-the page's "Send new feedback" opens the sheet for a new thread. The sheet invalidates
-`myFeedbackQueryKey` after a send so the row switches to the page. The admin answers under each row of the Feedback tab and writes to anyone from
+the page's “New” opens the sheet for a new thread. The sheet invalidates
+`myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens just that conversation.
+The admin opens it from Reply or the reply count in the Feedback tab. Both sides use
+`src/feedback/Conversation.tsx`. Private notes and status stay in the queue.
+`useReplyDraft` keeps drafts in memory across navigation and filter changes. An admin can
+also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
+The admin writes direct messages from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is

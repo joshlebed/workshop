@@ -2,8 +2,9 @@
 // page's Feedback group, team rows in the inbox). The server decides what is in
 // a thread and who may answer (`canReply`); this only orders and words it.
 
+import { ApiError } from "@workshop/api-client/apiError";
 import type { MyFeedbackThread } from "@workshop/shared/feedback";
-import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import { PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import type { Href } from "expo-router";
 
 /** The feedback page, opened at one thread (inbox rows, pushes). */
@@ -11,23 +12,27 @@ export function feedbackThreadHref(threadId?: string): Href {
   return (threadId ? `/feedback?thread=${encodeURIComponent(threadId)}` : "/feedback") as Href;
 }
 
-/** The thread a tap asked for first, then the rest as the server ordered them. */
-export function orderThreads(
+/** Match the server's newest-activity-first list immediately after sending. */
+export function withReply(
   threads: readonly MyFeedbackThread[],
-  focusId: string | null | undefined,
+  saved: MyFeedbackThread,
 ): MyFeedbackThread[] {
-  const focused = focusId ? threads.find((t) => t.id === focusId) : undefined;
-  return focused ? [focused, ...threads.filter((t) => t !== focused)] : [...threads];
+  return [saved, ...threads.filter((t) => t.id !== saved.id)];
+}
+
+/** One stable subject even as the most recent reply changes. */
+export function threadPreview(thread: MyFeedbackThread) {
+  const last = thread.messages.at(-1);
+  return {
+    subject: thread.feedback?.body.replace(/\s+/g, " ") ?? "Messages from HighScore",
+    author: last ? (last.fromAdmin ? "HighScore" : "You") : "Sent",
+    reply: last?.body.replace(/\s+/g, " "),
+  };
 }
 
 /** The team wrote last: the player has something to read. */
 export function teamWroteLast(thread: MyFeedbackThread): boolean {
   return thread.messages.at(-1)?.fromAdmin === true;
-}
-
-/** The thread's heading. */
-export function threadTitle(thread: MyFeedbackThread): string {
-  return thread.id === DIRECT_THREAD_ID ? "Messages from HighScore" : "Your feedback";
 }
 
 /** The You page row's second line: how much was sent, and whether the team answered last. */
@@ -54,4 +59,12 @@ export function feedbackRowAction(
 export function canSendReply(text: string): boolean {
   const trimmed = text.trim();
   return trimmed.length > 0 && trimmed.length <= PLAYER_MESSAGE_MAX_LENGTH;
+}
+
+/** Keep actionable server responses, including moderation and impersonation errors. */
+export function replyErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Couldn’t send. Check your connection and try again.";
+  if (error.status === 429) return "Daily reply limit reached. Try again tomorrow.";
+  if (error.status >= 500) return "Couldn’t send your reply. Try again later.";
+  return error.message;
 }
