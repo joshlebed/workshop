@@ -596,7 +596,12 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     expect(accept.status).toBe(200);
     // A v2 client: `friend` with a `friendsSince` (the request's time), plus `status`.
     expect(accept.body).toEqual({
-      friend: { userId: inviter, displayName: "Ivo Inviter", friendsSince: expect.any(String) },
+      friend: {
+        userId: inviter,
+        displayName: "Ivo Inviter",
+        avatarVersion: null,
+        friendsSince: expect.any(String),
+      },
       status: "pending",
     });
     expect(await edge(inviter, opener)).toBeNull();

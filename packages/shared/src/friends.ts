@@ -6,9 +6,7 @@
 import type { Game, ScoreCodeFields } from "./games.js";
 
 /** One friend edge as seen from the viewer's side. */
-export interface FriendSummary {
-  userId: string;
-  displayName: string | null;
+export interface FriendSummary extends FriendUser {
   /** When the friendship edge was created (ISO). */
   friendsSince: string;
 }
@@ -58,6 +56,8 @@ export interface AcceptFriendRequestResponse {
 export interface FriendUser {
   userId: string;
   displayName: string | null;
+  /** Picture hash for avatar URLs. Null skips the fetch. Older responses and name-only references omit it. */
+  avatarVersion?: string | null;
 }
 
 /** One directed pending friend request, as seen from either side. */

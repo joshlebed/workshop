@@ -10,7 +10,7 @@ vi.mock("./api", () => ({
   apiRequest: (options: { method: string; path: string }) => apiRequest(options),
 }));
 
-import { fetchFriendProfile } from "./friends";
+import { fetchFriendProfile, fetchFriendRequests, fetchFriends, fetchMutuals } from "./friends";
 
 const game = (id: string, title: string) => ({
   id,
@@ -155,5 +155,50 @@ describe("fetchFriendProfile", () => {
       ]),
     );
     await expect(fetchFriendProfile("friend-1", "2026-10-07", "token")).rejects.toThrow();
+  });
+});
+
+// Without `avatarVersion` in the schema zod strips it, and every row on the
+// Friends screen fetches a picture (63 of 80 were 404s in the Dec 2026 burst).
+describe("avatarVersion on the friends lists", () => {
+  it("keeps the version and null on friends, requests and mutuals", async () => {
+    apiRequest.mockResolvedValueOnce({
+      friends: [
+        { userId: "a", displayName: "A", avatarVersion: "1234abcd", friendsSince: "2026-10-01" },
+        { userId: "b", displayName: "B", avatarVersion: null, friendsSince: "2026-10-01" },
+      ],
+    });
+    const friends = await fetchFriends("token");
+    expect(friends.friends.map((f) => f.avatarVersion)).toEqual(["1234abcd", null]);
+
+    apiRequest.mockResolvedValueOnce({
+      inbound: [{ userId: "c", displayName: "C", avatarVersion: null, requestedAt: "x" }],
+      outbound: [{ userId: "d", displayName: "D", avatarVersion: "deadbeef", requestedAt: "x" }],
+    });
+    const requests = await fetchFriendRequests("token");
+    expect(requests.inbound[0]?.avatarVersion).toBeNull();
+    expect(requests.outbound[0]?.avatarVersion).toBe("deadbeef");
+
+    apiRequest.mockResolvedValueOnce({
+      mutuals: [
+        {
+          userId: "e",
+          displayName: "E",
+          avatarVersion: "cafef00d",
+          mutualCount: 1,
+          mutualFriends: [{ userId: "a", displayName: "A" }],
+        },
+      ],
+    });
+    const mutuals = await fetchMutuals("token");
+    expect(mutuals.mutuals[0]?.avatarVersion).toBe("cafef00d");
+  });
+
+  it("still parses an older server's rows without the field", async () => {
+    apiRequest.mockResolvedValueOnce({
+      friends: [{ userId: "a", displayName: "A", friendsSince: "2026-10-01" }],
+    });
+    const friends = await fetchFriends("token");
+    expect(friends.friends[0]?.avatarVersion).toBeUndefined();
   });
 });

@@ -353,6 +353,23 @@ describe("GET /v1/friends", () => {
     const strangerBody = (await strangers.json()) as { friends: unknown[] };
     expect(strangerBody.friends).toEqual([]);
   });
+
+  it("carries avatarVersion: null without a picture, a hash that changes with it", async () => {
+    type Body = { friends: { userId: string; avatarVersion: string | null }[] };
+    const read = async () =>
+      ((await (await friendRoutes.request("/", { headers: authHeaders(me) })).json()) as Body)
+        .friends[0]?.avatarVersion;
+    expect(await read()).toBeNull();
+
+    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/one.png", friend]);
+    const first = await read();
+    expect(first).toMatch(/^[0-9a-f]{8}$/);
+    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/two.png", friend]);
+    const second = await read();
+    expect(second).toMatch(/^[0-9a-f]{8}$/);
+    expect(second).not.toBe(first);
+    await rows("UPDATE users SET avatar_key = NULL WHERE id = $1", [friend]);
+  });
 });
 
 describe("leaderboard union (G2a acceptance)", () => {
@@ -584,10 +601,13 @@ describe("directed friend requests — send / list / accept / deny / cancel", ()
     const mine = await listRequests(me);
     expect(mine.inbound.map((r) => r.userId)).toEqual([friend]);
     expect(mine.inbound[0]?.displayName).toBe("Friendly");
+    // No picture → null, so the client draws initials without fetching.
+    expect(mine.inbound[0]).toHaveProperty("avatarVersion", null);
     expect(mine.outbound).toEqual([]);
 
     const theirs = await listRequests(friend);
     expect(theirs.outbound.map((r) => r.userId)).toEqual([me]);
+    expect(theirs.outbound[0]).toHaveProperty("avatarVersion", null);
     expect(theirs.inbound).toEqual([]);
   });
 
@@ -769,6 +789,7 @@ describe("GET /v1/friends/mutuals", () => {
     await addEdge(alice, friend);
     await addEdge(alice, reuser);
     await addEdge(bob, friend);
+    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/alice.png", alice]);
 
     const res = await friendRoutes.request("/mutuals", { headers: authHeaders(me) });
     expect(res.status).toBe(200);
@@ -787,6 +808,10 @@ describe("GET /v1/friends/mutuals", () => {
       "Reuser",
     ]);
     expect(body.mutuals[1]).toMatchObject({ displayName: "Bob", mutualCount: 1 });
+    // A picture gets a version; no picture is null (the client skips the fetch).
+    expect(body.mutuals[0]).toHaveProperty("avatarVersion", expect.stringMatching(/^[0-9a-f]{8}$/));
+    expect(body.mutuals[1]).toHaveProperty("avatarVersion", null);
+    await rows("UPDATE users SET avatar_key = NULL WHERE id = $1", [alice]);
     // Existing friends and the viewer never appear as candidates.
     const ids = body.mutuals.map((m) => m.userId);
     for (const known of [me, friend, reuser, dave]) expect(ids).not.toContain(known);

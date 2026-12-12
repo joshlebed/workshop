@@ -12,15 +12,21 @@ export function FriendRow({
   onPress,
   disabled = false,
   busy = false,
+  loadImage = true,
   accessibilityLabel,
   testID,
 }: {
-  person: FriendUser & { avatarVersion?: string | null };
+  person: FriendUser;
   subtitle?: string;
   action?: ReactNode;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
+  /**
+   * False draws initials without fetching the picture: a long list passes it
+   * until the row has been on screen (`useSeenRows`).
+   */
+  loadImage?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }) {
@@ -44,7 +50,7 @@ export function FriendRow({
       >
         <Avatar
           name={person.displayName}
-          imageUrl={userAvatarImageUrl(person.userId, person.avatarVersion)}
+          imageUrl={loadImage ? userAvatarImageUrl(person.userId, person.avatarVersion) : null}
           size="md"
         />
         <View style={styles.text}>
