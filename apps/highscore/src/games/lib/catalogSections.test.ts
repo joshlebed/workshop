@@ -7,6 +7,8 @@ import {
   filterCatalogRows,
   friendsFeedRows,
   friendsPlayLine,
+  gameResults,
+  mergeGames,
   playerCountLine,
   sortCatalogRows,
 } from "./catalogSections";
@@ -28,6 +30,7 @@ function game(id: string, gameKey: string | null, title = id): Game {
 
 const row = (id: string, key: string | null, weight: number, title = id, inMyGames = false) => ({
   game: game(id, key, title),
+  source: "catalog" as const,
   subtitle: null,
   weight,
   inMyGames,
@@ -171,5 +174,54 @@ describe("row builders", () => {
     });
     const cg: CatalogGame = { game: game("c", null), playerCount: 3, inMyGames: false };
     expect(catalogRows([cg])[0]).toMatchObject({ subtitle: "3 players", weight: 3 });
+  });
+});
+
+describe("one game picker", () => {
+  const discovery = ["shared", "private"].map((id) => ({
+    game: game(id, null),
+    friends: [{ userId: "1", displayName: "Sam" }],
+    inMyGames: false,
+  }));
+  const catalog = ["shared", "popular"].map((id) => ({
+    game: game(id, null),
+    playerCount: 100,
+    inMyGames: id === "shared",
+  }));
+  const merged = mergeGames(discovery, catalog);
+  it("keeps a discovery duplicate once, respects ownership and retains unlisted games", () => {
+    expect(ids(sortCatalogRows(merged))).toEqual(["private", "popular", "shared"]);
+    expect(merged.find((r) => r.game.id === "popular")?.subtitle).toBe("100 players");
+    expect(ids(gameResults(merged, "", "friends").rows)).toEqual(["shared", "private"]);
+    expect(mergeGames([], catalog)).toEqual(catalogRows(catalog));
+  });
+  it("searches beyond the chip, even putting owned friend hits before platform hits", () => {
+    expect(ids(gameResults(sortCatalogRows(merged, [], true), "example", "words").rows)).toEqual([
+      "private",
+      "shared",
+      "popular",
+    ]);
+  });
+  it("resolves a known URL, ignoring tracking and www", () => {
+    expect(gameResults(merged, " https://www.shared.example.com/?utm_source=test ", null)).toEqual({
+      rows: [merged[0]],
+      link: null,
+    });
+  });
+  it("maps a daily permalink to its canonical row", () => {
+    const wordle = { ...game("wordle", "wordle"), normalizedUrl: "nytimes.com/games/wordle" };
+    const games = catalogRows([{ game: wordle, playerCount: 12, inMyGames: true }]);
+    expect(
+      gameResults(games, "https://www.nytimes.com/games/wordle/index.html", "friends"),
+    ).toEqual({ rows: games, link: null });
+  });
+  it("offers a new path for explicit add while keeping games on the same site", () => {
+    const result = gameResults(merged, "private.example.com/new", "words");
+    expect(result.link?.url).toBe("private.example.com/new");
+    expect(ids(result.rows)).toEqual(["private"]);
+  });
+  it("doesn't offer to add ordinary searches, emails or non-web schemes", () => {
+    for (const q of ["no such game", "a@b.com", "ftp://games.com"])
+      expect(gameResults(merged, q, null)).toEqual({ rows: [], link: null });
   });
 });

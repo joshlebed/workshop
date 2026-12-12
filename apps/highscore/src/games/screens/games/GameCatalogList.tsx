@@ -6,7 +6,7 @@
 // Data, grouping, filtering and the add mutation live at the call site
 // (AddGame); this file only renders.
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
@@ -16,7 +16,7 @@ interface GameCatalogListProps {
   rows: CatalogRow[];
   /** Game ids whose add request is in flight (spinner on Add). */
   addingGameIds: string[];
-  /** Game ids added this visit: the row's Add turns into a lit check. */
+  /** Game ids added this visit: the row's Add turns into a grey check. */
   addedGameIds: string[];
   onAdd: (row: CatalogRow) => void;
   /** Tap on a row's game → its board / detail. */
@@ -27,6 +27,7 @@ interface GameCatalogListProps {
    */
   openAny?: boolean;
   onRefresh: () => Promise<unknown>;
+  header: ReactElement;
   /** Rendered in place of the rows when there are none (loading, empty, error, no match). */
   empty: ReactNode;
   /** testID stem → `${testIDPrefix}-row-${id}` / `-add-${id}` / `-list`. */
@@ -41,12 +42,15 @@ export function GameCatalogList({
   onOpen,
   openAny = false,
   onRefresh,
+  header,
   empty,
   testIDPrefix,
 }: GameCatalogListProps) {
   return (
     <PullToRefresh onRefresh={onRefresh}>
       <FlatList
+        ListHeaderComponent={header}
+        showsVerticalScrollIndicator={false}
         data={rows}
         keyExtractor={(row) => row.game.id}
         keyboardShouldPersistTaps="handled"
@@ -120,9 +124,14 @@ function CatalogRowView({
           {game.title}
         </Text>
         {row.subtitle ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {row.subtitle}
-          </Text>
+          <View style={styles.subtitle}>
+            {row.source === "friends" ? (
+              <PixelIcon name="users" color={tokens.text.secondary} size={16} />
+            ) : null}
+            <Text variant="caption" tone="secondary" style={styles.subtitleText} numberOfLines={1}>
+              {row.subtitle}
+            </Text>
+          </View>
         ) : null}
       </View>
       {owned ? (
@@ -201,6 +210,8 @@ const styles = StyleSheet.create({
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
   coverGlyph: { fontSize: 22 },
   text: { flex: 1, minWidth: 0, gap: 2 },
+  subtitle: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
+  subtitleText: { flexShrink: 1, fontSize: 13 },
   title: { color: tokens.text.primary },
   addBtn: {
     width: TRAILING,
@@ -215,7 +226,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.accent.muted,
   },
   addBtnHover: { backgroundColor: `${tokens.accent.default}33` },
-  addLabel: { ...bodyType("semibold"), fontSize: 15, lineHeight: 20, color: tokens.neon.pinkTint },
+  addLabel: { ...bodyType("semibold"), fontSize: 16, lineHeight: 20, color: tokens.neon.pinkTint },
   state: {
     width: TRAILING,
     height: 36,

@@ -451,28 +451,18 @@ the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games"
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
 `SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
 "Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
-one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), Add game opening on
-the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
+one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested). Until the switch, everyone else keeps the old home, onboarding and rows.
 
 ## Add a game (`/games/add`)
 
 A full screen, not a sheet: the home action bar's "Add game" and the empty state both push it.
-Top to bottom: a segmented "Friends play" / "All games" switch (`CatalogViewSwitch`; it replaced a
-"Friends only" checkbox that read as a setting), a search box (`SearchField`, shared with the
-challenge menu; name or site, `searchFold` in `lib/searchText.ts`), type chips when the view has
-more than one type, then one `GameCatalogList` of ruled rows (no boxed cards). **It is one list,
-never sections with type headers** (operator call): addable games first, most played first, so
-types mix; the chips are the only way types show, and they filter. Rules are in
-`lib/catalogSections.ts` (`sortCatalogRows`, `catalogTypeChips` — chips ordered by their type's
-most-played game, `filterCatalogRows` for the search and chip), rows from `friendsFeedRows` /
-`catalogRows`. One-tap Add stays on the screen and turns into a grey "✓ Added", the same as a game
-you already had (operator call: one quiet state, no celebration); a game added on this visit
-keeps its place when the refetch marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”" (operator call: no extra line or button).
-The footer URL add returns home, and hides while the search box has focus on native so the
-keyboard doesn't squeeze the results. "All games" shows only what the backend lists
-(`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
+The field takes names, sites and links. Browse chips (All, Friends play, types) pause while
+typing. One flat list combines discovery and catalog by ID. Only discovery supplies names.
+Browse shows addable games first, search shows friends first even for owned games. Within
+each group use the relevant popularity count. See `lib/catalogSections.ts` for the rules.
+Keep one grey Added state, stable placement for new adds and only the no-match line on a miss.
 
 ## Keyboard avoidance under the root SafeAreaView
 
@@ -489,12 +479,12 @@ A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` o
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
 parent in Fabric. On iOS 26 that made the keyboard open and immediately close on a tap.
 
-## Add-game "add by link" footer
+## Add-game links
 
-`src/games/screens/games/addByUrl/AddByUrlFooter.tsx` is a plain input + Add and **never
-reads or sniffs the clipboard.** The "You copied a link · Add it" suggestion (#544) was removed
-in Dec 2026: any copied URL (a Slack message link) became a game with one tap. Don't bring it
-back, nor a fake-input paste box or a "Type a URL instead" mode switch.
+Never read the clipboard. The old suggestion turned unrelated copied links into games.
+Resolve only text entered in SearchField. Known links show the existing row. Other links
+show their destination, an explicit Add from link button and any games from that site.
+Only a tap submits. Keep Return safe and the field above the keyboard.
 
 ## Reorder activation vs. taps (Games home)
 

@@ -12,7 +12,8 @@ interface SearchFieldProps {
   onChange: (text: string) => void;
   placeholder: string;
   testID: string;
-  onFocusChange?: (focused: boolean) => void;
+  link?: boolean;
+  maxLength?: number;
   style?: ViewStyle;
 }
 
@@ -21,29 +22,32 @@ export function SearchField({
   onChange,
   placeholder,
   testID,
-  onFocusChange,
+  link,
+  maxLength,
   style,
 }: SearchFieldProps) {
   const [focused, setFocused] = useState(false);
-  const focus = (next: boolean) => {
-    setFocused(next);
-    onFocusChange?.(next);
-  };
+
   return (
     <View style={[styles.search, style, focused && styles.searchFocused]}>
-      <PixelIcon name="search" size={16} color={focused ? tokens.neon.pink : tokens.text.muted} />
+      <PixelIcon
+        name={link ? "link" : "search"}
+        size={16}
+        color={focused ? tokens.neon.pink : tokens.text.muted}
+      />
       <TextInput
         value={value}
         onChangeText={onChange}
-        onFocus={() => focus(true)}
-        onBlur={() => focus(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={placeholder}
         placeholderTextColor={tokens.text.muted}
         accessibilityLabel={placeholder}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
-        returnKeyType="search"
+        maxLength={maxLength}
+        returnKeyType={link ? "done" : "search"}
         clearButtonMode="never"
         style={styles.searchInput}
         testID={testID}
