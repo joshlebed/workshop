@@ -1,6 +1,6 @@
 // Teach orchestration: turn one user's confirmed pick into new parser code.
 //
-//   pick (already stored) → write code (LLM) → acceptance gates (sandbox)
+//   pick (already stored) → propose code (template or LLM) → acceptance gates (sandbox)
 //     → accept / switch / conflict / reject → apply in one transaction
 //
 // The pick has already fixed the user's own score before any of this runs,
@@ -9,7 +9,7 @@
 
 import { formatShareBodyFallback } from "@workshop/shared/gameRegistry";
 import type { GameScoreDirection, TeachOutcome } from "@workshop/shared/games";
-import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import { type DbGame, type DbGameScore, gameScores, games } from "../../db/schema.js";
 import { hasLegacySpec } from "../gameCatalog.js";
@@ -31,6 +31,7 @@ import { claimTeachLlmCall } from "./budget.js";
 import { teachModeFor } from "./gate.js";
 import { logTeachEvent, type TeachLogContext } from "./log.js";
 import { isAdjusted, logSandboxFailure, storedPickOf, windowStartKey } from "./scores.js";
+import { headlineParser } from "./simpleScores.js";
 import { pickValue, type StoredPick, type WindowScore } from "./types.js";
 import { describePick, type PromptExample, WRITE_CODE_TIMEOUT_MS, writeCode } from "./writeCode.js";
 
@@ -63,8 +64,8 @@ const MAX_PROMPT_PICKS = 2;
 /** Current-code runs spent choosing prompt examples among rows from before code parsing. */
 const MAX_PROMPT_PROBES = 12;
 const MAX_ADJUSTED_ROWS = 100;
-/** Model calls per teach: the one retry after a gate failure, or after a slow call. */
-const MAX_MODEL_CALLS = 2;
+/** Parser attempts per teach, including a local candidate or a failed model call. */
+const MAX_ATTEMPTS = 2;
 
 /**
  * The most sandbox runs one teach can make, whatever the game's history
@@ -80,7 +81,7 @@ export const worstCaseSandboxRuns = {
   /** Format runs for re-read rows that had no summary — only for a game with format code. */
   summaries: MAX_WINDOW_TEXTS,
   get total() {
-    return this.perEvaluation * MAX_MODEL_CALLS + this.currentCode + this.adjusted + this.summaries;
+    return this.perEvaluation * MAX_ATTEMPTS + this.currentCode + this.adjusted + this.summaries;
   },
 };
 
@@ -338,19 +339,28 @@ export async function teachFromPick(input: {
     derivation: describePick(example.raw, pick),
   };
 
-  // At most two model calls per teach, whatever they are spent on: the one
-  // retry after a gate failure, or a second try after a slow or failed call.
+  // A simple first teach can try a fixed parser in the first evaluation
+  // slot. Keep the full model path for extensions, corrections and games
+  // with other confirmed examples. Never increase the sandbox run bound.
+  const localCode =
+    game.parseCode === null &&
+    !hasLegacySpec(game) &&
+    pick.kind === "feature" &&
+    !window.some((r) => !isExampleRow(r) && r.isExample)
+      ? headlineParser(example.raw, pick.feature)
+      : null;
   const attempts: Attempt[] = [];
   let noVerdict = false;
   let previous: { code: string; feedback: string } | undefined;
-  for (let attempt = 1; attempt <= MAX_MODEL_CALLS; attempt++) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const timeoutMs =
       attempt === 1
         ? WRITE_CODE_TIMEOUT_MS
         : Math.min(WRITE_CODE_TIMEOUT_MS, remaining() - RETRY_RESERVE_MS);
     if (attempt > 1 && remaining() < MIN_RETRY_MS) break;
     // The global daily cap on model calls; spent means no teach today.
-    if (!(await claimTeachLlmCall("write_code", context, db))) {
+    const local = attempt === 1 ? localCode : null;
+    if (!local && !(await claimTeachLlmCall("write_code", context, db))) {
       logTeachEvent("parser_accept", context, {
         trigger,
         attempt,
@@ -360,16 +370,24 @@ export async function teachFromPick(input: {
       });
       break;
     }
-    const written = await writeCode(
-      {
-        gameTitle: game.title,
-        example: promptExample,
-        alsoCorrect,
-        currentCode: game.parseCode,
-        previous,
-      },
-      { timeoutMs, ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}) },
-    );
+    const written = local
+      ? {
+          ok: true as const,
+          code: local,
+          model: null,
+          durationMs: 0,
+          usage: { inputTokens: 0, outputTokens: 0 },
+        }
+      : await writeCode(
+          {
+            gameTitle: game.title,
+            example: promptExample,
+            alsoCorrect,
+            currentCode: game.parseCode,
+            previous,
+          },
+          { timeoutMs, ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}) },
+        );
     if (!written.ok) {
       logTeachEvent("parser_accept", context, {
         trigger,
@@ -436,9 +454,9 @@ export async function teachFromPick(input: {
       sandbox_runs: evaluation.runs,
       // Step 2's latency for this attempt: the model call, the budget it was
       // given, the gates, and how far into the teach request this line is.
-      step: "write_code",
+      step: local ? "headline_parser" : "write_code",
       llm_ms: written.durationMs,
-      llm_budget_ms: timeoutMs,
+      llm_budget_ms: local ? 0 : timeoutMs,
       llm_timed_out: false,
       gates_ms: Date.now() - gatesStartedAt,
       elapsed_ms: Date.now() - startedAt,
@@ -521,11 +539,6 @@ export async function teachFromPick(input: {
     return done("rejected");
   }
   // The new code is live; a failure from here on must not turn that into a 500.
-  try {
-    await recomputeAdjusted(applied.game, db, Date.now() + ADJUSTED_BUDGET_MS);
-  } catch (error) {
-    logger.error("recompute adjusted after teach failed", { error, gameId: game.id });
-  }
   // A switch that settled a conflict between picks closes it in the log; one
   // that outvoted an unconfirmed parser had no conflict to close.
   if (switched && winner.evaluation.conflictingUsers.length > 0) {
@@ -541,7 +554,9 @@ export async function teachFromPick(input: {
       },
     );
   }
-  await notifyParserTaught(userId, {
+  // Overlap the webhook round trip with the adjustment pass and final
+  // read. Both must finish before Lambda returns.
+  const notification = notifyParserTaught(userId, {
     gameTitle: game.title,
     version: applied.game.codeVersion,
     kind: switched ? "switch" : game.parseCode === null ? "first" : "reteach",
@@ -550,7 +565,13 @@ export async function teachFromPick(input: {
     rowsChanged: applied.rowsChanged,
     direction: applied.directionSet,
   });
+  try {
+    await recomputeAdjusted(applied.game, db, Date.now() + ADJUSTED_BUDGET_MS);
+  } catch (error) {
+    logger.error("recompute adjusted after teach failed", { error, gameId: game.id });
+  }
   const [score] = await db.select().from(gameScores).where(mine).limit(1);
+  await notification;
   return done(switched ? "switched" : "accepted", applied.game, score ?? row);
 }
 
@@ -634,38 +655,40 @@ async function applyNewCode(input: {
       .where(eq(games.id, game.id))
       .returning();
     if (!updated) return null;
-    for (const reading of [...rereads, ...changed]) {
-      await tx
-        .update(gameScores)
-        .set({
-          scoreValue: reading.result.kind === "score" ? String(reading.result.value) : null,
-          parseStatus: reading.result.kind === "score" ? "score" : "no_result",
-          codeVersion: game.codeVersion + 1,
-          scoreSource: "parsed",
-          // Only for a row that had none; a stored summary stays as it is.
-          ...(reading.storedSummary === null
-            ? { scoreSummary: summaries.get(reading.raw) ?? null }
-            : {}),
-        })
-        .where(
-          and(
-            eq(gameScores.gameId, game.id),
-            eq(gameScores.userId, reading.userId),
-            eq(gameScores.periodKey, reading.periodKey),
-            // Never a row that became someone's own pick in the meantime.
-            or(eq(gameScores.scoreSource, "parsed"), isNull(gameScores.scoreSource)),
-          ),
-        );
+    // One round trip for the entire window. Recheck the raw text and
+    // source at write time so a concurrent repost or pick wins.
+    const readings = [...rereads, ...changed].map((r) => ({
+      user_id: r.userId,
+      period_key: r.periodKey,
+      raw: r.raw,
+      value: r.result.kind === "score" ? r.result.value : null,
+      summary: r.storedSummary === null ? (summaries.get(r.raw) ?? null) : null,
+    }));
+    if (readings.length) {
+      await tx.execute(sql`
+        UPDATE ${gameScores} AS s
+        SET score_value = r.value,
+            parse_status = CASE WHEN r.value IS NULL THEN 'no_result' ELSE 'score' END,
+            code_version = ${updated.codeVersion}, score_source = 'parsed',
+            score_summary = coalesce(s.score_summary, r.summary)
+        FROM jsonb_to_recordset(${JSON.stringify(readings)}::jsonb)
+          AS r(user_id uuid, period_key text, raw text, value numeric, summary text)
+        WHERE s.game_id = ${game.id} AND s.user_id = r.user_id AND s.period_key = r.period_key
+          AND s.score_raw = r.raw AND (s.score_source = 'parsed' OR s.score_source IS NULL)
+      `);
     }
-    for (const ref of dropped) {
+    if (dropped.length) {
       await tx
         .update(gameScores)
         .set({ pickIsExample: false })
         .where(
           and(
             eq(gameScores.gameId, game.id),
-            eq(gameScores.userId, ref.userId),
-            eq(gameScores.periodKey, ref.periodKey),
+            or(
+              ...dropped.map((ref) =>
+                and(eq(gameScores.userId, ref.userId), eq(gameScores.periodKey, ref.periodKey)),
+              ),
+            ),
           ),
         );
     }
