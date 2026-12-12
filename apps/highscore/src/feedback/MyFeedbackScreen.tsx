@@ -35,8 +35,8 @@ export default function MyFeedbackScreen() {
   const insets = useSafeAreaInsets();
   const livePoll = useLivePollingInterval();
   const query = useQuery({
-    queryKey: myFeedbackQueryKey,
-    queryFn: () => fetchMyFeedback(token),
+    queryKey: id ? [...myFeedbackQueryKey, id] : myFeedbackQueryKey,
+    queryFn: () => fetchMyFeedback(token, id),
     enabled: !!token,
     refetchInterval: livePoll,
     // An inbox link can arrive before the cached list includes the new reply.
@@ -150,7 +150,7 @@ export default function MyFeedbackScreen() {
 }
 
 function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () => void }) {
-  const { subject, reply, author } = threadPreview(thread);
+  const { subject, reply, author, fromTeam } = threadPreview(thread);
   return (
     <Pressable
       accessibilityRole="button"
@@ -166,8 +166,8 @@ function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () 
           {subject}
         </Text>
         <View style={styles.meta}>
-          {author === "HighScore" ? <BrandIcon size={20} /> : null}
-          <Text variant="label" tone={author === "HighScore" ? "primary" : "secondary"}>
+          {fromTeam ? <BrandIcon size={20} /> : null}
+          <Text variant="label" tone={fromTeam ? "primary" : "secondary"}>
             {author}
           </Text>
           <Text variant="label" tone="secondary">
@@ -207,6 +207,9 @@ function ThreadView({
     onSuccess: ({ thread: saved }) => {
       haptics.light();
       setDraft("");
+      queryClient.setQueryData<MyFeedbackResponse>([...myFeedbackQueryKey, thread.id], {
+        threads: [saved],
+      });
       queryClient.setQueryData<MyFeedbackResponse>(myFeedbackQueryKey, (data) =>
         data ? { ...data, threads: withReply(data.threads, saved) } : data,
       );

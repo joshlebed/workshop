@@ -53,7 +53,7 @@ export interface DailyDigest {
   letterboxdConnected: number;
   /** Feedback messages sent in the window. */
   feedbackReceived: number;
-  /** Feedback still at status `new`, whenever it was sent. */
+  /** Feedback threads currently due in the admin inbox. */
   feedbackUntriaged: number;
   /** Challenge links minted (pokes v2). */
   challengeLinksMinted: number;
@@ -177,7 +177,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         WHERE letterboxd_connected_at >= b.start_at AND letterboxd_connected_at < b.end_at) AS "letterboxdConnected",
       (SELECT count(*)::int FROM feedback
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "feedbackReceived",
-      (SELECT count(*)::int FROM feedback WHERE status = 'new') AS "feedbackUntriaged",
+      (SELECT count(*)::int FROM feedback WHERE inbox_state='open' OR (inbox_state IN ('player','team') AND review_at<=now())) AS "feedbackUntriaged",
       (SELECT count(*)::int FROM challenge_links
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "challengeLinksMinted",
       (SELECT count(*)::int FROM challenge_link_joins

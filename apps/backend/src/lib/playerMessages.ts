@@ -29,8 +29,9 @@ import type {
 } from "@workshop/shared/feedback";
 import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { feedback, playerMessages, pushTokens } from "../db/schema.js";
+import { feedback, playerMessages, pushTokens, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { sendExpoPushMessages } from "./expoPush.js";
 import { isFeedbackImageKey } from "./feedbackImages.js";
@@ -63,7 +64,13 @@ export const playerReplySchema = z.object({
   body: messageBodySchema,
 });
 
-export const adminFeedbackReplySchema = z.object({ body: messageBodySchema });
+export const adminFeedbackReplySchema = z
+  .object({
+    body: messageBodySchema,
+    revision: z.number().int().nonnegative().optional(),
+    releaseId: z.string().uuid().optional(),
+  })
+  .refine((v) => !v.releaseId || v.revision !== undefined);
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
@@ -74,7 +81,10 @@ export const adminMessageUsersQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
 });
 
-const messageColumns = {
+/** Whoever wrote a message, joined on `author_id` for the admin's live name. */
+const author = alias(users, "author");
+
+const insertedColumns = {
   id: playerMessages.id,
   feedbackId: playerMessages.feedbackId,
   fromAdmin: playerMessages.fromAdmin,
@@ -82,20 +92,31 @@ const messageColumns = {
   createdAt: playerMessages.createdAt,
 };
 
+/** Select from `player_messages` LEFT JOIN `author` with these. */
+const messageColumns = { ...insertedColumns, authorName: author.displayName };
+
 type MessageRow = {
   id: string;
   feedbackId: string | null;
   fromAdmin: boolean;
   body: string;
   createdAt: Date | string;
+  /** The author's display name today; null when unset or the account is gone. */
+  authorName: string | null;
 };
 
+/**
+ * A stored row as a client sees it. A team message names the admin who wrote
+ * it by their current display name only (never an id or email); a player's
+ * own message carries no `adminName`.
+ */
 function toMessage(row: MessageRow): PlayerMessage {
   return {
     id: row.id,
     fromAdmin: row.fromAdmin,
     body: row.body,
     createdAt: toIsoString(row.createdAt),
+    ...(row.fromAdmin ? { adminName: row.authorName?.trim() || null } : {}),
   };
 }
 
@@ -111,6 +132,7 @@ export async function loadMyThreads(
   db: DbClient,
   userId: string,
   imageUrl: ImageUrlFor,
+  threadId?: string,
 ): Promise<MyFeedbackThread[]> {
   const [feedbackRows, messageRows] = await Promise.all([
     db
@@ -121,13 +143,37 @@ export async function loadMyThreads(
         imageKeys: feedback.imageKeys,
       })
       .from(feedback)
-      .where(eq(feedback.userId, userId))
-      .orderBy(desc(feedback.createdAt), desc(feedback.id))
+      .where(
+        and(
+          eq(feedback.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? sql`false`
+            : threadId
+              ? eq(feedback.id, threadId)
+              : undefined,
+        ),
+      )
+      .orderBy(
+        desc(
+          sql`coalesce((select max(created_at) from player_messages where feedback_id=${feedback.id}),${feedback.createdAt})`,
+        ),
+        desc(feedback.id),
+      )
       .limit(MY_THREADS_LIMIT),
     db
       .select(messageColumns)
       .from(playerMessages)
-      .where(eq(playerMessages.userId, userId))
+      .leftJoin(author, eq(author.id, playerMessages.authorId))
+      .where(
+        and(
+          eq(playerMessages.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? isNull(playerMessages.feedbackId)
+            : threadId
+              ? eq(playerMessages.feedbackId, threadId)
+              : undefined,
+        ),
+      )
       .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
       .limit(MESSAGES_LIMIT),
   ]);
@@ -209,14 +255,27 @@ export async function replyAsPlayer(
     .limit(1);
   if (!teamMessage) return { ok: false, reason: feedbackId ? "not_open" : "not_found" };
 
-  await db.insert(playerMessages).values({
-    userId,
-    feedbackId,
-    authorId: userId,
-    fromAdmin: false,
-    body: input.body,
+  await db.transaction(async (tx) => {
+    // Further messages in an unanswered thread must not reset its clock.
+    if (feedbackId)
+      await tx
+        .update(feedback)
+        .set({
+          inboxState: "open",
+          reviewAt: null,
+          waitingSince: sql`case when inbox_state='open' then coalesce(waiting_since,created_at) else now() end`,
+          inboxRevision: sql`inbox_revision+1`,
+        })
+        .where(eq(feedback.id, feedbackId));
+    await tx.insert(playerMessages).values({
+      userId,
+      feedbackId,
+      authorId: userId,
+      fromAdmin: false,
+      body: input.body,
+    });
   });
-  const threads = await loadMyThreads(db, userId, imageUrl);
+  const threads = await loadMyThreads(db, userId, imageUrl, input.threadId);
   const thread = threads.find((t) => t.id === input.threadId);
   if (!thread) throw new Error("reply thread vanished after insert");
   return { ok: true, thread, feedbackId };
@@ -240,20 +299,30 @@ function threadPath(feedbackId: string | null): string {
 export async function sendTeamMessage(
   db: DbClient,
   input: { adminId: string; userId: string; feedbackId: string | null; body: string },
-  opts: { fetchFn?: typeof fetch } = {},
+  opts: { fetchFn?: typeof fetch; beforeInsert?: (tx: DbClient) => Promise<void> } = {},
 ): Promise<{ message: PlayerMessage; delivery: TeamMessageDelivery }> {
-  const [row] = await db
-    .insert(playerMessages)
-    .values({
-      userId: input.userId,
-      feedbackId: input.feedbackId,
-      authorId: input.adminId,
-      fromAdmin: true,
-      body: input.body,
-    })
-    .returning(messageColumns);
+  // Keep the inbox transition, release receipt and actual message atomic.
+  // Push runs after commit, never while holding a lock.
+  const [row] = await db.transaction(async (tx) => {
+    await opts.beforeInsert?.(tx);
+    return tx
+      .insert(playerMessages)
+      .values({
+        userId: input.userId,
+        feedbackId: input.feedbackId,
+        authorId: input.adminId,
+        fromAdmin: true,
+        body: input.body,
+      })
+      .returning(insertedColumns);
+  });
   if (!row) throw new Error("team message insert returned no row");
-  const message = toMessage(row);
+  const [admin] = await db
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, input.adminId))
+    .limit(1);
+  const message = toMessage({ ...row, authorName: admin?.displayName ?? null });
 
   const tokens = await db
     .select({ token: pushTokens.expoPushToken })
@@ -304,6 +373,7 @@ export async function loadFeedbackThreads(
   const rows = await db
     .select(messageColumns)
     .from(playerMessages)
+    .leftJoin(author, eq(author.id, playerMessages.authorId))
     .where(inArray(playerMessages.feedbackId, feedbackIds))
     .orderBy(asc(playerMessages.createdAt), asc(playerMessages.id));
   for (const row of rows) {
@@ -368,15 +438,23 @@ export async function searchMessageUsers(db: DbClient, q: string | undefined) {
 /** Every direct conversation, newest activity first (100 at most). */
 export async function listAdminConversations(db: DbClient): Promise<AdminConversationSummary[]> {
   const rows = await executeRows<
-    UserRow & { messageId: string; fromAdmin: boolean; body: string; createdAt: Date | string }
+    UserRow & {
+      messageId: string;
+      fromAdmin: boolean;
+      body: string;
+      createdAt: Date | string;
+      authorName: string | null;
+    }
   >(
     db,
     sql`SELECT * FROM (
         SELECT DISTINCT ON (m.user_id)
           u.id, u.display_name AS "displayName", u.email, ${devicesSql} AS devices,
-          m.id AS "messageId", m.from_admin AS "fromAdmin", m.body, m.created_at AS "createdAt"
+          m.id AS "messageId", m.from_admin AS "fromAdmin", m.body, m.created_at AS "createdAt",
+          a.display_name AS "authorName"
         FROM player_messages m
         JOIN users u ON u.id = m.user_id
+        LEFT JOIN users a ON a.id = m.author_id
         WHERE m.feedback_id IS NULL
         ORDER BY m.user_id, m.created_at DESC, m.id DESC
       ) latest
@@ -391,6 +469,7 @@ export async function listAdminConversations(db: DbClient): Promise<AdminConvers
       fromAdmin: row.fromAdmin,
       body: row.body,
       createdAt: row.createdAt,
+      authorName: row.authorName,
     }),
   }));
 }
@@ -409,6 +488,7 @@ export async function loadAdminConversation(
   const rows = await db
     .select(messageColumns)
     .from(playerMessages)
+    .leftJoin(author, eq(author.id, playerMessages.authorId))
     .where(and(eq(playerMessages.userId, userId), isNull(playerMessages.feedbackId)))
     .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
     .limit(MESSAGES_LIMIT);

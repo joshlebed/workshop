@@ -113,16 +113,59 @@ export const FEEDBACK_BUILD_COMMENT_MAX = 2000;
 /** The word the admin types before a build is sent. */
 export const FEEDBACK_BUILD_CONFIRM_WORD = "BUILD";
 
+/**
+ * Where a build's dispatch to Niteshift stands (`feedback_builds.dispatch_status`).
+ * `pending`: stored, the webhook call has not settled (or the server died while
+ * it was out). `accepted`: Niteshift answered 2xx and named at least one task.
+ * `unknown`: Niteshift may have started a task — a timeout, a dropped connection,
+ * a 5xx, or a 2xx naming no task — so someone must check niteshift.dev before
+ * sending these rows again. `rejected`: Niteshift provably did not start one
+ * (a 4xx, or the connection was never made); safe to try again.
+ */
+export const FEEDBACK_BUILD_DISPATCH_STATUSES = [
+  "pending",
+  "accepted",
+  "unknown",
+  "rejected",
+] as const;
+export type FeedbackBuildDispatchStatus = (typeof FEEDBACK_BUILD_DISPATCH_STATUSES)[number];
+
+/**
+ * `details.code` on a refused or uncertain `POST /v1/admin/feedback/builds`.
+ * `NITESHIFT_NOT_ACCEPTED` (502): provably not started, retry is safe.
+ * `NITESHIFT_OUTCOME_UNKNOWN` (502): may have started; check before retrying.
+ * `BUILD_IN_PROGRESS` (409): this request key is still being sent.
+ * `BUILD_OUTCOME_UNKNOWN` (409): this request, or another build of some of these
+ * rows, is pending or uncertain; nothing was sent.
+ * `REQUEST_KEY_MISMATCH` (409): the key was used for a different selection,
+ * instruction or admin; preview again.
+ */
+export const FEEDBACK_BUILD_ERROR_CODES = {
+  notAccepted: "NITESHIFT_NOT_ACCEPTED",
+  outcomeUnknown: "NITESHIFT_OUTCOME_UNKNOWN",
+  inProgress: "BUILD_IN_PROGRESS",
+  unresolved: "BUILD_OUTCOME_UNKNOWN",
+  keyMismatch: "REQUEST_KEY_MISMATCH",
+} as const;
+
+/** Shortest and longest accepted `requestKey`. */
+export const FEEDBACK_BUILD_REQUEST_KEY_MIN = 16;
+export const FEEDBACK_BUILD_REQUEST_KEY_MAX = 128;
+
 /** A build a feedback row was sent in. */
 export interface AdminFeedbackBuildRef {
   id: string;
   /** The Niteshift task, or null when Niteshift accepted without naming one. */
   taskUrl: string | null;
   createdAt: string;
+  /** Absent from a backend older than dispatch tracking (= accepted). */
+  dispatchStatus?: FeedbackBuildDispatchStatus;
 }
 
 /** `POST /v1/admin/feedback/builds/preview` and `.../builds` (which adds `confirm`). */
 export interface FeedbackBuildRequest {
+  issueId?: string;
+  intent?: "fix" | "investigate";
   feedbackIds: string[];
   /** The operator's own instruction to the task. The only instruction it gets. */
   comment: string;
@@ -130,6 +173,15 @@ export interface FeedbackBuildRequest {
 
 export interface StartFeedbackBuildRequest extends FeedbackBuildRequest {
   confirm: typeof FEEDBACK_BUILD_CONFIRM_WORD;
+  /**
+   * One per reviewed preview, made by the client. Sending the same key again
+   * never starts a second task: an accepted build answers with what it stored,
+   * a pending or uncertain one refuses, a rejected one is tried again. A key
+   * reused for a different selection or instruction is refused. Optional so
+   * older clients keep working (they get no replay, but still the block on
+   * pending and uncertain builds of the same rows).
+   */
+  requestKey?: string;
 }
 
 /** One selected row as the task will see it, with anything worth a second look. */
@@ -156,6 +208,12 @@ export interface FeedbackBuildPreviewResponse {
 export interface StartFeedbackBuildResponse {
   buildId: string;
   taskUrl: string | null;
+  /** Every task Niteshift named, linkable ones only. Absent from an older backend. */
+  taskUrls?: string[];
+  /** Always `accepted` on success. Absent from an older backend. */
+  dispatchStatus?: FeedbackBuildDispatchStatus;
+  /** True when this answered a repeat of an accepted request: nothing was sent. */
+  replayed?: boolean;
 }
 
 // --- Images ----------------------------------------------------------------------
@@ -206,6 +264,13 @@ export interface PlayerMessage {
   fromAdmin: boolean;
   body: string;
   createdAt: string;
+  /**
+   * On a team message: the display name of the admin who wrote it, as it is
+   * now ("Josh"). Null when unknown (no name, or the account is gone); absent
+   * on the player's own messages and from older servers. Clients fall back to
+   * the team's name.
+   */
+  adminName?: string | null;
 }
 
 /** One of the player's threads, as `GET /v1/feedback/mine` returns it. */

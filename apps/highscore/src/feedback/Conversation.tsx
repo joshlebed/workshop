@@ -20,12 +20,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandIcon } from "../components/BrandIcon";
 import { Avatar, bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { ToastOverlay } from "../theme/Toast";
-import { canSendReply } from "./threads";
+import { canSendReply, teamAuthorName } from "./threads";
 
 type Post = {
   body: string;
   createdAt: string;
   images?: string[];
+  /** A team message's admin; see `PlayerMessage.adminName`. */
+  adminName?: string | null;
 };
 
 export function Attachments({ images }: { images: string[] | undefined }) {
@@ -48,6 +50,7 @@ export function Attachments({ images }: { images: string[] | undefined }) {
 
 interface ConversationProps {
   header: ReactNode;
+  sendErrorAction?: ReactNode;
   original: Post | null;
   messages: readonly PlayerMessage[];
   player: { id: string; displayName: string | null };
@@ -62,6 +65,7 @@ interface ConversationProps {
 
 export function Conversation({
   header,
+  sendErrorAction,
   original,
   messages,
   player,
@@ -91,7 +95,7 @@ export function Conversation({
       <View style={styles.flex}>
         <View style={styles.byline}>
           <Text numberOfLines={1} style={styles.author}>
-            {team ? "HighScore" : playerName}
+            {team ? teamAuthorName(message.adminName) : playerName}
           </Text>
           <Text variant="label" tone="muted">
             {formatRelative(message.createdAt)}
@@ -142,14 +146,17 @@ export function Conversation({
         {canReply ? (
           <>
             {admin && (
-              <Text variant="label" tone="secondary">
-                Sends to their inbox and as a push if enabled.
+              <Text variant="caption" tone="secondary">
+                Sends to this player’s inbox and push if enabled.
               </Text>
             )}
             {sendError && (
-              <Text variant="label" tone="danger" accessibilityRole="alert">
-                {sendError}
-              </Text>
+              <>
+                <Text variant="label" tone="danger" accessibilityRole="alert">
+                  {sendError}
+                </Text>
+                {sendErrorAction}
+              </>
             )}
             <Composer
               admin={admin}

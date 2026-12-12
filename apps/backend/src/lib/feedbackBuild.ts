@@ -27,17 +27,30 @@
 // reviewing the task's pull request, which the automation prompt forbids the
 // task to merge.
 
+import { createHash } from "node:crypto";
 import {
   FEEDBACK_BUILD_COMMENT_MAX,
   FEEDBACK_BUILD_CONFIRM_WORD,
+  FEEDBACK_BUILD_DISPATCH_STATUSES,
   FEEDBACK_BUILD_MAX_ITEMS,
+  FEEDBACK_BUILD_REQUEST_KEY_MAX,
+  FEEDBACK_BUILD_REQUEST_KEY_MIN,
   FEEDBACK_MAX_LENGTH,
+  type FeedbackBuildDispatchStatus,
   type FeedbackBuildPreviewItem,
   type FeedbackBuildPreviewResponse,
 } from "@workshop/shared/feedback";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { feedback, feedbackBuildItems, feedbackBuilds, games } from "../db/schema.js";
+import {
+  feedback,
+  feedbackBuildItems,
+  feedbackBuilds,
+  feedbackIssueReports,
+  feedbackIssues,
+  feedbackIssueTasks,
+  games,
+} from "../db/schema.js";
 import { getConfig } from "./config.js";
 import { toIsoString } from "./dates.js";
 import { readSsmParameter } from "./discordBot.js";
@@ -65,11 +78,9 @@ const commentSchema = z
 
 export const feedbackBuildPreviewSchema = z.object({
   feedbackIds: feedbackIdsSchema,
+  issueId: z.string().uuid().optional(),
+  intent: z.enum(["investigate", "fix"]).optional(),
   comment: commentSchema,
-});
-
-export const feedbackBuildStartSchema = feedbackBuildPreviewSchema.extend({
-  confirm: z.literal(FEEDBACK_BUILD_CONFIRM_WORD),
 });
 
 type BuildInput = z.infer<typeof feedbackBuildPreviewSchema>;
@@ -363,16 +374,36 @@ async function loadRows(db: DbClient, ids: string[]): Promise<BuildRow[] | null>
 const PREVIEW_BUILD_ID = "(assigned when sent)";
 
 /** What a build of these rows would send. Stores and sends nothing. */
+function linkedReports(db: DbClient, issueId: string, ids: string[]) {
+  return db
+    .select({ id: feedbackIssueReports.feedbackId })
+    .from(feedbackIssueReports)
+    .where(
+      and(eq(feedbackIssueReports.issueId, issueId), inArray(feedbackIssueReports.feedbackId, ids)),
+    );
+}
+
+function instructions(input: BuildInput) {
+  return input.intent === "investigate"
+    ? `Investigate only. Report findings without changing code or opening a PR.\n${input.comment}`
+    : input.comment;
+}
+
 export async function previewFeedbackBuild(
   db: DbClient,
   input: BuildInput,
   imageUrl: (key: string) => string,
 ): Promise<FeedbackBuildPreviewResponse | null> {
+  if (
+    input.issueId &&
+    (await linkedReports(db, input.issueId, input.feedbackIds)).length !== input.feedbackIds.length
+  )
+    return null;
   const rows = await loadRows(db, input.feedbackIds);
   if (!rows) return null;
   const built = buildFeedbackPayload({
     buildId: PREVIEW_BUILD_ID,
-    comment: input.comment,
+    comment: instructions(input),
     rows,
     imageUrl,
   });
@@ -384,8 +415,49 @@ export async function previewFeedbackBuild(
 }
 
 // --- Start -----------------------------------------------------------------------
+//
+// IDEMPOTENCY. A build starts a privileged task, so a second one by accident
+// (a double tap, a retry after a timeout, a second preview of the same rows)
+// is the failure to design against, and an accepted build silently forgotten
+// is the other. So:
+//
+//   - The build is stored `pending`, with its items, before the webhook call,
+//     and is never deleted afterwards: it ends `accepted`, `unknown` or
+//     `rejected` (`FEEDBACK_BUILD_DISPATCH_STATUSES`). A server that dies with
+//     the call out leaves it `pending`, which blocks like `unknown`.
+//   - The client sends one `requestKey` per reviewed preview. The same key
+//     again answers from the row: `accepted` replays the stored result with no
+//     call, `pending` / `unknown` refuse, `rejected` is sent again (Niteshift
+//     provably started nothing). A key reused for other rows, another
+//     instruction or another admin is refused.
+//   - A fresh key (or none: older clients) is refused while any build of one of
+//     the same rows is `pending` or `unknown`: an operator must check
+//     niteshift.dev and resolve it first. The check and the insert run under
+//     one advisory lock, so two sends at once cannot both pass it.
+//   - Only a 2xx that names a task is `accepted`. A timeout, a dropped
+//     connection, a 5xx, a redirect or a 2xx naming no task is `unknown`;
+//     nothing here retries on its own. Only a 4xx or a connection that was
+//     never made is `rejected`.
+//   - Rows move `new` → `planned` for an accepted build only.
 
-const webhookResponseSchema = z.object({ taskIds: z.array(z.string()).optional() });
+const requestKeySchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+$/, "bad request key")
+  .min(FEEDBACK_BUILD_REQUEST_KEY_MIN)
+  .max(FEEDBACK_BUILD_REQUEST_KEY_MAX);
+
+export const feedbackBuildStartSchema = feedbackBuildPreviewSchema.extend({
+  confirm: z.literal(FEEDBACK_BUILD_CONFIRM_WORD),
+  requestKey: requestKeySchema.optional(),
+});
+
+type StartInput = z.infer<typeof feedbackBuildStartSchema>;
+
+/** Most task ids kept from one answer, and the longest kept. */
+const MAX_TASK_IDS = 20;
+const MAX_TASK_ID_LENGTH = 200;
+
+const webhookResponseSchema = z.object({ taskIds: z.array(z.unknown()).optional() });
 
 /** Niteshift task ids are opaque; only link one that looks like one. */
 export function taskUrlFor(taskId: string | null): string | null {
@@ -394,16 +466,56 @@ export function taskUrlFor(taskId: string | null): string | null {
     : null;
 }
 
-type WebhookResult = { accepted: true; taskId: string | null } | { accepted: false };
+/** Every id Niteshift named, as stored: non-empty strings, capped. */
+export function taskIdsFromAnswer(json: unknown): string[] {
+  const parsed = webhookResponseSchema.safeParse(json);
+  if (!parsed.success) return [];
+  const ids: string[] = [];
+  for (const raw of parsed.data.taskIds ?? []) {
+    if (typeof raw !== "string") continue;
+    const id = raw.trim();
+    if (!id || id.length > MAX_TASK_ID_LENGTH || ids.includes(id)) continue;
+    ids.push(id);
+    if (ids.length >= MAX_TASK_IDS) break;
+  }
+  return ids;
+}
 
-async function fireBuildWebhook(
+/** Errors that prove the request never reached Niteshift. */
+const NOT_DELIVERED_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+function neverDelivered(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && NOT_DELIVERED_CODES.has(code)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+export type WebhookOutcome =
+  | { status: "accepted"; taskIds: string[] }
+  | { status: "unknown"; why: string; httpStatus?: number }
+  | { status: "rejected"; why: string; httpStatus?: number };
+
+/** One call, no retry. Classifies the answer; never throws. */
+export async function fireBuildWebhook(
   config: FeedbackBuildConfig,
   body: BuiltPayload["body"],
   fetcher: typeof fetch,
   timeoutMs: number,
-): Promise<WebhookResult> {
+): Promise<WebhookOutcome> {
+  let res: Response;
   try {
-    const res = await fetcher(config.webhookUrl, {
+    res = await fetcher(config.webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -414,129 +526,383 @@ async function fireBuildWebhook(
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (res.ok) {
-      const parsed = webhookResponseSchema.safeParse(await res.json().catch(() => null));
-      return { accepted: true, taskId: parsed.success ? (parsed.data.taskIds?.[0] ?? null) : null };
-    }
-    logger.warn("feedback build webhook non-2xx", {
-      status: res.status,
-      body: (await res.text().catch(() => "")).slice(0, 300),
-    });
   } catch (error) {
+    if (neverDelivered(error)) {
+      logger.warn("feedback build webhook not delivered", { error });
+      return { status: "rejected", why: "not_delivered" };
+    }
+    // A timeout or a connection dropped mid-call: Niteshift may have the task.
     logger.warn("feedback build webhook threw", { error });
+    return { status: "unknown", why: "no_answer" };
   }
-  return { accepted: false };
+  if (res.ok) {
+    const taskIds = taskIdsFromAnswer(await res.json().catch(() => null));
+    if (taskIds.length > 0) return { status: "accepted", taskIds };
+    logger.warn("feedback build webhook 2xx without a task id", { status: res.status });
+    return { status: "unknown", why: "no_task_id", httpStatus: res.status };
+  }
+  logger.warn("feedback build webhook non-2xx", {
+    status: res.status,
+    body: (await res.text().catch(() => "")).slice(0, 300),
+  });
+  // A 4xx is Niteshift refusing the request; a 5xx (or a 3xx, which fetch only
+  // hands back on an opaque redirect) may have come after the task was made.
+  return res.status >= 400 && res.status < 500
+    ? { status: "rejected", why: "refused", httpStatus: res.status }
+    : { status: "unknown", why: "server_error", httpStatus: res.status };
 }
 
 export type StartFeedbackBuildResult =
-  | { ok: true; buildId: string; taskUrl: string | null; count: number }
-  | { ok: false; reason: "not_configured" | "missing_feedback" | "not_accepted" };
+  | {
+      ok: true;
+      buildId: string;
+      taskUrl: string | null;
+      taskUrls: string[];
+      count: number;
+      /** A repeat of an accepted request: nothing was sent. */
+      replayed: boolean;
+    }
+  | { ok: false; reason: "not_configured" | "missing_feedback" | "request_key_mismatch" }
+  | {
+      ok: false;
+      /**
+       * `not_accepted`: Niteshift provably started nothing; retry is safe.
+       * `outcome_unknown`: this send may have started a task.
+       * `in_progress`: this key's send is still out.
+       * `unresolved`: this key's build, or another build of some of these rows,
+       * is pending or uncertain; nothing was sent.
+       */
+      reason: "not_accepted" | "outcome_unknown" | "in_progress" | "unresolved";
+      buildId: string;
+    };
+
+/** One advisory lock serializes every build's reserve step. */
+const BUILD_LOCK = "feedback_builds.dispatch";
+
+type Reservation =
+  | { kind: "send"; buildId: string }
+  | { kind: "replay"; buildId: string; taskIds: string[] }
+  | { kind: "refuse"; reason: "in_progress" | "unresolved"; buildId: string }
+  | { kind: "mismatch" }
+  | { kind: "unlinked" };
+
+function sameSet(a: string[], b: string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every((id) => right.has(id));
+}
+
+/** Stored task ids, falling back to the single legacy column. */
+function storedTaskIds(row: { taskIds: string[] | null; taskId: string | null }): string[] {
+  if (row.taskIds && row.taskIds.length > 0) return row.taskIds;
+  return row.taskId ? [row.taskId] : [];
+}
 
 /**
- * Start a Niteshift task for these rows. The build is stored first and removed
- * again if Niteshift does not accept it, so a stored build always has a task
- * behind it. Rows still at `new` move to `planned`.
+ * Decide, under the lock, whether this request sends, replays or is refused,
+ * and store the `pending` build (with its items) when it sends.
+ */
+async function reserveBuild(
+  db: DbClient,
+  adminUserId: string,
+  input: StartInput,
+  feedbackIds: string[],
+  payloadDigest: string,
+): Promise<Reservation> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${BUILD_LOCK}))`);
+
+    if (
+      input.issueId &&
+      (await linkedReports(tx, input.issueId, feedbackIds).for("share")).length !==
+        feedbackIds.length
+    )
+      return { kind: "unlinked" };
+    let reuseId: string | null = null;
+    if (input.requestKey) {
+      const [existing] = await tx
+        .select({
+          id: feedbackBuilds.id,
+          createdBy: feedbackBuilds.createdBy,
+          issueId: feedbackBuilds.issueId,
+          intent: feedbackBuilds.intent,
+          comment: feedbackBuilds.comment,
+          taskId: feedbackBuilds.taskId,
+          taskIds: feedbackBuilds.taskIds,
+          dispatchStatus: feedbackBuilds.dispatchStatus,
+        })
+        .from(feedbackBuilds)
+        .where(eq(feedbackBuilds.requestKey, input.requestKey));
+      if (existing) {
+        const items = await tx
+          .select({ feedbackId: feedbackBuildItems.feedbackId })
+          .from(feedbackBuildItems)
+          .where(eq(feedbackBuildItems.buildId, existing.id));
+        const matches =
+          existing.createdBy === adminUserId &&
+          existing.comment === input.comment &&
+          existing.issueId === (input.issueId ?? null) &&
+          existing.intent === (input.intent ?? "fix") &&
+          sameSet(
+            items.map((item) => item.feedbackId),
+            feedbackIds,
+          );
+        if (!matches) return { kind: "mismatch" };
+        switch (existing.dispatchStatus) {
+          case "accepted":
+            return { kind: "replay", buildId: existing.id, taskIds: storedTaskIds(existing) };
+          case "pending":
+            return { kind: "refuse", reason: "in_progress", buildId: existing.id };
+          case "rejected":
+            reuseId = existing.id;
+            break;
+          default:
+            return { kind: "refuse", reason: "unresolved", buildId: existing.id };
+        }
+      }
+    }
+
+    // Any build of one of these rows that may have started a task blocks a new send.
+    const blocking = await tx
+      .select({ id: feedbackBuilds.id })
+      .from(feedbackBuilds)
+      .innerJoin(feedbackBuildItems, eq(feedbackBuildItems.buildId, feedbackBuilds.id))
+      .where(
+        and(
+          inArray(feedbackBuildItems.feedbackId, feedbackIds),
+          inArray(feedbackBuilds.dispatchStatus, ["pending", "unknown"]),
+          reuseId ? ne(feedbackBuilds.id, reuseId) : undefined,
+        ),
+      )
+      .orderBy(desc(feedbackBuilds.createdAt))
+      .limit(1);
+    if (blocking[0]) return { kind: "refuse", reason: "unresolved", buildId: blocking[0].id };
+
+    if (reuseId) {
+      await tx
+        .update(feedbackBuilds)
+        .set({ dispatchStatus: "pending" })
+        .where(and(eq(feedbackBuilds.id, reuseId), eq(feedbackBuilds.dispatchStatus, "rejected")));
+      return { kind: "send", buildId: reuseId };
+    }
+
+    const [build] = await tx
+      .insert(feedbackBuilds)
+      .values({
+        createdBy: adminUserId,
+        comment: input.comment,
+        requestKey: input.requestKey ?? null,
+        payloadDigest,
+        issueId: input.issueId,
+        intent: input.intent ?? "fix",
+        dispatchStatus: "pending",
+      })
+      .returning({ id: feedbackBuilds.id });
+    if (!build) throw new Error("feedback build insert returned no row");
+    await tx
+      .insert(feedbackBuildItems)
+      .values(feedbackIds.map((feedbackId) => ({ buildId: build.id, feedbackId })));
+    return { kind: "send", buildId: build.id };
+  });
+}
+
+function linkable(taskIds: string[]): string[] {
+  return taskIds.map(taskUrlFor).filter((url): url is string => url !== null);
+}
+
+/**
+ * Send these rows to Niteshift, at most once per request key (see IDEMPOTENCY
+ * above). Rows still at `new` move to `planned` when Niteshift accepts.
  */
 export async function startFeedbackBuild(
   db: DbClient,
   adminUserId: string,
-  input: BuildInput,
+  input: StartInput,
   deps: { imageUrl: (key: string) => string; fetcher?: typeof fetch; timeoutMs?: number },
 ): Promise<StartFeedbackBuildResult> {
   const config = await getFeedbackBuildConfig();
   if (!config) return { ok: false, reason: "not_configured" };
   const rows = await loadRows(db, input.feedbackIds);
   if (!rows) return { ok: false, reason: "missing_feedback" };
+  const feedbackIds = rows.map((row) => row.id);
 
-  const [build] = await db
-    .insert(feedbackBuilds)
-    .values({ createdBy: adminUserId, comment: input.comment })
-    .returning({ id: feedbackBuilds.id });
-  if (!build) throw new Error("feedback build insert returned no row");
-  await db
-    .insert(feedbackBuildItems)
-    .values(rows.map((row) => ({ buildId: build.id, feedbackId: row.id })));
-
-  const built = buildFeedbackPayload({
-    buildId: build.id,
-    comment: input.comment,
+  // Hash the exact reviewed content before dispatch, excluding the generated build ID.
+  const payload = buildFeedbackPayload({
+    buildId: PREVIEW_BUILD_ID,
+    comment: instructions(input),
     rows,
     imageUrl: deps.imageUrl,
   });
-  const result = await fireBuildWebhook(
+  const digest = createHash("sha256").update(payloadAsText(payload.body)).digest("hex");
+  const reservation = await reserveBuild(db, adminUserId, input, feedbackIds, digest);
+  if (reservation.kind === "unlinked") return { ok: false, reason: "missing_feedback" };
+  if (reservation.kind === "mismatch") return { ok: false, reason: "request_key_mismatch" };
+  if (reservation.kind === "refuse") {
+    logger.info("feedback build refused: earlier build unresolved", {
+      buildId: reservation.buildId,
+      reason: reservation.reason,
+      adminUserId,
+    });
+    return { ok: false, reason: reservation.reason, buildId: reservation.buildId };
+  }
+  if (reservation.kind === "replay") {
+    logger.info("feedback build replayed", { buildId: reservation.buildId, adminUserId });
+    return {
+      ok: true,
+      buildId: reservation.buildId,
+      taskUrl: taskUrlFor(reservation.taskIds[0] ?? null),
+      taskUrls: linkable(reservation.taskIds),
+      count: rows.length,
+      replayed: true,
+    };
+  }
+
+  const buildId = reservation.buildId;
+  const built = { ...payload, body: { ...payload.body, buildId } };
+  const outcome = await fireBuildWebhook(
     config,
     built.body,
     deps.fetcher ?? fetch,
     deps.timeoutMs ?? 8000,
   );
-  if (!result.accepted) {
-    await db.delete(feedbackBuilds).where(eq(feedbackBuilds.id, build.id));
-    return { ok: false, reason: "not_accepted" };
+
+  if (outcome.status !== "accepted") {
+    logger.warn(
+      outcome.status === "unknown"
+        ? "feedback build outcome unknown"
+        : "feedback build rejected by niteshift",
+      { buildId, adminUserId, why: outcome.why, httpStatus: outcome.httpStatus },
+    );
+    try {
+      await db
+        .update(feedbackBuilds)
+        .set({ dispatchStatus: outcome.status })
+        .where(and(eq(feedbackBuilds.id, buildId), eq(feedbackBuilds.dispatchStatus, "pending")));
+    } catch (error) {
+      // Left `pending`, which blocks like `unknown`: safe either way.
+      logger.error("feedback build outcome not recorded", { buildId, error });
+    }
+    return {
+      ok: false,
+      reason: outcome.status === "unknown" ? "outcome_unknown" : "not_accepted",
+      buildId,
+    };
   }
 
   // The task exists from here on. Say so before any more database work, and
-  // never turn a bookkeeping failure into an error the operator would retry
-  // (a retry starts a second task).
+  // never turn a bookkeeping failure into an error the operator would retry.
+  const taskId = outcome.taskIds[0] ?? null;
   logger.info("feedback build started", {
-    buildId: build.id,
+    buildId,
     adminUserId,
-    feedbackIds: rows.map((row) => row.id),
-    taskId: result.taskId,
+    feedbackIds,
+    taskId,
+    taskIds: outcome.taskIds,
     warned: built.items.filter((item) => item.warnings.length > 0).length,
   });
   try {
-    await db
-      .update(feedbackBuilds)
-      .set({ taskId: result.taskId })
-      .where(eq(feedbackBuilds.id, build.id));
-    await db
-      .update(feedback)
-      .set({ status: "planned", updatedAt: new Date() })
-      .where(
-        and(
-          inArray(
-            feedback.id,
-            rows.map((row) => row.id),
-          ),
-          eq(feedback.status, "new"),
-        ),
-      );
+    await db.transaction(async (tx) => {
+      const issueId = input.issueId;
+      if (issueId) {
+        await tx
+          .update(feedbackIssues)
+          .set({ updatedAt: new Date(), revision: sql`revision+1` })
+          .where(eq(feedbackIssues.id, issueId));
+        await tx
+          .insert(feedbackIssueTasks)
+          .values(
+            outcome.taskIds.map((taskId) => ({
+              issueId,
+              taskId,
+              intent: input.intent ?? "fix",
+              stage: "working",
+            })),
+          )
+          .onConflictDoNothing();
+      }
+      await tx
+        .update(feedbackBuilds)
+        .set({ taskId, taskIds: outcome.taskIds, dispatchStatus: "accepted" })
+        .where(eq(feedbackBuilds.id, buildId));
+      await tx
+        .update(feedback)
+        .set({ status: "planned", updatedAt: new Date() })
+        .where(and(inArray(feedback.id, feedbackIds), eq(feedback.status, "new")));
+    });
   } catch (error) {
+    // The build stays `pending`, so nothing can send these rows again until
+    // an operator resolves it; the task ids are in the log line above.
     logger.error("feedback build started but its record was not updated", {
-      buildId: build.id,
-      taskId: result.taskId,
+      buildId,
+      taskIds: outcome.taskIds,
       error,
     });
   }
-  return { ok: true, buildId: build.id, taskUrl: taskUrlFor(result.taskId), count: rows.length };
+  return {
+    ok: true,
+    buildId,
+    taskUrl: taskUrlFor(taskId),
+    taskUrls: linkable(outcome.taskIds),
+    count: rows.length,
+    replayed: false,
+  };
 }
 
-/** Builds each of these feedback rows was sent in, newest first. */
+interface BuildRef {
+  id: string;
+  taskUrl: string | null;
+  createdAt: string;
+  dispatchStatus: FeedbackBuildDispatchStatus;
+}
+
+/**
+ * Builds each of these feedback rows was sent in, newest first. A `rejected`
+ * build started nothing and is left out; `pending` and `unknown` ones are
+ * listed (they may have started a task) with their status.
+ */
 export async function loadBuildRefs(
   db: DbClient,
   feedbackIds: string[],
-): Promise<Map<string, { id: string; taskUrl: string | null; createdAt: string }[]>> {
-  const refs = new Map<string, { id: string; taskUrl: string | null; createdAt: string }[]>();
+): Promise<Map<string, BuildRef[]>> {
+  const refs = new Map<string, BuildRef[]>();
   if (feedbackIds.length === 0) return refs;
   const rows = await db
     .select({
       feedbackId: feedbackBuildItems.feedbackId,
       id: feedbackBuilds.id,
       taskId: feedbackBuilds.taskId,
+      taskIds: feedbackBuilds.taskIds,
+      dispatchStatus: feedbackBuilds.dispatchStatus,
       createdAt: feedbackBuilds.createdAt,
     })
     .from(feedbackBuildItems)
     .innerJoin(feedbackBuilds, eq(feedbackBuilds.id, feedbackBuildItems.buildId))
-    .where(inArray(feedbackBuildItems.feedbackId, feedbackIds));
+    .where(
+      and(
+        inArray(feedbackBuildItems.feedbackId, feedbackIds),
+        ne(feedbackBuilds.dispatchStatus, "rejected"),
+      ),
+    );
   const sorted = rows
     .map((row) => ({ ...row, createdAt: toIsoString(row.createdAt) }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const row of sorted) {
     const list = refs.get(row.feedbackId) ?? [];
-    list.push({ id: row.id, taskUrl: taskUrlFor(row.taskId), createdAt: row.createdAt });
+    list.push({
+      id: row.id,
+      taskUrl: taskUrlFor(storedTaskIds(row)[0] ?? null),
+      createdAt: row.createdAt,
+      dispatchStatus: asDispatchStatus(row.dispatchStatus),
+    });
     refs.set(row.feedbackId, list);
   }
   return refs;
+}
+
+function asDispatchStatus(value: string): FeedbackBuildDispatchStatus {
+  return (FEEDBACK_BUILD_DISPATCH_STATUSES as readonly string[]).includes(value)
+    ? (value as FeedbackBuildDispatchStatus)
+    : "unknown";
 }
 
 export function resetFeedbackBuildConfigForTesting(): void {

@@ -1419,6 +1419,11 @@ export const feedback = pgTable(
     body: text("body").notNull(),
     status: text("status").notNull().default("new"),
     adminNote: text("admin_note"),
+    inboxState: text("inbox_state").notNull().default("open"),
+    waitingSince: timestamp("waiting_since", { withTimezone: true }),
+    reviewAt: timestamp("review_at", { withTimezone: true }),
+    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+    inboxRevision: integer("inbox_revision").notNull().default(0),
     screen: text("screen"),
     gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
     periodKey: text("period_key"),
@@ -1431,6 +1436,11 @@ export const feedback = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
+    inboxCheck: check(
+      "feedback_inbox_state",
+      sql`${t.inboxState} in ('open','player','team','closed')`,
+    ),
+    inboxQueue: index("feedback_inbox_queue").on(t.inboxState, t.reviewAt, t.waitingSince, t.id),
     statusCreatedIdx: index("feedback_status_created_idx").on(t.status, t.createdAt),
     userCreatedIdx: index("feedback_user_created_idx").on(t.userId, t.createdAt),
     statusCheck: check(
@@ -1444,19 +1454,126 @@ export const feedback = pgTable(
   }),
 );
 
+// One private conversation may point to several product issues. The issue
+// outlives any one reporter, so its title and notes are written by the operator.
+export const feedbackIssues = pgTable(
+  "feedback_issues",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    state: text("state").notNull().default("investigating"),
+    urgent: boolean("urgent").notNull().default(false),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    revision: integer("revision").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    stateCheck: check(
+      "feedback_issues_state",
+      sql`${t.state} in ('investigating','planned','released','declined')`,
+    ),
+    sort: index("feedback_issues_sort").on(t.updatedAt, t.id),
+  }),
+);
+export const feedbackIssueReports = pgTable(
+  "feedback_issue_reports",
+  {
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
+    feedbackId: uuid("feedback_id")
+      .notNull()
+      .references(() => feedback.id, { onDelete: "cascade" }),
+    follow: boolean("follow").notNull().default(false),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.issueId, t.feedbackId] }),
+    byReport: index("feedback_issue_reports_by_report").on(t.feedbackId),
+  }),
+);
+export const feedbackIssueTasks = pgTable(
+  "feedback_issue_tasks",
+  {
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
+    intent: text("intent").notNull(),
+    stage: text("stage").notNull().default("working"),
+    prs: integer("prs").array().notNull().default(sql`'{}'::integer[]`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.issueId, t.taskId] }),
+    stageCheck: check(
+      "feedback_task_stage",
+      sql`${t.stage} in ('working','attention','review','completed','failed')`,
+    ),
+  }),
+);
+export const feedbackReleases = pgTable(
+  "feedback_releases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
+    platform: text("platform").notNull(),
+    proof: text("proof").notNull(),
+    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => ({
+    once: uniqueIndex("feedback_release_per_target")
+      .on(t.issueId, t.platform)
+      .where(sql`${t.active}`),
+  }),
+);
+export const feedbackFollowups = pgTable(
+  "feedback_followups",
+  {
+    releaseId: uuid("release_id")
+      .notNull()
+      .references(() => feedbackReleases.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    handledBy: uuid("handled_by").references(() => users.id, { onDelete: "set null" }),
+    skippedReason: text("skipped_reason"),
+    deferredUntil: timestamp("deferred_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.releaseId, t.userId] }) }),
+);
+
 /**
  * A "send to build": the admin picked feedback rows, wrote an instruction, and
- * the backend started a Niteshift task (`lib/feedbackBuild.ts`). One row per
- * task Niteshift accepted; a refused or unanswered attempt leaves no row.
- * The audit trail for what was sent to a privileged agent, by whom, and when.
+ * the backend sent them to Niteshift (`lib/feedbackBuild.ts`). The row is
+ * stored `pending` before the webhook call and kept whatever the answer, so a
+ * build that may have started a task is never forgotten. The audit trail for
+ * what was sent to a privileged agent, by whom, and when.
  */
 export const feedbackBuilds = pgTable("feedback_builds", {
+  issueId: uuid("issue_id").references(() => feedbackIssues.id, { onDelete: "set null" }),
+  intent: text("intent").notNull().default("fix"),
   id: uuid("id").primaryKey().defaultRandom(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   /** The operator's instruction, as sent. */
   comment: text("comment").notNull(),
-  /** Niteshift's task id, when its answer carried one. */
+  /** Niteshift's first task id, when its answer carried one. Kept for old rows and readers. */
   taskId: text("task_id"),
+  /** The client's idempotency key for this reviewed submission. NULL from older clients. */
+  requestKey: text("request_key").unique(),
+  payloadDigest: text("payload_digest"),
+  reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+  reconciledBy: uuid("reconciled_by").references(() => users.id, { onDelete: "set null" }),
+  /** Every task id Niteshift's answer named. Empty for old rows (see `taskId`). */
+  taskIds: text("task_ids").array().notNull().default(sql`'{}'::text[]`),
+  /** `pending` | `accepted` | `unknown` | `rejected` (`FEEDBACK_BUILD_DISPATCH_STATUSES`). */
+  dispatchStatus: text("dispatch_status").notNull().default("accepted"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 

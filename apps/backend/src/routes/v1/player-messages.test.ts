@@ -116,12 +116,16 @@ describe("admin reply to feedback", () => {
     const feedbackId = await feedbackFrom(playerId);
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, admin(), {
       body: "  Thanks! Fixed in the next update.  ",
+      close: true, // A stale client cannot close a conversation by replying.
     });
     expect(res.status).toBe(201);
     const reply = (await res.json()) as AdminFeedbackReplyResponse;
     expect(reply.delivery).toEqual({ devices: 1, pushed: true });
+    expect(await rows("SELECT inbox_state FROM feedback WHERE id=$1", [feedbackId])).toEqual([
+      { inbox_state: "player" },
+    ]);
     expect(reply.item.messages).toMatchObject([
-      { fromAdmin: true, body: "Thanks! Fixed in the next update." },
+      { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
     ]);
 
     const pushed = sendExpoPushMessages.mock.calls[0]?.[0] as unknown as Pushed[];
@@ -147,7 +151,7 @@ describe("admin reply to feedback", () => {
       id: feedbackId,
       feedback: { id: feedbackId, body: "The board is slow" },
       canReply: true,
-      messages: [{ fromAdmin: true, body: "Thanks! Fixed in the next update." }],
+      messages: [{ fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" }],
     });
 
     // The admin list carries the thread too.
@@ -212,10 +216,12 @@ describe("player replies", () => {
     });
     expect(res.status).toBe(201);
     const { thread } = (await res.json()) as PlayerReplyResponse;
-    expect(thread.messages.map((m) => [m.fromAdmin, m.body])).toEqual([
-      [true, "Which game?"],
-      [false, "Wordle"],
+    expect(thread.messages.map((m) => [m.fromAdmin, m.body, m.adminName])).toEqual([
+      [true, "Which game?", "Josh"],
+      // The player's own message names no admin.
+      [false, "Wordle", undefined],
     ]);
+    expect(thread.messages[1]).not.toHaveProperty("adminName");
 
     // Someone else's thread does not exist for them.
     const stranger = await call("POST", "/v1/feedback/replies", other(), {
@@ -254,7 +260,7 @@ describe("direct messages", () => {
     expect(res.status).toBe(201);
     const sent = (await res.json()) as AdminSendMessageResponse;
     expect(sent.delivery).toEqual({ devices: 1, pushed: true });
-    expect(sent.conversation.messages).toHaveLength(1);
+    expect(sent.conversation.messages).toMatchObject([{ fromAdmin: true, adminName: "Josh" }]);
     const pushed = sendExpoPushMessages.mock.calls[0]?.[0] as unknown as Pushed[];
     expect(pushed[0]).toMatchObject({
       title: "HighScore",
@@ -268,7 +274,9 @@ describe("direct messages", () => {
         kind: "team_message",
         feedbackId: null,
         text: "Welcome to HighScore! Tell us what you think.",
-        user: { displayName: "HighScore", avatarVersion: null },
+        // The row stays the team's; the admin is named beside it.
+        user: { id: playerId, displayName: "HighScore", avatarVersion: null },
+        adminName: "Josh",
       },
     ]);
     expect(inbox.unreadCount).toBe(1);
@@ -276,7 +284,9 @@ describe("direct messages", () => {
     expect(await countInboxUnread(playerId)).toBe(1);
 
     const { threads } = await mine();
-    expect(threads).toMatchObject([{ id: "direct", feedback: null, canReply: true }]);
+    expect(threads).toMatchObject([
+      { id: "direct", feedback: null, canReply: true, messages: [{ adminName: "Josh" }] },
+    ]);
 
     const answer = await call("POST", "/v1/feedback/replies", player(), {
       threadId: "direct",
@@ -316,6 +326,44 @@ describe("direct messages", () => {
     const { users } = (await res.json()) as AdminMessageUsersResponse;
     expect(users).toEqual([
       { id: playerId, displayName: "Player", email: "player@example.com", devices: 1 },
+    ]);
+  });
+
+  it("name the admin by their current name, never an id or email", async () => {
+    await call("POST", "/v1/admin/messages", admin(), { userId: playerId, body: "Hi" });
+    await rows(`UPDATE users SET display_name = 'Joshua' WHERE id = $1`, [adminId]);
+    try {
+      const { threads } = await mine();
+      expect(threads[0]?.messages).toMatchObject([{ adminName: "Joshua" }]);
+      const inbox = (await (await call("GET", "/v1/inbox", player())).json()) as InboxResponse;
+      expect(inbox.items).toMatchObject([{ kind: "team_message", adminName: "Joshua" }]);
+      const list = (await (
+        await call("GET", "/v1/admin/messages", admin())
+      ).json()) as AdminConversationsResponse;
+      expect(list.conversations[0]?.lastMessage).toMatchObject({ adminName: "Joshua" });
+      const text = JSON.stringify(threads);
+      expect(text).not.toContain("joshlebed@gmail.com");
+      expect(text).not.toContain(adminId);
+      expect(JSON.stringify(inbox)).not.toContain("joshlebed@gmail.com");
+    } finally {
+      await rows(`UPDATE users SET display_name = 'Josh' WHERE id = $1`, [adminId]);
+    }
+  });
+
+  it("fall back to the team when the admin is unknown", async () => {
+    // An author whose account is gone (`author_id` set null on delete).
+    await rows(
+      `INSERT INTO player_messages (user_id, feedback_id, author_id, from_admin, body)
+       VALUES ($1, NULL, NULL, true, 'From the past')`,
+      [playerId],
+    );
+    const { threads } = await mine();
+    expect(threads[0]?.messages).toEqual([
+      expect.objectContaining({ fromAdmin: true, body: "From the past", adminName: null }),
+    ]);
+    const inbox = (await (await call("GET", "/v1/inbox", player())).json()) as InboxResponse;
+    expect(inbox.items).toMatchObject([
+      { kind: "team_message", adminName: null, user: { displayName: "HighScore" } },
     ]);
   });
 

@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdminNav, type AdminNavBadges } from "../admin/AdminNav";
 import { AnalyticsPanel } from "../admin/AnalyticsPanel";
 import { FeedbackPanel } from "../admin/FeedbackPanel";
-import { useAdminFeedbackList } from "../admin/feedbackQuery";
+import { useInbox } from "../admin/feedbackQuery";
 import { displayName } from "../admin/graph/model";
 import { ImpersonationPanel } from "../admin/ImpersonationPanel";
 import { MessagesPanel } from "../admin/MessagesPanel";
@@ -67,10 +67,10 @@ export default function Admin() {
   // A section's own params (the users view, the play-time player) belong to
   // it: leaving the section drops them so the next URL says only where you are.
   const navigate = useCallback(
-    (next: AdminSection, feedbackFilter?: "new") =>
+    (next: AdminSection, feedbackId?: string) =>
       router.setParams({
         tab: adminSectionParam(next),
-        feedbackFilter,
+        feedbackId,
         view: undefined,
         user: undefined,
         player: undefined,
@@ -84,9 +84,9 @@ export default function Admin() {
   const [range, setRange] = useState<AdminAnalyticsRange>(30);
   const [impersonateQuery, setImpersonateQuery] = useState("");
 
-  // Today's new submissions feed the badge even when Feedback shows all activity.
-  const newFeedback = useAdminFeedbackList("new", "newest", { enabled: isAdmin });
-  const newCount = newFeedback.data?.pages[0]?.counts.new ?? 0;
+  // Conversations due for review feed the badge even when Feedback shows all activity.
+  const newFeedback = useInbox("open", "", isAdmin);
+  const newCount = newFeedback.data?.pages[0]?.counts.inbox ?? 0;
   const badges: AdminNavBadges = { feedback: newCount };
 
   // On native the Users section is a fixed, non-scrolling column so the
@@ -109,13 +109,12 @@ export default function Admin() {
         return (
           <TodayPanel
             onNavigate={navigate}
-            onNewFeedback={() => navigate("feedback", "new")}
+            onNewFeedback={(id) => navigate("feedback", id)}
             showMenu={!sidebar}
             badges={badges}
           />
         );
-      case "feedback":
-        return <FeedbackPanel />;
+
       case "overview":
         return <AnalyticsPanel view="activity" range={range} onRange={setRange} />;
       case "activation":
@@ -158,6 +157,7 @@ export default function Admin() {
 
   // A phone's home is titled for the dashboard; everything else for itself.
   const title = !isAdmin || (section === "today" && !sidebar) ? "Admin" : info.label;
+  const [readingFeedback, setReadingFeedback] = useState(false);
   const showBack = isAdmin && !sidebar && section !== "today";
 
   return (
@@ -179,7 +179,13 @@ export default function Admin() {
       ) : null}
 
       <View style={styles.main}>
-        <View style={[styles.header, { paddingHorizontal: gutter }]}>
+        <View
+          style={[
+            styles.header,
+            { paddingHorizontal: gutter },
+            section === "feedback" && readingFeedback && { display: "none" },
+          ]}
+        >
           {showBack ? (
             <IconButton
               accessibilityLabel="Back to the admin menu"
@@ -218,6 +224,17 @@ export default function Admin() {
               </Text>
             </Card>
           </View>
+        ) : section === "feedback" ? (
+          <View
+            style={{ flex: 1 }}
+            onLayout={(e) =>
+              setBody({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
+            }
+          >
+            <AdminContentWidth width={available + gutter * 2}>
+              <FeedbackPanel onReading={setReadingFeedback} />
+            </AdminContentWidth>
+          </View>
         ) : (
           <ScrollView
             contentContainerStyle={[
@@ -226,7 +243,6 @@ export default function Admin() {
             ]}
             keyboardShouldPersistTaps="handled"
             scrollEnabled={!fixedBody}
-            automaticallyAdjustKeyboardInsets={section === "feedback"}
             onLayout={(e) =>
               setBody({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
             }

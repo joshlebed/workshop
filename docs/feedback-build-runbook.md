@@ -1,10 +1,12 @@
 # Feedback build runbook (admin dashboard → Niteshift task)
 
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
-feedback. Choose **Select for build**, tick rows, then choose **Review**. Write what
-should be built, read the preview, type `BUILD` and send. The
+feedback. Link the reports to one issue using **Inbox → Select**. Under **Issues → Tasks**,
+check existing work first. Use **Link task** for work that already started, or **Prepare new task**
+to select an investigation or a fix and choose up to ten reports. Write your instruction,
+read the preview, type `BUILD` and send. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
-the task opens a pull request.
+a fix task can open a pull request. Investigations request findings only. Check the stage and PRs in Niteshift and update the task record manually.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.
@@ -133,12 +135,25 @@ node scripts/discord.mjs post "<one line + PR link>"
 
 - **Where a build went:** each row sent shows "Sent to build … · Open the task". Rows that
   were New move to Planned.
-- **"Niteshift did not accept the task" (502):** nothing was stored and no status changed. A
-  timeout is reported the same way, and Niteshift may still have started a task: check
-  <https://niteshift.dev> before sending again.
+- **At most once (`dispatch_status`):** every send is stored `pending` before the webhook call
+  and ends `accepted` (a 2xx naming a task; rows New → Planned), `unknown` (a timeout, a dropped
+  connection, a 5xx or a 2xx naming no task) or `rejected` (a 4xx, or Niteshift never reached).
+  Each preview carries one request key: sending it again replays an accepted build without a
+  second task and re-sends a rejected one. A `pending` or `unknown` build of any of the rows
+  refuses every new send of them (409 `BUILD_OUTCOME_UNKNOWN`), whatever key it carries.
+- **"Niteshift did not accept the task. Nothing was started" (502 `NITESHIFT_NOT_ACCEPTED`):**
+  stored as `rejected`, no status changed; send again.
+- **"Niteshift may have started the task" (502 `NITESHIFT_OUTCOME_UNKNOWN`) or "An earlier build
+  … may have started a task" (409):** check <https://niteshift.dev> for the build id, then
+  open the issue’s **Tasks** view. Use **Confirm existing task** to attach its ID.
+  Only if you verified no task started, choose **No task found** and confirm.
+  A stuck `pending` request must be at least five minutes old. Nothing retries
+  on its own.
 - **Logs:** `./scripts/logs.sh --filter "feedback build"` shows `feedback build started`,
-  `feedback build webhook non-2xx`, `feedback build webhook threw` and
+  `feedback build outcome unknown`, `feedback build rejected by niteshift`,
+  `feedback build replayed`, `feedback build webhook non-2xx`, `feedback build webhook threw` and
   `feedback build config: webhook host refused`.
 - **Rotate the secret:** regenerate it on the automation's page, then repeat step 2.
 - **Audit:** `select * from feedback_builds order by created_at desc` (who, the instruction,
-  the task id); `feedback_build_items` lists the rows each carried.
+  `dispatch_status`, every task id in `task_ids`; `task_id` is the first, and the only one on
+  builds stored before dispatch tracking); `feedback_build_items` lists the rows each carried.

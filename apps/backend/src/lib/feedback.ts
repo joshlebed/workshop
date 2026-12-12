@@ -289,6 +289,7 @@ export async function updateAdminFeedback(
     .set({
       ...(patch.status !== undefined ? { status: patch.status } : {}),
       ...(patch.adminNote !== undefined ? { adminNote: patch.adminNote || null } : {}),
+      inboxRevision: sql`inbox_revision+1`,
       updatedAt: new Date(),
     })
     .where(eq(feedback.id, id))
