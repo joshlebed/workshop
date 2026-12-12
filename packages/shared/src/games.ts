@@ -878,6 +878,8 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // wordle.com no longer hosts Wordle; people who add it mean the NYT game.
   { variant: /^wordle\.com$/i, key: "nytimes.com/games/wordle" },
   { variant: /^playplain\.app\/play$/i, key: "playplain.app" },
+  // Plain was renamed Jetish (Dec 2026): playplain.app now 301s to jetish.com.
+  { variant: /^jetish\.com(?:\/play)?$/i, key: "playplain.app" },
   { variant: /^bandle\.app\/menu$/i, key: "bandle.app" },
   // One path per weekly quiz ("/w43").
   { variant: /^t30\.teuteuf\.fr\/w\d+$/i, key: "t30.teuteuf.fr" },

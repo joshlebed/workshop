@@ -5,7 +5,10 @@
  * It refuses to write unless the new code reproduces what the game's stored
  * scores are known to parse to, and it records a `game_code_revisions` row
  * (who, when, why, both code blocks, the examples). It never rewrites stored
- * scores: only posts made after the change are parsed by the new code.
+ * scores: only posts made after the change are parsed by the new code
+ * (`admin:reread-scores` re-reads history). A new parser also re-derives the
+ * "adjusted" label on picked rows and, being a person's decision about what
+ * the game reads, clears an open parse conflict.
  *
  * Point it at prod with the SSM connection string:
  *
@@ -53,6 +56,7 @@ import {
   type CodeMismatch,
   shutdownGameCodeSandbox,
 } from "../src/lib/gameCode/runtime.js";
+import { recomputeAdjusted } from "../src/lib/teach/teach.js";
 
 function arg(name: string): string | null {
   const hit = process.argv.find((a) => a.startsWith(`${name}=`));
@@ -253,6 +257,18 @@ async function main() {
     examples,
   });
   console.log(`wrote ${game.title} code version ${version}`);
+  if (candidate.parseCode !== game.parseCode) {
+    // Same follow-ups as a teach or a rollback: an operator-reviewed parser
+    // settles a conflict between players' picks, and "adjusted" is relative to
+    // whatever parser is current.
+    const [updated] = await getDb()
+      .update(games)
+      .set({ parseConflictAt: null })
+      .where(eq(games.id, game.id))
+      .returning();
+    if (game.parseConflictAt) console.log("cleared the open parse conflict");
+    if (updated) await recomputeAdjusted(updated);
+  }
   console.log(
     "stored scores were not re-parsed: only new posts use this code (rows keep their code_version)",
   );

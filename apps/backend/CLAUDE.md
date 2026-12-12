@@ -314,7 +314,10 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   call the same function): a sandbox that could not run the code is never a yes, because an
   empty mismatch list from a validation that did not run proves nothing.
   **It never re-parses history** — rows keep their values and `code_version` shows which code
-  read them.
+  read them (`admin:reread-scores` does that). A new parser does clear `parse_conflict_at` and
+  re-derive `pick_adjusted`, like a teach or a rollback. Reviewed replacement parsers live in
+  `lib/gameCode/handwrittenParsers.ts` (examples + texts that must fail, run in the sandbox by
+  its test); write the block to a file and pass it as `--parse`.
 - **Hand-written formatters live in `lib/gameCode/handwritten.ts`**, one `format` block per
   game keyed by `game_key` or `normalized_url`, each with the shares it must render and the
   reviewed `expectedSummary` (`handwritten.test.ts` runs them in the real sandbox). Parsers are
@@ -347,7 +350,10 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   `--include-failed` also re-reads `failed` rows that an OLDER code version read — the way to
   recover rows after a game's code is fixed (Geozee's 10-07 row, 2026-10-08). A `failed` row
   the current version read is skipped (same code, same text, same answer), which is what makes
-  a second run a no-op; rows holding a score or a no-result are never re-read. Use `--public`
+  a second run a no-op; rows holding a score or a no-result are never re-read by that flag.
+  `--include-read-by=<v>` (one `--game`) re-reads every non-picked row an older version `<v>`
+  read, whatever it stored — the undo for a version that read scores wrongly (Plain's teach v2,
+  Dec 2026, stored the first digit of each distance). Picked rows are never touched. Use `--public`
   for any output that leaves the sandbox: the repo is public, and the default report prints
   user ids and full share text.
 - **Operators set a game's direction with `admin:game-direction`**

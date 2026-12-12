@@ -185,3 +185,40 @@ describe("suggestDirectionForFeature", () => {
     }
   });
 });
+
+describe("numbers grouped with a no-break space", () => {
+  const nnbsp = " ";
+  it("reads `3 986 m` (French Plain) as one number, not 3 and 986", () => {
+    const raw = `Plain #54 ✈️ 3${nnbsp}986 m\n🎯🎯🟧🟨🟥🟥🟥\nTop 40 % aujourd’hui`;
+    const numbers = computeScoreFeatures(raw).filter((f) => f.kind === "number");
+    expect(numbers.map((f) => f.value)).toEqual([54, 3986, 40]);
+    expect(numbers[1]?.text).toBe(`3${nnbsp}986`);
+  });
+
+  it("accepts U+00A0 and U+2009 and several groups", () => {
+    expect(labels("Score 1 234 567").length).toBeGreaterThan(0);
+    const values = (raw: string) =>
+      computeScoreFeatures(raw)
+        .filter((f) => f.kind === "number")
+        .map((f) => f.value);
+    expect(values("Score 1 234 567")).toEqual([1234567]);
+    expect(values("Score 12 500")).toEqual([12500]);
+  });
+
+  it("keeps an ASCII space and a group that is not three digits as separate numbers", () => {
+    const values = (raw: string) =>
+      computeScoreFeatures(raw)
+        .filter((f) => f.kind === "number")
+        .map((f) => f.value);
+    expect(values("Round 5 100 points")).toEqual([5, 100]);
+    expect(values(`Round 5${nnbsp}10`)).toEqual([5, 10]);
+    expect(values(`Round 5${nnbsp}1000`)).toEqual([5, 1000]);
+  });
+
+  it("reads TimeGuessr's grouped round scores whole", () => {
+    const raw = `TimeGuessr #1285 — 39,992/50,000\n\n1️⃣ 🏆6${nnbsp}720 · 📅 3y · 🌍 1746.1km`;
+    const numbers = computeScoreFeatures(raw).filter((f) => f.kind === "number");
+    expect(numbers.map((f) => f.value)).toContain(6720);
+    expect(numbers.map((f) => f.value)).not.toContain(720);
+  });
+});
