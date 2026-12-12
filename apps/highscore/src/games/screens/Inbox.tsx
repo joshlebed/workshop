@@ -21,6 +21,7 @@ import { useEffect, useRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchInbox, inboxQueryKey, markInboxOpened } from "../../api/inbox";
+import { BrandIcon } from "../../components/BrandIcon";
 import { feedbackThreadHref } from "../../feedback/threads";
 import {
   Avatar,
@@ -178,15 +179,15 @@ function InboxRow({ item, onPress }: { item: InboxItem; onPress: () => void }) {
         (pressed || hovered) && styles.rowHover,
       ]}
     >
-      <Avatar
-        name={item.user.displayName}
-        imageUrl={
-          item.kind === "team_message"
-            ? null
-            : userAvatarImageUrl(item.user.id, item.user.avatarVersion)
-        }
-        size="md"
-      />
+      {item.kind === "team_message" ? (
+        <BrandIcon size={32} />
+      ) : (
+        <Avatar
+          name={item.user.displayName}
+          imageUrl={userAvatarImageUrl(item.user.id, item.user.avatarVersion)}
+          size="md"
+        />
+      )}
       {/* The headline, then how long ago in the same line box: no extra height. */}
       <Text style={styles.headline} numberOfLines={2}>
         {inboxCopy(item).map((run, i) => (
