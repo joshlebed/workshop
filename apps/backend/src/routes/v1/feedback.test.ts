@@ -512,6 +512,86 @@ describe("admin triage", () => {
     ).toBe(409);
     expect((await read<QueuePage>()).counts.inbox).toBe(2);
   });
+  it("filters exact task groups, including closed threads, and finds private notes", async () => {
+    const a = await seed("Board", playerId, "2026-01-01");
+    const b = await seed("Time", otherId, "2026-01-02");
+    const c = await seed("Board", otherId, "2026-01-03");
+    const link = { kind: "link", ids: [a, b], taskId: "task_int_one", label: "Reset" };
+    expect((await write(link)).status).toBe(200);
+    expect(
+      (await write({ ...link, ids: [a], taskId: "task_int_one_more", label: "Other" })).status,
+    ).toBe(200);
+    expect(
+      (await write({ kind: "triage", id: a, revision: 0, state: "closed", adminNote: "timezone" }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await app.request(`${endpoint}/tasks`, { headers: headers(signSession(playerId)) })).status,
+    ).toBe(403);
+    expect(await read("/tasks?q=reset")).toEqual([
+      { taskId: link.taskId, label: "Reset", count: 2, open: 1 },
+    ]);
+    expect((await read<QueuePage>("?task=task_int_one")).items).toMatchObject([{ id: b }]);
+    expect(
+      (await read<QueuePage>("?task=task_int_one_more&filter=all&q=timezone")).items,
+    ).toMatchObject([{ id: a }]);
+    expect((await read<QueuePage>("?task=unlinked")).items).toMatchObject([{ id: c }]);
+  });
+
+  it("moves a batch atomically and leaves notes and already fixed threads alone", async () => {
+    const a = await seed("Board", playerId, "2026-01-01");
+    const b = await seed("Time", otherId, "2026-01-02");
+    expect(
+      (await write({ kind: "triage", id: a, revision: 0, state: "open", adminNote: "private" }))
+        .status,
+    ).toBe(200);
+    const move = {
+      kind: "move",
+      state: "closed",
+      reports: [
+        { id: a, revision: 1 },
+        { id: b, revision: 0 },
+      ],
+    };
+    expect((await write({ ...move, reports: [move.reports[0], move.reports[0]] })).status).toBe(
+      400,
+    );
+    expect(
+      (await write({ kind: "fixed", reports: [{ id: b, revision: 0 }], body: "" })).status,
+    ).toBe(200);
+    expect((await write(move)).status).toBe(409);
+    expect((await read<QueuePage>()).items).toMatchObject([{ id: a }]);
+    const reports = [
+      { id: a, revision: 1 },
+      { id: b, revision: 1 },
+    ];
+    expect((await write({ ...move, reports })).status).toBe(200);
+    expect(await read<DeskThread>(`/thread/${a}`)).toMatchObject({
+      item: { adminNote: "private" },
+      report: { state: "closed", fixed: false, revision: 2 },
+    });
+    expect((await read<DeskThread>(`/thread/${b}`)).report).toMatchObject({
+      state: "closed",
+      fixed: true,
+      revision: 1,
+    });
+    expect(
+      (
+        await write({
+          ...move,
+          state: "open",
+          reports: [
+            { id: a, revision: 2 },
+            { id: b, revision: 1 },
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await read<QueuePage>()).counts.inbox).toBe(2);
+    expect(
+      await rows("select id from player_messages where feedback_id in ($1,$2)", [a, b]),
+    ).toEqual([]);
+  });
   it("marks fixed without sending anything when the message is blank", async () => {
     const id = await seed("Board", playerId, "2026-01-01");
     expect(

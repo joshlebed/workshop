@@ -29,7 +29,7 @@ export function FixPage({
   return (
     <View style={s.flex}>
       <Bar back={back}>
-        <Text variant="heading">Mark fixed</Text>
+        <Text variant="heading">Close as fixed</Text>
       </Bar>
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -47,7 +47,7 @@ export function FixPage({
         {related.length > 0 && (
           <View style={s.block}>
             <View style={s.apart}>
-              <Text variant="label">Same task</Text>
+              <Text variant="label">On the same task</Text>
               <Action
                 label={all ? "Clear selection" : "Select all"}
                 onPress={() => setIds(all ? [] : related.map((r) => r.id))}
@@ -93,13 +93,13 @@ export function FixPage({
           />
           <Text tone="secondary" variant="caption">
             {sending
-              ? `Each player gets one private message. ${quantity(selected.length, "report")} will move to Done.`
-              : `${quantity(selected.length, "report")} will move to Done. No messages will be sent.`}
+              ? `Each player gets one private message. ${quantity(selected.length, "thread")} will move to Closed.`
+              : `${quantity(selected.length, "thread")} will move to Closed. No messages will be sent.`}
           </Text>
         </View>
         <Failure error={action.error} />
         <Button
-          label={sending ? `Mark fixed & notify ${quantity(count, "player")}` : "Mark fixed"}
+          label={sending ? `Close & notify ${quantity(count, "player")}` : "Close as fixed"}
           loading={action.isPending}
           onPress={() =>
             action.mutate(
@@ -113,7 +113,7 @@ export function FixPage({
                   showToast({
                     message: notified
                       ? `Fixed · ${quantity(notified, "player")} notified`
-                      : "Marked fixed",
+                      : "Closed as fixed",
                     tone: "success",
                   });
                   done();

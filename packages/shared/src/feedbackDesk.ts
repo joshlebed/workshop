@@ -37,6 +37,7 @@ export type TaskSelection = {
   pendingBuilds: { id: string; createdAt: string; ids: string[] }[];
   buildAvailable: boolean;
 };
+export type TaskGroup = { taskId: string; label: string | null; count: number; open: number };
 export type QueuePage = { items: Report[]; next: string | null; counts: { inbox: number } };
 
 const id = z.string().uuid();
@@ -53,7 +54,7 @@ export const reportIds = z
   .min(1)
   .max(MAX_REPORTS)
   .refine((ids) => new Set(ids).size === ids.length);
-const taskId = z.string().regex(/^task_[a-zA-Z0-9_-]{4,195}$/);
+export const taskId = z.string().regex(/^task_[a-zA-Z0-9_-]{4,195}$/);
 
 export function parseTaskId(value: string) {
   const raw = value.trim();
@@ -61,7 +62,14 @@ export function parseTaskId(value: string) {
   return taskId.safeParse(match?.[1] ?? raw).data;
 }
 
+const reportVersions = z
+  .array(z.object({ id, revision }))
+  .min(1)
+  .max(MAX_REPORTS)
+  .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length);
+
 export const deskActionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("move"), reports: reportVersions, state: z.enum(inboxStates) }),
   z.object({
     kind: z.literal("triage"),
     id,
@@ -80,11 +88,7 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("confirmAbsent"), buildId: id }),
   z.object({
     kind: z.literal("fixed"),
-    reports: z
-      .array(z.object({ id, revision }))
-      .min(1)
-      .max(MAX_REPORTS)
-      .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length),
+    reports: reportVersions,
     body: clean(PLAYER_MESSAGE_MAX_LENGTH),
   }),
 ]);

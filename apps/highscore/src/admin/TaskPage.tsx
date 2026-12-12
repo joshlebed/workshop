@@ -4,11 +4,17 @@ import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Button, Text, useToast } from "../theme";
+import { TaskPicker } from "./DeskDialogs";
 import { Action, Bar, Choices, Failure, Field, Loading, quantity, s, sender } from "./deskParts";
 import { FeedbackBuildCard } from "./FeedbackBuildCard";
 import { useAction, useSelection } from "./feedbackQuery";
 
-type Props = { ids: string[]; back: () => void; done: () => void };
+type Props = {
+  browse: (task: TaskSelection["tasks"][number]) => void;
+  ids: string[];
+  back: () => void;
+  done: () => void;
+};
 export function TaskPage(props: Props) {
   const query = useSelection(props.ids);
   if (!query.data)
@@ -16,11 +22,12 @@ export function TaskPage(props: Props) {
   return <Tasks {...props} data={query.data} />;
 }
 
-function Tasks({ ids, back, done, data }: Props & { data: TaskSelection }) {
+function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection }) {
   const { tasks, reports, pendingBuilds } = data;
   const { showToast } = useToast();
   const [input, setInput] = useState("");
   const [label, setLabel] = useState("");
+  const [picker, setPicker] = useState(false);
   const [adding, setAdding] = useState(false);
   const [create, setCreate] = useState(false);
   const [buildIds, setBuildIds] = useState(ids);
@@ -55,6 +62,11 @@ function Tasks({ ids, back, done, data }: Props & { data: TaskSelection }) {
       >
         {tasks.map((task) => (
           <View key={task.taskId} style={s.line}>
+            {!only && (
+              <Text variant="caption" tone="secondary">
+                Linked to {task.count} of {ids.length} selected threads
+              </Text>
+            )}
             <Text variant="label" numberOfLines={2}>
               {task.label || task.taskId}
             </Text>
@@ -65,11 +77,12 @@ function Tasks({ ids, back, done, data }: Props & { data: TaskSelection }) {
             )}
             <View style={s.apart}>
               <Action
-                label="Open in Niteshift ↗"
+                label="Niteshift ↗"
                 onPress={() =>
                   openExternalUrl(`https://niteshift.dev/t/${encodeURIComponent(task.taskId)}`)
                 }
               />
+              {!create && only && <Action label="View threads" onPress={() => browse(task)} />}
               {only && !create ? (
                 <Action
                   quiet
@@ -129,51 +142,69 @@ function Tasks({ ids, back, done, data }: Props & { data: TaskSelection }) {
                 />
               </View>
             )}
-            {!pending && !tasks.length && (
+            {!pending && (!only || !tasks.length) && (
               <Text tone="secondary" numberOfLines={3}>
                 {only ? only.body : reports.map(sender).join(", ")}
               </Text>
             )}
+            {!pending && <Action label="Browse linked tasks" onPress={() => setPicker(true)} />}
+            {picker && (
+              <TaskPicker
+                close={() => setPicker(false)}
+                choose={(task) => {
+                  setInput(task.taskId);
+                  setLabel(task.label ?? "");
+                  setPicker(false);
+                }}
+              />
+            )}
             <Field
               label="Niteshift task"
               value={input}
-              set={setInput}
+              set={(value) => {
+                if (taskId && parseTaskId(value) !== taskId) setLabel("");
+                setInput(value);
+              }}
               placeholder="Paste a task link or ID"
               limit={1000}
             />
             {!!input.trim() && !taskId && (
               <Text tone="danger">Use a niteshift.dev task link or a task ID.</Text>
             )}
-            <Field
-              label="Task name (optional)"
-              value={label}
-              set={setLabel}
-              placeholder="Short name for the inbox"
-              limit={100}
-            />
-            <Button
-              label={
-                linked && !pending
-                  ? "Already linked"
-                  : targets.length > 1
-                    ? `Link ${targets.length} reports`
-                    : "Link task"
-              }
-              disabled={!taskId || (!pending && linked)}
-              loading={action.isPending}
-              onPress={() =>
-                taskId &&
-                action.mutate(
-                  { kind: "link", ids: targets, taskId, label, buildId: pending?.id },
-                  {
-                    onSuccess: () => {
-                      showToast({ message: "Task linked", tone: "success" });
-                      done();
+            {(taskId || label) && (
+              <Field
+                label="Task name (optional)"
+                value={label}
+                set={setLabel}
+                placeholder="Short name for the inbox"
+                limit={100}
+              />
+            )}
+            {(input.trim() || pending) && (
+              <Button
+                label={
+                  linked && !pending
+                    ? "Already linked"
+                    : targets.length > 1
+                      ? `Link ${targets.length} reports`
+                      : "Link task"
+                }
+                disabled={!taskId || (!pending && linked)}
+                loading={action.isPending}
+                onPress={() =>
+                  taskId &&
+                  action.mutate(
+                    { kind: "link", ids: targets, taskId, label, buildId: pending?.id },
+                    {
+                      onSuccess: () => {
+                        showToast({ message: "Task linked", tone: "success" });
+                        done();
+                      },
                     },
-                  },
-                )
-              }
-            />
+                  )
+                }
+              />
+            )}
             {pending ? (
               <Action
                 label={check ? "Confirm no task was created" : "I checked and found no task"}

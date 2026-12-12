@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { DeskThread, InboxState } from "@workshop/shared/feedbackDesk";
+import type { DeskThread } from "@workshop/shared/feedbackDesk";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { adminFeedbackQueryKey, replyToFeedback } from "../api/feedback";
 import { ProfileName } from "../components/ProfileName";
 import { Conversation } from "../feedback/Conversation";
@@ -10,11 +10,11 @@ import { useReplyDraft } from "../feedback/FeedbackProvider";
 import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
-import { Button, Text, useToast } from "../theme";
+import { Button, PixelIcon, Text, tokens, useToast } from "../theme";
+import { MoveDialog } from "./DeskDialogs";
 import {
   Action,
   Bar,
-  Choices,
   Failure,
   Field,
   Loading,
@@ -27,15 +27,22 @@ import {
 import { FixPage } from "./FixPage";
 import { type Navigate, useAction, useThread } from "./feedbackQuery";
 
-type Props = { id: string; back: () => void; push: Navigate };
+type Props = { split: boolean; id: string; back: () => void; push: Navigate };
 export function ThreadPage(props: Props) {
   const query = useThread(props.id);
   if (!query.data)
-    return <Loading error={query.error} reload={() => void query.refetch()} back={props.back} />;
+    return (
+      <Loading
+        error={query.error}
+        reload={() => void query.refetch()}
+        back={props.split ? undefined : props.back}
+      />
+    );
   return <Thread {...props} data={query.data} refresh={() => void query.refetch()} />;
 }
 function Thread({
   id,
+  split,
   back,
   push,
   data,
@@ -46,6 +53,7 @@ function Thread({
   const { showToast } = useToast();
   const client = useQueryClient();
   const [manage, setManage] = useState(false);
+  const [moving, setMoving] = useState<DeskThread | null>(null);
   const [fix, setFix] = useState<DeskThread | null>(null);
   const [draft, setDraft] = useReplyDraft(`admin:${id}`);
   const send = useMutation({
@@ -75,6 +83,7 @@ function Thread({
       original={item}
       messages={item.messages ?? []}
       player={item.user}
+      deliveryHint="Reply moves this to Waiting. The player gets an inbox message and push if enabled."
       canReply
       draft={draft}
       onDraft={setDraft}
@@ -84,10 +93,10 @@ function Thread({
       header={
         <View>
           <Bar
-            back={back}
+            back={split ? undefined : back}
             action={
               <Action
-                label={item.adminNote ? "Details & note" : "Details"}
+                label={item.adminNote ? "View note" : "Details"}
                 quiet
                 onPress={() => setManage(true)}
               />
@@ -97,18 +106,83 @@ function Thread({
               {sender(r)}
             </ProfileName>
             <Text tone="secondary" variant="caption" numberOfLines={1}>
-              {[r.fixed ? "Fixed" : stateName[r.state], platform(r), r.appVersion]
+              {[
+                item.screen
+                  ? (feedbackScreenLabel(item.screen, item.game?.title) ?? item.screen)
+                  : item.game?.title,
+                platform(r),
+                r.appVersion,
+                quantity(1 + (item.messages?.length ?? 0), "message"),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </Text>
           </Bar>
-          <View style={[s.apart, { paddingHorizontal: 16 }]}>
-            <Action
-              label={r.taskCount ? `${quantity(r.taskCount, "linked task")}` : "Link task"}
+          <View
+            style={[
+              s.row,
+              {
+                paddingHorizontal: 16,
+                paddingVertical: 6,
+                borderBottomWidth: 1,
+                borderColor: tokens.border.subtle,
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Change status"
+              disabled={send.isPending}
+              style={({ pressed }) => [
+                s.row,
+                {
+                  minHeight: 44,
+                  paddingHorizontal: 12,
+                  backgroundColor: tokens.bg.elevated,
+                  borderRadius: tokens.radius.sm,
+                },
+                pressed && s.faded,
+              ]}
+              onPress={() => setMoving(data)}
+            >
+              <Text variant="label" tone={r.fixed ? "success" : "primary"}>
+                {r.fixed ? "Closed · Fixed" : stateName[r.state]}
+              </Text>
+              <PixelIcon name="chevron-down" size={16} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               onPress={() => push({ kind: "link", ids: [id] })}
-            />
-            {r.state !== "closed" && <Action label="Mark fixed" onPress={() => setFix(data)} />}
+              style={({ pressed }) => [
+                s.row,
+                s.flex,
+                { minHeight: 44, justifyContent: "flex-end" },
+                pressed && s.faded,
+              ]}
+            >
+              <PixelIcon name="link" color={tokens.neon.pinkTint} size={16} />
+              <Text variant="label" numberOfLines={1} tone="link" style={{ flexShrink: 1 }}>
+                {r.taskLabel || "Link task"}
+              </Text>
+              {r.taskCount > 1 && (
+                <Text variant="caption" tone="secondary">
+                  +{r.taskCount - 1}
+                </Text>
+              )}
+              <PixelIcon name="chevron-right" size={16} />
+            </Pressable>
           </View>
+          {moving && (
+            <MoveDialog
+              reports={[moving.report]}
+              close={() => setMoving(null)}
+              done={back}
+              fix={() => {
+                setMoving(null);
+                setFix(moving);
+              }}
+            />
+          )}
         </View>
       }
       sendErrorAction={
@@ -134,8 +208,7 @@ function Manage({
   refresh: () => void;
 }) {
   const { report: r, item } = data;
-  const [revision] = useState(r.revision);
-  const [state, setState] = useState(r.state);
+  const [{ revision, state }] = useState(r);
   const [note, setNote] = useState(item.adminNote ?? "");
   const action = useAction();
   const email = item.user.email;
@@ -171,8 +244,6 @@ function Manage({
             onPress={() => openExternalUrl(`mailto:${email}?subject=Your%20HighScore%20feedback`)}
           />
         )}
-        <Text variant="label">Conversation status</Text>
-        <Choices<InboxState> options={stateName} value={state} onChange={setState} />
         <Field
           label="Private note · admins only"
           value={note}
@@ -189,7 +260,7 @@ function Manage({
           }}
         />
         <Button
-          label="Save changes"
+          label="Save private note"
           loading={action.isPending}
           onPress={() =>
             action.mutate(

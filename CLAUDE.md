@@ -440,7 +440,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `/v1/admin/feedback-desk` (real-admin gate). The Inbox and daily digest use
   `feedback.inbox_state`. A reply moves the thread to Waiting. A player response reopens
   it without resetting the oldest unanswered time. Linking a Niteshift task in `feedback_tasks`
-  (manually or via an accepted build) leaves that clock alone. **Mark fixed** closes the selected
+  (manually or via an accepted build) leaves that clock alone. **Close as fixed** closes the selected
   reports and only sends a private update if the operator wrote one. The server locks the reports,
   checks `inbox_revision` and shared task membership, then stores at most one message per player
   in the same transaction. Push happens after commit. Only the operator may send updates.

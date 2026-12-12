@@ -4,7 +4,9 @@ import {
   MAX_REPORTS,
   type QueuePage,
   type Report,
+  type TaskGroup,
   type TaskSelection,
+  taskId,
 } from "@workshop/shared/feedbackDesk";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -18,6 +20,7 @@ import { type DbClient, executeRows } from "./sql.js";
 export const deskQuery = z.object({
   filter: z.enum(["open", "waiting", "closed", "all"]).default("open"),
   q: z.string().trim().max(160).default(""),
+  task: z.union([taskId, z.literal("unlinked")]).optional(),
   after: z
     .string()
     .regex(/^-?\d{1,15}:[a-f0-9-]{36}$/)
@@ -48,12 +51,21 @@ function pattern(q: string) {
 }
 
 // Stable seek pagination with an ID tiebreaker for bursts in the same millisecond.
-export async function listInbox(db: DbClient, { filter, after, q }: Query): Promise<QueuePage> {
+export async function listInbox(
+  db: DbClient,
+  { filter, after, q, task }: Query,
+): Promise<QueuePage> {
   const where =
     filter === "all" ? sql`true` : sql`f.inbox_state=${filter === "waiting" ? "player" : filter}`;
   const [stamp, id] = after?.split(":") ?? [];
+  const group =
+    task === "unlinked"
+      ? sql`and links.n=0`
+      : task
+        ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
+        : sql.empty();
   const search = q
-    ? sql`and (f.body ilike ${pattern(q)} or u.display_name ilike ${pattern(q)} or u.email ilike ${pattern(q)} or f.screen ilike ${pattern(q)} or f.app_version ilike ${pattern(q)}
+    ? sql`and (f.admin_note ilike ${pattern(q)} or f.body ilike ${pattern(q)} or u.display_name ilike ${pattern(q)} or u.email ilike ${pattern(q)} or f.screen ilike ${pattern(q)} or f.app_version ilike ${pattern(q)}
   or exists(select 1 from games g where g.id=f.game_id and g.title ilike ${pattern(q)})
   or exists(select 1 from player_messages m where m.feedback_id=f.id and m.body ilike ${pattern(q)})
   or exists(select 1 from feedback_tasks t where t.feedback_id=f.id and (t.label ilike ${pattern(q)} or t.task_id ilike ${pattern(q)})))`
@@ -68,7 +80,7 @@ export async function listInbox(db: DbClient, { filter, after, q }: Query): Prom
       sql`
       select * from (select ${reportColumns},
       floor(extract(epoch from ${time})*1000)::bigint * ${filter === "open" ? 1 : -1}::integer stamp
-      ${reportFrom} where ${where} ${search}) queue
+      ${reportFrom} where ${where} ${group} ${search}) queue
       ${id ? sql`where (stamp,id) > (${stamp}::bigint,${id}::uuid)` : sql.empty()}
       order by stamp,id limit ${PAGE_SIZE + 1}`,
     ),
@@ -83,6 +95,20 @@ export async function listInbox(db: DbClient, { filter, after, q }: Query): Prom
     next: end && rows.length > PAGE_SIZE ? `${end.stamp}:${end.id}` : null,
     counts: counts ?? { inbox: 0 },
   };
+}
+
+// Match any label for a task, but always count the entire group.
+export function listTaskGroups(db: DbClient, q: string) {
+  return executeRows<TaskGroup>(
+    db,
+    sql`
+    select task_id "taskId",
+      (array_agg(label order by t.created_at desc,t.feedback_id) filter(where label is not null))[1] label,
+      count(*)::int count, (count(*) filter(where f.inbox_state='open'))::int "open"
+    from feedback_tasks t join feedback f on f.id=t.feedback_id group by task_id
+    ${q ? sql`having task_id ilike ${pattern(q)} or bool_or(label ilike ${pattern(q)})` : sql.empty()}
+    order by max(t.created_at) desc,task_id limit 40`,
+  );
 }
 
 // Only include direct matches. A second task on another report must not
@@ -234,21 +260,40 @@ async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>
 export async function performDeskAction(db: DbClient, a: DeskAction, actor: string) {
   if (a.kind === "fixed") return markFixed(db, a, actor);
   return db.transaction(async (tx) => {
-    if (a.kind === "triage") {
-      const [row] = await tx
+    if (a.kind === "triage" || a.kind === "move") {
+      const reports = a.kind === "move" ? a.reports : [a];
+      const first = reports[0];
+      if (!first) throw conflict();
+      // Lock in the same order as fix batches. A stale selection moves nothing.
+      const ids = reports.map((r) => r.id);
+      const rows = await tx
+        .select({ id: feedback.id, revision: feedback.inboxRevision })
+        .from(feedback)
+        .where(inArray(feedback.id, ids))
+        .orderBy(feedback.id)
+        .for("update");
+      if (
+        rows.length !== reports.length ||
+        rows.some((r) => r.revision !== reports.find((x) => x.id === r.id)?.revision)
+      )
+        throw conflict();
+      await tx
         .update(feedback)
         .set({
           inboxState: a.state,
           status: sql`case when inbox_state=${a.state} then status when ${a.state}='closed' then 'wont_do' when status in ('done','wont_do') then 'new' else status end`,
-          adminNote: a.adminNote || null,
+          ...(a.kind === "triage" ? { adminNote: a.adminNote || null } : {}),
           waitingSince: sql`case when inbox_state=${a.state} then waiting_since else now() end`,
           inboxRevision: sql`inbox_revision+1`,
           updatedAt: new Date(),
         })
-        .where(and(eq(feedback.id, a.id), eq(feedback.inboxRevision, a.revision)))
-        .returning({ id: feedback.id });
-      if (!row) throw conflict();
-      return row;
+        .where(
+          and(
+            inArray(feedback.id, ids),
+            a.kind === "move" ? sql`inbox_state<>${a.state}` : undefined,
+          ),
+        );
+      return { id: first.id };
     }
     if (a.kind === "unlink") {
       await tx
