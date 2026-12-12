@@ -42,7 +42,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
-import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
+import { FeedbackLink } from "../../feedback/FeedbackLink";
 import { usePokesV2 } from "../../lib/pokesV2";
 import {
   Button,
@@ -65,11 +65,7 @@ import {
 } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
-import {
-  HOME_ACTION_DISC_CENTER,
-  HomeActionBar,
-  homeActionBarListInset,
-} from "../components/HomeActionBar";
+import { HomeActionBar, homeActionBarListInset } from "../components/HomeActionBar";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { usePendingNudges } from "../hooks/usePendingNudges";
@@ -664,9 +660,13 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             onRefresh={() => gamesQuery.refetch()}
             bottomInset={listInset}
             footer={
-              pokesV2 ? (
-                <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
-              ) : null
+              <>
+                {pokesV2 ? (
+                  <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
+                ) : null}
+                {/* Under the last card, never floating over the scores. */}
+                <FeedbackLink />
+              </>
             }
           />
         )}
@@ -681,9 +681,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           onPress={() => router.push(routes.share as Href)}
         />
       ) : null}
-
-      {/* Opposite corner from the "+", centred on its disc. */}
-      <FeedbackButton lift={HOME_ACTION_DISC_CENTER - FEEDBACK_BUTTON_HEIGHT / 2} />
 
       <GameScorePasteSheet
         item={pasteTarget}

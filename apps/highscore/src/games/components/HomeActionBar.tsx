@@ -24,9 +24,6 @@ const SHADOW_ROOM = 12; // blur/offset headroom below the disc
 const FAB_SIZE = DISC + SHADOW_ROOM;
 const FAB_GAP = tokens.space.md;
 
-/** The disc's centre, measured up from the bar's bottom edge: what a neighbour lines up with. */
-export const HOME_ACTION_DISC_CENTER = SHADOW_ROOM + DISC / 2;
-
 // A muted pink ramp, narrow on purpose: enough steps to read as a lit dome,
 // not so many that it turns into a glossy candy.
 const TONE = {

@@ -611,8 +611,8 @@ the hands and menu icons (opacity 0.35, still tappable for the toast) and never 
 `Sheet` and the draft. A screen opens it with `useOpenFeedback()`, which reads the route itself
 (`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
 only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
-`FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
-`FriendsHome` — and You → Help → Feedback (the sheet until the player has a thread, then
+`FeedbackLink` — one quiet "Send feedback" line at the end of the scroll content on Games home
+(under the last card), `GameBoard`, `FriendsHome` and the admin dashboard — and You → Help → Feedback (the sheet until the player has a thread, then
 `/feedback`, whose "Send new feedback" opens the sheet). Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
 
@@ -631,11 +631,10 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
 - **The draft lives in the provider, not the sheet**, so Cancel or a stray backdrop tap never
   loses typed text; it clears on a successful send and when the signed-in account changes. A
   failed send keeps the sheet open with the text in place.
-- **The pill hides while the keyboard is open** (it would ride up over a paste box inside a
-  `KeyboardAvoidingView`), sits opposite the home "+" and is centred on its disc
-  (`HOME_ACTION_DISC_CENTER`). A screen that shows it pads its scroll content by
-  `feedbackButtonInset(insets.bottom)` so the last row scrolls clear, and the pill registers a
-  toast inset so toasts land above it.
+- **The link is part of the content, never floating over it.** It was a pill floating
+  bottom-left until Dec 2026 and covered the scores on the home cards (feedback 47ddd427).
+  Don't bring a floating Feedback control back; the empty home has none (You → Help → Feedback
+  is there).
 - **Images:** "Add image" (up to `FEEDBACK_MAX_IMAGES`) opens the photo library through
   `src/lib/feedbackImagePicker.ts` / `.web.ts`. Each pick shows as a thumbnail at once and
   uploads on its own; Send waits for uploads, and a failed one is taken out with a short reason.
@@ -643,8 +642,7 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   permission, and asking would show the purpose string that describes profile pictures. Native
   cannot resize (no `expo-image-manipulator` in the binary), so it re-encodes at JPEG quality 0.4
   and refuses what is still over 3 MB; web resizes on a canvas.
-- **Adding it to another screen** is `<FeedbackButton />` as the last child of `Screen` plus that
-  scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
+- **Adding it to another screen** is `<FeedbackLink />` as the last child of its scroll view. It renders nothing when signed out. Don't open the sheet from inside another
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
 - **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
