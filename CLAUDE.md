@@ -491,7 +491,11 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   (`feedbackBuildWebhookUrl`, `feedbackBuildWebhookSecret`) in the Discord bot's SSM JSON, parsed
   on their own; absent = the feature is off (409 `BUILD_NOT_CONFIGURED`, "not set up"). The automation's prompt lives in
   the runbook and forbids merging and admin actions. If you add a field to the payload, it is
-  either server-made or goes inside the fence through `cleanUntrusted`.
+  either server-made or goes inside the fence through `cleanUntrusted`. **A send is at most once:**
+  the row is stored `pending` before the call and never deleted (`dispatch_status`: only a 2xx
+  naming a task is `accepted`; timeouts, 5xx and id-less 2xx are `unknown`; a 4xx or no
+  connection is `rejected`), the client sends one `requestKey` per preview, and a `pending` or
+  `unknown` build of a row refuses every new send of it until someone checks niteshift.dev.
 
 - **Pokes v2 is on for everyone (`POKES_V2_PUBLIC = true`); `docs/highscore-pokes-v2.md` is the
   spec.** The gate, `usePokesV2()` / `pokesV2Enabled()` and the old screens and rules they guarded
