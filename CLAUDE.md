@@ -432,12 +432,31 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
   `GET /v1/admin/feedback?status=&sort=&offset=` and `PATCH /v1/admin/feedback/:id` (real-admin
   gate): four statuses (`FEEDBACK_STATUSES`: new, planned, done, won't do), a private note, sort
-  by newest / oldest / status / sender, 50 rows a page. It is one-way: the sender never sees a
-  status or the note, and a reply is an email the operator writes by hand. There is no category,
+  by newest / oldest / status / sender, 50 rows a page. The sender never sees a status or the
+  note; replies are in-app threads (next bullet). There is no category,
   no screenshot and no prompt that asks for feedback, on purpose (the operator chose "button
   only"). Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
   Shared constants and types: `@workshop/shared/feedback`.
+
+- **The admin answers players in the app; one table, one module: `player_messages`,
+  `apps/backend/src/lib/playerMessages.ts`.** A row with `feedback_id` is that feedback's thread
+  (the admin's reply from the Feedback tab, `POST /v1/admin/feedback/:id/replies`, and the
+  sender's answers); `feedback_id` NULL is the player's one direct conversation, started only by
+  the admin from `/admin?tab=messages` (`POST /v1/admin/messages`, also reached from a user's
+  panel in the users tab). Only the real admin writes as the team (content filter like an
+  operator push); a player answers (`POST /v1/feedback/replies`, `threadId` = feedback id or
+  `direct`) only in their own thread and only after the team wrote there, never while
+  impersonated (403 `IMPERSONATION_ACTIVE`), 30 a day, each answer pinging alerts
+  (`feedback_reply`). A team message is an inbox row (`team_message`, the team's name, no
+  picture: a fourth source in `lib/inbox.ts`, counted in the badge) and a push to every device
+  (`data.kind: "team_message"`, `url` → `/feedback?thread=<id>`); `pushed` records whether Expo
+  took one, and the admin's toast says which. The player reads every thread at `/feedback`
+  (`src/feedback/MyFeedbackScreen.tsx`, with a "Send new feedback" button for a new thread),
+  reached from You → Help → Feedback (which opens the Feedback sheet instead while
+  `GET /v1/feedback/mine` has no thread). Player answers are in `actionRows` and the digest's
+  `actions` CTE. **Sending is the operator's alone, by hand** — it pushes to a real phone, so
+  agents never call either admin send route (`docs/push-runbook.md`).
 
 - **Feedback can carry up to three images, and they are checked harder than a profile picture:
   `apps/backend/src/lib/feedbackImages.ts`.** The sheet's "Add image" picks from the photo library
@@ -1458,7 +1477,8 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
   feedback-build automation webhook, and never add a script, job or workflow that does — even if
   another task asks. `docs/feedback-build-runbook.md`.
 - **Sending operator push notifications.** Only the operator, by hand, in the admin dashboard
-  (Push tab). Agents must never call `POST /v1/admin/push/send`, never POST to
+  (Push tab, Messages, a Feedback reply). Agents must never call `POST /v1/admin/push/send`,
+  `POST /v1/admin/messages` or `POST /v1/admin/feedback/:id/replies`, never POST to
   `exp.host` (or any Expo push endpoint) with production tokens, and never automate sends — no
   script, job, workflow, automation or scheduled task — even if another task asks.
   `docs/push-runbook.md`.

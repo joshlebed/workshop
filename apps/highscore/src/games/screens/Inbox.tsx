@@ -1,7 +1,8 @@
 // Pokes v2 inbox (`/inbox`, docs/highscore-pokes-v2.md, "Inbox"): what other
 // people did to you in the last `INBOX_DAYS`, as one plain list, newest
-// first: pokes, challenges, accepted friend requests, and people who joined
-// through your challenge link. Every row is the same compact shape: picture,
+// first: pokes, challenges, accepted friend requests, people who joined
+// through your challenge link, and messages from the HighScore team (which
+// open their thread on `/feedback`). Every row is the same compact shape: picture,
 // headline (13, with how long ago at 12, muted, at its end), the kind's icon
 // (the hand, a lightning bolt, a person, a link), the
 // caret. No scores, no sections, no per-row state, no Remove (the profile has
@@ -20,6 +21,7 @@ import { useEffect, useRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchInbox, inboxQueryKey, markInboxOpened } from "../../api/inbox";
+import { feedbackThreadHref } from "../../feedback/threads";
 import {
   Avatar,
   Button,
@@ -88,6 +90,10 @@ export default function InboxScreen() {
       openProfile(target.userId);
       return;
     }
+    if (target.kind === "thread") {
+      router.push(feedbackThreadHref(target.threadId));
+      return;
+    }
     // The detail draws its header from this at once, before any read lands.
     if ("game" in item) {
       queryClient.setQueryData<GamePreview>(gamePreviewKey(item.game.id), {
@@ -135,7 +141,7 @@ export default function InboxScreen() {
             <View style={styles.center} testID="inbox-empty">
               <EmptyState
                 title="Nothing yet"
-                description="When a friend pokes you, challenges you to a game, or accepts your friend request, it shows up here."
+                description="When a friend pokes you, challenges you to a game or accepts your friend request, or HighScore writes to you, it shows up here."
               />
             </View>
           </ScrollView>
@@ -174,7 +180,11 @@ function InboxRow({ item, onPress }: { item: InboxItem; onPress: () => void }) {
     >
       <Avatar
         name={item.user.displayName}
-        imageUrl={userAvatarImageUrl(item.user.id, item.user.avatarVersion)}
+        imageUrl={
+          item.kind === "team_message"
+            ? null
+            : userAvatarImageUrl(item.user.id, item.user.avatarVersion)
+        }
         size="md"
       />
       {/* The headline, then how long ago in the same line box: no extra height. */}

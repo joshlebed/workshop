@@ -7,10 +7,12 @@
 // - `friendships` the viewer asked for (`requested_by`, `source = 'request'`):
 //   "{name} accepted your friend request";
 // - `challenge_link_joins` that made a friendship, on links the viewer minted:
-//   "{name} joined through your {game} challenge".
+//   "{name} joined through your {game} challenge";
+// - `player_messages` the team wrote to the viewer (lib/playerMessages.ts): a
+//   reply to their feedback or a direct message, under the team's name.
 //
 // Rows from someone the viewer is no longer friends with, or who is blocked
-// either way, are dropped. Unread = newer than the `inbox.opened` user flag,
+// either way, are dropped (team messages have no friendship to check). Unread = newer than the `inbox.opened` user flag,
 // which the first v2 home read stamps if it is missing (so nothing from before
 // the switch counts).
 // `loadInbox` returns rows; `countInboxUnread` runs the same filters as counts
@@ -19,7 +21,9 @@
 import {
   CHALLENGE_LINK_INSTANT_DAYS,
   INBOX_DAYS,
+  INBOX_MESSAGE_PREVIEW_CHARS,
   POKES_V2_LAUNCHED_AT,
+  TEAM_DISPLAY_NAME,
   USER_FLAG_KEYS,
 } from "@workshop/shared/constants";
 import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
@@ -82,7 +86,7 @@ function stillFriends(a: SQL, b: SQL): SQL {
     )`;
 }
 
-/** The three sources' FROM + WHERE, shared by the rows and the counts. */
+/** The four sources' FROM + WHERE, shared by the rows and the counts. */
 function sources(viewerId: string, since: Date) {
   const viewer = sql`${viewerId}::uuid`;
   const sinceIso = since.toISOString();
@@ -112,11 +116,15 @@ function sources(viewerId: string, since: Date) {
         AND j.friendship_created
         AND j.created_at > ${sinceIso}::timestamptz
         AND ${stillFriends(viewer, sql`j.user_id`)}`,
+    // On `player_messages_user_created_idx`.
+    messages: sql`FROM player_messages m
+      WHERE m.user_id = ${viewer} AND m.from_admin
+        AND m.created_at > ${sinceIso}::timestamptz`,
   };
 }
 
 /**
- * Unread inbox items: the same three sources and filters as `loadInbox`,
+ * Unread inbox items: the same four sources and filters as `loadInbox`,
  * counted in SQL, newer than the last open. A viewer who has never opened the
  * inbox counts from `POKES_V2_LAUNCHED_AT`: pokes from before launch (pushed,
  * never badged) do not badge everyone at the switch, and the first ones after
@@ -138,7 +146,8 @@ export async function countInboxUnread(
     sql`SELECT
       (SELECT count(*) ${s.nudges})
       + (SELECT count(*) ${s.accepted})
-      + (SELECT count(*) ${s.joins}) AS n`,
+      + (SELECT count(*) ${s.joins})
+      + (SELECT count(*) ${s.messages}) AS n`,
   );
   return Number(row?.n ?? 0);
 }
@@ -166,6 +175,14 @@ type AcceptedRow = PersonCols & { at: Date | string };
 
 type JoinRow = PersonCols & GameCols & { link_id: string; period_key: string; at: Date | string };
 
+type MessageRow = {
+  id: string;
+  author_id: string | null;
+  feedback_id: string | null;
+  body: string;
+  at: Date | string;
+};
+
 const personSql = (idCol: SQL) => sql`u.id AS user_id, u.display_name,
   left(md5(u.avatar_key), 8) AS avatar_version
   FROM users u WHERE u.id = ${idCol}`;
@@ -180,10 +197,18 @@ function toGame(row: GameCols): InboxGame {
   return { id: row.game_id, title: row.game_title, iconUrl: row.game_icon_url };
 }
 
+/** A team message as an inbox row carries it: one line, cut to the preview length. */
+function previewText(body: string): string {
+  const oneLine = body.replace(/\s+/g, " ").trim();
+  return oneLine.length > INBOX_MESSAGE_PREVIEW_CHARS
+    ? `${oneLine.slice(0, INBOX_MESSAGE_PREVIEW_CHARS - 1)}…`
+    : oneLine;
+}
+
 export async function loadInbox(viewerId: string, now: Date = new Date()): Promise<InboxResponse> {
   const db = getDb();
   const s = sources(viewerId, windowStart(now));
-  const [opened, nudgeRows, acceptedRows, joinRows] = await Promise.all([
+  const [opened, nudgeRows, acceptedRows, joinRows, messageRows] = await Promise.all([
     inboxOpenedAt(viewerId),
     executeRows<NudgeRow>(
       db,
@@ -209,6 +234,13 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         ) j
         JOIN games g ON g.id = j.game_id
         CROSS JOIN LATERAL (SELECT ${personSql(sql`j.user_id`)}) p`,
+    ),
+    executeRows<MessageRow>(
+      db,
+      sql`SELECT m.id, m.author_id, m.feedback_id,
+          left(m.body, ${INBOX_MESSAGE_PREVIEW_CHARS + 1}) AS body, m.created_at AS at
+        ${s.messages}
+        ORDER BY m.created_at DESC LIMIT ${INBOX_SOURCE_LIMIT}`,
     ),
   ]);
 
@@ -239,6 +271,17 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         kind: "link_joined",
         game: toGame(r),
         periodKey: r.period_key,
+      }),
+    ),
+    ...messageRows.map(
+      (r): InboxItem => ({
+        id: `message:${r.id}`,
+        at: toIsoString(r.at),
+        // The team, not the admin's own account: no picture, the team's name.
+        user: { id: r.author_id ?? viewerId, displayName: TEAM_DISPLAY_NAME, avatarVersion: null },
+        kind: "team_message",
+        feedbackId: r.feedback_id,
+        text: previewText(r.body),
       }),
     ),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id)));

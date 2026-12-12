@@ -512,6 +512,13 @@
       "when": 1796912417145,
       "tag": "0072_friend_invite_instant_joins",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796932536518,
+      "tag": "0073_player_messages",
+      "breakpoints": true
     }
   ]
 }

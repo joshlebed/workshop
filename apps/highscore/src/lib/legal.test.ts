@@ -83,7 +83,7 @@ describe("privacy page copy", () => {
       "the screen you sent it from (and the game and day on a game board), and your app version and platform",
     );
     expect(privacyText).toContain(
-      "blocks, feedback and share links (challenge links included) are removed",
+      "blocks, feedback (and the messages about it) and share links (challenge links included) are removed",
     );
     // Images: lib/feedbackImages.ts strips metadata before storing, and the
     // account-deletion route deletes the files.

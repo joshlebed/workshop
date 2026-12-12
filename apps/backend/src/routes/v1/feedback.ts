@@ -1,11 +1,16 @@
 // `POST /v1/feedback` — HighScore's Feedback sheet. Stores one `feedback` row
 // and pings #workshop-admin; the admin dashboard's Feedback tab triages it
 // (`/v1/admin/feedback*` in routes/v1/admin.ts). Rules live in lib/feedback.ts.
+// `GET /mine` and `POST /replies` are the player's side of the threads with the
+// team (lib/playerMessages.ts).
 
 import {
   type CreateFeedbackResponse,
   FEEDBACK_DAILY_LIMIT,
   FEEDBACK_IMAGE_DAILY_LIMIT,
+  type MyFeedbackResponse,
+  PLAYER_REPLY_DAILY_LIMIT,
+  type PlayerReplyResponse,
   type UploadFeedbackImageResponse,
 } from "@workshop/shared/feedback";
 import { Hono } from "hono";
@@ -17,8 +22,10 @@ import {
   type StoreFeedbackImageResult,
   storeFeedbackImage,
 } from "../../lib/feedbackImages.js";
-import { imageUrlForClient } from "../../lib/images.js";
-import { notifyFeedback } from "../../lib/opsNotifications.js";
+import { imageUrlForClient, imageUrlMaker } from "../../lib/images.js";
+import { logger } from "../../lib/logger.js";
+import { notifyFeedback, notifyPlayerReply } from "../../lib/opsNotifications.js";
+import { loadMyThreads, playerReplySchema, replyAsPlayer } from "../../lib/playerMessages.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { requireAuth } from "../../middleware/auth.js";
@@ -86,6 +93,56 @@ feedbackRoutes.post(
       key: stored.key,
       url: imageUrlForClient(c, stored.key) ?? "",
     };
+    return ok(c, response, 201);
+  },
+);
+
+/**
+ * The viewer's threads with the team: every feedback they sent, with the
+ * messages about it, and the direct conversation once the team has written.
+ * While an admin impersonates, it is the account being viewed.
+ */
+feedbackRoutes.get("/mine", async (c) => {
+  const threads = await loadMyThreads(getDb(), c.get("userId"), imageUrlMaker(c));
+  c.header("Cache-Control", "no-store");
+  const response: MyFeedbackResponse = { threads };
+  return ok(c, response);
+});
+
+/**
+ * The viewer answers the team in one of their threads (`lib/playerMessages.ts`
+ * has the rules). Never while impersonating: the admin would be writing as the
+ * player.
+ */
+feedbackRoutes.post(
+  "/replies",
+  rateLimit({
+    family: "v1.feedback.reply",
+    limit: PLAYER_REPLY_DAILY_LIMIT,
+    windowSec: 86_400,
+    key: (c) => c.get("userId") ?? null,
+  }),
+  async (c) => {
+    if (c.get("impersonatorUserId")) {
+      return err(c, "FORBIDDEN", "stop impersonating before replying as this player", {
+        code: "IMPERSONATION_ACTIVE",
+      });
+    }
+    const userId = c.get("userId");
+    const parsed = await parseJsonBody(c, playerReplySchema);
+    if (!parsed.ok) return parsed.response;
+    const result = await replyAsPlayer(getDb(), userId, parsed.data, imageUrlMaker(c));
+    if (!result.ok) {
+      if (result.reason === "not_open") {
+        return err(c, "CONFLICT", "you can answer once HighScore has replied", {
+          code: "REPLY_NOT_OPEN",
+        });
+      }
+      return err(c, "NOT_FOUND", "conversation not found");
+    }
+    logger.info("player reply sent", { feedbackId: result.feedbackId, userId });
+    await notifyPlayerReply(userId, { body: parsed.data.body, feedbackId: result.feedbackId });
+    const response: PlayerReplyResponse = { thread: result.thread };
     return ok(c, response, 201);
   },
 );

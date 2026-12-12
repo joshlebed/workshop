@@ -32,6 +32,8 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
   user_blocked: "alerts",
   feedback: "alerts",
   feedback_build: "alerts",
+  // A player answered the team in the app (lib/playerMessages.ts).
+  feedback_reply: "alerts",
   impersonation: "alerts",
   sessions_revoked: "alerts",
   direction_changed: "alerts",

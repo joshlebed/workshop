@@ -1,10 +1,12 @@
 // The admin dashboard's Feedback tab (`/admin?tab=feedback`): everything
 // people send from the in-app Feedback sheet, for triage. Filter by status,
 // sort, set a status (the row then leaves a filtered list, with Undo), keep a
-// private note, reply by email by hand, and tick rows to send to a build
-// (`FeedbackBuildCard`). Backed by `GET` / `PATCH
-// /v1/admin/feedback` (real-admin gate). The text is what app users wrote:
-// it is only ever rendered as text.
+// private note, answer in the app (the thread under the row: the reply lands
+// in the sender's inbox and is pushed to their devices, and they can answer
+// back), and tick rows to send to a build (`FeedbackBuildCard`). Backed by
+// `GET` / `PATCH /v1/admin/feedback` and `POST /v1/admin/feedback/:id/replies`
+// (real-admin gate). The text is what app users wrote: it is only ever
+// rendered as text.
 
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -13,6 +15,7 @@ import type {
   AdminFeedbackListResponse,
   FeedbackSort,
   FeedbackStatus,
+  PlayerMessage,
 } from "@workshop/shared/feedback";
 import {
   FEEDBACK_BUILD_MAX_ITEMS,
@@ -20,11 +23,12 @@ import {
   FEEDBACK_SORTS,
   FEEDBACK_STATUS_LABELS,
   FEEDBACK_STATUSES,
+  PLAYER_MESSAGE_MAX_LENGTH,
 } from "@workshop/shared/feedback";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { adminFeedbackQueryKey, updateAdminFeedback } from "../api/feedback";
+import { adminFeedbackQueryKey, replyToFeedback, updateAdminFeedback } from "../api/feedback";
 import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
@@ -60,6 +64,19 @@ function replyUrl(email: string): string {
   return `mailto:${email}?subject=${encodeURIComponent("Your HighScore feedback")}`;
 }
 
+/** The sender answered last: the row waits on the admin. */
+export function awaitsTeamReply(messages: readonly PlayerMessage[] | undefined): boolean {
+  const last = messages?.at(-1);
+  return last !== undefined && !last.fromAdmin;
+}
+
+/** What the toast says after a reply: it is in their inbox either way. */
+export function deliveryLabel(delivery: { devices: number; pushed: boolean }): string {
+  if (delivery.pushed) return "Reply sent and pushed";
+  if (delivery.devices === 0) return "Reply sent to their inbox (no device for push)";
+  return "Reply sent to their inbox (the push didn't go through)";
+}
+
 export function FeedbackPanel() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
@@ -82,6 +99,30 @@ export function FeedbackPanel() {
   };
   const query = useAdminFeedbackList(status, sort);
 
+  const replaceRow = (saved: AdminFeedbackItem) =>
+    queryClient.setQueriesData<Pages>({ queryKey: adminFeedbackQueryKey }, (pages) =>
+      pages
+        ? {
+            ...pages,
+            pages: pages.pages.map((page) => ({
+              ...page,
+              items: page.items.map((item) => (item.id === saved.id ? saved : item)),
+            })),
+          }
+        : pages,
+    );
+
+  const reply = useMutation({
+    mutationFn: (input: { item: AdminFeedbackItem; body: string }) =>
+      replyToFeedback(token, input.item.id, input.body),
+    onSuccess: ({ item, delivery }) => {
+      replaceRow(item);
+      showToast({ message: deliveryLabel(delivery), tone: "success" });
+    },
+    onError: (e) =>
+      showToast({ message: errorMessage(e, "Couldn't send that reply."), tone: "danger" }),
+  });
+
   const update = useMutation({
     mutationFn: (input: {
       item: AdminFeedbackItem;
@@ -96,17 +137,7 @@ export function FeedbackPanel() {
     onSuccess: (saved, input) => {
       // Show the saved row where it is; the refetch below moves it out of a
       // status filter it no longer matches.
-      queryClient.setQueriesData<Pages>({ queryKey: adminFeedbackQueryKey }, (pages) =>
-        pages
-          ? {
-              ...pages,
-              pages: pages.pages.map((page) => ({
-                ...page,
-                items: page.items.map((item) => (item.id === saved.id ? saved : item)),
-              })),
-            }
-          : pages,
-      );
+      replaceRow(saved);
       void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
       if (input.status === undefined) {
         showToast({ message: "Note saved", tone: "success" });
@@ -223,6 +254,8 @@ export function FeedbackPanel() {
                 })
               }
               onNote={(note) => update.mutate({ item, adminNote: note })}
+              replying={reply.isPending && reply.variables.item.id === item.id}
+              onReply={(body) => reply.mutateAsync({ item, body }).then(() => undefined)}
             />
           ))}
         </View>
@@ -248,6 +281,8 @@ function FeedbackRow({
   onSelect,
   onStatus,
   onNote,
+  replying,
+  onReply,
 }: {
   item: AdminFeedbackItem;
   saving: boolean;
@@ -256,6 +291,9 @@ function FeedbackRow({
   /** `note` is the row's unsaved note, when there is one, to save with the status. */
   onStatus: (status: FeedbackStatus, note?: string | null) => void;
   onNote: (note: string | null) => void;
+  replying: boolean;
+  /** Resolves once the reply is stored; rejects (and has toasted) when it was not. */
+  onReply: (body: string) => Promise<void>;
 }) {
   const saved = item.adminNote ?? "";
   const [note, setNote] = useState(saved);
@@ -270,6 +308,9 @@ function FeedbackRow({
   const dirty = note.trim() !== saved;
   const where = feedbackWhere(item);
   const email = item.user.email;
+  const messages = item.messages ?? [];
+  const [replyText, setReplyText] = useState("");
+  const replyReady = replyText.trim().length > 0 && !replying;
 
   return (
     <View style={styles.row} testID={`admin-feedback-row-${item.id}`}>
@@ -296,6 +337,11 @@ function FeedbackRow({
         ) : (
           <View style={styles.flex} />
         )}
+        {awaitsTeamReply(messages) ? (
+          <Text variant="caption" tone="spotlight" testID="admin-feedback-awaiting">
+            They replied
+          </Text>
+        ) : null}
         <Text variant="caption" tone="muted">
           {formatRelative(item.createdAt)}
         </Text>
@@ -340,6 +386,49 @@ function FeedbackRow({
           ) : null}
         </View>
       ))}
+      {messages.length > 0 ? (
+        <View style={styles.thread} testID="admin-feedback-thread">
+          {messages.map((message) => (
+            <View
+              key={message.id}
+              style={[styles.message, message.fromAdmin ? styles.messageTeam : null]}
+            >
+              <Text variant="caption" tone={message.fromAdmin ? "spotlight" : "muted"}>
+                {message.fromAdmin ? "HighScore" : senderName(item)} ·{" "}
+                {formatRelative(message.createdAt)}
+              </Text>
+              <Text selectable>{message.body}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.replyRow}>
+        <TextInput
+          value={replyText}
+          onChangeText={setReplyText}
+          placeholder="Reply in the app (inbox + push)"
+          placeholderTextColor={tokens.text.secondary}
+          accessibilityLabel="Reply in the app"
+          multiline
+          maxLength={PLAYER_MESSAGE_MAX_LENGTH}
+          editable={!replying}
+          style={[styles.note, styles.flex]}
+          testID="admin-feedback-reply-input"
+        />
+        <Button
+          label="Reply"
+          onPress={() =>
+            void onReply(replyText.trim())
+              .then(() => setReplyText(""))
+              .catch(() => {
+                // Toasted by the mutation; the text stays to try again.
+              })
+          }
+          disabled={!replyReady}
+          loading={replying}
+          testID="admin-feedback-reply-send"
+        />
+      </View>
       <View style={styles.controls}>
         {FEEDBACK_STATUSES.map((s) => (
           <Chip
@@ -462,4 +551,13 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   noteActions: { flexDirection: "row", justifyContent: "flex-end", gap: tokens.space.sm },
+  thread: {
+    gap: tokens.space.sm,
+    paddingLeft: tokens.space.md,
+    borderLeftWidth: 2,
+    borderLeftColor: tokens.border.default,
+  },
+  message: { gap: 2 },
+  messageTeam: { paddingLeft: tokens.space.md },
+  replyRow: { flexDirection: "row", alignItems: "flex-end", gap: tokens.space.sm },
 });

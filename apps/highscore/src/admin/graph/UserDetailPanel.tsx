@@ -211,6 +211,12 @@ export function UserDetailPanel({
             onPress={() => router.push(`/friends/${node.id}`)}
             testID="admin-graph-open-profile"
           />
+          <Button
+            label="Message"
+            variant="secondary"
+            onPress={() => router.setParams({ tab: "messages", user: node.id, view: undefined })}
+            testID="admin-graph-message"
+          />
           {onImpersonate && !node.isAdmin ? (
             <Button
               label="Impersonate"

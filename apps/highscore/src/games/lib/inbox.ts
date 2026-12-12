@@ -1,9 +1,10 @@
 // Pure rules for the pokes v2 inbox screen and the home header badges
-// (docs/highscore-pokes-v2.md, "Inbox"). The server decides what is in the
+// (docs/highscore-pokes-v2.md, "Inbox"), and the team's messages in it. The server decides what is in the
 // inbox and what is unread; this only words it. One list, newest first, no
 // sections and no per-row read state.
 
 import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
+import { DIRECT_THREAD_ID } from "@workshop/shared/feedback";
 import type { InboxItem, InboxNudgeItem, PokesPerson } from "@workshop/shared/games";
 
 /** One run of a row's sentence; `strong` runs (the name, the game) are set brighter. */
@@ -44,6 +45,11 @@ export function knownInboxItems(items: readonly unknown[] | null | undefined): I
       case "challenge":
       case "link_joined":
         return isGame(item.game) && typeof item.periodKey === "string";
+      case "team_message":
+        return (
+          typeof item.text === "string" &&
+          (item.feedbackId === null || typeof item.feedbackId === "string")
+        );
       default:
         return false;
     }
@@ -67,6 +73,12 @@ export function inboxCopy(item: InboxItem): InboxCopyRun[] {
         { text: item.game.title, strong: true },
         { text: " challenge" },
       ];
+    case "team_message":
+      return [
+        name,
+        { text: item.feedbackId ? " replied to your feedback: " : ": " },
+        { text: item.text },
+      ];
   }
 }
 
@@ -81,7 +93,9 @@ export function inboxCopyText(item: InboxItem): string {
  * The small icon at a row's right, before the caret: what kind of thing it is
  * (pixelarticons names). The headline says the rest; there is no label.
  */
-export function inboxKindIcon(kind: InboxItem["kind"]): "poke" | "zap" | "user" | "link" {
+export function inboxKindIcon(
+  kind: InboxItem["kind"],
+): "poke" | "zap" | "user" | "link" | "message" {
   switch (kind) {
     case "poke":
       return "poke";
@@ -91,6 +105,8 @@ export function inboxKindIcon(kind: InboxItem["kind"]): "poke" | "zap" | "user" 
       return "user";
     case "link_joined":
       return "link";
+    case "team_message":
+      return "message";
   }
 }
 
@@ -106,13 +122,18 @@ function isNudgeItem(item: InboxItem): item is InboxNudgeItem {
 /**
  * Where a tap on the row goes: a poke opens that game's day; a challenge opens
  * its day while that is the viewer's `today` (`isChallengeDayCurrent`, the
- * landing's and the game detail's rule), else today; the rest, the person.
+ * landing's and the game detail's rule), else today; a team message, its
+ * thread on the feedback page; the rest, the person.
  */
 export type InboxRowTarget =
   | { kind: "game"; gameId: string; periodKey: string }
+  | { kind: "thread"; threadId: string }
   | { kind: "profile"; userId: string };
 
 export function inboxRowTarget(item: InboxItem, today: string): InboxRowTarget {
+  if (item.kind === "team_message") {
+    return { kind: "thread", threadId: item.feedbackId ?? DIRECT_THREAD_ID };
+  }
   if (isNudgeItem(item)) {
     const periodKey =
       item.kind === "challenge" && !isChallengeDayCurrent(item.periodKey, today)

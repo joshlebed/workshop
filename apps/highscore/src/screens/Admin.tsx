@@ -25,6 +25,7 @@ import { FeedbackPanel } from "../admin/FeedbackPanel";
 import { useAdminFeedbackList } from "../admin/feedbackQuery";
 import { displayName } from "../admin/graph/model";
 import { ImpersonationPanel } from "../admin/ImpersonationPanel";
+import { MessagesPanel } from "../admin/MessagesPanel";
 import { PlayTimePanel } from "../admin/PlayTimePanel";
 import { PushPanel } from "../admin/PushPanel";
 import { AdminContentWidth } from "../admin/parts";
@@ -53,7 +54,7 @@ export default function Admin() {
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; user?: string }>();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The last row scrolls clear of the floating Feedback button.
@@ -131,6 +132,13 @@ export default function Admin() {
             key={impersonateQuery}
             onSessionChanged={onSessionChanged}
             initialQuery={impersonateQuery}
+          />
+        );
+      case "messages":
+        return (
+          <MessagesPanel
+            userId={typeof params.user === "string" && params.user ? params.user : null}
+            onSelect={(id) => router.setParams({ user: id ?? undefined })}
           />
         );
       case "push":

@@ -251,7 +251,7 @@ Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, 
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
-13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link; caret); no
+13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link, `message` for a team message, which opens its thread on `/feedback`; caret); no
 sections, scores, labels or Remove. After the first read made for this visit
 (`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
 `inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
@@ -612,7 +612,8 @@ the hands and menu icons (opacity 0.35, still tappable for the toast) and never 
 (`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
 only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
 `FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
-`FriendsHome` — and the "Send feedback" row on the You page. Rules and copy are in the pure,
+`FriendsHome` — and You → Help → Feedback (the sheet until the player has a thread, then
+`/feedback`, whose "Send new feedback" opens the sheet). Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
 
 - **The keyboard is up when the sheet opens** (`autoFocus`; the input is rendered only while the
@@ -655,6 +656,14 @@ instruction become a Niteshift task. **Operator only, by hand; agents never star
 is locked until the server's preview on screen matches the current selection and instruction
 (`buildRequestKey`) and `BUILD` is typed; keep that lock if you change the card. Security model:
 `docs/feedback-build-runbook.md`.
+
+**Threads with the team** (root CLAUDE.md → "The admin answers players in the app"): the player
+reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested
+`threads.ts`), reached from You → Help → Feedback, an inbox row or the push. That row opens
+the Feedback sheet while the player has no thread and the page otherwise (`feedbackRowAction`);
+the page's "Send new feedback" opens the sheet for a new thread. The sheet invalidates
+`myFeedbackQueryKey` after a send so the row switches to the page. The admin answers under each row of the Feedback tab and writes to anyone from
+`src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).
 
 The admin side is `src/admin/FeedbackPanel.tsx` (`/admin?tab=feedback`). Feedback text is
 written by app users: render it as text only. The dashboard has no tab row: its sections are

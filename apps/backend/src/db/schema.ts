@@ -1477,6 +1477,41 @@ export const feedbackBuildItems = pgTable(
   }),
 );
 
+/**
+ * Messages between a player and the HighScore team (`lib/playerMessages.ts`).
+ * A row with `feedback_id` is part of that feedback's thread (the admin's
+ * reply, or the sender's answer back); `feedback_id` NULL is the player's one
+ * direct conversation with the team, which only the admin can start.
+ * `from_admin` says which side wrote it: the admin's rows show in the
+ * player's inbox and are pushed (`pushed` = Expo took at least one message).
+ * `user_id` is always the player, whoever wrote the row; `author_id` is who
+ * wrote it (the real admin for a team row). Rows go with the player's account
+ * or the feedback.
+ */
+export const playerMessages = pgTable(
+  "player_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    feedbackId: uuid("feedback_id").references(() => feedback.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    fromAdmin: boolean("from_admin").notNull(),
+    body: text("body").notNull(),
+    pushed: boolean("pushed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    userCreatedIdx: index("player_messages_user_created_idx").on(t.userId, t.createdAt),
+    feedbackCreatedIdx: index("player_messages_feedback_created_idx").on(t.feedbackId, t.createdAt),
+    bodyCheck: check(
+      "player_messages_body_check",
+      sql`btrim(${t.body}) <> '' AND char_length(${t.body}) <= 2000`,
+    ),
+  }),
+);
+
 export const rateLimits = pgTable(
   "rate_limits",
   {

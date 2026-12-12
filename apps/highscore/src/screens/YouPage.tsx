@@ -30,7 +30,9 @@ import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, type TextStyle, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { fetchMyFeedback, myFeedbackQueryKey } from "../api/feedback";
 import { useOpenFeedback } from "../feedback/FeedbackProvider";
+import { feedbackRowAction, feedbackThreadHref, youFeedbackSummary } from "../feedback/threads";
 import { FriendAction, FriendRow } from "../games/components/FriendRow";
 import { useOpenProfile } from "../games/hooks/useOpenProfile";
 import { friendCountLabel } from "../games/lib/inbox";
@@ -164,7 +166,7 @@ export default function YouPage() {
         </Group>
 
         <Group title="Help">
-          <LinkRow label="Send feedback" onPress={() => openFeedback()} testID="send-feedback" />
+          <FeedbackRow token={token} onCompose={() => openFeedback()} />
           <LinkRow
             label="Support"
             onPress={() => router.push(SUPPORT_ROUTE)}
@@ -198,6 +200,31 @@ export default function YouPage() {
         <DeleteAccountSection />
       </KeyboardAwareScrollView>
     </Screen>
+  );
+}
+
+/**
+ * Help → Feedback: with nothing sent yet (and nothing from HighScore) it opens
+ * the Feedback sheet; otherwise it opens `/feedback`, the threads with the
+ * team, which has its own button to send more. The line under it says how much
+ * was sent and whether HighScore answered.
+ */
+function FeedbackRow({ token, onCompose }: { token: string | null; onCompose: () => void }) {
+  const router = useRouter();
+  const query = useQuery({
+    queryKey: myFeedbackQueryKey,
+    queryFn: () => fetchMyFeedback(token),
+    enabled: !!token,
+  });
+  const threads = query.data?.threads;
+  const action = feedbackRowAction(threads);
+  return (
+    <LinkRow
+      label="Feedback"
+      {...(threads && threads.length > 0 ? { detail: youFeedbackSummary(threads) } : {})}
+      onPress={() => (action === "compose" ? onCompose() : router.push(feedbackThreadHref()))}
+      testID="send-feedback"
+    />
   );
 }
 

@@ -43,6 +43,7 @@ import {
   gameScores,
   items,
   lists,
+  playerMessages,
   requestRollups,
   userActivityDays,
   userGames,
@@ -191,7 +192,7 @@ interface ActionRow {
  * version-adoption chart.
  *
  * HighScore: posted a score, added a game, reacted to a score, poked a
- * friend, sent feedback, minted a challenge link, or made a friend. Workshop: added an item, created a list, any activity-feed event
+ * friend, sent feedback or answered the team, minted a challenge link, or made a friend. Workshop: added an item, created a list, any activity-feed event
  * (edits, checks, joins, …), or made a friend. Friendships are app-agnostic
  * (both apps have the surface and the row carries no client), so a new
  * friendship counts both users as active in both apps that day.
@@ -250,6 +251,14 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
         .from(feedback)
         .where(eq(feedback.client, "highscore"))
         .groupBy(feedback.userId, utcDayOf(feedback.createdAt)),
+    );
+    // A player answering the team (HighScore only: nothing else writes them).
+    push(
+      await db
+        .select({ userId: playerMessages.userId, day: utcDayOf(playerMessages.createdAt) })
+        .from(playerMessages)
+        .where(eq(playerMessages.fromAdmin, false))
+        .groupBy(playerMessages.userId, utcDayOf(playerMessages.createdAt)),
     );
     push(
       await db
@@ -645,7 +654,7 @@ export async function buildAdminAnalytics(
 
   const actionsNoun =
     client === "highscore"
-      ? "posted a score, added a game, reacted, poked, sent feedback, shared a challenge link, or made a friend"
+      ? "posted a score, added a game, reacted, poked, sent or answered feedback, shared a challenge link, or made a friend"
       : "added an item, created a list, edited a list, or made a friend";
   const stats: AdminAnalyticsStat[] = [
     { key: "active_today", label: "Active today", value: active.activeToday },
