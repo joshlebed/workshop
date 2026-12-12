@@ -225,16 +225,3 @@ export function gameDetailHeaderButtons(input: {
     remove: true,
   };
 }
-
-/**
- * Add game opens on the catalog, not "Friends only", for a v2 viewer with no
- * friends: their friends view would be empty. Their own choice wins once made.
- */
-export function addGameFriendsOnly(input: {
-  choice: boolean | null;
-  pokesV2: boolean;
-  friendCount: number | null;
-}): boolean {
-  if (input.choice !== null) return input.choice;
-  return !(input.pokesV2 && input.friendCount === 0);
-}
