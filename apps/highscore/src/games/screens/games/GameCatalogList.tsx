@@ -5,11 +5,10 @@
 // only what you can do: Add, or a check once the game is yours. Tapping a row
 // opens the game.
 //
-// Adding by link is two more rows in the same shape, never a second input:
-//   - `LinkRow`: the search box holds a link no game is at, so the link itself
-//     is a row ("playplain.app · Add this link as a game") with the same Add.
-//   - `CantFindRow`: always the last row. It sends the player to the search
-//     box, which is where a link goes.
+// Adding by link is one more row in the same shape (`LinkRow`): the search box
+// holds a link no game is at, so the link itself is a row ("playplain.app ·
+// Add this link as a game") with the same Add. The header's "By link" sheet is
+// the other way in (AddGame).
 // Data, ordering, filtering and the add mutations live at the call site
 // (AddGame); this file only renders.
 
@@ -37,8 +36,6 @@ interface GameCatalogListProps {
   link: CatalogLinkOffer | null;
   addingLink: boolean;
   onAddLink: () => void;
-  /** Shows the "Can't find your game?" row at the end of the list; null hides it. */
-  onCantFind: (() => void) | null;
   onRefresh: () => Promise<unknown>;
   /**
    * Rendered in place of the rows when there are none (loading, empty, error,
@@ -61,7 +58,6 @@ export function GameCatalogList({
   link,
   addingLink,
   onAddLink,
-  onCantFind,
   onRefresh,
   empty,
   bottomInset,
@@ -93,17 +89,9 @@ export function GameCatalogList({
         }
         ListEmptyComponent={empty ? <View style={styles.empty}>{empty}</View> : undefined}
         ListFooterComponent={
-          <>
-            {link?.position === "last" ? (
-              <LinkRow
-                link={link}
-                adding={addingLink}
-                onAdd={onAddLink}
-                first={rows.length === 0}
-              />
-            ) : null}
-            {onCantFind ? <CantFindRow onPress={onCantFind} /> : null}
-          </>
+          link?.position === "last" ? (
+            <LinkRow link={link} adding={addingLink} onAdd={onAddLink} first={rows.length === 0} />
+          ) : undefined
         }
         contentContainerStyle={[
           styles.listContent,
@@ -267,35 +255,6 @@ function LinkRow({
   );
 }
 
-/** The list's standing last row: the way to a game that isn't in it. */
-function CantFindRow({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Can't find your game? Add it by link"
-      onPress={onPress}
-      testID="add-game-cant-find"
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.row,
-        styles.rowRule,
-        (pressed || hovered) && styles.rowHover,
-      ]}
-    >
-      <View style={styles.linkGlyph}>
-        <PixelIcon name="link" size={24} color={tokens.text.secondary} />
-      </View>
-      <View style={styles.text}>
-        <Text variant="body" tone="secondary" numberOfLines={1}>
-          Can't find your game?
-        </Text>
-        <Text style={styles.cantFindAction} numberOfLines={1}>
-          Add it by link
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
 const COVER = 44;
 // The trailing cell is one width in every state, so names line up and a row
 // doesn't reflow when Add turns into a check.
@@ -336,12 +295,6 @@ const styles = StyleSheet.create({
   linkGlyph: { width: COVER, height: COVER, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },
   linkHost: { ...bodyType("semibold"), fontSize: 15, lineHeight: 20, color: tokens.text.primary },
-  cantFindAction: {
-    ...bodyType("semibold"),
-    fontSize: 14,
-    lineHeight: 18,
-    color: tokens.neon.pinkTint,
-  },
   title: { color: tokens.text.primary },
   addBtn: {
     width: TRAILING,

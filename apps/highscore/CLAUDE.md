@@ -473,11 +473,10 @@ list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. 
 on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
 one quiet state, no celebration); a game added on this visit keeps its place when the refetch
 marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”"
-(operator call: no extra line or button of its own; the list's standing last row, "Can't find
-your game?", is still under it, as on every other state). The list shows only what the two reads return
+(operator call: no extra line, button or row). The list shows only what the two reads return
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
 
-## Add-game add by link: the search box, never a second input
+## Add-game add by link: the search box, or the header's "By link" sheet
 
 A link goes in the same box as a search. `linkQuery` says when the text is a link (no spaces, a
 dotted site with a letters-only ending; `normalizeGameUrl` gives the key, so `wordle.com` is
@@ -487,10 +486,12 @@ games on its site under it; when no game is there the link is a row of its own (
 page goes above the matches; a bare site that also finds games ("nytimes.com") is more likely a
 search by site, so its link row goes below them. Add (or Return on the keyboard) posts the link
 and the row becomes the game it made, in place (`withLinkGames`: a brand-new game is in neither
-read); nothing navigates. The list always ends with "Can't find your game? · Add it by link"
-(`CantFindRow`), which clears the box, focuses it and changes only its placeholder to "Paste the
-game's link" until it loses focus; search works the same. The old pinned footer (a second input
-that rode the keyboard) is gone. **The screen never reads or sniffs the clipboard.** The "You
+read); nothing navigates. For a player who looks for a button first, the header's **"By link"**
+opens `addByUrl/AddByUrlSheet.tsx` (one field + Add game, in a `Sheet` so the keyboard never
+squeezes the list): the same add, then the sheet closes, a toast names the game and its row is a
+grey check in the list; nothing navigates there either. The operator picked this over a standing
+"Can't find your game?" last row (Dec 2026: three design proposals, #705–#707). The old pinned
+footer (a second input that rode the keyboard) is gone. **The screen never reads or sniffs the clipboard.** The "You
 copied a link · Add it" suggestion (#544) was removed in Dec 2026: any copied URL (a Slack
 message link) became a game with one tap. Don't bring it back, nor a fake-input paste box or a
 "Type a URL instead" mode switch: a link is only ever text the player typed or pasted into the

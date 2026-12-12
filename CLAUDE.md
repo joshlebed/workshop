@@ -244,7 +244,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   headers; a "Friends play" chip and type chips filter it), merged on the client from two reads:
   what your friends play (`/discovery?includeOwned=1`, says how many and which friends play each game)
   and the catalog (`GET /v1/games/catalog`: platform-wide `playerCount`, **never a name**).
-  Rows sort by what your friends play, then by popularity, with games you already have last; a link typed or pasted into the box is offered as a row (`lib/catalogSections.ts`, `lib/linkQuery.ts`). Game
+  Rows sort by what your friends play, then by popularity, with games you already have last; a link typed or pasted into the box is offered as a row, and the header's "By link" opens a one-field sheet (`lib/catalogSections.ts`, `lib/linkQuery.ts`). Game
   types are `category` on each `GameDefinition` in `packages/shared/src/gameRegistry.ts`
   (`GAME_CATEGORIES` is the fallback order; `other` catches every unknown URL). Unlisted games
   a friend plays get their type from `UNLISTED_GAME_CATEGORIES` (same file; categorizing never lists). "Listed" means

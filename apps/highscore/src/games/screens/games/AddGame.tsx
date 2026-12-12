@@ -16,15 +16,16 @@
 // the box that no game is at becomes a row too ("playplain.app · Add this link
 // as a game"; spec §3.3: known dailies collapse onto their catalog row,
 // unknown URLs get a link-preview title + favicon), and once added that row is
-// the game. The list always ends with "Can't find your game? Add it by link",
-// which puts the cursor in the box. There is no second input, and nothing
-// here reads the clipboard: a link is typed or pasted by hand.
+// the game. For a player who looks for a button first, the header's "By link"
+// opens a sheet with one field for the link (`AddByUrlSheet`); that add also
+// stays here, with a toast since its row may be off screen. Nothing here reads
+// the clipboard: a link is typed or pasted by hand.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type { Game } from "@workshop/shared/games";
+import { type Game, normalizeGameUrl } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -35,7 +36,6 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  type TextInputInstance,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -43,6 +43,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePokesV2 } from "../../../lib/pokesV2";
 import {
   Button,
+  bodyType,
   Chip,
   EmptyState,
   homeLayout,
@@ -69,6 +70,7 @@ import {
 import { goBack } from "../../lib/navigation";
 import { useGamesRuntime } from "../../runtime";
 import { useToday } from "../../state/viewDay";
+import { AddByUrlSheet } from "./addByUrl/AddByUrlSheet";
 import { GameCatalogList } from "./GameCatalogList";
 
 export function AddGame() {
@@ -89,10 +91,7 @@ export function AddGame() {
   const [linkGames, setLinkGames] = useState<{ key: string; game: Game }[]>([]);
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<CatalogChipKey | null>(null);
-  // "Add it by link" was tapped: the empty box asks for the link by name
-  // until it loses focus. Search works the same either way.
-  const [askingForLink, setAskingForLink] = useState(false);
-  const searchRef = useRef<TextInputInstance>(null);
+  const [linkSheetOpen, setLinkSheetOpen] = useState(false);
   // The chip row scrolls sideways; a chosen chip is scrolled into view so it
   // never sits half off the edge.
   const chipsRef = useRef<ScrollViewInstance>(null);
@@ -193,11 +192,25 @@ export function AddGame() {
     if (search.link && !addLinkMutation.isPending) addLinkMutation.mutate(search.link);
   };
 
-  const askForLink = () => {
-    setQuery("");
-    setAskingForLink(true);
-    searchRef.current?.focus();
-  };
+  // Add from the "By link" sheet: the same add, then the sheet closes and a
+  // toast names the game (its row may be anywhere in the list).
+  const sheetLinkMutation = useMutation({
+    mutationFn: (url: string) => addGame(url, token),
+    onSuccess: async (data, url) => {
+      haptics.medium();
+      setLinkGames((prev) => [
+        ...prev.filter((l) => l.game.id !== data.game.id),
+        { key: normalizeGameUrl(url) ?? url, game: data.game },
+      ]);
+      markAdded(data.game.id);
+      setLinkSheetOpen(false);
+      showToast({ message: `Added ${data.game.title}`, tone: "success" });
+      await invalidateGameLists();
+    },
+    onError: (e) => {
+      showToast({ message: errorMessage(e, "Couldn't add that game."), tone: "danger" });
+    },
+  });
 
   const empty = search.link ? null : settling ? (
     <ActivityIndicator color={tokens.accent.default} />
@@ -238,20 +251,32 @@ export function AddGame() {
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
-          <Text variant="title">Add game</Text>
-          <View style={styles.navButton} />
+          {/* Centred on the screen, whatever the two sides' widths. */}
+          <View pointerEvents="none" style={styles.headerTitle}>
+            <Text variant="title">Add game</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a game by link"
+            onPress={() => setLinkSheetOpen(true)}
+            testID="add-game-open-link-sheet"
+            hitSlop={8}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.linkButton,
+              (pressed || hovered) && styles.linkButtonPressed,
+            ]}
+          >
+            <PixelIcon name="link" size={16} color={tokens.neon.pinkTint} />
+            <Text style={styles.linkButtonLabel}>By link</Text>
+          </Pressable>
         </View>
 
         <View style={styles.controls}>
           <SearchField
             value={query}
             onChange={setQuery}
-            placeholder={askingForLink ? "Paste the game's link" : "Search or paste a game's link"}
+            placeholder="Search or paste a game's link"
             testID="add-game-search"
-            inputRef={searchRef}
-            onFocusChange={(focused) => {
-              if (!focused) setAskingForLink(false);
-            }}
             onSubmit={addLink}
             style={styles.search}
           />
@@ -297,7 +322,6 @@ export function AddGame() {
             link={search.link}
             addingLink={addLinkMutation.isPending}
             onAddLink={addLink}
-            onCantFind={settling || search.link ? null : askForLink}
             onRefresh={refetchAll}
             empty={empty}
             bottomInset={insets.bottom}
@@ -305,6 +329,14 @@ export function AddGame() {
           />
         </View>
       </Screen>
+      <AddByUrlSheet
+        visible={linkSheetOpen}
+        adding={sheetLinkMutation.isPending}
+        onRequestClose={() => {
+          if (!sheetLinkMutation.isPending) setLinkSheetOpen(false);
+        }}
+        onSubmit={(url) => sheetLinkMutation.mutate(url)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -327,6 +359,34 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
+  headerTitle: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: tokens.space.xl,
+    bottom: tokens.space.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  linkButton: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.sm,
+    marginRight: tokens.space.xs,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    backgroundColor: tokens.bg.surface,
+  },
+  linkButtonPressed: { backgroundColor: tokens.bg.elevated, borderColor: tokens.neon.pink },
+  linkButtonLabel: {
+    ...bodyType("semibold"),
+    fontSize: 14,
+    lineHeight: 18,
+    color: tokens.neon.pinkTint,
+  },
   controls: {
     paddingHorizontal: homeLayout.horizontalInset,
     paddingBottom: tokens.space.sm,
