@@ -291,6 +291,18 @@ function threadPath(feedbackId: string | null): string {
   return `/feedback?thread=${feedbackId ?? DIRECT_THREAD_ID}`;
 }
 
+/** The push for one team message to one device: same copy and link for every sender. */
+function teamPush(userId: string, feedbackId: string | null, body: string, to: string) {
+  return {
+    recipientId: userId,
+    to,
+    title: feedbackId ? `${TEAM_DISPLAY_NAME} replied to your feedback` : TEAM_DISPLAY_NAME,
+    body: pushBody(body),
+    data: { kind: "team_message", feedbackId, url: `highscore://${threadPath(feedbackId)}` },
+    sound: "default" as const,
+  };
+}
+
 /**
  * Store a team message to `userId` and push it to their devices. Callers have
  * gated on the real admin, validated the body and run the content filter.
@@ -332,20 +344,7 @@ export async function sendTeamMessage(
   if (tokens.length > 0) {
     try {
       const result = await sendExpoPushMessages(
-        tokens.map(({ token }) => ({
-          recipientId: input.userId,
-          to: token,
-          title: input.feedbackId
-            ? `${TEAM_DISPLAY_NAME} replied to your feedback`
-            : TEAM_DISPLAY_NAME,
-          body: pushBody(input.body),
-          data: {
-            kind: "team_message",
-            feedbackId: input.feedbackId,
-            url: `highscore://${threadPath(input.feedbackId)}`,
-          },
-          sound: "default" as const,
-        })),
+        tokens.map(({ token }) => teamPush(input.userId, input.feedbackId, input.body, token)),
         { category: "admin_message", db, fetchFn: opts.fetchFn },
       );
       pushed = result.sent > 0;
@@ -361,6 +360,121 @@ export async function sendTeamMessage(
     }
   }
   return { message, delivery: { devices: tokens.length, pushed } };
+}
+
+// --- Fix notices: one approved message to many feedback threads ---------------
+
+/** Most reports one fix notice may answer. */
+export const FIX_NOTICE_MAX_RECIPIENTS = 50;
+
+export type FixNotice = { id: string; userId: string; feedbackId: string };
+
+/**
+ * Store one private team message per recipient, each in that recipient's own
+ * feedback thread, inside the caller's transaction. Sends nothing: call
+ * `pushFixNotices` with the result after the transaction commits.
+ *
+ * The caller has gated on the real admin, picked the reports by hand,
+ * validated and content-filtered `body`, checked each feedback belongs to its
+ * `userId`, and de-duplicated. A repeated feedback id or more than
+ * `FIX_NOTICE_MAX_RECIPIENTS` recipients throws (rolling the transaction
+ * back) rather than storing a doubled or unbounded send. Returns one row per
+ * recipient, in input order.
+ */
+export async function storeFixNotices(
+  tx: DbClient,
+  input: { adminId: string; body: string; recipients: { userId: string; feedbackId: string }[] },
+): Promise<FixNotice[]> {
+  const { recipients } = input;
+  if (recipients.length === 0) return [];
+  if (recipients.length > FIX_NOTICE_MAX_RECIPIENTS)
+    throw new Error(
+      `fix notice has ${recipients.length} recipients; at most ${FIX_NOTICE_MAX_RECIPIENTS}`,
+    );
+  if (new Set(recipients.map((r) => r.feedbackId)).size !== recipients.length)
+    throw new Error("fix notice recipients repeat a feedback id");
+
+  const rows = await tx
+    .insert(playerMessages)
+    .values(
+      recipients.map((r) => ({
+        userId: r.userId,
+        feedbackId: r.feedbackId,
+        authorId: input.adminId,
+        fromAdmin: true,
+        body: input.body,
+      })),
+    )
+    .returning({
+      id: playerMessages.id,
+      userId: playerMessages.userId,
+      feedbackId: playerMessages.feedbackId,
+    });
+  // RETURNING order is not promised; give rows back in the caller's order.
+  const byFeedback = new Map(rows.map((row) => [row.feedbackId, row]));
+  return recipients.map((r) => {
+    const row = byFeedback.get(r.feedbackId);
+    if (!row || row.userId !== r.userId) throw new Error("fix notice insert lost a row");
+    return { id: row.id, userId: row.userId, feedbackId: r.feedbackId };
+  });
+}
+
+/**
+ * Push stored fix notices to every device of each recipient, after commit.
+ * Same title, body and thread link as an ordinary feedback reply; one Expo
+ * batch for all of them. Sets `pushed` on each message Expo took for at least
+ * one device. Best effort: never throws, logs failures, and leaves `pushed`
+ * false where nothing is known to have gone.
+ */
+export async function pushFixNotices(
+  db: DbClient,
+  messages: FixNotice[],
+  body: string,
+): Promise<void> {
+  if (messages.length === 0) return;
+  try {
+    const userIds = [...new Set(messages.map((m) => m.userId))];
+    const tokens = await db
+      .select({ userId: pushTokens.userId, token: pushTokens.expoPushToken })
+      .from(pushTokens)
+      .where(inArray(pushTokens.userId, userIds));
+    const tokensByUser = new Map<string, string[]>();
+    for (const { userId, token } of tokens) {
+      const list = tokensByUser.get(userId) ?? [];
+      list.push(token);
+      tokensByUser.set(userId, list);
+    }
+    // One push per (message, device); `owners[i]` is the message the i-th push carries.
+    const owners: string[] = [];
+    const pushes = messages.flatMap((m) =>
+      (tokensByUser.get(m.userId) ?? []).map((to) => {
+        owners.push(m.id);
+        return teamPush(m.userId, m.feedbackId, body, to);
+      }),
+    );
+    if (pushes.length === 0) return;
+
+    let pushedIds: string[] = [];
+    try {
+      const result = await sendExpoPushMessages(pushes, { category: "admin_message", db });
+      // Outcomes are aligned with the input array.
+      pushedIds = [
+        ...new Set(
+          result.outcomes.flatMap((o, i) => (o.status === "ok" && owners[i] ? [owners[i]] : [])),
+        ),
+      ];
+    } catch (error) {
+      // Only a token prune can throw; the messages are stored and in the inbox.
+      logger.error("fix notice push failed", { error, messages: messages.length });
+    }
+    if (pushedIds.length > 0)
+      await db
+        .update(playerMessages)
+        .set({ pushed: true })
+        .where(inArray(playerMessages.id, pushedIds));
+  } catch (error) {
+    logger.error("fix notice delivery failed", { error, messages: messages.length });
+  }
 }
 
 /** The feedback thread's messages for each of `feedbackIds`, oldest first. */
