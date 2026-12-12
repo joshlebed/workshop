@@ -12,11 +12,8 @@ import { warmGameCodeSandboxIfEnabled } from "./lib/gameCodeService.js";
 import { logger } from "./lib/logger.js";
 import { pruneExpiredRateLimits } from "./middleware/rate-limit.js";
 
-const app = buildApp();
-// Init runs at full CPU; a request runs at a fraction of a vCPU. See the
-// function's comment for why this is a no-op while GAME_CODE_PARSING is off.
-warmGameCodeSandboxIfEnabled();
-const apiHandler = handle(app);
+const apiHandler = handle(buildApp());
+let sandboxWarmupStarted = false;
 
 const JOBS = [
   "play-reminders",
@@ -65,6 +62,17 @@ export async function handler(
     case "neon-quota":
       return runJob("neon-quota", () => runNeonQuotaJob());
     default:
+      // Start QuickJS alongside auth/DB work on the first games request.
+      // Starting it at module load competes with the first S3 read for CPU,
+      // even in containers that only serve images or scheduled jobs.
+      if (
+        !sandboxWarmupStarted &&
+        "rawPath" in event &&
+        /^\/v1\/games(?:\/|$)/.test(event.rawPath)
+      ) {
+        sandboxWarmupStarted = true;
+        warmGameCodeSandboxIfEnabled();
+      }
       return apiHandler(event as LambdaEvent, context);
   }
 }
