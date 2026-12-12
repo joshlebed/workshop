@@ -161,13 +161,13 @@ export function inboxButtonLabel(unread: number | null | undefined): string {
 
 /** The avatar button's accessibility label: it carries the pending friend requests. */
 export function profileButtonLabel(pendingRequests: number): string {
-  if (pendingRequests <= 0) return "You";
+  if (pendingRequests <= 0) return "Profile";
   return pendingRequests === 1
-    ? "You, 1 friend request"
-    : `You, ${pendingRequests} friend requests`;
+    ? "Profile, 1 friend request"
+    : `Profile, ${pendingRequests} friend requests`;
 }
 
-/** The You page's way into the friends list. */
+/** The Profile page's way into the friends list. */
 export function friendCountLabel(count: number): string {
   if (count === 0) return "No friends yet";
   return count === 1 ? "1 friend" : `${count} friends`;

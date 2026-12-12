@@ -173,7 +173,7 @@ announcement card on the home as the reminder; only the card's X (`dismissedAt`)
 walkthrough (`completedAt`) retires the card. Rules in `src/lib/shareOnboarding.ts` (hidden while
 flags load, hidden once already-adopted via `games.share-extension-score`); the walkthrough is
 `src/screens/ShareSetupWalkthrough.tsx` and the persistent entry is the "Share sheet" row in
-You → Account. **Both entry points are runtime-gated to iOS
+Profile → Account. **Both entry points are runtime-gated to iOS
 1.2.0+** (`runtimeHasShareSetup`, `SHARE_SETUP_SUPPORTED`): the code is JS-only and reaches every
 supported runtime, but the rollout plan is 1.2.0 users first while 1.0.1/1.1.0 get the App Store
 nudge. Lower `SHARE_SETUP_MIN_RUNTIME` to widen it; the route itself renders on any binary.
@@ -233,8 +233,8 @@ so iOS leaves these in the browser where a reviewer expects them.
 ## Account deletion
 
 The App Store Review Guideline 5.1.1(v) control lives in the **Danger zone** at the bottom of
-the You page (`/profile`): `DeleteAccountSection` in `src/screens/EditProfile.tsx`, which the
-pokes v2 You page (`src/screens/YouPage.tsx`) renders too. Rules live in
+the Profile page (`/profile`): `DeleteAccountSection` in `src/screens/EditProfile.tsx`, which the
+pokes v2 Profile page (`src/screens/YouPage.tsx`) renders too. Rules live in
 `src/lib/accountDeletion.ts`, not the component, so they're testable without a renderer: the
 two-tap `nextDeletionStep` machine, the impersonation/signed-out guard, the consequences copy,
 and `runAccountDeletion` — which clears stored credentials **only** after the server confirms.
@@ -244,7 +244,7 @@ loud because deleting here really does delete there (one `users` row, see
 `apps/backend/src/lib/accountDeletion.ts`). `src/lib/legal.ts` describes this flow and is pinned
 by `legal.test.ts` — if the behavior changes, that copy changes in the same PR.
 
-## Pokes v2 header, inbox, You page (until `POKES_V2_PUBLIC` flips)
+## Pokes v2 header, inbox, Profile page (until `POKES_V2_PUBLIC` flips)
 
 Gated by `usePokesV2()` (`src/lib/pokesV2.ts`); everyone else sees the old screens unchanged.
 Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
@@ -258,7 +258,7 @@ sections, scores, labels or Remove. After the first read made for this visit
 challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
 header on the tap and fills in when My Games / `GET /v1/games/:id` land. The header
 badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
-at the same height. The You page is `src/screens/YouPage.tsx`; its settings rows
+at the same height. The Profile page is `src/screens/YouPage.tsx`; its settings rows
 are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` keeps requests on You and puts `InviteFriends` at the top: one button copies the personal friend link, with a toast. No game attachments or share-option menus (operator choice). The stable link loads before the tap so Safari can copy inside the user gesture.
 
 ## Supported OTA runtimes
@@ -658,7 +658,7 @@ the hands and menu icons (opacity 0.35, still tappable for the toast) and never 
 (`feedbackScreen(useSegments())`, so the Games home is `/` and a board is `/games/[id]`); pass
 only what the screen alone knows (`{ gameId, periodKey }` on a board). Entry points:
 `FeedbackButton` — the outlined pill floating bottom-left on Games home, `GameBoard` and
-`FriendsHome` — and You → Help → Feedback (the sheet until the player has a thread, then
+`FriendsHome` — and Profile → Help → Feedback (the sheet until the player has a thread, then
 `/feedback`, whose “New” opens the sheet). Rules and copy are in the pure,
 tested `src/lib/feedback.ts`. Things that are deliberate:
 
@@ -704,7 +704,7 @@ and block uncertain sends. See `docs/feedback-build-runbook.md`.
 
 **Threads with the team** (root CLAUDE.md → "The admin answers players in the app"): the player
 reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested
-`threads.ts`), reached from You → Help → Feedback, an inbox row or the push. That row opens
+`threads.ts`), reached from Profile → Help → Feedback, an inbox row or the push. That row opens
 the Feedback sheet while the player has no thread and the page otherwise (`feedbackRowAction`);
 the page's “New” opens the sheet for a new thread. The sheet invalidates
 `myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens just that conversation.

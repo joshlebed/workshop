@@ -1,4 +1,4 @@
-// Pokes v2 "You" page (/profile; docs/highscore-pokes-v2.md, "Home header and
+// Pokes v2 Profile page (/profile; docs/highscore-pokes-v2.md, "Home header and
 // the You page"). Everyone else still gets `EditProfile.tsx`; `app/profile.tsx`
 // picks by `usePokesV2()`.
 //
@@ -87,7 +87,7 @@ export default function YouPage() {
         >
           <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
         </IconButton>
-        <Text variant="title">You</Text>
+        <Text variant="title">Profile</Text>
         <View style={styles.navSpacer} />
       </View>
 

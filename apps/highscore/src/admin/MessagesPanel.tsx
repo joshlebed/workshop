@@ -160,7 +160,7 @@ export function MessagesPanel({ userId, onSelect }: Props) {
         ) : (
           <Text tone="secondary">
             Pick a player to write to. They get it in their inbox, as a push on their phone when
-            they have one, and under Feedback on their You page, where they can answer.
+            they have one, and under Feedback on their Profile page, where they can answer.
           </Text>
         )}
       </Card>

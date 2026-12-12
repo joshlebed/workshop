@@ -364,7 +364,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   holds every rule (search, shelves, similarity, the Dig queue, the map layout) and is
   unit-tested; the Map is plain views in nested scroll views, so it needs no native module.
 
-- **HighScore's admin surface is one dashboard, `/admin`** (You page → "Admin dashboard"), and
+- **HighScore's admin surface is one dashboard, `/admin`** (Profile page → "Admin dashboard"), and
   **`apps/highscore/src/admin/sections.ts` is its map**: every section, its group and its order
   (by how often the operator opens it, not by when it was built). A bare `/admin` is **Today**
   (what is waiting: feedback due for review, 5xx in the last day; four headline numbers; two charts);
@@ -381,7 +381,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   analytics response (`src/admin/analyticsView.ts` says which number goes where; an unlisted one
   shows under Activity), and Today reads the same analytics and feedback queries as those
   sections, so it adds no request. Chart and table descriptions are folded behind
-  "How it's counted" (`Explainer`). The "Stop impersonating" strip stays on the You page because
+  "How it's counted" (`Explainer`). The "Stop impersonating" strip stays on the Profile page because
   the impersonated session isn't an admin. Workshop still has its own `/admin/analytics`.
   The users tab's three canvases over `GET /v1/admin/graph` (`lib/adminGraph.ts`, same real-admin
   gate as `/analytics`; every HighScore user with activity stats plus every `friendships` row)
@@ -469,7 +469,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   (`data.kind: "team_message"`, `url` → `/feedback?thread=<id>`); `pushed` records whether Expo
   took one, and the admin's toast says which. The player reads every thread at `/feedback`
   (`src/feedback/MyFeedbackScreen.tsx`, with “New” for a new thread),
-  reached from You → Help → Feedback (which opens the Feedback sheet instead while
+  reached from Profile → Help → Feedback (which opens the Feedback sheet instead while
   `GET /v1/feedback/mine` has no thread). Player answers are in `actionRows` and the digest's
   `actions` CTE. **Sending is the operator's alone, by hand** — it pushes to a real phone, so
   agents never call either admin send route (`docs/push-runbook.md`).
@@ -518,7 +518,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   viewers", "admins until the switch" or "until `POKES_V2_PUBLIC` flips", read "everyone". Old
   play links send a friend request; friend invites use the challenge-link limits below. Removing the gate and the dead halves is a
   follow-up; setting the constant back to `false` is the off switch until then (admins keep v2).
-  Challenges, the inbox, challenge links (`/c/:token`), the new home header and You page. The game
+  Challenges, the inbox, challenge links (`/c/:token`), the new home header and Profile page. The game
   detail now renders a game outside My Games (its header then shows only Add) and a
   `?challenge=<token>` banner for everyone; the "Add more games" card and the new empty home (no invite link) are v2 viewers only
   (`apps/highscore/CLAUDE.md` → "Game detail for any game"). Everything
@@ -531,7 +531,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   with Accept/Decline at the top, the friend count as the way into `/friends`) and `/friends`
   offers `InviteFriends` at the top (one button that copies a friend link) and keeps requests on You. Everyone else gets `HomeAccountButtons` + copy,
   `EditProfile.tsx` and the old Friends screen; `app/profile.tsx` and `GamesHome` choose with
-  `usePokesV2()`. The You page reuses `EditProfile.tsx`'s exported rows (admin, blocked users,
+  `usePokesV2()`. The Profile page reuses `EditProfile.tsx`'s exported rows (admin, blocked users,
   delete account), so delete the old page by moving those, not copying them.
 
 - **Nudges (shown to players as a "poke" or a "challenge"; code, table and route keep `nudge`):
@@ -641,7 +641,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   something to compare in some range (`headToHeadPanelShown`: the 30-day games, else the
   response's `anyShared`, one SQL `EXISTS` asked only when a bounded range came back empty;
   hidden while loading). That profile is laid out
-  like the You page: unboxed identity, ruled game rows, and remove / report / block as quiet
+  like the Profile page: unboxed identity, ruled game rows, and remove / report / block as quiet
   rows at the bottom; keep it ruled, not boxed.
 
 - **Vendor-credit alarms are reactive and live in `infra/vendor_alarms.tf`.** OpenAI

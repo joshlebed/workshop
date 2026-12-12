@@ -122,9 +122,9 @@ describe("badges", () => {
     expect(inboxButtonLabel(undefined)).toBe("Inbox");
     expect(inboxButtonLabel(1)).toBe("Inbox, 1 new");
     expect(inboxButtonLabel(4)).toBe("Inbox, 4 new");
-    expect(profileButtonLabel(0)).toBe("You");
-    expect(profileButtonLabel(1)).toBe("You, 1 friend request");
-    expect(profileButtonLabel(3)).toBe("You, 3 friend requests");
+    expect(profileButtonLabel(0)).toBe("Profile");
+    expect(profileButtonLabel(1)).toBe("Profile, 1 friend request");
+    expect(profileButtonLabel(3)).toBe("Profile, 3 friend requests");
   });
 
   it("words the friend count", () => {

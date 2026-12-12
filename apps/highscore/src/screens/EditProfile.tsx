@@ -1,4 +1,4 @@
-// HighScore's "You" page (/profile): your picture and name up top, then the
+// HighScore's Profile page (/profile): your picture and name up top, then the
 // quiet lists — account facts, help, legal, admin, sign out — and account
 // deletion last. Reached straight from the home-header avatar; there is no
 // menu sheet in between. Same nav grammar as the Friends page.
@@ -105,7 +105,7 @@ export default function EditProfile() {
         >
           <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
         </IconButton>
-        <Text variant="title">You</Text>
+        <Text variant="title">Profile</Text>
         <View style={styles.navSpacer} />
       </View>
 
