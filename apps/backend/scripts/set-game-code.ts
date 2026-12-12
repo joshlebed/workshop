@@ -21,6 +21,9 @@
  *   --show                  print the current code, version and history; write nothing
  *   --parse=<file.js>       new parse code (omit to keep the current one)
  *   --format=<file.js>      new format code (omit to keep the current one)
+ *   --handwritten           the game's reviewed blocks from lib/gameCode/handwrittenParsers.ts
+ *                           and handwritten.ts (whichever exist for it), validated against
+ *                           those files' examples too: how a catalog audit PR is installed
  *   --no-format             remove the format code (rows show the cleaned raw text)
  *   --revert=<version>      use the code that version held, as a new version
  *   --review                re-save the current code unchanged as an operator revision.
@@ -51,6 +54,8 @@ import {
   gameCodeAtVersion,
   planGameCodeChange,
 } from "../src/lib/gameCode/admin.js";
+import { HANDWRITTEN_FORMATTERS } from "../src/lib/gameCode/handwritten.js";
+import { HANDWRITTEN_PARSERS } from "../src/lib/gameCode/handwrittenParsers.js";
 import {
   type CodeExample,
   type CodeMismatch,
@@ -179,6 +184,32 @@ async function main() {
     if (!past) fail(`${game.title} has no version ${revert}`);
     candidate = past;
   }
+  const handwrittenExamples: CodeExample[] = [];
+  if (flag("--handwritten")) {
+    const refs = new Set([game.normalizedUrl, ...(game.gameKey ? [game.gameKey] : [])]);
+    const parser = HANDWRITTEN_PARSERS.find((p) => refs.has(p.ref));
+    const formatter = HANDWRITTEN_FORMATTERS.find((f) => refs.has(f.ref));
+    if (!parser && !formatter) fail(`${game.title}: no hand-written parser or formatter names it`);
+    if (parser) {
+      candidate = { ...candidate, parseCode: parser.parse };
+      handwrittenExamples.push(
+        ...parser.examples.map((e) => ({ raw: e.raw, expected: e.expected })),
+      );
+    }
+    if (formatter) {
+      candidate = { ...candidate, formatCode: formatter.format };
+      handwrittenExamples.push(
+        ...formatter.examples.map((e) => ({
+          raw: e.raw,
+          ...(e.expected === undefined ? {} : { expected: e.expected }),
+          expectedSummary: e.expectedSummary,
+        })),
+      );
+    }
+    if (candidate.formatCode !== null && candidate.parseCode === null) {
+      fail(`${game.title}: a formatter needs a parser first; add one to handwrittenParsers.ts`);
+    }
+  }
   const parseFile = arg("--parse");
   const formatFile = arg("--format");
   if (parseFile) candidate = { ...candidate, parseCode: readFileSync(parseFile, "utf8") };
@@ -204,11 +235,16 @@ async function main() {
     });
     return console.log(`wrote ${game.title} code version ${version} (same code, source operator)`);
   }
+  if (unchanged && flag("--handwritten")) {
+    return console.log(
+      `${game.title}: the hand-written code is already installed (v${game.codeVersion})`,
+    );
+  }
   if (unchanged) {
     fail("nothing to change: pass --parse, --format, --no-format, --revert or --review");
   }
 
-  const examples = readExamples(arg("--examples"));
+  const examples = [...handwrittenExamples, ...readExamples(arg("--examples"))];
   const plan = await planGameCodeChange(getDb(), game, candidate, examples);
   console.log(
     `${game.title}: checked against ${plan.storedScores} stored scores (${plan.storedWithExpectation} with a known result) and ${examples.length} examples`,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CATALOG_GAME_DEFINITIONS,
+  catalogDeclineReason,
+  DECLINED_CATALOG_GAMES,
   GAME_CATEGORIES,
   GAME_REGISTRY,
   gameCategoryFor,
@@ -83,6 +85,17 @@ describe("registry shape", () => {
       expect(gameCategoryFor({ gameKey: null, normalizedUrl: url })).toBe(category);
     }
     expect(gameCategoryFor({ gameKey: null, normalizedUrl: "constructor" })).toBe("other");
+  });
+
+  it("a declined game is sorted, has a reason and is never listed", () => {
+    const urls = Object.keys(DECLINED_CATALOG_GAMES);
+    expect(urls).toEqual([...urls].sort());
+    for (const [url, reason] of Object.entries(DECLINED_CATALOG_GAMES)) {
+      expect(reason.trim().length, `${url} needs a reason`).toBeGreaterThan(0);
+      expect(isOfficiallyListed({ gameKey: null, normalizedUrl: url }), url).toBe(false);
+      expect(catalogDeclineReason(url)).toBe(reason);
+    }
+    expect(catalogDeclineReason("constructor")).toBe(null);
   });
 
   it("every catalog game has a spec (catalog implies parseable)", () => {

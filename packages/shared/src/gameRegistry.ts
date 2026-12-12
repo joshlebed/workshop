@@ -55,6 +55,7 @@ export const GAME_CATEGORIES = [
   { key: "trivia", label: "Trivia" },
   { key: "puzzles", label: "Puzzles & logic" },
   { key: "music-movies", label: "Music & movies" },
+  { key: "sports", label: "Sports" },
   { key: "other", label: "Other" },
 ] as const;
 
@@ -406,7 +407,7 @@ export const GAME_REGISTRY: GameDefinition[] = [
     canonicalUrl: "https://www.geosports.app",
     catalog: true,
     scoreDirection: "desc",
-    category: "geography",
+    category: "sports",
     // "711 / 1,000" → 711 (points scored; higher is better). Commas are
     // stripped by the capture rule before Number().
     spec: { rules: [{ kind: "capture", pattern: "([\\d,]+)\\s*/\\s*[\\d,]+" }] },
@@ -699,7 +700,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "headcountgame.com", title: "Headcount", category: "trivia" },
   { normalizedUrl: "krillion.io", title: "Krillion", category: "trivia" },
   { normalizedUrl: "wordle.louan.me", title: "Le Mot", category: "words" },
-  { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "trivia" },
+  { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "sports" },
   { normalizedUrl: "minutecryptic.com", title: "Minute Cryptic", category: "words" },
   { normalizedUrl: "moonshotdailygame.com", title: "moonshotdailygame.com", category: "trivia" },
   { normalizedUrl: "playdaily.org/noillirk", title: "Noillirk", category: "trivia" },
@@ -767,7 +768,7 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "playzebra.io": "trivia", // medical Krillion: rarer answers score more
   "polygonle.com": "words", // word puzzle with a shape clue
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
-  "qbdimes.io": "other", // Dimes: football QB reads (reviewed 2026-12-11; no sports type)
+  "qbdimes.io": "sports", // Dimes: football quarterback reads, scored as passer rating
   "redactle.net": "words", // uncover a redacted Wikipedia article
   "redactle.net/fr": "words",
   "semantle.com": "words", // guess the word by meaning
@@ -776,12 +777,31 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
   "term.ooo": "words", // Termo: Portuguese Wordle
   "termo.pt": "words", // Portuguese Wordle
-  "thegravityreport.com/longshot": "trivia", // Long Shot: NBA trivia
+  "thegravityreport.com/longshot": "sports", // Long Shot: NBA trivia
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
   "wonderhop.io/en": "trivia", // survey trivia: most common / rarest answer
   "wordgrid.clevergoat.com": "trivia", // category grid, rarity scored
   "wordle.com": "words",
 };
+
+/**
+ * Games the daily catalog audit researched and decided NOT to list, keyed by
+ * `games.normalized_url`, with the reason. The audit leaves them out of its
+ * candidates, so a decided game never comes back as daily noise. Not a block:
+ * the game still works for the people who added it, and its type (if any)
+ * still comes from `UNLISTED_GAME_CATEGORIES`. Reasons are short and factual
+ * ("not a daily game", "a share link, not the game's address", "duplicate of
+ * x.com, alias pending"). A URL may not also be in `OFFICIAL_CATALOG_EXTRAS`.
+ * Remove an entry to have the audit look at the game again. Keep sorted by URL.
+ */
+export const DECLINED_CATALOG_GAMES: Readonly<Record<string, string>> = {};
+
+const DECLINED_BY_URL = new Map(Object.entries(DECLINED_CATALOG_GAMES));
+
+/** Why the audit no longer proposes this game, or null if it is still undecided. */
+export function catalogDeclineReason(normalizedUrl: string): string | null {
+  return DECLINED_BY_URL.get(normalizedUrl) ?? null;
+}
 
 const EXTRAS_BY_URL = new Map(OFFICIAL_CATALOG_EXTRAS.map((e) => [e.normalizedUrl, e]));
 // A Map, so a URL like "constructor" can't read an Object.prototype member.
