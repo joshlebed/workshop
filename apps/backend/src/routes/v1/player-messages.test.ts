@@ -116,10 +116,14 @@ describe("admin reply to feedback", () => {
     const feedbackId = await feedbackFrom(playerId);
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, admin(), {
       body: "  Thanks! Fixed in the next update.  ",
+      close: true, // A stale client cannot close a conversation by replying.
     });
     expect(res.status).toBe(201);
     const reply = (await res.json()) as AdminFeedbackReplyResponse;
     expect(reply.delivery).toEqual({ devices: 1, pushed: true });
+    expect(await rows("SELECT inbox_state FROM feedback WHERE id=$1", [feedbackId])).toEqual([
+      { inbox_state: "player" },
+    ]);
     expect(reply.item.messages).toMatchObject([
       { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
     ]);

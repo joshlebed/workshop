@@ -399,7 +399,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
     },
     {
       beforeInsert: async (tx) => {
-        const { revision, releaseId, close } = parsed.data;
+        const { revision, releaseId } = parsed.data;
         const [row] = await tx
           .select({ id: feedback.id })
           .from(feedback)
@@ -416,7 +416,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
           .update(feedback)
           .set({
             assignedTo: adminUserId,
-            inboxState: close ? "closed" : "player",
+            inboxState: "player",
             reviewAt: null,
             waitingSince: new Date(),
             inboxRevision: sql`inbox_revision+1`,
