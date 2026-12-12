@@ -46,12 +46,12 @@ const STATIC_ALLOWED_ORIGINS = new Set<string>([
   // HighScore production web (Cloudflare Pages custom domain). Inert until the
   // HighScore client exists — see docs/highscore-migration-plan.md phase 1.
   "https://highscore.live",
-  // Workshop's Expo web dev server (`pnpm dev`).
+  // HighScore's Expo web dev server (`pnpm dev:highscore` / `HIGHSCORE=1 pnpm dev`).
+  // :8082, not Expo's default :8081, which Amp orbs reserve (same port everywhere).
   "http://localhost:8082",
   "http://localhost:8787",
   "http://127.0.0.1:8082",
-  // HighScore's Expo web dev server (`pnpm dev:highscore` / `HIGHSCORE=1 pnpm dev`).
-  // :8083, not Expo's default :8081, which Amp orbs reserve (same port everywhere).
+  // Workshop's Expo web dev server (`pnpm dev`).
   "http://localhost:8083",
   "http://127.0.0.1:8083",
 ]);

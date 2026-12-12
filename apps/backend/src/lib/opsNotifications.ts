@@ -486,7 +486,7 @@ export async function notifyFeedback(
   await safeNotify(async () =>
     buildFeedbackNotification(await loadUserLabel(userId), {
       ...feedback,
-      adminUrl: `${getConfig().isLocal ? "http://localhost:8083" : "https://highscore.live"}/admin?tab=feedback`,
+      adminUrl: `${getConfig().isLocal ? "http://localhost:8082" : "https://highscore.live"}/admin?tab=feedback`,
     }),
   );
 }
@@ -495,7 +495,7 @@ export async function notifyPlayerReply(
   userId: string,
   reply: { body: string; feedbackId: string | null },
 ): Promise<void> {
-  const origin = getConfig().isLocal ? "http://localhost:8083" : "https://highscore.live";
+  const origin = getConfig().isLocal ? "http://localhost:8082" : "https://highscore.live";
   const adminUrl = reply.feedbackId
     ? `${origin}/admin?tab=feedback`
     : `${origin}/admin?tab=messages&user=${userId}`;

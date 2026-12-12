@@ -193,7 +193,7 @@ describe("POST /v1/games/:id/challenge-link (mint)", () => {
     const first = await mint(g, admin);
     expect(first.status).toBe(201);
     expect(first.body.token).toMatch(/^[A-Za-z0-9]{8}$/);
-    expect(first.body.url).toBe(`http://localhost:8083/c/${first.body.token}`);
+    expect(first.body.url).toBe(`http://localhost:8082/c/${first.body.token}`);
     expect(challengeLinkUrl("abc", false)).toBe("https://highscore.live/c/abc");
 
     flags.public = true;
@@ -927,7 +927,7 @@ describe("pre-ship fixes", () => {
     const token = minted.body.token as string;
     const v1 = (await resolve(token)).body.cardVersion as string;
     expect(v1).toMatch(/^[a-z0-9]+$/);
-    expect(minted.body.cardImageUrl).toBe(`http://localhost:8083/og/c/${token}.png?v=${v1}`);
+    expect(minted.body.cardImageUrl).toBe(`http://localhost:8082/og/c/${token}.png?v=${v1}`);
     expect((await resolve(token)).body.cardVersion).toBe(v1);
     await rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)

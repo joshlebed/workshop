@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Run the Playwright E2E suite against the local dev servers.
-# Starts backend (:8787) + web (:8082) with the dev-auth flags enabled,
+# Starts backend (:8787) + web (:8083) with the dev-auth flags enabled,
 # waits for both to be healthy, then runs `playwright test`.
 #
 # Prereqs:
 #   • `pnpm install` has completed
 #   • Chromium is installed: `npx playwright install chromium`
-#   • Nothing else is bound to :8787 / :8082
+#   • Nothing else is bound to :8787 / :8083
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 BACKEND_PORT="${BACKEND_PORT:-8787}"
-WEB_PORT="${WEB_PORT:-8082}"
+WEB_PORT="${WEB_PORT:-8083}"
 BACKEND_URL="http://localhost:${BACKEND_PORT}"
 WEB_URL="http://localhost:${WEB_PORT}"
 
@@ -61,7 +61,7 @@ done
 echo "→ starting web (:${WEB_PORT}) with EXPO_PUBLIC_DEV_AUTH=1"
 # --clear: Metro's cache does not invalidate on EXPO_PUBLIC_* env changes, so
 # a bundle built with different EXPO_PUBLIC_* values would otherwise be served stale here.
-pnpm --filter workshop-app exec expo start --web --clear >/tmp/workshop-e2e-web.log 2>&1 &
+pnpm --filter workshop-app exec expo start --web --port "$WEB_PORT" --clear >/tmp/workshop-e2e-web.log 2>&1 &
 WEB_PID=$!
 
 printf "  waiting for %s" "$WEB_URL"

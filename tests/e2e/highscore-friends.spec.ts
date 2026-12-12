@@ -1,7 +1,7 @@
 import { api, expect, mintScratchUser, type ScratchUser, seedSession, test } from "./helpers";
 
 // Opt in against the running HighScore dev server:
-// HIGHSCORE_E2E_URL=http://localhost:8083 pnpm exec playwright test highscore-friends
+// HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-friends
 const highscore = process.env.HIGHSCORE_E2E_URL;
 test.skip(!highscore, "Requires the HighScore dev server");
 

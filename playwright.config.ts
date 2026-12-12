@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 //
 // Expected pre-conditions when this runs:
 //   • Backend on http://localhost:8787 with `DEV_AUTH_ENABLED=1`
-//   • Web bundle on http://localhost:8082 with `EXPO_PUBLIC_DEV_AUTH=1`
+//   • Web bundle on http://localhost:8083 with `EXPO_PUBLIC_DEV_AUTH=1`
 //
 // The `pnpm run e2e` script in package.json starts both with the right
 // env vars before invoking Playwright; against already-running services
@@ -15,7 +15,7 @@ import { defineConfig, devices } from "@playwright/test";
 // `zz-ux-scratch-e2e-*` lists and deletes them afterwards. See
 // tests/e2e/helpers.ts (also for the per-test auth rate-limit lane).
 
-const WEB_PORT = Number(process.env.WORKSHOP_E2E_WEB_PORT ?? 8082);
+const WEB_PORT = Number(process.env.WORKSHOP_E2E_WEB_PORT ?? 8083);
 
 export default defineConfig({
   testDir: "./tests/e2e",

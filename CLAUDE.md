@@ -730,7 +730,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `@workshop/api-client` includes `X-Workshop-Client: workshop|highscore`, configured once in
   each app's root layout; old clients omit it. Friend invites map the validated value to the
   matching web origin (absent defaults to Workshop), while games-only `/g/:token` links always
-  use HighScore. Local links follow the web dev ports: Workshop `:8082`, HighScore `:8083`.
+  use HighScore. Local links follow the web dev ports: HighScore `:8082`, Workshop `:8083`.
 
 - **Auto-merge is on. `main` runs five gating-tier checks.** Four should be required:
   `Quality`, `Mobile Metro bundle`, `Mobile Metro bundle (highscore)`, and `Migrate smoke`.
@@ -868,7 +868,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `impl.web.ts` beside it. Copy that shape for any new platform-variant package export; verify
   with `grep -oE "packages/.*impl[a-z.]*\.ts" <bundle>` on both a `platform=web` and a
   `platform=ios` Metro bundle.
-- **`scripts/e2e.sh` collides with running dev servers** on `:8787` and `:8082`. Kill anything
+- **`scripts/e2e.sh` collides with running dev servers** on `:8787` and `:8083`. Kill anything
   bound to those ports first; `--kill-others-on-fail` only cleans the e2e script's own children.
 - **`useColorScheme()` returns `null` on web during the first render** (before
   `prefers-color-scheme` hydrates). A naive `scheme === "dark" ? darkTokens : lightTokens`
@@ -1500,18 +1500,18 @@ pnpm dev   # first run creates apps/backend/.env, migrates the local DB
 ### Running it
 
 ```bash
-pnpm dev              # postgres (docker) + backend (:8787) + workshop web (:8082)
-HIGHSCORE=1 pnpm dev  # …plus the HighScore web app on :8083
+pnpm dev              # postgres (docker) + backend (:8787) + workshop web (:8083)
+HIGHSCORE=1 pnpm dev  # …plus the HighScore web app on :8082
 pnpm dev:backend      # backend only
 pnpm dev:mobile       # Workshop iOS/Expo Go — separate terminal (QR/keybinds)
-pnpm dev:highscore    # HighScore web only (:8083), against a running backend
+pnpm dev:highscore    # HighScore web only (:8082), against a running backend
 ```
 
 `pnpm dev` runs `scripts/dev.sh`: starts `workshop-pg` postgres, seeds `apps/backend/.env`
 on first run (generates `SESSION_SECRET`), applies migrations, runs dev seed, then
 `concurrently` runs backend + `expo start --web` with `[backend]`/`[web]` prefixes. Ctrl-C
 stops both. `app.json` points `apiUrl` at `http://localhost:8787`; the backend CORS allowlist
-includes `http://localhost:8082` (Workshop) and `http://localhost:8083` (HighScore).
+includes `http://localhost:8082` (HighScore) and `http://localhost:8083` (Workshop).
 `HIGHSCORE=1` is opt-in so the common Workshop loop doesn't pay for a third Metro server.
 
 ### Database in the Niteshift sandbox
@@ -1606,12 +1606,12 @@ chromium, `apps/backend/.env`, prod copy, migrations, seed) once per fresh sandb
 declares the supervised processes, each a `scripts/devenv/` wrapper. `ns services status` shows them; `ns services up`
 re-applies the manifest after you edit it; `ns services validate` checks it.
 
-| Service         | Port | Autostart | Notes                                                                         |
-| --------------- | ---- | --------- | ----------------------------------------------------------------------------- |
-| `highscore`     | 8083 | yes       | HighScore Expo web. Primary preview (listed first). `EXPO_PUBLIC_DEV_AUTH=1`. |
-| `workshop`      | 8082 | yes       | Workshop.dev Expo web against the same backend.                               |
-| `backend`       | 8787 | yes       | Hono API. Sources `apps/backend/.env` (written by setup).                     |
-| `push-recorder` | —    | yes       | Loopback sink (127.0.0.1:9911) for `STAGE=local` pushes.                      |
+| Service         | Port | Autostart | Notes                                                                               |
+| --------------- | ---- | --------- | ----------------------------------------------------------------------------------- |
+| `highscore`     | 8082 | yes       | HighScore Expo web. Primary preview (first, lowest port). `EXPO_PUBLIC_DEV_AUTH=1`. |
+| `workshop`      | 8083 | yes       | Workshop.dev Expo web against the same backend.                                     |
+| `backend`       | 8787 | yes       | Hono API. Sources `apps/backend/.env` (written by setup).                           |
+| `push-recorder` | —    | yes       | Loopback sink (127.0.0.1:9911) for `STAGE=local` pushes.                            |
 
 Postgres is not a service: `scripts/devenv/postgres.sh` runs the `workshop-pg` container
 (Docker PG17, host networking, prod copy, `--restart unless-stopped`) from setup and resume.
@@ -1651,11 +1651,13 @@ stopped in the image), and **AWS**: `~/.aws/config` runs `scripts/amp-aws-creden
 `credential_process`, trading `amp orb id-token --subject-scope project` for the
 `workshop-prod-amp` role (`infra/amp.tf`, ARN in the project env var `WORKSHOP_AWS_ROLE_ARN`);
 no key is stored. Setup's result is a **shared project snapshot**, so setup writes no secrets
-(the prod copy does land there, as in Niteshift sandboxes). HighScore web is on :8083 everywhere
-because the orb's SSH bridge holds Expo's default :8081. Every caller passes `--port 8083`;
-`apps/highscore/package.json`'s `web` script still says :8081 because **package.json `scripts` are an
-`@expo/fingerprint` input**: editing them forces a HighScore version bump and a TestFlight build.
-Fix that script in the next PR that bumps HighScore's version anyway. Portal hosts (`*.onamp.dev`) send API
+(the prod copy does land there, as in Niteshift sandboxes). HighScore web is on :8082 and
+Workshop web on :8083 everywhere (HighScore takes the lower port so it is the default preview;
+neither uses Expo's default :8081, which the orb's SSH bridge holds). Every caller passes
+`--port`; `apps/highscore/package.json`'s `web` script still says :8081 and
+`apps/workshop/package.json`'s still says :8082 because **package.json `scripts` are an
+`@expo/fingerprint` input**: editing them forces a version bump and a TestFlight build for that
+app. Fix those scripts in the next PR that bumps each app's version anyway. Portal hosts (`*.onamp.dev`) send API
 traffic to same-origin `/api` the same way Niteshift previews do. Logs:
 `~/.cache/amp/logs/{setup,resume}.log`; `amp orb service list|logs|restart <name>`.
 
