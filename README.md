@@ -42,6 +42,8 @@ Niteshift starts the local push recorder automatically. See the [push runbook](d
 
 In HighScore, open **You → Help → Feedback** to send feedback or revisit a conversation.
 Once the team replies, you can answer in the same thread. **New** starts a separate conversation.
+Admins can [send reports to Niteshift](docs/feedback-build-runbook.md) from the Feedback
+dashboard. Sending is disabled locally without a configured webhook.
 
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly
 next to streaming backend logs):

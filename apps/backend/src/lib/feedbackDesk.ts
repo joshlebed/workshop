@@ -11,8 +11,7 @@ import { z } from "zod";
 import { feedback, feedbackBuildItems, feedbackBuilds, feedbackTasks } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { type ImageUrlFor, loadAdminFeedbackItem } from "./feedback.js";
-import { getFeedbackBuildConfig } from "./feedbackBuild.js";
-import { isFeedbackImageKey } from "./feedbackImages.js";
+import { describeBuildRow, getFeedbackBuildConfig } from "./feedbackBuild.js";
 import { pushFixNotices, storeFixNotices } from "./playerMessages.js";
 import { type DbClient, executeRows } from "./sql.js";
 
@@ -133,9 +132,12 @@ export async function getTaskSelection(
     sql`, `,
   );
   const [reports, tasks, pending, config] = await Promise.all([
-    executeRows<Report & { keys: string[] }>(
+    executeRows<
+      Report & { imageKeys: string[]; gameTitle: string | null; periodKey: string | null }
+    >(
       db,
-      sql`select ${reportColumns},f.image_keys keys ${reportFrom}
+      sql`select ${reportColumns},f.image_keys "imageKeys", f.period_key "periodKey", g.title "gameTitle" ${reportFrom}
+      left join games g on g.id=f.game_id
       where f.id in (${selection}) order by f.created_at desc,f.id`,
     ),
     executeRows<TaskSelection["tasks"][number]>(
@@ -157,10 +159,11 @@ export async function getTaskSelection(
   ]);
   if (reports.length !== ids.length) return null;
   return {
-    reports: reports.map(({ keys, ...r }) => ({
-      ...report(r),
-      images: keys.filter(isFeedbackImageKey).map(imageUrl),
-    })),
+    reports: reports.map((row) => {
+      const { item } = describeBuildRow(row, imageUrl);
+      const { imageKeys, gameTitle, periodKey, ...rest } = row;
+      return { ...report(rest), body: item.text, images: item.images, warnings: item.warnings };
+    }),
     tasks,
     pendingBuilds: pending.map((b) => ({ ...b, createdAt: toIsoString(b.createdAt) })),
     buildAvailable: !!config,

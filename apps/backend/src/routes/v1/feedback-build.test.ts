@@ -126,9 +126,9 @@ afterAll(() => {
 });
 
 describe("send to build: who may", () => {
-  it("is for the real admin only, and needs the typed word", async () => {
+  it("requires the real admin and a request key or legacy confirmation", async () => {
     const id = await seed("add a weekly recap");
-    const body = { feedbackIds: [id], comment: "Do it", confirm: "BUILD" };
+    const body = { feedbackIds: [id], comment: "Do it", requestKey: "example-request-key" };
     const player = signSession(playerId);
 
     expect((await post("", body, player)).status).toBe(403);
@@ -440,7 +440,6 @@ describe("send to build: at most once", () => {
       feedbackIds: [id],
       intent: "investigate",
       comment: "Go",
-      confirm: "BUILD",
       requestKey: KEY,
     };
     respond = () => Response.json({ taskIds: ["task_int_abc123", "task_int_def456"] });

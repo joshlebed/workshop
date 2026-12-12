@@ -5,8 +5,7 @@
 // push access and the sandbox's cloud role, and feedback is text any signed-in
 // user can write. So:
 //
-//   1. Only the real admin can preview or start a build (the route's gate),
-//      and a start needs the typed confirm word.
+//   1. Only the real admin can preview or start a build (the route's gate).
 //   2. The client sends feedback *ids*. The text comes from the database here,
 //      so nothing a client sends can pose as feedback.
 //   3. The operator's comment is the only instruction. Every feedback row goes
@@ -16,21 +15,20 @@
 //      and direction-control characters are removed and angle brackets are
 //      replaced, so text cannot hide instructions or close the block.
 //   5. No sender identity leaves the backend: no name, email or user id.
-//   6. The admin sees the exact payload and per-row warnings
+//   6. The admin sees selected reports and per-row warnings
 //      (`injectionWarnings`) before sending.
 //   7. The webhook may only point at niteshift.dev (a local stage may use
 //      loopback), every accepted build is stored (`feedback_builds`), logged
 //      and pinged to #workshop-admin.
 //
 // None of that makes injected text harmless: a fenced block is still read by
-// a model. The backstops are the operator reading the preview and a human
+// a model. The backstops are the operator reading the reports and a human
 // reviewing the task's pull request, which the automation prompt forbids the
 // task to merge.
 
 import { createHash } from "node:crypto";
 import {
   FEEDBACK_BUILD_COMMENT_MAX,
-  FEEDBACK_BUILD_CONFIRM_WORD,
   FEEDBACK_BUILD_DISPATCH_STATUSES,
   FEEDBACK_BUILD_MAX_ITEMS,
   FEEDBACK_BUILD_REQUEST_KEY_MAX,
@@ -288,6 +286,20 @@ function block(index: number, row: BuildRow, cleaned: CleanedText, where: string
     .join("\n");
 }
 
+// The task picker and the webhook must inspect the same text and context.
+export function describeBuildRow(row: BuildRow, imageUrl: (key: string) => string) {
+  const cleaned = cleanUntrusted(row.body, FEEDBACK_MAX_LENGTH);
+  const where = whereLine(row);
+  const warnings = injectionWarnings({ ...cleaned, text: `${cleaned.text}\n${where}` });
+  const images = row.imageKeys.filter(isFeedbackImageKey).map(imageUrl);
+  if (images.length > 0) {
+    warnings.push(
+      images.length === 1 ? "Has an image to look at" : `Has ${images.length} images to look at`,
+    );
+  }
+  return { cleaned, where, item: { id: row.id, text: cleaned.text, warnings, images } };
+}
+
 /** Pure: the exact payload for these rows and this comment. */
 export function buildFeedbackPayload(input: {
   buildId: string;
@@ -303,20 +315,9 @@ export function buildFeedbackPayload(input: {
   // image shows is user-supplied, and the automation prompt says so.
   const imageLines: string[] = [];
   input.rows.forEach((row, i) => {
-    const cleaned = cleanUntrusted(row.body, FEEDBACK_MAX_LENGTH);
-    const where = whereLine(row);
-    // The context line is attacker-writable too (the screen, the version
-    // header), so the same checks read it.
-    const warnings = injectionWarnings({ ...cleaned, text: `${cleaned.text}\n${where}` });
-    const images = row.imageKeys.filter(isFeedbackImageKey).map(input.imageUrl);
-    for (const url of images) imageLines.push(`${i + 1}: ${url}`);
-    // No check here can read a picture, so the operator has to.
-    if (images.length > 0) {
-      warnings.push(
-        images.length === 1 ? "Has an image to look at" : `Has ${images.length} images to look at`,
-      );
-    }
-    items.push({ id: row.id, text: cleaned.text, warnings, images });
+    const { cleaned, where, item } = describeBuildRow(row, input.imageUrl);
+    for (const url of item.images) imageLines.push(`${i + 1}: ${url}`);
+    items.push(item);
     blocks.push(block(i + 1, row, cleaned, where));
   });
   return {
@@ -400,7 +401,7 @@ export async function previewFeedbackBuild(
 // --- Start -----------------------------------------------------------------------
 //
 // IDEMPOTENCY. A build starts a privileged task, so a second one by accident
-// (a double tap, a retry after a timeout, a second preview of the same rows)
+// (a double tap, a retry after a timeout, a second send of the same rows)
 // is the failure to design against, and an accepted build silently forgotten
 // is the other. So:
 //
@@ -408,7 +409,7 @@ export async function previewFeedbackBuild(
 //     and is never deleted afterwards: it ends `accepted`, `unknown` or
 //     `rejected` (`FEEDBACK_BUILD_DISPATCH_STATUSES`). A server that dies with
 //     the call out leaves it `pending`, which blocks like `unknown`.
-//   - The client sends one `requestKey` per reviewed preview. The same key
+//   - The client sends one `requestKey` per logical send. The same key
 //     again answers from the row: `accepted` replays the stored result with no
 //     call, `pending` / `unknown` refuse, `rejected` is sent again (Niteshift
 //     provably started nothing). A key reused for other rows, another
@@ -429,10 +430,13 @@ const requestKeySchema = z
   .min(FEEDBACK_BUILD_REQUEST_KEY_MIN)
   .max(FEEDBACK_BUILD_REQUEST_KEY_MAX);
 
-export const feedbackBuildStartSchema = feedbackBuildPreviewSchema.extend({
-  confirm: z.literal(FEEDBACK_BUILD_CONFIRM_WORD),
-  requestKey: requestKeySchema.optional(),
-});
+export const feedbackBuildStartSchema = feedbackBuildPreviewSchema
+  .extend({
+    // Pre-idempotency clients sent only the legacy confirmation.
+    confirm: z.literal("BUILD").optional(),
+    requestKey: requestKeySchema.optional(),
+  })
+  .refine((input) => input.requestKey || input.confirm, "missing request key");
 
 type StartInput = z.infer<typeof feedbackBuildStartSchema>;
 

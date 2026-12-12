@@ -32,7 +32,7 @@ export type DeskThread = {
   moreRelated: boolean;
 };
 export type TaskSelection = {
-  reports: (Report & { images: string[] })[];
+  reports: (Report & { images: string[]; warnings?: string[] })[];
   tasks: { taskId: string; label: string | null; count: number }[];
   pendingBuilds: { id: string; createdAt: string; ids: string[] }[];
   buildAvailable: boolean;

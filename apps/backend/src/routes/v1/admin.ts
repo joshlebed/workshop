@@ -537,7 +537,7 @@ adminRoutes.post("/feedback/builds/preview", async (c) => {
 /**
  * Start a Niteshift task from selected feedback plus the operator's
  * instruction. THE OPERATOR'S ALONE, BY HAND, from the dashboard's Feedback
- * tab: real-admin gate, a typed confirm word, and the feedback text is read
+ * tab: real-admin gate, and the feedback text is read
  * from the database, never from the request. The task runs with repo and cloud
  * access and the feedback is user-written, so agents, CI, scripts and jobs must
  * never call this. Security model: lib/feedbackBuild.ts,
@@ -574,7 +574,7 @@ adminRoutes.post(
           return err(
             c,
             "CONFLICT",
-            "This send no longer matches its preview. Preview again before sending.",
+            "This request key belongs to another task. Try sending again.",
             { code: FEEDBACK_BUILD_ERROR_CODES.keyMismatch },
           );
         case "in_progress":
