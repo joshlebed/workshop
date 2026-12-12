@@ -19,37 +19,66 @@
 // environment is now `sensitive(...)` in infra/lambda.tf; this is the
 // backstop for whatever else Terraform, a provider or a script prints.
 //
-// Needs AWS credentials that can read /workshop-prod/* with decryption (both
-// CI roles can). Never prints a value; fails the step if it can't read them,
-// so a job never runs unmasked by accident.
+// Which parameters: every `/workshop-prod/...` name that infra/*.tf mentions
+// (each SSM resource and each parameter a job reads), fetched with
+// `ssm:GetParameters`. Not `GetParametersByPath`: the CI plan role is granted
+// `parameter/workshop-prod/*`, which doesn't cover the path itself, so a
+// by-path read is refused. A parameter made by hand and never named in infra/
+// isn't masked; name it there (as neon_quota.tf does) if a job could print it.
+//
+// Needs AWS credentials that can read those parameters with decryption (both
+// CI roles can). Never prints a value; fails the step if it reads none, so a
+// job never runs unmasked by accident.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PREFIX = "/workshop-prod";
+const INFRA = join(dirname(fileURLToPath(import.meta.url)), "..", "infra");
 // Shorter values ("on", "prod") would mask ordinary words all over the log.
 const MIN_LENGTH = 8;
 
+function parameterNames() {
+  const names = new Set();
+  for (const file of readdirSync(INFRA).filter((f) => f.endsWith(".tf"))) {
+    const text = readFileSync(join(INFRA, file), "utf8");
+    for (const m of text.matchAll(/"\/\$\{local\.prefix\}(\/[A-Za-z0-9_./-]+)"/g))
+      names.add(PREFIX + m[1]);
+    for (const m of text.matchAll(/\/workshop-prod(\/[A-Za-z0-9_./-]+)/g)) names.add(PREFIX + m[1]);
+  }
+  return [...names].sort();
+}
+
 function secretValues() {
-  const raw = execFileSync(
-    "aws",
-    [
-      "ssm",
-      "get-parameters-by-path",
-      "--path",
-      PREFIX,
-      "--recursive",
-      "--with-decryption",
-      "--query",
-      "Parameters[?Type=='SecureString'].Value",
-      "--output",
-      "json",
-    ],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 16 * 1024 * 1024 },
-  );
-  const values = JSON.parse(raw);
-  if (!Array.isArray(values) || values.length === 0) {
-    throw new Error(`no SecureString parameters readable under ${PREFIX}`);
+  const names = parameterNames();
+  const values = [];
+  // GetParameters takes at most 10 names; a name that doesn't exist (yet) is
+  // returned under InvalidParameters, not as an error.
+  for (let i = 0; i < names.length; i += 10) {
+    const raw = execFileSync(
+      "aws",
+      [
+        "ssm",
+        "get-parameters",
+        "--names",
+        ...names.slice(i, i + 10),
+        "--with-decryption",
+        "--query",
+        "Parameters[?Type=='SecureString'].Value",
+        "--output",
+        "json",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 16 * 1024 * 1024 },
+    );
+    const batch = JSON.parse(raw);
+    if (Array.isArray(batch)) values.push(...batch);
+  }
+  if (values.length === 0) {
+    throw new Error(
+      `no SecureString parameters readable from ${names.length} names under ${PREFIX}`,
+    );
   }
   const out = new Set();
   for (const value of values) {
