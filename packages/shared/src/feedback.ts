@@ -206,6 +206,13 @@ export interface PlayerMessage {
   fromAdmin: boolean;
   body: string;
   createdAt: string;
+  /**
+   * On a team message: the display name of the admin who wrote it, as it is
+   * now ("Josh"). Null when unknown (no name, or the account is gone); absent
+   * on the player's own messages and from older servers. Clients fall back to
+   * the team's name.
+   */
+  adminName?: string | null;
 }
 
 /** One of the player's threads, as `GET /v1/feedback/mine` returns it. */

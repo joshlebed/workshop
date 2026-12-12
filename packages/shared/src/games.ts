@@ -451,6 +451,12 @@ export interface InboxTeamMessageItem extends InboxItemBase {
   feedbackId: string | null;
   /** The message, cut to `INBOX_MESSAGE_PREVIEW_CHARS`. */
   text: string;
+  /**
+   * The display name of the admin who wrote it, as it is now. Null when
+   * unknown; absent from older servers. Clients say "{name} (HighScore dev)",
+   * else the team's name.
+   */
+  adminName?: string | null;
 }
 
 export type InboxItem =
