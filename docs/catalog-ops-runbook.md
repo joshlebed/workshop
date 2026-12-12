@@ -67,8 +67,8 @@ starts a task that:
 
 ## Game types for unlisted games
 
-The "Friends play" view of Add a game shows every game a friend plays, listed or not, grouped
-by type. An unlisted game's type comes from `UNLISTED_GAME_CATEGORIES` in
+The "Friends play" view of Add a game shows every game a friend plays, listed or not, with a
+type chip for each type. An unlisted game's type comes from `UNLISTED_GAME_CATEGORIES` in
 `packages/shared/src/gameRegistry.ts` (normalized URL → category, reviewed against the game's
 page); without an entry it lands in **Other**. An entry there never lists a game. The audit's
 "Suggested type" uses that reviewed entry when there is one, else the keyword guess. When an

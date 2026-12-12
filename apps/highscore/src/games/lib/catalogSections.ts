@@ -1,13 +1,12 @@
-// Grouping + ordering for the Add-game screen's two views ("Friends play" /
-// "All games"). Both reduce to one row shape (`CatalogRow`) carrying a
-// `weight`: how many of *your friends* play the game (friends) or how many
-// people on the platform do (the catalog). Within a game type, games you can
-// still add come first, then by weight (most played first); a game you already
-// have sinks below them, since the screen is for adding. The game types
-// themselves sort by their most-played game, so the section with the game most
-// of your friends play leads. Ties fall back to the registry's category order,
-// then title. Empty categories are dropped. A search and a type filter narrow
-// the sections (`filterCatalogSections`).
+// Ordering, filtering and the type chips for the Add-game screen's two views
+// ("Friends play" / "All games"). Both reduce to one row shape (`CatalogRow`)
+// carrying a `weight`: how many of *your friends* play the game (friends) or
+// how many people on the platform do (the catalog). The screen shows one list,
+// never sections by type: games you can still add come first, most played
+// first, so the top of the list is a mix of types; a game you already have
+// sinks below them, since the screen is for adding. Ties fall back to the
+// title. The type chips above the list (`catalogTypeChips`) count each type
+// and narrow the list to one (`filterCatalogRows`), together with the search.
 
 import {
   GAME_CATEGORIES,
@@ -27,74 +26,71 @@ export interface CatalogRow {
   inMyGames: boolean;
 }
 
-export interface CatalogSection {
+/** One chip above the list: a game type, its name and how many games it has here. */
+export interface CatalogTypeChip {
   category: GameCategory;
   title: string;
-  data: CatalogRow[];
+  count: number;
 }
 
 const CATEGORY_RANK = new Map<GameCategory, number>(GAME_CATEGORIES.map((c, i) => [c.key, i]));
 
-function byWeightThenTitle(a: CatalogRow, b: CatalogRow): number {
-  return b.weight - a.weight || a.game.title.localeCompare(b.game.title);
+/**
+ * The list, in order. `keepInPlace`: games added on this visit. The server
+ * soon reports them as in My Games, but they keep their place among the
+ * addable ones so the row someone just tapped doesn't jump away under their
+ * finger.
+ */
+export function sortCatalogRows(
+  rows: readonly CatalogRow[],
+  keepInPlace: readonly string[] = [],
+): CatalogRow[] {
+  const sinks = (row: CatalogRow) => row.inMyGames && !keepInPlace.includes(row.game.id);
+  return [...rows].sort(
+    (a, b) =>
+      Number(sinks(a)) - Number(sinks(b)) ||
+      b.weight - a.weight ||
+      a.game.title.localeCompare(b.game.title),
+  );
 }
 
 /**
- * `keepInPlace`: games added on this visit. The server soon reports them as
- * in My Games, but they keep their place among the addable ones so the row
- * someone just tapped doesn't jump away under their finger.
+ * The type chips for these rows: every type with a game, the type of the most
+ * played game first (so the chip row leads with what the list leads with),
+ * ties in the registry's category order.
  */
-export function groupCatalogRows(
-  rows: CatalogRow[],
-  keepInPlace: readonly string[] = [],
-): CatalogSection[] {
-  const sinks = (row: CatalogRow) => row.inMyGames && !keepInPlace.includes(row.game.id);
-  const byCategory = new Map<GameCategory, CatalogRow[]>();
+export function catalogTypeChips(rows: readonly CatalogRow[]): CatalogTypeChip[] {
+  const byCategory = new Map<GameCategory, { count: number; top: number }>();
   for (const row of rows) {
     const category = gameCategoryFor(row.game);
-    const list = byCategory.get(category) ?? [];
-    list.push(row);
-    byCategory.set(category, list);
+    const entry = byCategory.get(category) ?? { count: 0, top: 0 };
+    entry.count += 1;
+    entry.top = Math.max(entry.top, row.weight);
+    byCategory.set(category, entry);
   }
-  const sections: { section: CatalogSection; top: number }[] = [];
-  for (const [category, data] of byCategory) {
-    const top = Math.max(...data.map((r) => r.weight));
-    data.sort((a, b) => Number(sinks(a)) - Number(sinks(b)) || byWeightThenTitle(a, b));
-    sections.push({ section: { category, title: gameCategoryLabel(category), data }, top });
-  }
-  return sections
+  return [...byCategory]
     .sort(
-      (a, b) =>
-        b.top - a.top ||
-        (CATEGORY_RANK.get(a.section.category) ?? 0) - (CATEGORY_RANK.get(b.section.category) ?? 0),
+      ([a, x], [b, y]) =>
+        y.top - x.top || (CATEGORY_RANK.get(a) ?? 0) - (CATEGORY_RANK.get(b) ?? 0),
     )
-    .map((s) => s.section);
+    .map(([category, { count }]) => ({ category, title: gameCategoryLabel(category), count }));
 }
 
 /**
- * The sections narrowed by the search box (anywhere in the game's name or
- * its site, case and accents folded) and the type filter (`null` = every
- * type). Sections left empty are dropped.
+ * The rows narrowed by the search box (anywhere in the game's name or its
+ * site, case and accents folded) and a type chip (`null` = every type),
+ * keeping their order.
  */
-export function filterCatalogSections(
-  sections: CatalogSection[],
+export function filterCatalogRows(
+  rows: readonly CatalogRow[],
   filter: { query: string; category: GameCategory | null },
-): CatalogSection[] {
+): CatalogRow[] {
   const q = searchFold(filter.query);
-  return sections
-    .filter((s) => filter.category === null || s.category === filter.category)
-    .map((s) =>
-      q
-        ? {
-            ...s,
-            data: s.data.filter(
-              (r) =>
-                searchFold(r.game.title).includes(q) || searchFold(siteOf(r.game.url)).includes(q),
-            ),
-          }
-        : s,
-    )
-    .filter((s) => s.data.length > 0);
+  return rows.filter(
+    (r) =>
+      (filter.category === null || gameCategoryFor(r.game) === filter.category) &&
+      (!q || searchFold(r.game.title).includes(q) || searchFold(siteOf(r.game.url)).includes(q)),
+  );
 }
 
 /** "nytimes.com" from "https://www.nytimes.com/games/wordle"; the raw text when it isn't a URL. */

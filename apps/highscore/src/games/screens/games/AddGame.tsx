@@ -10,8 +10,8 @@
 //     The default is "Friends play", except a v2 viewer with no friends.
 //   - a search box (name or site) and, when the view has more than one game
 //     type, a row of type chips that narrow the list to one type;
-//   - one sectioned list (`GameCatalogList`, grouped by game type via
-//     `lib/catalogSections`; games you can still add first in each type).
+//   - one list (`GameCatalogList`, ordered by `lib/catalogSections`: games
+//     you can still add first, most played first, types mixed; no headers).
 //
 // Both views add in place: tap Add, the row's button turns into a lit check,
 // keep browsing. Tapping a row opens the game. The footer keeps the bootstrap
@@ -61,9 +61,10 @@ import {
   type CatalogRow,
   catalogNoMatch,
   catalogRows,
-  filterCatalogSections,
+  catalogTypeChips,
+  filterCatalogRows,
   friendsFeedRows,
-  groupCatalogRows,
+  sortCatalogRows,
 } from "../../lib/catalogSections";
 import { addGameFriendsOnly } from "../../lib/gameDetail";
 import { goBack } from "../../lib/navigation";
@@ -126,9 +127,9 @@ export function AddGame() {
   });
   const activeQuery = onFriends ? discoveryQuery : catalogQuery;
 
-  const allSections = useMemo(
+  const allRows = useMemo(
     () =>
-      groupCatalogRows(
+      sortCatalogRows(
         onFriends
           ? friendsFeedRows(discoveryQuery.data?.games ?? [])
           : catalogRows(catalogQuery.data?.games ?? []),
@@ -139,13 +140,13 @@ export function AddGame() {
   // Chips list the types the search leaves; a chosen type that is gone
   // (another view, a narrower search) quietly means every type.
   const searched = useMemo(
-    () => filterCatalogSections(allSections, { query, category: null }),
-    [allSections, query],
+    () => filterCatalogRows(allRows, { query, category: null }),
+    [allRows, query],
   );
-  const activeCategory =
-    category && searched.some((s) => s.category === category) ? category : null;
-  const sections = useMemo(
-    () => filterCatalogSections(searched, { query: "", category: activeCategory }),
+  const chips = useMemo(() => catalogTypeChips(searched), [searched]);
+  const activeCategory = category && chips.some((c) => c.category === category) ? category : null;
+  const rows = useMemo(
+    () => filterCatalogRows(searched, { query: "", category: activeCategory }),
     [searched, activeCategory],
   );
 
@@ -186,7 +187,7 @@ export function AddGame() {
 
   const empty = activeQuery.isPending ? (
     <ActivityIndicator color={tokens.accent.default} />
-  ) : allSections.length > 0 ? (
+  ) : allRows.length > 0 ? (
     // Games exist; the search found none of them.
     <EmptyState
       title={catalogNoMatch(query)}
@@ -215,7 +216,7 @@ export function AddGame() {
   ) : onFriends && !friendsQuery.isPending && friends.length === 0 ? (
     <EmptyState
       title="See what your friends play"
-      description="Add a friend and their games show up here, grouped by type."
+      description="Add a friend and their games show up here."
       action={
         <Button
           label="Add friends"
@@ -277,7 +278,7 @@ export function AddGame() {
           />
         </View>
 
-        {searched.length > 1 ? (
+        {chips.length > 1 ? (
           <ScrollView
             ref={chipsRef}
             horizontal
@@ -293,14 +294,14 @@ export function AddGame() {
               onPress={() => pickCategory(null)}
               testID="add-game-type-all"
             />
-            {searched.map((s) => (
+            {chips.map((c) => (
               <Chip
-                key={s.category}
-                label={`${s.title} ${s.data.length}`}
-                selected={activeCategory === s.category}
-                onPress={() => pickCategory(activeCategory === s.category ? null : s.category)}
-                onLayout={(e) => chipX.current.set(s.category, e.nativeEvent.layout.x)}
-                testID={`add-game-type-${s.category}`}
+                key={c.category}
+                label={`${c.title} ${c.count}`}
+                selected={activeCategory === c.category}
+                onPress={() => pickCategory(activeCategory === c.category ? null : c.category)}
+                onLayout={(e) => chipX.current.set(c.category, e.nativeEvent.layout.x)}
+                testID={`add-game-type-${c.category}`}
               />
             ))}
           </ScrollView>
@@ -308,7 +309,7 @@ export function AddGame() {
 
         <View style={styles.body}>
           <GameCatalogList
-            sections={sections}
+            rows={rows}
             addingGameIds={addingIds}
             addedGameIds={addedIds}
             onAdd={(row: CatalogRow) => addRowMutation.mutate(row.game)}
