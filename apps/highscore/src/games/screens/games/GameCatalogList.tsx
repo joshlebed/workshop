@@ -139,24 +139,15 @@ function CatalogRowView({
           </Text>
         ) : null}
       </View>
-      {added ? (
-        // Added on this visit: the one lit moment on the row.
+      {owned ? (
+        // Added on this visit or before: one quiet grey "✓ Added" either way.
         <View
           style={styles.state}
-          testID={`${testIDPrefix}-added-${game.id}`}
+          testID={`${testIDPrefix}-${added ? "added" : "owned"}-${game.id}`}
           accessibilityLabel="Added"
         >
-          <PixelIcon name="check" size={16} color={tokens.neon.chartreuse} />
-          <Text style={[styles.stateText, styles.stateTextAdded]}>Added</Text>
-        </View>
-      ) : row.inMyGames ? (
-        <View
-          style={styles.state}
-          testID={`${testIDPrefix}-owned-${game.id}`}
-          accessibilityLabel="In your games"
-        >
           <PixelIcon name="check" size={16} color={tokens.text.muted} />
-          <Text style={styles.stateText}>Yours</Text>
+          <Text style={styles.stateText}>Added</Text>
         </View>
       ) : (
         <Pressable
@@ -256,5 +247,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stateText: { ...bodyType("semibold"), fontSize: 14, lineHeight: 18, color: tokens.text.muted },
-  stateTextAdded: { color: tokens.neon.chartreuse },
 });

@@ -465,9 +465,9 @@ challenge menu; name or site, `searchFold` in `lib/searchText.ts`), type chips w
 more than one type, then one `GameCatalogList` of ruled rows (no boxed cards). Sections come from
 `lib/catalogSections.ts` (`groupCatalogRows` — addable games first, then by weight; types by their
 most-played game; `filterCatalogSections` for the search and chip), rows from `friendsFeedRows` /
-`catalogRows`. One-tap Add stays on the screen and turns into a chartreuse "Added" check; a game
-added on this visit keeps its place when the refetch marks it owned (`keepInPlace`), owned games
-show a muted "Yours". A search that finds nothing offers "Search all games" from Friends play.
+`catalogRows`. One-tap Add stays on the screen and turns into a grey "✓ Added", the same as a game
+you already had (operator call: one quiet state, no celebration); a game added on this visit
+keeps its place when the refetch marks it owned (`keepInPlace`). A search that finds nothing offers "Search all games" from Friends play.
 The footer URL add returns home, and hides while the search box has focus on native so the
 keyboard doesn't squeeze the results. "All games" shows only what the backend lists
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
