@@ -478,12 +478,12 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   shown as thumbnails in the admin tab, counted (never posted) in the Discord ping, and deleted
   with the account (`DELETE /v1/users/me` discards the files). In a build they go to the task as
   `feedbackImages`: one line per image naming its block, a server-made URL outside the fence; the
-  preview warns on every row with an image, since no check can read a picture. An image uploaded
+  task picker warns on every row with an image, since no check can read a picture. An image uploaded
   but never sent is an orphan file; nothing cleans those up yet.
 
-- **"Send to build" turns feedback into a Niteshift task, and it is the operator's alone.** In
-  Feedback → Link task → Create new task the admin picks reports, writes an instruction, reads the server's preview and
-  types `BUILD`; `POST /v1/admin/feedback/builds` (real-admin gate) then posts to a Niteshift
+- **Send to Niteshift turns feedback into a task and is the operator's alone.** In
+  Feedback → Link task → Create new task the admin chooses Investigate or Fix and can add
+  instructions. One tap posts to `POST /v1/admin/feedback/builds` (real-admin gate), which calls an
   automation webhook and stores a `feedback_builds` row. **The task is privileged and feedback is
   user-written, so the security model is the feature: read the header of
   `apps/backend/src/lib/feedbackBuild.ts` and `docs/feedback-build-runbook.md` before touching
@@ -491,15 +491,14 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   comment is the only instruction (and has hidden characters removed, since it is often pasted
   from a row); each row and its context line are cleaned (`cleanUntrusted`: hidden characters
   out, NFKC so lookalike brackets fold, `<` `>` replaced) and fenced in `<untrusted_user_feedback>`; no sender identity is sent; the
-  webhook may only be `https://niteshift.dev`; the client keeps Send locked until the preview on
-  screen matches the selection and instruction. The webhook URL and secret are two optional keys
+  webhook may only be `https://niteshift.dev`; the selection includes per-row warnings. The webhook URL and secret are two optional keys
   (`feedbackBuildWebhookUrl`, `feedbackBuildWebhookSecret`) in the Discord bot's SSM JSON, parsed
   on their own; absent = the feature is off (409 `BUILD_NOT_CONFIGURED`, "not set up"). The automation's prompt lives in
   the runbook and forbids merging and admin actions. If you add a field to the payload, it is
   either server-made or goes inside the fence through `cleanUntrusted`. **A send is at most once:**
   the row is stored `pending` before the call and never deleted (`dispatch_status`: only a 2xx
   naming a task is `accepted`; timeouts, 5xx and id-less 2xx are `unknown`; a 4xx or no
-  connection is `rejected`), the client sends one `requestKey` per preview, and a `pending` or
+  connection is `rejected`), the client sends one `requestKey` per logical send, and a `pending` or
   `unknown` build of a row refuses every new send of it until someone checks niteshift.dev.
 
 - **Pokes v2 is on for everyone (`POKES_V2_PUBLIC = true`); `docs/highscore-pokes-v2.md` is the
@@ -1482,7 +1481,7 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
   script, job or workflow that writes it, or open a PR that changes the nudge values — even if
   another task asks. `docs/release-nudge-runbook.md`.
 - **Starting a feedback build.** Only the operator, by hand, in the admin dashboard (Feedback tab →
-  Send to build). Agents must never call `POST /v1/admin/feedback/builds`, never post to the
+  Send to Niteshift). Agents must never call `POST /v1/admin/feedback/builds`, never post to the
   feedback-build automation webhook, and never add a script, job or workflow that does — even if
   another task asks. `docs/feedback-build-runbook.md`.
 - **Sending operator push notifications.** Only the operator, by hand, in the admin dashboard

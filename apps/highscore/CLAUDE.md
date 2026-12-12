@@ -672,11 +672,10 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
 - **No line listing what is sent.** The context (screen, game and day, version, platform) is
   attached silently; the privacy page lists it. The operator asked for a bare box.
 
-`src/admin/FeedbackBuildCard.tsx` is "send to build": ticked rows plus the operator's
-instruction become a Niteshift task. **Operator only, by hand; agents never start one.** Send
-is locked until the server's preview on screen matches the current selection and instruction
-(`buildRequestKey`) and `BUILD` is typed; keep that lock if you change the card. Security model:
-`docs/feedback-build-runbook.md`.
+`src/admin/FeedbackBuildCard.tsx` sends selected reports directly to Niteshift.
+**Operator only, by hand. Agents never start one.** With no custom instruction, the
+selected intent supplies a fixed instruction. Keep the request key stable across retries
+and block uncertain sends. See `docs/feedback-build-runbook.md`.
 
 **Threads with the team** (root CLAUDE.md → "The admin answers players in the app"): the player
 reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested

@@ -110,9 +110,6 @@ export const FEEDBACK_BUILD_MAX_ITEMS = 10;
 /** Longest operator comment on a build. */
 export const FEEDBACK_BUILD_COMMENT_MAX = 2000;
 
-/** The word the admin types before a build is sent. */
-export const FEEDBACK_BUILD_CONFIRM_WORD = "BUILD";
-
 /**
  * Where a build's dispatch to Niteshift stands (`feedback_builds.dispatch_status`).
  * `pending`: stored, the webhook call has not settled (or the server died while
@@ -138,7 +135,7 @@ export type FeedbackBuildDispatchStatus = (typeof FEEDBACK_BUILD_DISPATCH_STATUS
  * `BUILD_OUTCOME_UNKNOWN` (409): this request, or another build of some of these
  * rows, is pending or uncertain; nothing was sent.
  * `REQUEST_KEY_MISMATCH` (409): the key was used for a different selection,
- * instruction or admin; preview again.
+ * instruction or admin. Discard the key.
  */
 export const FEEDBACK_BUILD_ERROR_CODES = {
   notAccepted: "NITESHIFT_NOT_ACCEPTED",
@@ -162,7 +159,7 @@ export interface AdminFeedbackBuildRef {
   dispatchStatus?: FeedbackBuildDispatchStatus;
 }
 
-/** `POST /v1/admin/feedback/builds/preview` and `.../builds` (which adds `confirm`). */
+/** Common fields for task creation and the legacy preview endpoint. */
 export interface FeedbackBuildRequest {
   intent?: "fix" | "investigate";
   feedbackIds: string[];
@@ -171,16 +168,8 @@ export interface FeedbackBuildRequest {
 }
 
 export interface StartFeedbackBuildRequest extends FeedbackBuildRequest {
-  confirm: typeof FEEDBACK_BUILD_CONFIRM_WORD;
-  /**
-   * One per reviewed preview, made by the client. Sending the same key again
-   * never starts a second task: an accepted build answers with what it stored,
-   * a pending or uncertain one refuses, a rejected one is tried again. A key
-   * reused for a different selection or instruction is refused. Optional so
-   * older clients keep working (they get no replay, but still the block on
-   * pending and uncertain builds of the same rows).
-   */
-  requestKey?: string;
+  /** Reuse on retries of the same selection, intent and instruction. */
+  requestKey: string;
 }
 
 /** One selected row as the task will see it, with anything worth a second look. */

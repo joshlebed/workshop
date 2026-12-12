@@ -91,9 +91,7 @@ export function feedbackSendErrorMessage(error: unknown): string {
 }
 
 /**
- * Identifies one "send to build" request: the selected rows, in order, and the
- * instruction. The admin card unlocks Send only while the preview on screen
- * was made from the same key.
+ * Used with intent to reuse an idempotency key for an unchanged send.
  */
 export function buildRequestKey(feedbackIds: readonly string[], comment: string): string {
   return JSON.stringify([feedbackIds, comment.trim()]);
@@ -104,7 +102,7 @@ export function buildRequestKey(feedbackIds: readonly string[], comment: string)
  * `uncertain`: Niteshift may have started a task (or the send is still out), so
  * Send stays locked until someone checks niteshift.dev. `retryable`: Niteshift
  * provably started nothing; the same send may go again. `stale`: the server no
- * longer matches this send to its preview; preview again. `other`: anything
+ * longer matches this send to its key. Discard that key. `other`: anything
  * else (validation, not set up, offline before the request left).
  */
 export type BuildSendFailure = "uncertain" | "retryable" | "stale" | "other";
