@@ -469,7 +469,7 @@ types mix; the chips are the only way types show, and they filter. Rules are in
 most-played game, `filterCatalogRows` for the search and chip), rows from `friendsFeedRows` /
 `catalogRows`. One-tap Add stays on the screen and turns into a grey "✓ Added", the same as a game
 you already had (operator call: one quiet state, no celebration); a game added on this visit
-keeps its place when the refetch marks it owned (`keepInPlace`). A search that finds nothing offers "Search all games" from Friends play.
+keeps its place when the refetch marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”" (operator call: no extra line or button).
 The footer URL add returns home, and hides while the search box has focus on native so the
 keyboard doesn't squeeze the results. "All games" shows only what the backend lists
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.

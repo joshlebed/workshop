@@ -189,24 +189,8 @@ export function AddGame() {
     <ActivityIndicator color={tokens.accent.default} />
   ) : allRows.length > 0 ? (
     // Games exist; the search found none of them.
-    <EmptyState
-      title={catalogNoMatch(query)}
-      description={
-        onFriends
-          ? "None of your friends play it yet. Look in every game, or add it by its link below."
-          : "Check the spelling, or add it by its link below."
-      }
-      action={
-        onFriends ? (
-          <Button
-            label="Search all games"
-            variant="secondary"
-            onPress={() => setFriendsOnly(false)}
-            testID="add-game-search-all"
-          />
-        ) : undefined
-      }
-    />
+    // Just the line: the switch and the link box are already on screen.
+    <EmptyState title={catalogNoMatch(query)} />
   ) : activeQuery.isError ? (
     <EmptyState
       title={onFriends ? "Couldn't load your friends' games" : "Couldn't load the catalog"}
