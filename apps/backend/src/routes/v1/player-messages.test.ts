@@ -122,7 +122,7 @@ describe("admin reply to feedback", () => {
     const reply = (await res.json()) as AdminFeedbackReplyResponse;
     expect(reply.delivery).toEqual({ devices: 1, pushed: true });
     expect(await rows("SELECT inbox_state FROM feedback WHERE id=$1", [feedbackId])).toEqual([
-      { inbox_state: "player" },
+      { inbox_state: "open" },
     ]);
     expect(reply.item.messages).toMatchObject([
       { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
@@ -160,23 +160,26 @@ describe("admin reply to feedback", () => {
     expect(list.items[0]?.messages).toHaveLength(1);
   });
 
-  it.each(["closed", "open", "player"])(
-    "commits the reply and %s together and rejects stale drafts",
-    async (afterReply) => {
+  it.each(["closed", "open"])(
+    "preserves %s across follow-ups and rejects stale drafts",
+    async (state) => {
       const id = await feedbackFrom(playerId, "Could we add a new game?");
+      await rows("update feedback set inbox_state=$2 where id=$1", [id, state]);
       const path = `/v1/admin/feedback/${id}/replies`;
-      const reply = { body: "Thanks for the suggestion!", afterReply };
-      expect((await call("POST", path, admin(), reply)).status).toBe(400);
-      expect(
-        (await call("POST", path, admin(), { ...reply, revision: 0, afterReply: "fixed" })).status,
-      ).toBe(400);
+      const reply = { body: "Thanks for the suggestion!" };
       expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(201);
       expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(409);
       expect(
         await rows("select inbox_state,inbox_revision,status from feedback where id=$1", [id]),
-      ).toEqual([{ inbox_state: afterReply, inbox_revision: 1, status: "new" }]);
+      ).toEqual([{ inbox_state: state, inbox_revision: 1, status: "new" }]);
       expect(await rows("select body from player_messages where feedback_id=$1", [id])).toEqual([
         { body: reply.body },
+      ]);
+      expect(
+        (await call("POST", path, admin(), { body: "One more detail", revision: 1 })).status,
+      ).toBe(201);
+      expect(await rows("select inbox_state from feedback where id=$1", [id])).toEqual([
+        { inbox_state: state },
       ]);
       expect(
         (

@@ -303,7 +303,6 @@ export interface TeamMessageDelivery {
 export interface AdminFeedbackReplyRequest {
   body: string;
   revision: number;
-  afterReply: import("@workshop/shared/feedbackDesk").InboxState;
 }
 
 export interface AdminFeedbackReplyResponse {

@@ -41,7 +41,7 @@ const base: DailyDigest = {
   listsJoined: 0,
   letterboxdConnected: 0,
   feedbackReceived: 0,
-  feedbackUntriaged: 0,
+  feedbackOpen: 0,
   challengeLinksMinted: 0,
   challengeJoinsInstant: 0,
   challengeJoinsRequest: 0,
@@ -103,13 +103,11 @@ describe("buildDailyDigestMessage", () => {
     expect(buildDailyDigestMessage(base)).not.toContain("**Pokes:**");
   });
 
-  it("counts feedback received and still waiting, and never quotes it", () => {
-    expect(
-      buildDailyDigestMessage({ ...base, feedbackReceived: 2, feedbackUntriaged: 5 }),
-    ).toContain("**Feedback:** 2 received · 5 waiting for triage");
-    expect(buildDailyDigestMessage({ ...base, feedbackUntriaged: 1 })).toContain(
-      "**Feedback:** 1 waiting for triage",
+  it("counts feedback received and still open, and never quotes it", () => {
+    expect(buildDailyDigestMessage({ ...base, feedbackReceived: 2, feedbackOpen: 5 })).toContain(
+      "**Feedback:** 2 received · 5 open",
     );
+    expect(buildDailyDigestMessage({ ...base, feedbackOpen: 1 })).toContain("**Feedback:** 1 open");
   });
 });
 
@@ -210,7 +208,7 @@ describe("daily digest job", () => {
        ($1, 'in window', 'open', 'highscore', $4, $4),
        ($2, 'old, done', 'closed', 'highscore', '2026-10-01T12:00:00Z', '2026-10-01T12:00:00Z'),
        ($2, 'old, new', 'open', 'highscore', '2026-10-02T12:00:00Z', '2026-10-02T12:00:00Z'),
-       ($3, 'workshop', 'player', 'workshop', $4, $4)`,
+       ($3, 'workshop', 'closed', 'workshop', $4, $4)`,
       [id(3), id(4), id(5), IN_WINDOW],
     );
   }, 60_000);
@@ -237,7 +235,7 @@ describe("daily digest job", () => {
       listsJoined: 1, // the owner row is not a join
       letterboxdConnected: 1,
       feedbackReceived: 2,
-      feedbackUntriaged: 2,
+      feedbackOpen: 2,
       challengeLinksMinted: 1,
       challengeJoinsInstant: 1,
       challengeJoinsRequest: 1,

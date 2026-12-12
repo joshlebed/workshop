@@ -709,15 +709,14 @@ the Feedback sheet while the player has no thread and the page otherwise (`feedb
 the page's “New” opens the sheet for a new thread. The sheet invalidates
 `myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens just that conversation.
 The admin taps the conversation preview in the Feedback tab. Both sides use
-`src/feedback/Conversation.tsx`. The status menu moves threads. Details holds the private note.
-Today opens Inbox, with `feedbackId` for a specific conversation. The desk has
-its own scroll containers so the composer can stay on screen beside the queue on desktop.
-Select keeps the original revisions across filters. A stale batch fails as a unit.
-By task filters the full history by exact ID. Search also matches private notes.
-Close is silent. If other active threads share a task, Close opens a review
-with just the current report selected.
-Other reports on the same task are opt-in, and leaving the message blank sends nothing.
-`useReplyDraft` keeps text and the after-reply choice in memory across navigation and filter changes. An admin can
+`src/feedback/Conversation.tsx`. Close and Reopen change status. Details holds the private note.
+Today and the sidebar count use Player last. The Feedback section opens on Open.
+`useAdminRoute` pushes dashboard destinations on web. Default thread selection and typing
+replace the URL. Keep drafts out of route params. The selected `feedbackId` can be outside the
+filter after a reply or move, so keep displaying it even when its queue row disappears.
+By task filters by exact ID. Search also matches private notes. A stale batch fails as a unit.
+Message related players requires a message and each additional report is opt-in.
+`useReplyDraft` keeps text in memory across navigation and filter changes. An admin can
 also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
 The admin writes direct messages from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).

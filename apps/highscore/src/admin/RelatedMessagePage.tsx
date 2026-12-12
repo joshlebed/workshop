@@ -8,16 +8,8 @@ import { useAction } from "./feedbackQuery";
 
 // Use the snapshot the admin opened. Never silently add a new recipient, or
 // advance the revision on a thread whose new messages haven't been reviewed.
-export function CloseThreadsPage({
-  data,
-  back,
-  done,
-}: {
-  data: DeskThread;
-  back: () => void;
-  done: () => void;
-}) {
-  const { report, related, moreRelated } = data;
+export function RelatedMessagePage({ data, back }: { data: DeskThread; back: () => void }) {
+  const [{ report, related, moreRelated }] = useState(data);
   const [ids, setIds] = useState<string[]>([]);
   const [body, setBody] = useState("");
   const action = useAction();
@@ -29,7 +21,7 @@ export function CloseThreadsPage({
   return (
     <View style={s.flex}>
       <Bar back={back}>
-        <Text variant="heading">Close threads</Text>
+        <Text variant="heading">Message related players</Text>
       </Bar>
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -84,7 +76,7 @@ export function CloseThreadsPage({
         )}
         <View style={s.block}>
           <Field
-            label="Message to players (optional)"
+            label="Message to players"
             value={body}
             set={setBody}
             multi
@@ -92,35 +84,28 @@ export function CloseThreadsPage({
             placeholder="Write an update for everyone selected"
           />
           <Text tone="secondary" variant="caption">
-            {sending
-              ? `Each player gets one private message. ${quantity(selected.length, "thread")} will move to Closed.`
-              : `${quantity(selected.length, "thread")} will move to Closed. No messages will be sent.`}
+            Each player gets one private message. Threads stay open.
           </Text>
         </View>
         <Failure error={action.error} />
         <Button
-          label={
-            sending
-              ? `Close & notify ${quantity(count, "player")}`
-              : `Close ${quantity(selected.length, "thread")}`
-          }
+          label={`Send to ${quantity(count, "player")}`}
+          disabled={!sending}
           loading={action.isPending}
           onPress={() =>
             action.mutate(
               {
-                kind: "closeRelated",
+                kind: "notifyRelated",
                 body,
                 reports: selected.map(({ id, revision }) => ({ id, revision })),
               },
               {
                 onSuccess: ({ notified }) => {
                   showToast({
-                    message: notified
-                      ? `Closed · ${quantity(notified, "player")} notified`
-                      : "Threads closed",
+                    message: notified ? `${quantity(notified, "player")} notified` : "Sent",
                     tone: "success",
                   });
-                  done();
+                  back();
                 },
               },
             )

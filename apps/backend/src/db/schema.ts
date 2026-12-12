@@ -1434,7 +1434,7 @@ export const feedback = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
-    inboxCheck: check("feedback_inbox_state", sql`${t.inboxState} in ('open','player','closed')`),
+    inboxCheck: check("feedback_inbox_state", sql`${t.inboxState} in ('open','closed')`),
     inboxQueue: index("feedback_inbox_queue").on(t.inboxState, t.waitingSince, t.id),
     statusCreatedIdx: index("feedback_status_created_idx").on(t.status, t.createdAt),
     userCreatedIdx: index("feedback_user_created_idx").on(t.userId, t.createdAt),

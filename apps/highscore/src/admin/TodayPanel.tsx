@@ -1,5 +1,5 @@
 // The dashboard's home. It answers, in order: is anything waiting for me
-// (untriaged feedback, server errors), how is today going (four numbers and
+// (open threads where the player wrote last, server errors), how is today going (four numbers and
 // the two charts that matter most), and where is everything else (the menu,
 // on a phone; a wide screen has the sidebar). It reads the same two queries
 // as Activity and Feedback, so it costs those sections nothing.
@@ -45,10 +45,10 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
   const width = useAdminContentWidth();
   const rail = width >= RAIL_FROM;
   const analytics = useAdminAnalytics(RANGE);
-  const feedback = useInbox();
+  const feedback = useInbox("player-last");
 
   const firstPage = feedback.data?.pages[0];
-  const newCount = firstPage?.counts.inbox ?? null;
+  const newCount = firstPage?.counts.playerLast ?? null;
   const waiting = attentionItems({
     newFeedback: newCount,
     serverErrors: statValue(analytics.data, ERRORS_STAT),
@@ -201,7 +201,7 @@ function FeedbackPreviewRow({ item, onPress }: { item: Report; onPress: () => vo
         </ProfileName>
         <View style={styles.flex} />
         <Text variant="caption" tone="muted">
-          {formatRelative(item.waitingSince)}
+          {formatRelative(item.activity)}
         </Text>
       </View>
       <Pressable

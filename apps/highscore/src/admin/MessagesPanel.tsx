@@ -28,6 +28,7 @@ import {
   searchAdminMessageUsers,
   sendAdminMessage,
 } from "../api/feedback";
+import { useAdminComposer } from "../feedback/useAdminComposer";
 import { useAuth } from "../hooks/useAuth";
 import { Button, bodyType, Card, Text, tokens, useToast } from "../theme";
 import { useAdminContentWidth } from "./parts";
@@ -192,6 +193,11 @@ function Conversation({ userId, onClose }: { userId: string; onClose: () => void
       showToast({ message: errorMessage(e, "Couldn't send that message."), tone: "danger" }),
   });
 
+  const canSend = draft.trim().length > 0 && !send.isPending;
+  const submit = () => {
+    if (canSend) send.mutate(draft.trim());
+  };
+  const { ref, onKeyPress } = useAdminComposer(true, send.isPending, submit);
   if (query.isPending) return <ActivityIndicator color={tokens.accent.default} />;
   if (query.isError) {
     return (
@@ -202,7 +208,6 @@ function Conversation({ userId, onClose }: { userId: string; onClose: () => void
     );
   }
   const { user, messages } = query.data;
-  const canSend = draft.trim().length > 0 && !send.isPending;
 
   return (
     <View style={styles.gap}>
@@ -236,6 +241,8 @@ function Conversation({ userId, onClose }: { userId: string; onClose: () => void
       )}
 
       <TextInput
+        ref={ref}
+        onKeyPress={onKeyPress}
         value={draft}
         onChangeText={setDraft}
         placeholder={`Message ${messageUserName(user)} as HighScore`}
@@ -253,7 +260,7 @@ function Conversation({ userId, onClose }: { userId: string; onClose: () => void
         </Text>
         <Button
           label="Send"
-          onPress={() => send.mutate(draft.trim())}
+          onPress={submit}
           disabled={!canSend}
           loading={send.isPending}
           testID="admin-messages-send"

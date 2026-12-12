@@ -97,7 +97,7 @@ export function TaskPicker({
                 key={task.taskId}
                 title={task.label || task.taskId}
                 detail={[
-                  `${quantity(task.count, "thread")} · ${task.open} in Inbox`,
+                  `${quantity(task.count, "thread")} · ${task.open} open`,
                   task.label ? task.taskId : null,
                 ]
                   .filter(Boolean)
@@ -122,12 +122,10 @@ export function MoveDialog({
   reports,
   close,
   done,
-  review,
 }: {
   reports: Report[];
   close: () => void;
   done: () => void;
-  review?: () => void;
 }) {
   const action = useAction();
   const { showToast } = useToast();
@@ -163,28 +161,13 @@ export function MoveDialog({
           <>
             {reports.some((r) => r.state !== "open") && (
               <Option
-                title="Move to Inbox"
+                title="Reopen"
                 detail="Bring back for review. No message sent."
                 choose={() => move("open")}
               />
             )}
-            {reports.some((r) => r.state !== "player") && (
-              <Option
-                title="Move to Waiting"
-                detail="Waiting for the player. No message sent."
-                choose={() => move("player")}
-              />
-            )}
             {reports.some((r) => r.state !== "closed") && (
-              <Option
-                title={review ? "Close…" : "Close"}
-                detail={
-                  review
-                    ? "Review related threads and an optional update."
-                    : "No further action needed. No message sent."
-                }
-                choose={review ?? (() => move("closed"))}
-              />
+              <Option title="Close" detail="No message sent." choose={() => move("closed")} />
             )}
             <Failure error={action.error} />
           </>

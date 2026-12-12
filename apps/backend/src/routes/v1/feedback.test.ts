@@ -429,19 +429,18 @@ describe("admin triage", () => {
     expect((await read<QueuePage>("?q=%25")).items).toEqual([]);
   });
 
-  it("moves a thread to waiting, reopens a closed thread on reply and preserves the first waiting time", async () => {
+  it("saves a private note, reopens a closed thread on reply and preserves the first waiting time", async () => {
     const id = await seed("thread", playerId, "2025-01-01", "planned");
     const triage = {
       kind: "triage",
       id,
       revision: 0,
-      state: "player",
+      state: "open",
       adminNote: "private",
     };
     expect((await write(triage)).status).toBe(200);
     expect((await write(triage)).status).toBe(409);
-    expect((await read<QueuePage>()).items).toHaveLength(0);
-    expect((await read<QueuePage>("?filter=waiting")).items).toMatchObject([{ id }]);
+    expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id }]);
     expect((await write({ ...triage, revision: 1, state: "closed" })).status).toBe(200);
     await rows(
       "insert into player_messages(user_id,feedback_id,from_admin,body) values ($1,$2,true,'Can you try again?')",
@@ -466,7 +465,9 @@ describe("admin triage", () => {
       expect(((await res.json()) as { threads: unknown[] }).threads).toHaveLength(count);
     }
     await rows("delete from feedback where body='More'");
+    expect((await read<QueuePage>("?filter=player-last")).items).toEqual([]);
     expect((await reply()).status).toBe(201);
+    expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id }]);
     const [a] = (await read<QueuePage>()).items;
     expect(a).toMatchObject({ id, revision: 3, state: "open" });
     expect((await reply()).status).toBe(201);
@@ -491,8 +492,8 @@ describe("admin triage", () => {
     expect((await write(link)).status).toBe(200);
     expect((await write(link)).status).toBe(200);
     expect((await read<QueuePage>("?q=morning")).items).toMatchObject([
-      { id: a, taskCount: 1 },
       { id: b, taskCount: 1 },
+      { id: a, taskCount: 1 },
     ]);
     expect((await read<QueuePage>("?q=task_int_one")).items).toHaveLength(2);
     expect((await read<DeskThread>(`/thread/${a}`)).related).toMatchObject([{ id: b }]);
@@ -615,7 +616,7 @@ describe("admin triage", () => {
         .status,
     ).toBe(200);
     const update = {
-      kind: "closeRelated",
+      kind: "notifyRelated",
       reports: [a, b, c].map((id) => ({ id, revision: 0 })),
       body: "Thanks for your suggestions!",
     };
@@ -626,7 +627,8 @@ describe("admin triage", () => {
     expect((await write(update, playerId)).status).toBe(403);
     expect(await (await write(update)).json()).toMatchObject({ id: a, notified: 2 });
     expect((await write(update)).status).toBe(409);
-    expect((await read<QueuePage>()).counts.inbox).toBe(0);
+    expect((await read<QueuePage>()).counts).toEqual({ inbox: 3, playerLast: 1 });
+    expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id: b }]);
     expect(
       await rows(
         "select user_id,feedback_id,author_id from player_messages where body='Thanks for your suggestions!' order by user_id",

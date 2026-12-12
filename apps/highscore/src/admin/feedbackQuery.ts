@@ -12,8 +12,6 @@ import { useEffect, useState } from "react";
 import { adminFeedbackQueryKey } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 
-export type Place = { kind: "thread"; id: string } | { kind: "link"; ids: string[] };
-export type Navigate = (place: Place) => void;
 const desk = "/v1/admin/feedback-desk";
 
 export function useSearch(text: string) {

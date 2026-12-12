@@ -3,9 +3,9 @@
 import { type AdminFeedbackItem, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import { z } from "zod";
 
-export const inboxStates = ["open", "player", "closed"] as const;
+export const inboxStates = ["open", "closed"] as const;
 export type InboxState = (typeof inboxStates)[number];
-export type InboxFilter = "open" | "waiting" | "closed" | "all";
+export type InboxFilter = "open" | "player-last" | "closed";
 export type Report = {
   id: string;
   user: { id: string; displayName: string | null; email: string | null };
@@ -37,7 +37,12 @@ export type TaskSelection = {
   buildAvailable: boolean;
 };
 export type TaskGroup = { taskId: string; label: string | null; count: number; open: number };
-export type QueuePage = { items: Report[]; next: string | null; counts: { inbox: number } };
+export type QueuePage = {
+  items: Report[];
+  next: string | null;
+  counts: { inbox: number; playerLast: number };
+  taskLabel?: string | null;
+};
 
 const id = z.string().uuid();
 const clean = (size: number) =>
@@ -86,8 +91,13 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unlink"), id, taskId }),
   z.object({ kind: z.literal("confirmAbsent"), buildId: id }),
   z.object({
-    // Older clients use "fixed" for the same reviewed batch.
-    kind: z.enum(["closeRelated", "fixed"]),
+    kind: z.literal("notifyRelated"),
+    reports: reportVersions,
+    body: clean(PLAYER_MESSAGE_MAX_LENGTH).refine((body) => body.length > 0),
+  }),
+  // Compatibility for clients with a combined close and notify action.
+  z.object({
+    kind: z.literal("fixed"),
     reports: reportVersions,
     body: clean(PLAYER_MESSAGE_MAX_LENGTH),
   }),

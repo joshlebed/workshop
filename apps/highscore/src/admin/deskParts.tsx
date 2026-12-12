@@ -5,8 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react
 import { bodyType, IconButton, PixelIcon, Text, tokens } from "../theme";
 
 export const stateName: Record<InboxState, string> = {
-  open: "Inbox",
-  player: "Waiting",
+  open: "Open",
   closed: "Closed",
 };
 export function platform(r: Report) {

@@ -423,9 +423,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
         await tx
           .update(feedback)
           .set({
-            // Pre-choice clients always waited for a player after sending.
-            inboxState: parsed.data.afterReply ?? "player",
-            waitingSince: new Date(),
+            // Only an explicit admin move changes status on this side.
             inboxRevision: sql`inbox_revision+1`,
           })
           .where(eq(feedback.id, id));

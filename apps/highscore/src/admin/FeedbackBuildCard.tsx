@@ -79,7 +79,7 @@ export function FeedbackBuildCard({
           {taskUrls.length > 1 ? `${taskUrls.length} tasks started` : "Task started"}
         </Text>
         <Text variant="caption" tone="muted">
-          Check progress in Niteshift. Starting a task keeps player conversations open.
+          Check progress in Niteshift. Starting a task leaves thread status unchanged.
         </Text>
         <View style={styles.actions}>
           <Button label="Dismiss" variant="ghost" onPress={onClear} />

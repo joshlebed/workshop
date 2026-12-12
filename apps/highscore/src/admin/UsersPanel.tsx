@@ -8,8 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { AdminGraphNode, AdminGraphResponse } from "@workshop/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -30,6 +29,7 @@ import { UserDetailPanel } from "./graph/UserDetailPanel";
 import { UserSearch } from "./graph/UserSearch";
 import { UsersTable } from "./graph/UsersTable";
 import { Explainer, useAdminContentWidth } from "./parts";
+import { useAdminRoute } from "./useAdminRoute";
 
 type UsersView = "force" | "clusters" | "tree" | "list";
 
@@ -99,22 +99,23 @@ interface Props {
 
 export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
   const { token } = useAuth();
-  const router = useRouter();
-  const params = useLocalSearchParams<{ view?: string; user?: string }>();
+  const { params, go } = useAdminRoute();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sidePanel = useAdminContentWidth() >= SIDE_PANEL_FROM;
   const native = Platform.OS !== "web";
 
   const view: UsersView = isUsersView(params.view) ? params.view : "force";
-  const setView = (next: UsersView) => router.setParams({ view: next });
+  const setView = (next: UsersView) => go({ view: next });
 
-  const [selectedId, setSelectedId] = useState<string | null>(
-    typeof params.user === "string" ? params.user : null,
+  const selectedId = typeof params.user === "string" ? params.user : null;
+  const setSelectedId = useCallback((id: string | null) => go({ user: id ?? undefined }), [go]);
+  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(
+    selectedId ? { id: selectedId, nonce: 0 } : null,
   );
-  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
-  const [search, setSearch] = useState("");
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const search = params.q ?? "";
+  const setSearch = (value: string) => go({ q: value || undefined }, true);
+  const [sheetOpen, setSheetOpen] = useState(!!selectedId);
   const [canvasTop, setCanvasTop] = useState(0);
 
   const graphQuery = useQuery<AdminGraphResponse>({
@@ -142,18 +143,15 @@ export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
       setSelectedId(id);
       if (id && !sidePanel) setSheetOpen(true);
     },
-    [sidePanel],
+    [sidePanel, setSelectedId],
   );
-  const locate = useCallback((id: string) => {
-    setSelectedId(id);
-    setFocus({ id, nonce: Date.now() });
-  }, []);
-  // Keep the selected user in the URL so a refresh or a shared link lands on them.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: router is stable; only react to selection
-  useEffect(() => {
-    router.setParams({ user: selectedId ?? undefined });
-  }, [selectedId]);
-
+  const locate = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      setFocus({ id, nonce: Date.now() });
+    },
+    [setSelectedId],
+  );
   const tree = useMemo(
     () => (graphQuery.data ? inferInviteTree(graphQuery.data) : null),
     [graphQuery.data],

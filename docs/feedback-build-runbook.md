@@ -11,17 +11,16 @@ backend posts the instruction and the selected feedback to a Niteshift automatio
 a change request can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
 
 Use **By task → Any linked task** to review conversations with work attached.
-Filter to **Inbox** for ones still needing attention. A task can have merged work while
-the player still needs an answer. Linking a task leaves the conversation in its queue.
+**Open** includes every active thread. **Player last** narrows that list to new submissions
+and conversations where the player wrote most recently. **Closed** shows the rest of the history.
+Linking a task and replying both leave status unchanged. An incoming player reply reopens a closed thread.
 
-Choose what happens after a reply. **Close** (default) finishes the conversation,
-**Wait for player** moves a question to Waiting, and **Follow up** keeps your next
-step in Inbox. Any player reply returns the conversation to Inbox.
+Use **Close** or **Reopen** in a thread, or **Select → Move** for several. Neither sends a message.
+To update several players about shared work, choose **Message related players** on an open thread.
+Select the other reports, write an update and check the recipient count. Each player gets one private message.
 
-**Select → Move** changes queues silently. To close one conversation without replying,
-choose **Close** in its status menu. If other active threads share a task, review them
-before closing. Select any that should also close. Leave the message blank to close
-silently, or write a private update and check the recipient count. Each player gets one message.
+On desktop, Enter sends a reply and Shift+Enter adds a line. The thread stays selected even if
+it leaves the current list. The URL remembers the filter, task and selected thread.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.

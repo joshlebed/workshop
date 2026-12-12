@@ -8,6 +8,7 @@ import { TaskPicker } from "./DeskDialogs";
 import { Action, Bar, Choices, Failure, Field, Loading, quantity, s, sender } from "./deskParts";
 import { FeedbackBuildCard } from "./FeedbackBuildCard";
 import { useAction, useSelection } from "./feedbackQuery";
+import { useAdminRoute } from "./useAdminRoute";
 
 type Props = {
   browse: (task: TaskSelection["tasks"][number]) => void;
@@ -28,8 +29,11 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
   const [input, setInput] = useState("");
   const [label, setLabel] = useState("");
   const [picker, setPicker] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [create, setCreate] = useState(false);
+  const { go, params, up } = useAdminRoute();
+  const adding = params.panel === "link";
+  const create =
+    params.panel === "create" && !pendingBuilds.length && ids.length <= FEEDBACK_BUILD_MAX_ITEMS;
+  const backToTasks = () => up({ panel: "tasks" });
   const [buildIds, setBuildIds] = useState(ids);
   const [intent, setIntent] = useState<"investigate" | "fix">("investigate");
   const [check, setCheck] = useState(false);
@@ -41,7 +45,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
   const linked = tasks.some((task) => task.taskId === taskId && task.count === ids.length);
   return (
     <View style={s.flex}>
-      <Bar back={create ? () => setCreate(false) : back}>
+      <Bar back={create || adding ? backToTasks : back}>
         <Text variant="heading">
           {create
             ? "New task"
@@ -97,7 +101,11 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
           </View>
         ))}
         {only && tasks.length && !pending && !adding && !create ? (
-          <Button variant="secondary" label="Link another task" onPress={() => setAdding(true)} />
+          <Button
+            variant="secondary"
+            label="Link another task"
+            onPress={() => go({ panel: "link" })}
+          />
         ) : create ? (
           <View style={s.body}>
             {buildIds.length > 0 && (
@@ -120,10 +128,10 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
               available={data.buildAvailable}
               onRemove={(id) =>
                 buildIds.length === 1
-                  ? setCreate(false)
+                  ? backToTasks()
                   : setBuildIds(buildIds.filter((x) => x !== id))
               }
-              onClear={() => setCreate(false)}
+              onClear={backToTasks}
               onStarted={() => setBuildIds([])}
             />
           </View>
@@ -224,7 +232,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 label="Create new task"
                 onPress={() => {
                   setBuildIds(ids);
-                  setCreate(true);
+                  go({ panel: "create" });
                 }}
               />
             ) : (

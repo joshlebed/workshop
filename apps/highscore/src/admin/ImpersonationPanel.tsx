@@ -60,13 +60,13 @@ export function ImpersonationStatus({ onSessionChanged }: { onSessionChanged: ()
 interface PanelProps {
   onSessionChanged: () => void;
   /** Pre-fill the search (e.g. from the users web's "Impersonate" action). */
-  initialQuery?: string;
+  targetId?: string;
 }
 
-export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: PanelProps) {
+export function ImpersonationPanel({ onSessionChanged, targetId }: PanelProps) {
   const { user, token, impersonation, impersonateUser } = useAuth();
   const { showToast } = useToast();
-  const [query, setQuery] = useState(initialQuery);
+  const [edited, setQuery] = useState<string>();
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
 
   const targetsQuery = useQuery({
@@ -76,6 +76,7 @@ export function ImpersonationPanel({ onSessionChanged, initialQuery = "" }: Pane
     staleTime: 60_000,
   });
 
+  const query = edited ?? targetsQuery.data?.users.find((u) => u.id === targetId)?.email ?? "";
   const targets = useMemo(() => {
     const all = targetsQuery.data?.users ?? [];
     const q = query.trim().toLowerCase();
