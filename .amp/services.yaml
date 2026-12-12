@@ -19,7 +19,7 @@ services:
 
   workshop:
     command: scripts/devenv/expo-web.sh workshop-app
-    port: 8082
+    port: 8084
     env:
       EXPO_PUBLIC_DEV_AUTH: "1"
       DEV_API_PROXY_PORT: "8787"

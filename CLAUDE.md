@@ -1609,7 +1609,7 @@ re-applies the manifest after you edit it; `ns services validate` checks it.
 | Service         | Port | Autostart | Notes                                                                         |
 | --------------- | ---- | --------- | ----------------------------------------------------------------------------- |
 | `highscore`     | 8083 | yes       | HighScore Expo web. Primary preview (listed first). `EXPO_PUBLIC_DEV_AUTH=1`. |
-| `workshop`      | 8082 | yes       | Workshop.dev Expo web against the same backend.                               |
+| `workshop`      | 8084 | yes       | Workshop.dev Expo web against the same backend (laptop `pnpm dev`: :8082).    |
 | `backend`       | 8787 | yes       | Hono API. Sources `apps/backend/.env` (written by setup).                     |
 | `push-recorder` | —    | yes       | Loopback sink (127.0.0.1:9911) for `STAGE=local` pushes.                      |
 
