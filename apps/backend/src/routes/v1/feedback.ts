@@ -6,6 +6,7 @@
 
 import {
   type CreateFeedbackResponse,
+  DIRECT_THREAD_ID,
   FEEDBACK_DAILY_LIMIT,
   FEEDBACK_IMAGE_DAILY_LIMIT,
   type MyFeedbackResponse,
@@ -103,7 +104,12 @@ feedbackRoutes.post(
  * While an admin impersonates, it is the account being viewed.
  */
 feedbackRoutes.get("/mine", async (c) => {
-  const threads = await loadMyThreads(getDb(), c.get("userId"), imageUrlMaker(c));
+  const query = z
+    .union([z.literal(DIRECT_THREAD_ID), z.string().uuid()])
+    .optional()
+    .safeParse(c.req.query("thread"));
+  if (!query.success) return err(c, "NOT_FOUND", "Conversation unavailable.");
+  const threads = await loadMyThreads(getDb(), c.get("userId"), imageUrlMaker(c), query.data);
   c.header("Cache-Control", "no-store");
   const response: MyFeedbackResponse = { threads };
   return ok(c, response);

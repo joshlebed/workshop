@@ -3,6 +3,7 @@ import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 import { describe, expect, it } from "vitest";
 import {
   buildRequestKey,
+  buildSendFailure,
   canSendFeedback,
   feedbackCounter,
   feedbackImageErrorMessage,
@@ -95,5 +96,25 @@ describe("feedbackImageErrorMessage", () => {
       "Image limit reached for today",
     );
     expect(feedbackImageErrorMessage(new TypeError("Failed to fetch"))).toBe("Couldn't add image");
+  });
+});
+
+describe("buildSendFailure", () => {
+  const api = (status: number, code?: string) =>
+    new ApiError("INTERNAL", "x", status, code ? { code } : undefined);
+
+  it("locks Send whenever Niteshift may have started a task", () => {
+    expect(buildSendFailure(api(502, "NITESHIFT_OUTCOME_UNKNOWN"))).toBe("uncertain");
+    expect(buildSendFailure(api(409, "BUILD_OUTCOME_UNKNOWN"))).toBe("uncertain");
+    expect(buildSendFailure(api(409, "BUILD_IN_PROGRESS"))).toBe("uncertain");
+    expect(buildSendFailure(api(504))).toBe("uncertain");
+    expect(buildSendFailure(new TypeError("Network request failed"))).toBe("uncertain");
+  });
+
+  it("allows the same send again only after a confirmed refusal", () => {
+    expect(buildSendFailure(api(502, "NITESHIFT_NOT_ACCEPTED"))).toBe("retryable");
+    expect(buildSendFailure(api(409, "REQUEST_KEY_MISMATCH"))).toBe("stale");
+    expect(buildSendFailure(api(409, "BUILD_NOT_CONFIGURED"))).toBe("other");
+    expect(buildSendFailure(api(400))).toBe("other");
   });
 });

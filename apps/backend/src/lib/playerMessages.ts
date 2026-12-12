@@ -28,9 +28,11 @@ import type {
   TeamMessageDelivery,
 } from "@workshop/shared/feedback";
 import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import { MAX_REPORTS } from "@workshop/shared/feedbackDesk";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { feedback, playerMessages, pushTokens } from "../db/schema.js";
+import { feedback, playerMessages, pushTokens, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { sendExpoPushMessages } from "./expoPush.js";
 import { isFeedbackImageKey } from "./feedbackImages.js";
@@ -63,7 +65,10 @@ export const playerReplySchema = z.object({
   body: messageBodySchema,
 });
 
-export const adminFeedbackReplySchema = z.object({ body: messageBodySchema });
+export const adminFeedbackReplySchema = z.object({
+  body: messageBodySchema,
+  revision: z.number().int().nonnegative().optional(),
+});
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
@@ -74,7 +79,10 @@ export const adminMessageUsersQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
 });
 
-const messageColumns = {
+/** Whoever wrote a message, joined on `author_id` for the admin's live name. */
+const author = alias(users, "author");
+
+const insertedColumns = {
   id: playerMessages.id,
   feedbackId: playerMessages.feedbackId,
   fromAdmin: playerMessages.fromAdmin,
@@ -82,20 +90,31 @@ const messageColumns = {
   createdAt: playerMessages.createdAt,
 };
 
+/** Select from `player_messages` LEFT JOIN `author` with these. */
+const messageColumns = { ...insertedColumns, authorName: author.displayName };
+
 type MessageRow = {
   id: string;
   feedbackId: string | null;
   fromAdmin: boolean;
   body: string;
   createdAt: Date | string;
+  /** The author's display name today; null when unset or the account is gone. */
+  authorName: string | null;
 };
 
+/**
+ * A stored row as a client sees it. A team message names the admin who wrote
+ * it by their current display name only (never an id or email); a player's
+ * own message carries no `adminName`.
+ */
 function toMessage(row: MessageRow): PlayerMessage {
   return {
     id: row.id,
     fromAdmin: row.fromAdmin,
     body: row.body,
     createdAt: toIsoString(row.createdAt),
+    ...(row.fromAdmin ? { adminName: row.authorName?.trim() || null } : {}),
   };
 }
 
@@ -111,6 +130,7 @@ export async function loadMyThreads(
   db: DbClient,
   userId: string,
   imageUrl: ImageUrlFor,
+  threadId?: string,
 ): Promise<MyFeedbackThread[]> {
   const [feedbackRows, messageRows] = await Promise.all([
     db
@@ -121,13 +141,37 @@ export async function loadMyThreads(
         imageKeys: feedback.imageKeys,
       })
       .from(feedback)
-      .where(eq(feedback.userId, userId))
-      .orderBy(desc(feedback.createdAt), desc(feedback.id))
+      .where(
+        and(
+          eq(feedback.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? sql`false`
+            : threadId
+              ? eq(feedback.id, threadId)
+              : undefined,
+        ),
+      )
+      .orderBy(
+        desc(
+          sql`coalesce((select max(created_at) from player_messages where feedback_id=${feedback.id}),${feedback.createdAt})`,
+        ),
+        desc(feedback.id),
+      )
       .limit(MY_THREADS_LIMIT),
     db
       .select(messageColumns)
       .from(playerMessages)
-      .where(eq(playerMessages.userId, userId))
+      .leftJoin(author, eq(author.id, playerMessages.authorId))
+      .where(
+        and(
+          eq(playerMessages.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? isNull(playerMessages.feedbackId)
+            : threadId
+              ? eq(playerMessages.feedbackId, threadId)
+              : undefined,
+        ),
+      )
       .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
       .limit(MESSAGES_LIMIT),
   ]);
@@ -209,14 +253,26 @@ export async function replyAsPlayer(
     .limit(1);
   if (!teamMessage) return { ok: false, reason: feedbackId ? "not_open" : "not_found" };
 
-  await db.insert(playerMessages).values({
-    userId,
-    feedbackId,
-    authorId: userId,
-    fromAdmin: false,
-    body: input.body,
+  await db.transaction(async (tx) => {
+    // Further messages in an unanswered thread must not reset its clock.
+    if (feedbackId)
+      await tx
+        .update(feedback)
+        .set({
+          inboxState: "open",
+          waitingSince: sql`case when inbox_state='open' then coalesce(waiting_since,created_at) else now() end`,
+          inboxRevision: sql`inbox_revision+1`,
+        })
+        .where(eq(feedback.id, feedbackId));
+    await tx.insert(playerMessages).values({
+      userId,
+      feedbackId,
+      authorId: userId,
+      fromAdmin: false,
+      body: input.body,
+    });
   });
-  const threads = await loadMyThreads(db, userId, imageUrl);
+  const threads = await loadMyThreads(db, userId, imageUrl, input.threadId);
   const thread = threads.find((t) => t.id === input.threadId);
   if (!thread) throw new Error("reply thread vanished after insert");
   return { ok: true, thread, feedbackId };
@@ -232,6 +288,18 @@ function threadPath(feedbackId: string | null): string {
   return `/feedback?thread=${feedbackId ?? DIRECT_THREAD_ID}`;
 }
 
+/** The push for one team message to one device: same copy and link for every sender. */
+function teamPush(userId: string, feedbackId: string | null, body: string, to: string) {
+  return {
+    recipientId: userId,
+    to,
+    title: feedbackId ? `${TEAM_DISPLAY_NAME} replied to your feedback` : TEAM_DISPLAY_NAME,
+    body: pushBody(body),
+    data: { kind: "team_message", feedbackId, url: `highscore://${threadPath(feedbackId)}` },
+    sound: "default" as const,
+  };
+}
+
 /**
  * Store a team message to `userId` and push it to their devices. Callers have
  * gated on the real admin, validated the body and run the content filter.
@@ -240,20 +308,30 @@ function threadPath(feedbackId: string | null): string {
 export async function sendTeamMessage(
   db: DbClient,
   input: { adminId: string; userId: string; feedbackId: string | null; body: string },
-  opts: { fetchFn?: typeof fetch } = {},
+  opts: { fetchFn?: typeof fetch; beforeInsert?: (tx: DbClient) => Promise<void> } = {},
 ): Promise<{ message: PlayerMessage; delivery: TeamMessageDelivery }> {
-  const [row] = await db
-    .insert(playerMessages)
-    .values({
-      userId: input.userId,
-      feedbackId: input.feedbackId,
-      authorId: input.adminId,
-      fromAdmin: true,
-      body: input.body,
-    })
-    .returning(messageColumns);
+  // Keep the inbox transition, release receipt and actual message atomic.
+  // Push runs after commit, never while holding a lock.
+  const [row] = await db.transaction(async (tx) => {
+    await opts.beforeInsert?.(tx);
+    return tx
+      .insert(playerMessages)
+      .values({
+        userId: input.userId,
+        feedbackId: input.feedbackId,
+        authorId: input.adminId,
+        fromAdmin: true,
+        body: input.body,
+      })
+      .returning(insertedColumns);
+  });
   if (!row) throw new Error("team message insert returned no row");
-  const message = toMessage(row);
+  const [admin] = await db
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, input.adminId))
+    .limit(1);
+  const message = toMessage({ ...row, authorName: admin?.displayName ?? null });
 
   const tokens = await db
     .select({ token: pushTokens.expoPushToken })
@@ -263,20 +341,7 @@ export async function sendTeamMessage(
   if (tokens.length > 0) {
     try {
       const result = await sendExpoPushMessages(
-        tokens.map(({ token }) => ({
-          recipientId: input.userId,
-          to: token,
-          title: input.feedbackId
-            ? `${TEAM_DISPLAY_NAME} replied to your feedback`
-            : TEAM_DISPLAY_NAME,
-          body: pushBody(input.body),
-          data: {
-            kind: "team_message",
-            feedbackId: input.feedbackId,
-            url: `highscore://${threadPath(input.feedbackId)}`,
-          },
-          sound: "default" as const,
-        })),
+        tokens.map(({ token }) => teamPush(input.userId, input.feedbackId, input.body, token)),
         { category: "admin_message", db, fetchFn: opts.fetchFn },
       );
       pushed = result.sent > 0;
@@ -294,6 +359,121 @@ export async function sendTeamMessage(
   return { message, delivery: { devices: tokens.length, pushed } };
 }
 
+// --- Fix notices: one approved message to many feedback threads ---------------
+
+/** Most reports one fix notice may answer. */
+export const FIX_NOTICE_MAX_RECIPIENTS = MAX_REPORTS;
+
+export type FixNotice = { id: string; userId: string; feedbackId: string };
+
+/**
+ * Store one private team message per recipient, each in that recipient's own
+ * feedback thread, inside the caller's transaction. Sends nothing: call
+ * `pushFixNotices` with the result after the transaction commits.
+ *
+ * The caller has gated on the real admin, picked the reports by hand,
+ * validated and content-filtered `body`, checked each feedback belongs to its
+ * `userId`, and de-duplicated. A repeated feedback id or more than
+ * `FIX_NOTICE_MAX_RECIPIENTS` recipients throws (rolling the transaction
+ * back) rather than storing a doubled or unbounded send. Returns one row per
+ * recipient, in input order.
+ */
+export async function storeFixNotices(
+  tx: DbClient,
+  input: { adminId: string; body: string; recipients: { userId: string; feedbackId: string }[] },
+): Promise<FixNotice[]> {
+  const { recipients } = input;
+  if (recipients.length === 0) return [];
+  if (recipients.length > FIX_NOTICE_MAX_RECIPIENTS)
+    throw new Error(
+      `fix notice has ${recipients.length} recipients; at most ${FIX_NOTICE_MAX_RECIPIENTS}`,
+    );
+  if (new Set(recipients.map((r) => r.feedbackId)).size !== recipients.length)
+    throw new Error("fix notice recipients repeat a feedback id");
+
+  const rows = await tx
+    .insert(playerMessages)
+    .values(
+      recipients.map((r) => ({
+        userId: r.userId,
+        feedbackId: r.feedbackId,
+        authorId: input.adminId,
+        fromAdmin: true,
+        body: input.body,
+      })),
+    )
+    .returning({
+      id: playerMessages.id,
+      userId: playerMessages.userId,
+      feedbackId: playerMessages.feedbackId,
+    });
+  // RETURNING order is not promised; give rows back in the caller's order.
+  const byFeedback = new Map(rows.map((row) => [row.feedbackId, row]));
+  return recipients.map((r) => {
+    const row = byFeedback.get(r.feedbackId);
+    if (!row || row.userId !== r.userId) throw new Error("fix notice insert lost a row");
+    return { id: row.id, userId: row.userId, feedbackId: r.feedbackId };
+  });
+}
+
+/**
+ * Push stored fix notices to every device of each recipient, after commit.
+ * Same title, body and thread link as an ordinary feedback reply; one Expo
+ * batch for all of them. Sets `pushed` on each message Expo took for at least
+ * one device. Best effort: never throws, logs failures, and leaves `pushed`
+ * false where nothing is known to have gone.
+ */
+export async function pushFixNotices(
+  db: DbClient,
+  messages: FixNotice[],
+  body: string,
+): Promise<void> {
+  if (messages.length === 0) return;
+  try {
+    const userIds = [...new Set(messages.map((m) => m.userId))];
+    const tokens = await db
+      .select({ userId: pushTokens.userId, token: pushTokens.expoPushToken })
+      .from(pushTokens)
+      .where(inArray(pushTokens.userId, userIds));
+    const tokensByUser = new Map<string, string[]>();
+    for (const { userId, token } of tokens) {
+      const list = tokensByUser.get(userId) ?? [];
+      list.push(token);
+      tokensByUser.set(userId, list);
+    }
+    // One push per (message, device); `owners[i]` is the message the i-th push carries.
+    const owners: string[] = [];
+    const pushes = messages.flatMap((m) =>
+      (tokensByUser.get(m.userId) ?? []).map((to) => {
+        owners.push(m.id);
+        return teamPush(m.userId, m.feedbackId, body, to);
+      }),
+    );
+    if (pushes.length === 0) return;
+
+    let pushedIds: string[] = [];
+    try {
+      const result = await sendExpoPushMessages(pushes, { category: "admin_message", db });
+      // Outcomes are aligned with the input array.
+      pushedIds = [
+        ...new Set(
+          result.outcomes.flatMap((o, i) => (o.status === "ok" && owners[i] ? [owners[i]] : [])),
+        ),
+      ];
+    } catch (error) {
+      // Only a token prune can throw; the messages are stored and in the inbox.
+      logger.error("fix notice push failed", { error, messages: messages.length });
+    }
+    if (pushedIds.length > 0)
+      await db
+        .update(playerMessages)
+        .set({ pushed: true })
+        .where(inArray(playerMessages.id, pushedIds));
+  } catch (error) {
+    logger.error("fix notice delivery failed", { error, messages: messages.length });
+  }
+}
+
 /** The feedback thread's messages for each of `feedbackIds`, oldest first. */
 export async function loadFeedbackThreads(
   db: DbClient,
@@ -304,6 +484,7 @@ export async function loadFeedbackThreads(
   const rows = await db
     .select(messageColumns)
     .from(playerMessages)
+    .leftJoin(author, eq(author.id, playerMessages.authorId))
     .where(inArray(playerMessages.feedbackId, feedbackIds))
     .orderBy(asc(playerMessages.createdAt), asc(playerMessages.id));
   for (const row of rows) {
@@ -368,15 +549,23 @@ export async function searchMessageUsers(db: DbClient, q: string | undefined) {
 /** Every direct conversation, newest activity first (100 at most). */
 export async function listAdminConversations(db: DbClient): Promise<AdminConversationSummary[]> {
   const rows = await executeRows<
-    UserRow & { messageId: string; fromAdmin: boolean; body: string; createdAt: Date | string }
+    UserRow & {
+      messageId: string;
+      fromAdmin: boolean;
+      body: string;
+      createdAt: Date | string;
+      authorName: string | null;
+    }
   >(
     db,
     sql`SELECT * FROM (
         SELECT DISTINCT ON (m.user_id)
           u.id, u.display_name AS "displayName", u.email, ${devicesSql} AS devices,
-          m.id AS "messageId", m.from_admin AS "fromAdmin", m.body, m.created_at AS "createdAt"
+          m.id AS "messageId", m.from_admin AS "fromAdmin", m.body, m.created_at AS "createdAt",
+          a.display_name AS "authorName"
         FROM player_messages m
         JOIN users u ON u.id = m.user_id
+        LEFT JOIN users a ON a.id = m.author_id
         WHERE m.feedback_id IS NULL
         ORDER BY m.user_id, m.created_at DESC, m.id DESC
       ) latest
@@ -391,6 +580,7 @@ export async function listAdminConversations(db: DbClient): Promise<AdminConvers
       fromAdmin: row.fromAdmin,
       body: row.body,
       createdAt: row.createdAt,
+      authorName: row.authorName,
     }),
   }));
 }
@@ -409,6 +599,7 @@ export async function loadAdminConversation(
   const rows = await db
     .select(messageColumns)
     .from(playerMessages)
+    .leftJoin(author, eq(author.id, playerMessages.authorId))
     .where(and(eq(playerMessages.userId, userId), isNull(playerMessages.feedbackId)))
     .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
     .limit(MESSAGES_LIMIT);

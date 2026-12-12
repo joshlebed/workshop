@@ -1419,6 +1419,9 @@ export const feedback = pgTable(
     body: text("body").notNull(),
     status: text("status").notNull().default("new"),
     adminNote: text("admin_note"),
+    inboxState: text("inbox_state").notNull().default("open"),
+    waitingSince: timestamp("waiting_since", { withTimezone: true }),
+    inboxRevision: integer("inbox_revision").notNull().default(0),
     screen: text("screen"),
     gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
     periodKey: text("period_key"),
@@ -1431,6 +1434,8 @@ export const feedback = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
+    inboxCheck: check("feedback_inbox_state", sql`${t.inboxState} in ('open','player','closed')`),
+    inboxQueue: index("feedback_inbox_queue").on(t.inboxState, t.waitingSince, t.id),
     statusCreatedIdx: index("feedback_status_created_idx").on(t.status, t.createdAt),
     userCreatedIdx: index("feedback_user_created_idx").on(t.userId, t.createdAt),
     statusCheck: check(
@@ -1444,19 +1449,47 @@ export const feedback = pgTable(
   }),
 );
 
+// Both manual links and successful builds group reports by Niteshift task.
+export const feedbackTasks = pgTable(
+  "feedback_tasks",
+  {
+    feedbackId: uuid("feedback_id")
+      .notNull()
+      .references(() => feedback.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
+    label: text("label"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.feedbackId, t.taskId] }),
+    byTask: index("feedback_tasks_by_task").on(t.taskId),
+  }),
+);
+
 /**
  * A "send to build": the admin picked feedback rows, wrote an instruction, and
- * the backend started a Niteshift task (`lib/feedbackBuild.ts`). One row per
- * task Niteshift accepted; a refused or unanswered attempt leaves no row.
- * The audit trail for what was sent to a privileged agent, by whom, and when.
+ * the backend sent them to Niteshift (`lib/feedbackBuild.ts`). The row is
+ * stored `pending` before the webhook call and kept whatever the answer, so a
+ * build that may have started a task is never forgotten. The audit trail for
+ * what was sent to a privileged agent, by whom, and when.
  */
 export const feedbackBuilds = pgTable("feedback_builds", {
+  intent: text("intent").notNull().default("fix"),
   id: uuid("id").primaryKey().defaultRandom(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   /** The operator's instruction, as sent. */
   comment: text("comment").notNull(),
-  /** Niteshift's task id, when its answer carried one. */
+  /** Niteshift's first task id, when its answer carried one. Kept for old rows and readers. */
   taskId: text("task_id"),
+  /** The client's idempotency key for this reviewed submission. NULL from older clients. */
+  requestKey: text("request_key").unique(),
+  payloadDigest: text("payload_digest"),
+  reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+  reconciledBy: uuid("reconciled_by").references(() => users.id, { onDelete: "set null" }),
+  /** Every task id Niteshift's answer named. Empty for old rows (see `taskId`). */
+  taskIds: text("task_ids").array().notNull().default(sql`'{}'::text[]`),
+  /** `pending` | `accepted` | `unknown` | `rejected` (`FEEDBACK_BUILD_DISPATCH_STATUSES`). */
+  dispatchStatus: text("dispatch_status").notNull().default("accepted"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
 });
 

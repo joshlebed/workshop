@@ -177,7 +177,7 @@ type JoinRow = PersonCols & GameCols & { link_id: string; period_key: string; at
 
 type MessageRow = {
   id: string;
-  author_id: string | null;
+  author_name: string | null;
   feedback_id: string | null;
   body: string;
   at: Date | string;
@@ -237,7 +237,8 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
     ),
     executeRows<MessageRow>(
       db,
-      sql`SELECT m.id, m.author_id, m.feedback_id,
+      sql`SELECT m.id, m.feedback_id,
+          (SELECT a.display_name FROM users a WHERE a.id = m.author_id) AS author_name,
           left(m.body, ${INBOX_MESSAGE_PREVIEW_CHARS + 1}) AS body, m.created_at AS at
         ${s.messages}
         ORDER BY m.created_at DESC LIMIT ${INBOX_SOURCE_LIMIT}`,
@@ -278,10 +279,11 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         id: `message:${r.id}`,
         at: toIsoString(r.at),
         // The team, not the admin's own account: no picture, the team's name.
-        user: { id: r.author_id ?? viewerId, displayName: TEAM_DISPLAY_NAME, avatarVersion: null },
+        user: { id: viewerId, displayName: TEAM_DISPLAY_NAME, avatarVersion: null },
         kind: "team_message",
         feedbackId: r.feedback_id,
         text: previewText(r.body),
+        adminName: r.author_name?.trim() || null,
       }),
     ),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id)));

@@ -175,6 +175,20 @@ describe("team messages", () => {
     expect(inboxKindIcon("team_message")).toBe("message");
   });
 
+  it("name the admin who wrote, keeping the team's name beside it", () => {
+    expect(inboxCopyText({ ...reply, adminName: "Josh" })).toBe(
+      "Josh (HighScore dev) replied to your feedback: Fixed, thanks!",
+    );
+    expect(inboxCopyText({ ...direct, adminName: "Josh" })).toBe("Josh (HighScore dev): Welcome");
+    expect(inboxCopy({ ...direct, adminName: "Josh" })[0]).toEqual({
+      text: "Josh (HighScore dev)",
+      strong: true,
+    });
+    // Unknown (null, blank) or from an older server (absent): the team.
+    expect(inboxCopyText({ ...direct, adminName: null })).toBe("HighScore: Welcome");
+    expect(inboxCopyText({ ...direct, adminName: "  " })).toBe("HighScore: Welcome");
+  });
+
   it("open their thread on the feedback page", () => {
     expect(inboxRowTarget(reply, "2026-12-10")).toEqual({ kind: "thread", threadId: "fb-1" });
     expect(inboxRowTarget(direct, "2026-12-10")).toEqual({ kind: "thread", threadId: "direct" });

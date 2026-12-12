@@ -18,9 +18,9 @@ describe("attentionItems", () => {
   it("uses the singular for one", () => {
     const [errors, feedback] = attentionItems({ newFeedback: 1, serverErrors: 1 });
     expect(errors?.text).toBe("server error in the last 24 hours");
-    expect(feedback?.text).toBe("new feedback message");
+    expect(feedback?.text).toBe("feedback thread due");
     expect(attentionItems({ newFeedback: 2, serverErrors: null })[0]?.text).toBe(
-      "new feedback messages",
+      "feedback threads due",
     );
   });
 });

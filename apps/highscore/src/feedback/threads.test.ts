@@ -6,6 +6,7 @@ import {
   feedbackRowAction,
   feedbackThreadHref,
   replyErrorMessage,
+  teamAuthorName,
   teamWroteLast,
   threadPreview,
   withReply,
@@ -51,18 +52,33 @@ describe("feedback threads", () => {
     expect(threadPreview(thread("a"))).toEqual({
       subject: "the board is slow",
       author: "Sent",
+      fromTeam: false,
       reply: undefined,
     });
     expect(threadPreview(thread("a", [message(true), message(false, "works\nnow")]))).toEqual({
       subject: "the board is slow",
       author: "You",
+      fromTeam: false,
       reply: "works now",
     });
     expect(threadPreview(thread("direct", [message(true)]))).toEqual({
       subject: "Messages from HighScore",
       author: "HighScore",
+      fromTeam: true,
       reply: "hi",
     });
+    expect(threadPreview(thread("direct", [{ ...message(true), adminName: "Josh" }])).author).toBe(
+      "Josh (HighScore dev)",
+    );
+  });
+
+  it("names the admin who wrote, else the team", () => {
+    expect(teamAuthorName("Josh")).toBe("Josh (HighScore dev)");
+    expect(teamAuthorName(" Josh ")).toBe("Josh (HighScore dev)");
+    expect(teamAuthorName(null)).toBe("HighScore");
+    expect(teamAuthorName(undefined)).toBe("HighScore");
+    expect(teamAuthorName("   ")).toBe("HighScore");
+    expect(teamAuthorName(42)).toBe("HighScore");
   });
 
   it("explains a failed connection and preserves server guidance", () => {

@@ -990,7 +990,7 @@ text is quoted with `quoteUserText`, which breaks `@` so user text cannot mentio
 use it for any new ping that quotes what a user typed). **Everything routine is counted once
 a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, riding the 12:01 rollup wake,
 `infra/daily_digest.tf`) reads game adds, friendships, first scores, first friends after signup
-and list activity from their own tables, feedback received and feedback still at `new`, plus the signup funnel (signups, how many scored, and
+and list activity from their own tables, feedback received and conversations due in the admin inbox, plus the signup funnel (signups, how many scored, and
 30-day signups that never scored) and HighScore active users. Its active-user query repeats the
 action set of `actionRows` in `lib/adminAnalytics.ts`, on the Eastern day: **a new user action
 goes in both.** It returns one row of counts and sends the message last, because a thrown async

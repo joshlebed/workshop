@@ -7,7 +7,7 @@
 // one before the message that names them.
 
 import { ApiError, apiErrorCode } from "@workshop/api-client/apiError";
-import { FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
+import { FEEDBACK_BUILD_ERROR_CODES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 
 /** What a screen knows about itself when it opens the sheet. */
 export interface FeedbackScreenContext {
@@ -97,4 +97,32 @@ export function feedbackSendErrorMessage(error: unknown): string {
  */
 export function buildRequestKey(feedbackIds: readonly string[], comment: string): string {
   return JSON.stringify([feedbackIds, comment.trim()]);
+}
+
+/**
+ * What a failed "send to build" means for the next tap.
+ * `uncertain`: Niteshift may have started a task (or the send is still out), so
+ * Send stays locked until someone checks niteshift.dev. `retryable`: Niteshift
+ * provably started nothing; the same send may go again. `stale`: the server no
+ * longer matches this send to its preview; preview again. `other`: anything
+ * else (validation, not set up, offline before the request left).
+ */
+export type BuildSendFailure = "uncertain" | "retryable" | "stale" | "other";
+
+export function buildSendFailure(error: unknown): BuildSendFailure {
+  switch (apiErrorCode(error)) {
+    case FEEDBACK_BUILD_ERROR_CODES.outcomeUnknown:
+    case FEEDBACK_BUILD_ERROR_CODES.unresolved:
+    case FEEDBACK_BUILD_ERROR_CODES.inProgress:
+      return "uncertain";
+    case FEEDBACK_BUILD_ERROR_CODES.notAccepted:
+      return "retryable";
+    case FEEDBACK_BUILD_ERROR_CODES.keyMismatch:
+      return "stale";
+    default:
+      // No answer at all (a dropped connection), or a 5xx with no code (the
+      // gateway gave up on the server): it may have sent, so not a failure.
+      if (!(error instanceof ApiError)) return "uncertain";
+      return error.status >= 500 ? "uncertain" : "other";
+  }
 }

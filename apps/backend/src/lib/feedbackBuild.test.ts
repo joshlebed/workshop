@@ -8,10 +8,12 @@ import { resetConfigForTesting } from "./config.js";
 import {
   buildFeedbackPayload,
   cleanUntrusted,
+  fireBuildWebhook,
   injectionWarnings,
   isAllowedBuildWebhook,
   parseFeedbackBuildConfig,
   payloadAsText,
+  taskIdsFromAnswer,
   taskUrlFor,
 } from "./feedbackBuild.js";
 
@@ -322,5 +324,71 @@ describe("taskUrlFor", () => {
     expect(taskUrlFor(null)).toBeNull();
     expect(taskUrlFor("x")).toBeNull();
     expect(taskUrlFor("../../evil?x=<script>")).toBeNull();
+  });
+});
+
+describe("taskIdsFromAnswer", () => {
+  it("keeps every named id, trimmed and de-duplicated, and nothing else", () => {
+    expect(
+      taskIdsFromAnswer({ taskIds: ["task_a1", " task_b2 ", "task_a1", "", 7, null] }),
+    ).toEqual(["task_a1", "task_b2"]);
+    expect(taskIdsFromAnswer({ ok: true })).toEqual([]);
+    expect(taskIdsFromAnswer(null)).toEqual([]);
+    expect(taskIdsFromAnswer({ taskIds: "task_a1" })).toEqual([]);
+    expect(taskIdsFromAnswer({ taskIds: ["x".repeat(201)] })).toEqual([]);
+    expect(
+      taskIdsFromAnswer({ taskIds: Array.from({ length: 30 }, (_, i) => `task_${i}`) }),
+    ).toHaveLength(20);
+  });
+});
+
+describe("fireBuildWebhook", () => {
+  const config = { webhookUrl: "http://localhost:9/hook", webhookSecret: "s".repeat(20) };
+  const fire = (answer: () => Response | Promise<Response>) =>
+    fireBuildWebhook(config, { source: "t" }, (async () => answer()) as typeof fetch, 1000);
+  const failWith = (code: string) => () => {
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+  };
+
+  it("is accepted only when a 2xx names a task", async () => {
+    expect(await fire(() => Response.json({ taskIds: ["task_a1", "task_b2"] }))).toEqual({
+      status: "accepted",
+      taskIds: ["task_a1", "task_b2"],
+    });
+    for (const answer of [
+      () => Response.json({ ok: true }),
+      () => Response.json({ taskIds: [] }),
+      () => new Response("not json", { status: 200 }),
+      () => new Response(null, { status: 204 }),
+    ]) {
+      expect((await fire(answer)).status).toBe("unknown");
+    }
+  });
+
+  it("is rejected only when Niteshift refused or was never reached", async () => {
+    for (const status of [400, 401, 403, 404, 409, 422, 429]) {
+      expect((await fire(() => new Response("no", { status }))).status).toBe("rejected");
+    }
+    for (const code of ["ECONNREFUSED", "ENOTFOUND", "UND_ERR_CONNECT_TIMEOUT"]) {
+      expect((await fire(failWith(code))).status).toBe("rejected");
+    }
+  });
+
+  it("is unknown for a timeout, a dropped connection or a server error", async () => {
+    for (const status of [500, 502, 503, 504]) {
+      expect((await fire(() => new Response("x", { status }))).status).toBe("unknown");
+    }
+    for (const answer of [
+      failWith("ECONNRESET"),
+      failWith("UND_ERR_SOCKET"),
+      () => {
+        throw new DOMException("timed out", "TimeoutError");
+      },
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ]) {
+      expect((await fire(answer)).status).toBe("unknown");
+    }
   });
 });
