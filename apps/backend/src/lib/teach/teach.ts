@@ -681,9 +681,10 @@ async function applyNewCode(input: {
 /**
  * Re-derive "adjusted" for the game's picked rows against its current code:
  * a picked score is adjusted while the parser reads its text differently.
- * Run after every parser version change. Bounded — picks are rare.
+ * Run after every parser version change (teach, rollback, `admin:game-code`).
+ * Bounded — picks are rare.
  */
-async function recomputeAdjusted(
+export async function recomputeAdjusted(
   game: DbGame,
   db: DbClient = getDb(),
   deadlineMs = Number.POSITIVE_INFINITY,

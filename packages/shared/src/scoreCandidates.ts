@@ -100,8 +100,16 @@ function inside(spans: readonly Span[], span: Span): boolean {
   return spans.some((s) => span.start >= s.start && span.end <= s.end);
 }
 
+// French and other locales group thousands with a no-break space: `3 986 m` is
+// written with U+202F (narrow) or U+00A0, sometimes U+2009 (thin). Those
+// spaces only ever separate digit groups in prod shares (Plain, TimeGuessr,
+// Wordle's puzzle number); a plain ASCII space never did, and `5 100` with one
+// is as likely two numbers, so it is not treated as grouping.
+const GROUP_SPACE = "[\\u00A0\\u202F\\u2009]";
+const SPACE_GROUPED_NUMBER_SOURCE = `\\d{1,3}(?:${GROUP_SPACE}\\d{3})+(?![\\d,.])`;
+
 function toFiniteNumber(text: string): number | null {
-  const n = Number(text.replace(/,/g, ""));
+  const n = Number(text.replace(/[,\u00A0\u202F\u2009]/g, ""));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -203,7 +211,11 @@ function literalFeatures(raw: string): ScoreFeature[] {
     const value = Number(m[1]);
     push(literal("plus", m[0], m.index, value, `${m[0]} → ${value}`), spanOf(m));
   }
-  for (const m of raw.matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
+  // A space-grouped number is one number (`3 986` → 3986), never `3` and `986`:
+  // two players picked the `3` chip, and it taught Plain to read first digits.
+  for (const m of raw.matchAll(
+    new RegExp(`(?<![\\d,.])${SPACE_GROUPED_NUMBER_SOURCE}|\\d[\\d,]*(?:\\.\\d+)?`, "gu"),
+  )) {
     const value = toFiniteNumber(m[0]);
     if (value === null) continue;
     push(literal("number", m[0], m.index, value, m[0]), spanOf(m));

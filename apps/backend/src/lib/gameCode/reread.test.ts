@@ -411,6 +411,75 @@ describe("failed rows (includeFailed)", () => {
   });
 });
 
+describe("rows a bad version read (includeReadBy)", () => {
+  // Plain, Dec 2026: version 2 stored the first digit of every distance with a
+  // 🎯 tile; version 3 reads it whole.
+  const PLAIN_PARSE = `function parse(raw) {
+    var m = raw.match(/^Plain #\\d+ \\S+ ([\\d,]+) m$/m);
+    if (!m) throw new Error("not a Plain share");
+    return Number(m[1].replace(/,/g, ""));
+  }`;
+
+  async function plain(): Promise<RereadGame> {
+    await rows(
+      `INSERT INTO games (normalized_url, url, title, parse_code, code_version)
+       VALUES ('playplain.app', 'https://playplain.app', 'Plain', $1, 3)
+       ON CONFLICT (normalized_url) DO UPDATE SET parse_code = $1, code_version = 3`,
+      [PLAIN_PARSE],
+    );
+    const game = await loadGame("normalized_url", "playplain.app");
+    await seed(game.id, [
+      [0, "Plain #52 ✈️ 4,102 m\n🎯🎯🟥🟥🟥🟥🎯", 4, "score", "parsed"],
+      [1, "Plain #52 ✈️ 5,432 m\n🎯🎯🟨🟧🟥🟧🎯", 5, "score", "parsed"],
+      [2, "Plain #52 ✈️ 3,039 m\n🟧🟨🟥🟨🟥🟥🟥", 3039, "score", "parsed"],
+      [3, "Plain #52 ✈️ 3,986 m\n🎯🎯🟧🟨🟥🟥🟥", 3, "score", "picked"],
+      [4, "Plain #52 ✈️ 2,000 m\n🎯🟥🟥🟥🟥🟥🟥", 2, "score", "parsed"],
+    ]);
+    // Rows 0, 1 and 3 by the bad version 2; row 2 by version 1; row 4 by the current version.
+    await rows("UPDATE game_scores SET code_version = 2 WHERE game_id = $1", [game.id]);
+    await rows("UPDATE game_scores SET code_version = 1 WHERE game_id = $1 AND user_id = $2", [
+      game.id,
+      players[2],
+    ]);
+    await rows("UPDATE game_scores SET code_version = 3 WHERE game_id = $1 AND user_id = $2", [
+      game.id,
+      players[4],
+    ]);
+    return game;
+  }
+
+  it("re-reads every non-picked row that version read, and nothing else", async () => {
+    const game = await plain();
+    const before = await stored(game.id);
+    const reread = await rereadGame(game, await scoresOf(game.id), {
+      includeReadBy: [2],
+      onBatch: apply(game),
+    });
+    expect(reread).toMatchObject({ readByRows: 2, skippedPicked: 1, written: 2 });
+    expect(reread.rows.map((r) => [r.userId, r.oldValue, r.newValue, r.change])).toEqual([
+      [players[0], 4, 4102, "score_changed"],
+      [players[1], 5, 5432, "score_changed"],
+    ]);
+    const after = await stored(game.id);
+    const row = (i: number) => after.find((r) => r.user_id === players[i]);
+    expect([row(0)?.score_value, row(0)?.code_version]).toEqual(["4102", 3]);
+    // Dates never move.
+    expect(row(0)?.updated_at).toEqual(before.find((r) => r.user_id === players[0])?.updated_at);
+    // Another version's row, a pick and a row the current version read: untouched.
+    for (const i of [2, 3, 4]) {
+      expect(row(i)).toEqual(before.find((r) => r.user_id === players[i]));
+    }
+    const again = await rereadGame(game, await scoresOf(game.id), { includeReadBy: [2] });
+    expect(again).toMatchObject({ readByRows: 0, rows: [] });
+  });
+
+  it("ignores the current version", async () => {
+    const game = await plain();
+    const reread = await rereadGame(game, await scoresOf(game.id), { includeReadBy: [3] });
+    expect(reread).toMatchObject({ readByRows: 0, rows: [] });
+  });
+});
+
 describe("when the sandbox, not the code, is the problem", () => {
   it("does not decide the row: it stays a legacy row for the next run", async () => {
     const tradle = await loadGame("game_key", "tradle");
@@ -475,6 +544,7 @@ describe("rereadLogFields", () => {
       has_code: true,
       legacy_rows: 5,
       failed_rows: 0,
+      read_by_rows: 0,
       unchanged: 1,
       gains_value: 1,
       value_changes: 1,

@@ -33,6 +33,10 @@
  *                           game's code read (a row the current version read is
  *                           skipped: same code, same text, same answer). Rows that
  *                           hold a score or a no-result are never re-read
+ *   --include-read-by=<v>   also re-read every non-picked row that code version <v> read
+ *                           (repeat or comma-separate), whatever it stored: for a version
+ *                           that read scores wrongly. Use with one --game; <v> must be
+ *                           older than the game's current version
  *   --skip-untaught         leave games with no parse code alone. Without this their
  *                           legacy rows become `failed` and LOSE any stored value:
  *                           "a game with no parser is unread until taught" (spec §1)
@@ -166,6 +170,7 @@ function matchesGame(game: SnapshotGame, refs: string[]): boolean {
 // ---------------------------------------------------------------------------
 
 const PUBLIC = flag("--public");
+const readByVersions = args("--include-read-by").map(Number);
 
 function codeLabel(game: RereadGame): string {
   if (game.parseCode === null) return "none (untaught)";
@@ -205,6 +210,14 @@ function printReport(reports: GameReread[], markdown: boolean): void {
     ["Legacy rows", (r) => r.legacyRows],
     ...(flag("--include-failed")
       ? [["Failed rows", (r: GameReread) => r.failedRows] as [string, (r: GameReread) => number]]
+      : []),
+    ...(readByVersions.length > 0
+      ? [
+          [`Read by v${readByVersions.join(",v")}`, (r: GameReread) => r.readByRows] as [
+            string,
+            (r: GameReread) => number,
+          ],
+        ]
       : []),
     ["Unchanged", (r) => r.counts.same_score],
     ["Gains a value", (r) => r.counts.null_to_score],
@@ -296,6 +309,13 @@ async function main() {
   if (save) writeFileSync(save, JSON.stringify(snapshot));
 
   const refs = args("--game");
+  if (readByVersions.length > 0) {
+    if (readByVersions.some((v) => !Number.isInteger(v) || v < 1)) {
+      fail("--include-read-by takes code version numbers");
+    }
+    // A version number only means something within one game.
+    if (refs.length !== 1) fail("--include-read-by needs exactly one --game");
+  }
   const targets = snapshot.games.filter((g) => matchesGame(g, refs));
   if (targets.length === 0) fail(`no game matches --game=${refs.join(",")}`);
 
@@ -321,6 +341,7 @@ async function main() {
     const reread = await rereadGame(game, scores, {
       skipUntaught: flag("--skip-untaught"),
       includeFailed: flag("--include-failed"),
+      includeReadBy: readByVersions,
       batchSize,
       ...(apply ? { onBatch: (rows) => writeRereadBatch(getDb(), game, rows) } : {}),
     });
@@ -328,7 +349,10 @@ async function main() {
     reports.push(reread);
   }
   await shutdownGameCodeSandbox();
-  reports.sort((a, b) => b.legacyRows + b.failedRows - (a.legacyRows + a.failedRows));
+  reports.sort(
+    (a, b) =>
+      b.legacyRows + b.failedRows + b.readByRows - (a.legacyRows + a.failedRows + a.readByRows),
+  );
 
   printReport(reports, flag("--markdown"));
   const sum = (pick: (r: GameReread) => number) => reports.reduce((n, r) => n + pick(r), 0);

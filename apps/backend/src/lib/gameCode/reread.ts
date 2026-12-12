@@ -3,7 +3,10 @@
 // `parse_status` — is run through its game's stored code, so it gets a
 // status, a summary and a code version like a score posted today. With
 // `includeFailed`, so is every `failed` row an older version of the game's
-// code read: the current code may do better.
+// code read: the current code may do better. With `includeReadBy`, so is every
+// non-picked row a named, older version read, whatever it stored — the way to
+// undo a version that read scores wrongly (Plain's v2, Dec 2026, stored the
+// first digit of every distance).
 //
 // The operator script (scripts/reread-scores.ts) is a thin CLI over this.
 // Everything here works on plain rows, so a dry run can be made from a
@@ -65,6 +68,8 @@ export interface GameReread {
   legacyRows: number;
   /** `failed` rows an older code version read, re-read with `includeFailed`. */
   failedRows: number;
+  /** Rows a version named in `includeReadBy` read, re-read whatever they hold. */
+  readByRows: number;
   /**
    * Rows stored code already read: never touched. A `failed` row the current
    * code version read is one of these — same code, same text, same answer.
@@ -94,6 +99,12 @@ interface RereadOptions {
   skipUntaught?: boolean;
   /** Also re-read `failed` rows that an older version of the game's code read. */
   includeFailed?: boolean;
+  /**
+   * Also re-read every row these code versions read (score, no result or
+   * failed), for a version known to have read scores wrongly. Only versions
+   * older than the game's current one; picked rows are still never touched.
+   */
+  includeReadBy?: readonly number[];
   /** Rows read (and, on apply, written) per batch. */
   batchSize?: number;
   /** Called with each decided batch, in order. Apply writes from here. */
@@ -128,6 +139,7 @@ export async function rereadGame(
     game,
     legacyRows: 0,
     failedRows: 0,
+    readByRows: 0,
     skippedAlreadyRead: 0,
     skippedPicked: 0,
     skippedUntaught: 0,
@@ -138,9 +150,19 @@ export async function rereadGame(
     changedSinceRead: 0,
   };
   const legacy: RereadScore[] = [];
+  const readBy = new Set(options.includeReadBy ?? []);
   for (const score of scores) {
     if (score.scoreSource === "picked") result.skippedPicked += 1;
-    else if (score.parseStatus === null) {
+    else if (
+      score.parseStatus !== null &&
+      game.parseCode !== null &&
+      score.codeVersion != null &&
+      readBy.has(score.codeVersion) &&
+      score.codeVersion < game.codeVersion
+    ) {
+      result.readByRows += 1;
+      legacy.push(score);
+    } else if (score.parseStatus === null) {
       result.legacyRows += 1;
       legacy.push(score);
     } else if (
@@ -260,6 +282,7 @@ export function rereadLogFields(reread: GameReread, mode: "dry_run" | "applied")
     has_code: reread.game.parseCode !== null,
     legacy_rows: reread.legacyRows,
     failed_rows: reread.failedRows,
+    read_by_rows: reread.readByRows,
     unchanged: reread.counts.same_score,
     gains_value: reread.counts.null_to_score,
     value_changes: reread.counts.score_changed,
