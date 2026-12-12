@@ -12,6 +12,7 @@
  */
 export const ALERT_LOG_MESSAGES: ReadonlySet<string> = new Set([
   "apple token revocation failed after account deletion",
+  "client crash reported",
   "expo push chunk failed",
   "failed to open source secrets",
   "feedback build started but its record was not updated",

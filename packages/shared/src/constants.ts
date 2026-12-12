@@ -64,6 +64,22 @@ export type PushPromptStage = (typeof PUSH_PROMPT_STAGES)[number];
 export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "launch"] as const;
 export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
 
+// HighScore crash reports (`POST /v1/client/crash-report`, public). `fatal` = a
+// JS error that kills the app (the global handler's isFatal); `render` = an
+// error the root ErrorBoundary caught (a blank or broken screen, not a crash);
+// `incomplete_launch` = the previous launch started JS but never drew its first
+// screen, which is what a native crash right after start looks like from JS.
+export const CLIENT_CRASH_KINDS = ["fatal", "render", "incomplete_launch"] as const;
+export type ClientCrashKind = (typeof CLIENT_CRASH_KINDS)[number];
+export const CLIENT_CRASH_LIMITS = {
+  message: 500,
+  name: 100,
+  stack: 4000,
+  componentStack: 2000,
+  /** Reports per request; the client batches what it saved while offline or crashing. */
+  batch: 5,
+} as const;
+
 // Which surface a game-score write arrived from at PUT /v1/games/:id/scores
 // (`entrySource`). Optional on the wire (older clients omit it → NULL in
 // `game_scores.entry_source`). Not to be confused with `score_source`
