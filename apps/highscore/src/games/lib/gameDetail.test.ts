@@ -3,7 +3,6 @@ import type { Game } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import { challengeAddAction } from "./challengeLanding";
 import {
-  addGameFriendsOnly,
   addMoreGamesButtonLabel,
   addMoreGamesSize,
   alsoPlayLine,
@@ -240,20 +239,6 @@ describe("catalogTeaser", () => {
     ];
     expect(catalogTeaser(games, new Set(["e"]), 4).map((g) => g.id)).toEqual(["b", "a"]);
     expect(catalogTeaser(games, new Set(), 1).map((g) => g.id)).toEqual(["b"]);
-  });
-});
-
-describe("addGameFriendsOnly", () => {
-  it("opens on the catalog for a v2 viewer with no friends", () => {
-    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: 0 })).toBe(false);
-  });
-
-  it("stays on Friends only otherwise, and the viewer's choice wins", () => {
-    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: null })).toBe(true);
-    expect(addGameFriendsOnly({ choice: null, pokesV2: true, friendCount: 2 })).toBe(true);
-    expect(addGameFriendsOnly({ choice: null, pokesV2: false, friendCount: 0 })).toBe(true);
-    expect(addGameFriendsOnly({ choice: true, pokesV2: true, friendCount: 0 })).toBe(true);
-    expect(addGameFriendsOnly({ choice: false, pokesV2: false, friendCount: 3 })).toBe(false);
   });
 });
 

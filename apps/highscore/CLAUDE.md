@@ -451,19 +451,51 @@ the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games"
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
 `SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
 "Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
-one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), Add game opening on
-the catalog for a viewer with no friends, and rows on a friend's profile and in the Add game list
+one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested). Until the switch, everyone else keeps the old home, onboarding and rows.
 
 ## Add a game (`/games/add`)
 
 A full screen, not a sheet: the home action bar's "Add game" and the empty state both push it.
-A "Friends only" checkbox (`FriendsOnlyToggle`, default on; off = the official catalog) over one `GameCatalogList`; sections come from
-`lib/catalogSections.ts` (`groupCatalogRows` — rows by weight, types by their top row), rows
-from `friendsFeedRows` / `catalogRows`. One-tap Add stays on the screen and flips the row; the
-footer URL add returns home. With "Friends only" off the list shows only what the backend lists
+**One box over one list.** Top to bottom: a search box (`SearchField`, shared with the challenge
+menu), chips, then one `GameCatalogList` of ruled rows (no boxed cards). There is no
+"Friends play" / "All games" switch: the screen reads both `GET /v1/games/discovery?includeOwned=1`
+and `GET /v1/games/catalog` and merges them into one row per game (`mergeCatalogRows`). A game a
+friend plays, listed or not, says who ("3 friends · Sam, Alex +1"); any other game says only how
+many people play it (the catalog read carries no names, so a name on a row is always a friend's).
+**It is one list, never sections with headers** (operator call): games you can still add first;
+among them what more of your friends play, then what more people play (`sortCatalogRows`). The
+chips narrow it: "Friends play" (when it would narrow anything), then each game type, ordered by
+the type's best-placed game (`catalogChips`, `filterCatalogRows`). The search is one search over
+everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) and keeps the
+list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays
+on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
+one quiet state, no celebration); a game added on this visit keeps its place when the refetch
+marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”"
+(operator call: no extra line, button or row). The list shows only what the two reads return
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
+
+## Add-game add by link: the search box, or the header's "By link" sheet
+
+A link goes in the same box as a search. `linkQuery` says when the text is a link (no spaces, a
+dotted site with a letters-only ending; `normalizeGameUrl` gives the key, so `wordle.com` is
+already Wordle's). `searchCatalog` then shows the game at that address first, with the other
+games on its site under it; when no game is there the link is a row of its own (`LinkRow` in
+`GameCatalogList.tsx`: the site, "Add this link as a game", the same Add button). A link to a
+page goes above the matches; a bare site that also finds games ("nytimes.com") is more likely a
+search by site, so its link row goes below them. Add (or Return on the keyboard) posts the link
+and the row becomes the game it made, in place (`withLinkGames`: a brand-new game is in neither
+read); nothing navigates. For a player who looks for a button first, the header's **"By link"**
+opens `addByUrl/AddByUrlSheet.tsx` (one field + Add game, in a `Sheet` so the keyboard never
+squeezes the list): the same add, then the sheet closes, a toast names the game and its row is a
+grey check in the list; nothing navigates there either. The operator picked this over a standing
+"Can't find your game?" last row (Dec 2026: three design proposals, #705–#707). The old pinned
+footer (a second input that rode the keyboard) is gone. **The screen never reads or sniffs the clipboard.** The "You
+copied a link · Add it" suggestion (#544) was removed in Dec 2026: any copied URL (a Slack
+message link) became a game with one tap. Don't bring it back, nor a fake-input paste box or a
+"Type a URL instead" mode switch: a link is only ever text the player typed or pasted into the
+box.
 
 ## Keyboard avoidance under the root SafeAreaView
 
@@ -471,7 +503,7 @@ footer URL add returns home. With "Friends only" off the list shows only what th
 starts `insets.top` (~62pt) below the window top. keyboard-controller's `KeyboardAvoidingView`
 measures its frame with `onLayout` (parent coordinates, not `measureInWindow`), so a screen-level
 one pads **short by exactly `insets.top`** — the focused field ends up ~60pt under the keyboard
-(the Add-game URL box did; iOS 26 applied 246pt against a 309pt keyboard). Pass
+(the old Add-game URL footer did; iOS 26 applied 246pt against a 309pt keyboard). Pass
 `keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx` does. `GameBoard`
 and `onboarding/display-name` use the same wrapper without the offset and are likely short too;
 fix them the same way when touched.
@@ -479,13 +511,6 @@ fix them the same way when touched.
 A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
 parent in Fabric. On iOS 26 that made the keyboard open and immediately close on a tap.
-
-## Add-game "add by link" footer
-
-`src/games/screens/games/addByUrl/AddByUrlFooter.tsx` is a plain input + Add and **never
-reads or sniffs the clipboard.** The "You copied a link · Add it" suggestion (#544) was removed
-in Dec 2026: any copied URL (a Slack message link) became a game with one tap. Don't bring it
-back, nor a fake-input paste box or a "Type a URL instead" mode switch.
 
 ## Reorder activation vs. taps (Games home)
 
