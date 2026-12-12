@@ -10,7 +10,7 @@ import { useReplyDraft } from "../feedback/FeedbackProvider";
 import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
-import { Button, Checkbox, Text, useToast } from "../theme";
+import { Button, Text, useToast } from "../theme";
 import {
   Action,
   Bar,
@@ -45,15 +45,12 @@ function Thread({
   const { showToast } = useToast();
   const client = useQueryClient();
   const [manage, setManage] = useState(false);
-  const [close, setClose] = useState(!!recipient);
   const [draft, setDraft] = useReplyDraft(
     recipient ? `release:${recipient.releaseId}:${id}` : `admin:${id}`,
   );
-  const [templates, setTemplates] = useState(false);
   const send = useMutation({
     mutationFn: () =>
       replyToFeedback(token, id, draft.trim(), {
-        close,
         revision: r.revision,
         releaseId: recipient?.releaseId,
       }),
@@ -75,14 +72,6 @@ function Thread({
     return <Manage data={data} back={() => setManage(false)} refresh={refresh} push={push} />;
   const stale = recipient && recipient.revision !== r.revision;
   const issue = issues[0];
-  const suggestions = recipient
-    ? [
-        `We’ve released a fix ${recipient.platform === "ios" ? "on iOS" : "on the web"}. Could you try it again and let us know how it goes?`,
-      ]
-    : [
-        "Thanks for flagging this. Which game were you playing, and what happened just before the problem started?",
-        "Thanks for the suggestion. I’ve shared it with the team for review.",
-      ];
   return (
     <Conversation
       admin
@@ -139,41 +128,14 @@ function Thread({
           </View>
         </View>
       }
-      replyOptions={
-        <View>
-          {send.error && (
-            <Action
-              label="Refresh conversation"
-              onPress={() => {
-                refresh();
-                send.reset();
-              }}
-            />
-          )}
-          {templates &&
-            suggestions.map((text) => (
-              <View key={text} style={s.inset}>
-                <Text>{text}</Text>
-                <Action
-                  label="Insert draft"
-                  onPress={() => {
-                    setDraft([draft, text].filter(Boolean).join("\n"));
-                    setTemplates(false);
-                  }}
-                />
-              </View>
-            ))}
-          <View style={s.apart}>
-            <Checkbox label="Close after reply" checked={close} onChange={setClose} />
-            <Action
-              label={templates ? "Hide drafts" : "Quick replies"}
-              onPress={() => setTemplates(!templates)}
-            />
-          </View>
-          <Text variant="caption" tone="secondary">
-            Sends to this player’s inbox and push if enabled.
-          </Text>
-        </View>
+      sendErrorAction={
+        <Action
+          label="Refresh conversation"
+          onPress={() => {
+            refresh();
+            send.reset();
+          }}
+        />
       }
     />
   );

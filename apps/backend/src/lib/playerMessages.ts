@@ -68,7 +68,6 @@ export const adminFeedbackReplySchema = z
   .object({
     body: messageBodySchema,
     revision: z.number().int().nonnegative().optional(),
-    close: z.boolean().optional(),
     releaseId: z.string().uuid().optional(),
   })
   .refine((v) => !v.releaseId || v.revision !== undefined);

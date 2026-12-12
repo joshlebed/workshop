@@ -50,7 +50,7 @@ export function Attachments({ images }: { images: string[] | undefined }) {
 
 interface ConversationProps {
   header: ReactNode;
-  replyOptions?: ReactNode;
+  sendErrorAction?: ReactNode;
   original: Post | null;
   messages: readonly PlayerMessage[];
   player: { id: string; displayName: string | null };
@@ -65,7 +65,7 @@ interface ConversationProps {
 
 export function Conversation({
   header,
-  replyOptions,
+  sendErrorAction,
   original,
   messages,
   player,
@@ -145,16 +145,18 @@ export function Conversation({
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, tokens.space.md) }]}>
         {canReply ? (
           <>
-            {replyOptions ??
-              (admin && (
-                <Text variant="label" tone="secondary">
-                  Sends to their inbox and as a push if enabled.
-                </Text>
-              ))}
-            {sendError && (
-              <Text variant="label" tone="danger" accessibilityRole="alert">
-                {sendError}
+            {admin && (
+              <Text variant="caption" tone="secondary">
+                Sends to this player’s inbox and push if enabled.
               </Text>
+            )}
+            {sendError && (
+              <>
+                <Text variant="label" tone="danger" accessibilityRole="alert">
+                  {sendError}
+                </Text>
+                {sendErrorAction}
+              </>
             )}
             <Composer
               admin={admin}
