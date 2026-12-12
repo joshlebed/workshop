@@ -20,12 +20,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandIcon } from "../components/BrandIcon";
 import { Avatar, bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { ToastOverlay } from "../theme/Toast";
-import { canSendReply } from "./threads";
+import { canSendReply, teamAuthorName } from "./threads";
 
 type Post = {
   body: string;
   createdAt: string;
   images?: string[];
+  /** A team message's admin; see `PlayerMessage.adminName`. */
+  adminName?: string | null;
 };
 
 export function Attachments({ images }: { images: string[] | undefined }) {
@@ -91,7 +93,7 @@ export function Conversation({
       <View style={styles.flex}>
         <View style={styles.byline}>
           <Text numberOfLines={1} style={styles.author}>
-            {team ? "HighScore" : playerName}
+            {team ? teamAuthorName(message.adminName) : playerName}
           </Text>
           <Text variant="label" tone="muted">
             {formatRelative(message.createdAt)}

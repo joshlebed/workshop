@@ -150,7 +150,7 @@ export default function MyFeedbackScreen() {
 }
 
 function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () => void }) {
-  const { subject, reply, author } = threadPreview(thread);
+  const { subject, reply, author, fromTeam } = threadPreview(thread);
   return (
     <Pressable
       accessibilityRole="button"
@@ -166,8 +166,8 @@ function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () 
           {subject}
         </Text>
         <View style={styles.meta}>
-          {author === "HighScore" ? <BrandIcon size={20} /> : null}
-          <Text variant="label" tone={author === "HighScore" ? "primary" : "secondary"}>
+          {fromTeam ? <BrandIcon size={20} /> : null}
+          <Text variant="label" tone={fromTeam ? "primary" : "secondary"}>
             {author}
           </Text>
           <Text variant="label" tone="secondary">
