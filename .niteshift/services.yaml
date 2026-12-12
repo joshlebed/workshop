@@ -6,12 +6,13 @@
 # wrappers in scripts/devenv/, not one manifest. Postgres is not a service:
 # setup/resume run the `workshop-pg` container (scripts/devenv/postgres.sh).
 services:
-  # HighScore web (:8083). Primary preview surface — first so the panel
-  # defaults to it. With EXPO_PUBLIC_DEV_AUTH=1 the bundle auto-signs-in as the
+  # HighScore web (:8082). Primary preview surface — first in the manifest and
+  # on the lowest port, so the panel defaults to it either way. With
+  # EXPO_PUBLIC_DEV_AUTH=1 the bundle auto-signs-in as the
   # seeded joshlebed@gmail.com user on boot, so no preview `auth` block is needed.
   - name: highscore
     command: scripts/devenv/expo-web.sh highscore-app
-    port: 8083
+    port: 8082
     environment:
       - name: EXPO_PUBLIC_DEV_AUTH
         value: "1"
@@ -22,10 +23,10 @@ services:
       - name: EXPO_NO_TELEMETRY
         value: "1"
 
-  # Workshop.dev web (:8082) against the same backend.
+  # Workshop.dev web (:8083) against the same backend.
   - name: workshop
     command: scripts/devenv/expo-web.sh workshop-app
-    port: 8082
+    port: 8083
     environment:
       - name: EXPO_PUBLIC_DEV_AUTH
         value: "1"

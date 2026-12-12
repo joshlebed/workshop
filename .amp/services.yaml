@@ -6,10 +6,10 @@
 # shared wrappers in scripts/devenv/, not one manifest. Postgres is not a
 # service: setup/resume run the `workshop-pg` container.
 services:
-  # HighScore web (:8083). Not Expo's default :8081, which the orb's SSH bridge holds.
+  # HighScore web (:8082). Not Expo's default :8081, which the orb's SSH bridge holds.
   highscore:
     command: scripts/devenv/expo-web.sh highscore-app
-    port: 8083
+    port: 8082
     env:
       EXPO_PUBLIC_DEV_AUTH: "1"
       DEV_API_PROXY_PORT: "8787"
@@ -17,9 +17,10 @@ services:
     portal:
       title: HighScore
 
+  # Workshop.dev web (:8083).
   workshop:
     command: scripts/devenv/expo-web.sh workshop-app
-    port: 8082
+    port: 8083
     env:
       EXPO_PUBLIC_DEV_AUTH: "1"
       DEV_API_PROXY_PORT: "8787"

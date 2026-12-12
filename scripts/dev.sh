@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Start postgres (Docker) + backend + Expo web app, with namespaced log output
-# via `concurrently`. Web runs at http://localhost:8082, backend at :8787.
+# via `concurrently`. Web runs at http://localhost:8083, backend at :8787.
 #
-# `HIGHSCORE=1 pnpm dev` additionally starts the HighScore web app on :8083
+# `HIGHSCORE=1 pnpm dev` additionally starts the HighScore web app on :8082
 # against the same backend. Off by default so the common Workshop loop keeps
 # booting two processes instead of three; `pnpm dev:highscore` runs it alone.
 #
@@ -71,16 +71,16 @@ RUN_HIGHSCORE="${HIGHSCORE:-0}"
 
 echo ""
 if [ "$RUN_HIGHSCORE" = "1" ]; then
-  echo "→ Starting backend (:8787), workshop web (:8082), highscore web (:8083). Ctrl-C stops all."
+  echo "→ Starting backend (:8787), highscore web (:8082), workshop web (:8083). Ctrl-C stops all."
 else
-  echo "→ Starting backend (:8787) and web app (:8082). Ctrl-C stops both."
+  echo "→ Starting backend (:8787) and web app (:8083). Ctrl-C stops both."
 fi
 echo "  Logs tee'd to $LOG_FILE — \`tail -f $LOG_FILE\` to follow, or grep to search."
 echo ""
 
-lsof -ti:8082 | xargs kill 2>/dev/null || true
+lsof -ti:8083 | xargs kill 2>/dev/null || true
 if [ "$RUN_HIGHSCORE" = "1" ]; then
-  lsof -ti:8083 | xargs kill 2>/dev/null || true
+  lsof -ti:8082 | xargs kill 2>/dev/null || true
 fi
 
 # Keep colors on the terminal (FORCE_COLOR=1 propagates through the pipe), but
@@ -88,13 +88,14 @@ fi
 export FORCE_COLOR=1
 NAMES="backend,web"
 COLORS="cyan.bold,magenta.bold"
-PROCS=("pnpm --filter @workshop/backend run dev" "pnpm --filter workshop-app run web")
+# Ports come from here, not the apps' `web` scripts: those scripts are part of
+# each app's iOS fingerprint, so editing one forces a native version bump
+# (Workshop's still says :8082, HighScore's :8081).
+PROCS=("pnpm --filter @workshop/backend run dev" "pnpm --filter workshop-app exec expo start --web --port 8083")
 if [ "$RUN_HIGHSCORE" = "1" ]; then
   NAMES="$NAMES,highscore"
   COLORS="$COLORS,yellow.bold"
-  # Port from here, not the app's `web` script: that script is part of the iOS
-  # fingerprint, so editing it forces a native version bump.
-  PROCS+=("pnpm --filter highscore-app exec expo start --web --port 8083")
+  PROCS+=("pnpm --filter highscore-app exec expo start --web --port 8082")
 fi
 
 exec pnpm exec concurrently \

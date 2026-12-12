@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Service wrapper for an Expo web dev server: `expo-web.sh <pnpm-filter>`.
-# Used by the `workshop` (workshop-app, :8082) and `highscore` (highscore-app,
+# Used by the `highscore` (highscore-app, :8082) and `workshop` (workshop-app,
 # :8083) services on both Niteshift and Amp.
 #
 # Expo CLI's CorsMiddleware only whitelists `localhost` plus
@@ -12,7 +12,7 @@
 # NITESHIFT_PORT_<port>_URL (present on tasks started after the manifest was
 # committed) or the preview URL template, or on Amp from the portal's
 # PUBLIC_URL (same reason: `*.onamp.dev` origins). Clear the legacy named-port variable
-# so HighScore doesn't inherit Workshop's :8082 origin.
+# so one app doesn't inherit the other's preview origin.
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
@@ -37,6 +37,6 @@ if [ -n "$origin" ]; then
 fi
 
 # Port from the manifest, not the app's `web` script: HighScore's still says
-# :8081, and that script is part of its iOS fingerprint (editing it forces a
-# native version bump).
+# :8081 and Workshop's :8082, and those scripts are part of each app's iOS
+# fingerprint (editing one forces a native version bump).
 exec pnpm --filter "$filter" exec expo start --web --port "$port"

@@ -208,7 +208,7 @@ export const SHARE_PRACTICE_TEXT = "HighScore share test";
  * sheet up over the walkthrough, where it swallows every tap and JS cannot
  * dismiss it (expo-share-intent #231). In Safari the hand-off brings HighScore
  * to the front with nothing over it. The env override is for simulator builds
- * (`http://localhost:8083/share-test.html`).
+ * (`http://localhost:8082/share-test.html`).
  */
 export const SHARE_PRACTICE_URL =
   process.env.EXPO_PUBLIC_SHARE_PRACTICE_URL ?? "https://highscore.live/share-test.html";
