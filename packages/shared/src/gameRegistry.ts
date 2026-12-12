@@ -732,10 +732,12 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "bandle.app": "music-movies",
   "bandle.app/menu": "music-movies",
   "blamenick.com/crease": "puzzles", // Crease: origami folding
+  "catfishing.net": "trivia", // guess the Wikipedia article from its categories
   "chainle.io": "words", // Chainle: find the word that links the clues
   "chainle.org": "words", // word association
   "cliffle.net": "trivia", // top-10 lists
   "cosmillion.com": "trivia", // rarest-answer prompts, like Krillion
+  "cppdle.com": "trivia", // guess the C++ feature from its attributes
   "crowdict.com": "trivia", // Crowdict (formerly Noillirk): most common answer
   "dailysortie.com": "trivia", // Sortie!: rare-answer prompts
   "dartle.net": "trivia",
@@ -772,6 +774,7 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "spotle.io/unshuffle": "music-movies",
   "spotle.movie": "music-movies",
   "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
+  "term.ooo": "words", // Termo: Portuguese Wordle
   "termo.pt": "words", // Portuguese Wordle
   "thegravityreport.com/longshot": "trivia", // Long Shot: NBA trivia
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
