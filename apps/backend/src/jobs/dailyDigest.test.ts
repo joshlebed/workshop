@@ -206,11 +206,11 @@ describe("daily digest job", () => {
     // Feedback: one in the window from an otherwise idle user (3), one old and
     // already triaged, one old and still new. A Workshop row is not HighScore activity.
     await client.query(
-      `INSERT INTO feedback (user_id, body, status, client, created_at, updated_at) VALUES
-       ($1, 'in window', 'new', 'highscore', $4, $4),
-       ($2, 'old, done', 'done', 'highscore', '2026-10-01T12:00:00Z', '2026-10-01T12:00:00Z'),
-       ($2, 'old, new', 'new', 'highscore', '2026-10-02T12:00:00Z', '2026-10-02T12:00:00Z'),
-       ($3, 'workshop', 'planned', 'workshop', $4, $4)`,
+      `INSERT INTO feedback (user_id, body, inbox_state, client, created_at, updated_at) VALUES
+       ($1, 'in window', 'open', 'highscore', $4, $4),
+       ($2, 'old, done', 'closed', 'highscore', '2026-10-01T12:00:00Z', '2026-10-01T12:00:00Z'),
+       ($2, 'old, new', 'open', 'highscore', '2026-10-02T12:00:00Z', '2026-10-02T12:00:00Z'),
+       ($3, 'workshop', 'team', 'workshop', $4, $4)`,
       [id(3), id(4), id(5), IN_WINDOW],
     );
   }, 60_000);

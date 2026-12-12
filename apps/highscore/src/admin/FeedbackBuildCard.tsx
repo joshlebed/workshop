@@ -49,12 +49,16 @@ import {
 
 export function FeedbackBuildCard({
   selected,
+  issueId,
+  intent,
   available,
   onRemove,
   onClear,
 }: {
   /** Selected rows, in the order they were picked. */
-  selected: AdminFeedbackItem[];
+  selected: Pick<AdminFeedbackItem, "id" | "images" | "body">[];
+  issueId: string;
+  intent: "investigate" | "fix";
   /** Whether the backend has the Niteshift webhook configured. */
   available: boolean;
   onRemove: (id: string) => void;
@@ -77,13 +81,18 @@ export function FeedbackBuildCard({
   const [uncertain, setUncertain] = useState<{ sendKey: string; message: string } | null>(null);
 
   const ids = selected.map((item) => item.id);
-  const key = buildRequestKey(ids, comment);
+  const key = issueId + intent + buildRequestKey(ids, comment);
   const current = preview?.key === key ? preview.data : null;
   const hasComment = comment.trim().length > 0;
 
   const previewMutation = useMutation({
     mutationFn: (input: { key: string; ids: string[]; comment: string }) =>
-      previewFeedbackBuild(token, { feedbackIds: input.ids, comment: input.comment }),
+      previewFeedbackBuild(token, {
+        feedbackIds: input.ids,
+        issueId,
+        intent,
+        comment: input.comment,
+      }),
     onSuccess: (data, input) => {
       setPreview({ key: input.key, sendKey: newIdempotencyKey(), data });
       setConfirmText("");
@@ -96,6 +105,8 @@ export function FeedbackBuildCard({
     mutationFn: (input: { ids: string[]; comment: string; sendKey: string }) =>
       startFeedbackBuild(token, {
         feedbackIds: input.ids,
+        issueId,
+        intent,
         comment: input.comment,
         confirm: FEEDBACK_BUILD_CONFIRM_WORD,
         requestKey: input.sendKey,
@@ -143,7 +154,7 @@ export function FeedbackBuildCard({
           {taskUrls.length > 1 ? `${taskUrls.length} tasks started` : "Task started"}
         </Text>
         <Text variant="caption" tone="muted">
-          New rows moved to Planned. The task opens a pull request and does not merge.
+          Check progress in Niteshift. Starting a task keeps player conversations open.
         </Text>
         <View style={styles.actions}>
           <Button label="Dismiss" variant="ghost" onPress={() => setStarted(null)} />
@@ -231,7 +242,9 @@ export function FeedbackBuildCard({
 
       <View style={styles.field}>
         <View style={styles.fieldLabel}>
-          <Text variant="label">What should be built?</Text>
+          <Text variant="label">
+            {intent === "investigate" ? "What should we check?" : "What should be built?"}
+          </Text>
           <Text variant="caption" tone="muted">
             {comment.length} / {FEEDBACK_BUILD_COMMENT_MAX}
           </Text>

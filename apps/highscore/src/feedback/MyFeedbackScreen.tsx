@@ -35,8 +35,8 @@ export default function MyFeedbackScreen() {
   const insets = useSafeAreaInsets();
   const livePoll = useLivePollingInterval();
   const query = useQuery({
-    queryKey: myFeedbackQueryKey,
-    queryFn: () => fetchMyFeedback(token),
+    queryKey: id ? [...myFeedbackQueryKey, id] : myFeedbackQueryKey,
+    queryFn: () => fetchMyFeedback(token, id),
     enabled: !!token,
     refetchInterval: livePoll,
     // An inbox link can arrive before the cached list includes the new reply.
@@ -207,6 +207,9 @@ function ThreadView({
     onSuccess: ({ thread: saved }) => {
       haptics.light();
       setDraft("");
+      queryClient.setQueryData<MyFeedbackResponse>([...myFeedbackQueryKey, thread.id], {
+        threads: [saved],
+      });
       queryClient.setQueryData<MyFeedbackResponse>(myFeedbackQueryKey, (data) =>
         data ? { ...data, threads: withReply(data.threads, saved) } : data,
       );

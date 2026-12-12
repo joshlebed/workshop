@@ -133,6 +133,7 @@ export async function loadMyThreads(
   db: DbClient,
   userId: string,
   imageUrl: ImageUrlFor,
+  threadId?: string,
 ): Promise<MyFeedbackThread[]> {
   const [feedbackRows, messageRows] = await Promise.all([
     db
@@ -143,14 +144,37 @@ export async function loadMyThreads(
         imageKeys: feedback.imageKeys,
       })
       .from(feedback)
-      .where(eq(feedback.userId, userId))
-      .orderBy(desc(feedback.createdAt), desc(feedback.id))
+      .where(
+        and(
+          eq(feedback.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? sql`false`
+            : threadId
+              ? eq(feedback.id, threadId)
+              : undefined,
+        ),
+      )
+      .orderBy(
+        desc(
+          sql`coalesce((select max(created_at) from player_messages where feedback_id=${feedback.id}),${feedback.createdAt})`,
+        ),
+        desc(feedback.id),
+      )
       .limit(MY_THREADS_LIMIT),
     db
       .select(messageColumns)
       .from(playerMessages)
       .leftJoin(author, eq(author.id, playerMessages.authorId))
-      .where(eq(playerMessages.userId, userId))
+      .where(
+        and(
+          eq(playerMessages.userId, userId),
+          threadId === DIRECT_THREAD_ID
+            ? isNull(playerMessages.feedbackId)
+            : threadId
+              ? eq(playerMessages.feedbackId, threadId)
+              : undefined,
+        ),
+      )
       .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
       .limit(MESSAGES_LIMIT),
   ]);
@@ -252,7 +276,7 @@ export async function replyAsPlayer(
       body: input.body,
     });
   });
-  const threads = await loadMyThreads(db, userId, imageUrl);
+  const threads = await loadMyThreads(db, userId, imageUrl, input.threadId);
   const thread = threads.find((t) => t.id === input.threadId);
   if (!thread) throw new Error("reply thread vanished after insert");
   return { ok: true, thread, feedbackId };

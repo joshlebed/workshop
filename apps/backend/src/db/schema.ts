@@ -1543,6 +1543,7 @@ export const feedbackFollowups = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     handledBy: uuid("handled_by").references(() => users.id, { onDelete: "set null" }),
     skippedReason: text("skipped_reason"),
+    deferredUntil: timestamp("deferred_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({ pk: primaryKey({ columns: [t.releaseId, t.userId] }) }),
@@ -1566,6 +1567,9 @@ export const feedbackBuilds = pgTable("feedback_builds", {
   taskId: text("task_id"),
   /** The client's idempotency key for this reviewed submission. NULL from older clients. */
   requestKey: text("request_key").unique(),
+  payloadDigest: text("payload_digest"),
+  reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+  reconciledBy: uuid("reconciled_by").references(() => users.id, { onDelete: "set null" }),
   /** Every task id Niteshift's answer named. Empty for old rows (see `taskId`). */
   taskIds: text("task_ids").array().notNull().default(sql`'{}'::text[]`),
   /** `pending` | `accepted` | `unknown` | `rejected` (`FEEDBACK_BUILD_DISPATCH_STATUSES`). */

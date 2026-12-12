@@ -126,7 +126,13 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
     state: z.enum(issueStates),
     claim: z.boolean().optional(),
   }),
-  z.object({ kind: z.literal("link"), id, ids: reports, follow: z.boolean() }),
+  z.object({
+    kind: z.literal("link"),
+    id,
+    ids: reports,
+    follow: z.boolean(),
+    replaceFollow: z.boolean().optional(),
+  }),
   z.object({ kind: z.literal("unlink"), id, feedbackId: id }),
   z.object({
     kind: z.literal("task"),
@@ -137,6 +143,14 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
     stage: z.enum(taskStages),
     prs: z.array(z.number().int().positive().max(2147483647)).max(50),
     buildId: id.optional(),
+  }),
+  z.object({ kind: z.literal("confirmAbsent"), id, revision, buildId: id }),
+  z.object({
+    kind: z.literal("defer"),
+    releaseId: id,
+    feedbackId: id,
+    revision,
+    days: z.union([z.literal(1), z.literal(3), z.literal(7)]),
   }),
   z.object({ kind: z.literal("unlinkTask"), id, revision, taskId: required(80) }),
   z.object({
