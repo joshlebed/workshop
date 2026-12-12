@@ -3,6 +3,7 @@
 // a thread and who may answer (`canReply`); this only orders and words it.
 
 import { ApiError } from "@workshop/api-client/apiError";
+import { TEAM_DISPLAY_NAME } from "@workshop/shared/constants";
 import type { MyFeedbackThread } from "@workshop/shared/feedback";
 import { PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import type { Href } from "expo-router";
@@ -20,12 +21,24 @@ export function withReply(
   return [saved, ...threads.filter((t) => t.id !== saved.id)];
 }
 
+/**
+ * Who on the team wrote a message, as the player reads it: "Josh (HighScore
+ * dev)" when the server named the admin, else the team ("HighScore"), which is
+ * also what an older server's messages show.
+ */
+export function teamAuthorName(adminName: unknown): string {
+  const name = typeof adminName === "string" ? adminName.trim() : "";
+  return name ? `${name} (${TEAM_DISPLAY_NAME} dev)` : TEAM_DISPLAY_NAME;
+}
+
 /** One stable subject even as the most recent reply changes. */
 export function threadPreview(thread: MyFeedbackThread) {
   const last = thread.messages.at(-1);
+  const fromTeam = last?.fromAdmin === true;
   return {
     subject: thread.feedback?.body.replace(/\s+/g, " ") ?? "Messages from HighScore",
-    author: last ? (last.fromAdmin ? "HighScore" : "You") : "Sent",
+    author: last ? (fromTeam ? teamAuthorName(last.adminName) : "You") : "Sent",
+    fromTeam,
     reply: last?.body.replace(/\s+/g, " "),
   };
 }

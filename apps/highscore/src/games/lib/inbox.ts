@@ -6,6 +6,7 @@
 import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
 import { DIRECT_THREAD_ID } from "@workshop/shared/feedback";
 import type { InboxItem, InboxNudgeItem, PokesPerson } from "@workshop/shared/games";
+import { teamAuthorName } from "../../feedback/threads";
 
 /** One run of a row's sentence; `strong` runs (the name, the game) are set brighter. */
 export interface InboxCopyRun {
@@ -75,7 +76,8 @@ export function inboxCopy(item: InboxItem): InboxCopyRun[] {
       ];
     case "team_message":
       return [
-        name,
+        // The admin who wrote it ("Josh (HighScore dev)"), else the team.
+        { text: teamAuthorName(item.adminName), strong: true },
         { text: item.feedbackId ? " replied to your feedback: " : ": " },
         { text: item.text },
       ];

@@ -449,7 +449,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `direct`) only in their own thread and only after the team wrote there, never while
   impersonated (403 `IMPERSONATION_ACTIVE`), 30 a day, each answer pinging alerts
   (`feedback_reply`). A team message is an inbox row (`team_message`, the team's name, no
-  picture: a fourth source in `lib/inbox.ts`, counted in the badge) and a push to every device
+  picture: a fourth source in `lib/inbox.ts`, counted in the badge; it and every team
+  `PlayerMessage` carry `adminName`, the author's live display name via `author_id`, which the
+  player sees as "Josh (HighScore dev)", falling back to "HighScore") and a push to every device
   (`data.kind: "team_message"`, `url` → `/feedback?thread=<id>`); `pushed` records whether Expo
   took one, and the admin's toast says which. The player reads every thread at `/feedback`
   (`src/feedback/MyFeedbackScreen.tsx`, with “New” for a new thread),
