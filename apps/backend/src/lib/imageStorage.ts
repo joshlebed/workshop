@@ -3,17 +3,19 @@ import { dirname, join } from "node:path";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getConfig } from "./config.js";
 
 /**
  * Where image bytes are kept. Two drivers behind one interface:
  *
  * - `s3`: the private image bucket (infra/images.tf), used whenever
- *   `IMAGE_BUCKET` is set. Reachable only by this Lambda's role; images are
- *   served through the API, never by a bucket URL.
+ *   `IMAGE_BUCKET` is set. The API signs individual avatar reads
+ *   so clients can download directly without making the bucket public.
  * - `fs`: a directory on disk (`IMAGE_STORAGE_DIR`), used locally — dev,
  *   tests, the Niteshift sandbox (which fills it from the bucket).
  *
@@ -28,12 +30,28 @@ interface ImageStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** The object's bytes, or null when it does not exist. */
   get(key: string): Promise<Buffer | null>;
+  signAvatar?(key: string, head: boolean): Promise<string>;
   delete(key: string): Promise<void>;
 }
 
 function s3Storage(bucket: string, endpoint: string): ImageStorage {
   const client = new S3Client(endpoint ? { endpoint, forcePathStyle: true } : {});
   return {
+    async signAvatar(key, head) {
+      const input = {
+        Bucket: bucket,
+        Key: key,
+        ResponseCacheControl: "private, max-age=31536000, immutable",
+      };
+      // SigV4 binds the HTTP verb. A HEAD probe cannot reuse a GET signature.
+      return getSignedUrl(
+        client,
+        head ? new HeadObjectCommand(input) : new GetObjectCommand(input),
+        {
+          expiresIn: 900,
+        },
+      );
+    },
     async put(key, body, contentType) {
       await client.send(
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
@@ -115,4 +133,9 @@ export async function getImageObject(key: string): Promise<Buffer | null> {
 
 export function deleteImageObject(key: string): Promise<void> {
   return required().delete(key);
+}
+
+/** Only S3 has a separate download origin. Local files use the original response. */
+export async function signAvatarDownload(key: string, head: boolean): Promise<string | null> {
+  return storage()?.signAvatar?.(key, head) ?? null;
 }

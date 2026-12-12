@@ -16,9 +16,11 @@ import { isAdminUser, userLabel } from "../../lib/admin.js";
 import { notifyDiscord } from "../../lib/discord.js";
 import { displayNameSchema } from "../../lib/displayName.js";
 import {
+  avatarRedirect,
   avatarVersionSql,
   discardImage,
   imageUrlForClient,
+  isImageKeyOf,
   readImage,
   resolveImageWrite,
 } from "../../lib/images.js";
@@ -49,7 +51,7 @@ export const publicUserRoutes = new Hono();
 userRoutes.use("*", requireAuth);
 
 // Clients upload a profile picture as a base64 `data:` URL; where it is kept
-// is `lib/avatars.ts`. The picker crops to a square and downscales, so the
+// is `lib/images.ts`. The picker crops to a square and downscales, so the
 // payload stays well under this cap in practice.
 const AVATAR_MAX_CHARS = 1_500_000;
 export const avatarUrlSchema = z
@@ -113,12 +115,8 @@ function toImpersonationTargetShape(u: {
 const AVATAR_CACHE_VERSIONED = "public, max-age=31536000, immutable";
 const AVATAR_CACHE_UNVERSIONED = "private, max-age=60, stale-while-revalidate=604800";
 
-/**
- * Serves a profile picture. The first query reads only the picture's version
- * (the same `avatarVersion` the standings carry) and is the response's ETag, so
- * a client re-checking its copy gets a 304 and the picture itself is read from
- * image storage only for a client that has no current copy.
- */
+// Read the key and version together so a concurrent change cannot pair an
+// old cache key with a new picture. Legacy image validators still get a 304.
 publicUserRoutes.get("/:id/avatar", async (c) => {
   const parsed = uuidSchema.safeParse(c.req.param("id"));
   if (!parsed.success) return err(c, "NOT_FOUND", "profile picture not found");
@@ -126,16 +124,18 @@ publicUserRoutes.get("/:id/avatar", async (c) => {
 
   const db = getDb();
   const [meta] = await db
-    .select({ version: avatarVersionSql })
+    .select({ version: avatarVersionSql, key: users.avatarKey })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   const version = meta?.version;
-  if (!version) return err(c, "NOT_FOUND", "profile picture not found");
+  if (!version || !meta.key || !isImageKeyOf(meta.key, "avatars", userId.toLowerCase())) {
+    return err(c, "NOT_FOUND", "profile picture not found");
+  }
 
   const etag = `"${version}"`;
-  const cacheControl =
-    c.req.query("v") === version ? AVATAR_CACHE_VERSIONED : AVATAR_CACHE_UNVERSIONED;
+  const versioned = c.req.query("v") === version;
+  const cacheControl = versioned ? AVATAR_CACHE_VERSIONED : AVATAR_CACHE_UNVERSIONED;
   const ifNoneMatch = c.req.header("if-none-match");
   if (ifNoneMatch?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
     return new Response(null, {
@@ -144,12 +144,9 @@ publicUserRoutes.get("/:id/avatar", async (c) => {
     });
   }
 
-  const [user] = await db
-    .select({ avatarKey: users.avatarKey })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  const image = user?.avatarKey ? await readImage(user.avatarKey) : null;
+  const redirect = await avatarRedirect(c, meta.key, versioned);
+  if (redirect) return redirect;
+  const image = await readImage(meta.key);
   if (!image) return err(c, "NOT_FOUND", "profile picture not found");
 
   return new Response(image.body, {

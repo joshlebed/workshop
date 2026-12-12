@@ -12,8 +12,8 @@
 # It also holds the backend's copy of every game's icon, `game-icons/*.json`
 # (apps/backend/src/lib/gameIcons.ts), rewritten when over a week old.
 #
-# The bucket is private. Images are served by the API (`GET /v1/images/*`,
-# apps/backend/src/lib/images.ts), so there is no public URL and no CDN.
+# The bucket stays private. The API signs avatar downloads for direct reads
+# from S3. It still serves list covers and feedback screenshots itself.
 resource "aws_s3_bucket" "images" {
   bucket = "${local.prefix}-images-${data.aws_caller_identity.current.account_id}"
 

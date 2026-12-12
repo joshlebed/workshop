@@ -552,20 +552,14 @@ as a generic `/v1/users/me/letterboxd` 500. Use Drizzle `.insert(letterboxdWatch
 chunks inside the existing transaction so timestamp/text/null encoders stay attached and a failed
 refresh cannot leave the cache half-cleared.
 
-## Profile pictures live inline on `users.avatar_url` (base64 data URL)
+## Profile pictures use private S3 objects
 
-`PATCH /v1/users/me` (`routes/v1/users.ts`) updates `displayName` and/or `avatarUrl`
-independently — both optional, send only what changed; `avatarUrl: null` clears the
-picture; an empty body 400s. `displayName` is validated by `displayNameSchema` in
-`lib/displayName.ts`, the same module whose `normalizeProviderDisplayName` cleans sign-in
-names (root CLAUDE.md has the rule). The avatar is stored as a base64 `data:` URL (same approach
-as list `cover_photo_url` — no object store yet), capped + raster-only by `avatarUrlSchema`
-(reused shape from `coverPhotoUrlSchema`). `toUserShape` is duplicated in `users.ts` **and**
-`auth.ts` — add new user fields to both. **Do not join `avatarUrl` into leaderboard /
-activity / member payloads**: those fan out across many users and inlining ~1MB base64 per
-row would bloat responses. User-facing facepiles/leaderboards should point `Avatar` at
-`GET /v1/users/:id/avatar` (public image response, 404 = initials fallback) until avatars move
-to a real URL/CDN store.
+`PATCH /v1/users/me` accepts a raster data URL for upload, the current API URL for no
+change, or null to clear. Both `auth.ts` and `users.ts` return the stable API URL. Keep
+expiring signatures out of those payloads and logs. In S3 mode the avatar routes issue a
+short-lived 302 to a signed GET or HEAD. Only the S3 object is immutable, so never give
+the redirect a year-long cache lifetime. Local disk mode serves the bytes in process.
+Use the row's nullable `avatarVersion` for lists so missing pictures cost no requests.
 
 ## Games surface is canonical for daily-game scores
 

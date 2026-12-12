@@ -8,6 +8,7 @@ import {
   getImageObject,
   imageStorageAvailable,
   putImageObject,
+  signAvatarDownload,
 } from "./imageStorage.js";
 import { logger } from "./logger.js";
 
@@ -19,7 +20,7 @@ import { logger } from "./logger.js";
  * A picture is an object in image storage (`lib/imageStorage.ts`) under
  * `<kind>/<owner id>/<content hash>.<ext>`, and its row keeps only that key
  * (`users.avatar_key`, `lists.cover_photo_key`). The key is content-addressed,
- * so an object never changes and `GET /v1/images/<key>` is cached for good.
+ * so the final image is immutable even when the API redirects to S3.
  *
  * Clients upload a base64 `data:` URL in the field they always used
  * (`avatarUrl`, `coverPhotoUrl`) and get back an `https` URL of the image
@@ -85,6 +86,29 @@ export async function storeImageBytes(
 /** Whether `key` is a stored image of this kind belonging to this owner. */
 export function isImageKeyOf(key: string, kind: ImageKind, ownerId: string): boolean {
   return isImageKey(key) && key.startsWith(`${kind}/${ownerId}/`);
+}
+
+/**
+ * Keep expiring credentials out of persisted profile data. Cache the redirect
+ * briefly, well inside the 15-minute signature lifetime. Only the final S3
+ * response is immutable. Never sign arbitrary paths in the shared bucket.
+ */
+export async function avatarRedirect(
+  c: Context,
+  key: string,
+  versioned: boolean,
+): Promise<Response | null> {
+  if (!isImageKey(key) || !key.startsWith("avatars/")) return null;
+  const url = await signAvatarDownload(key, c.req.method === "HEAD");
+  if (!url) return null;
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: url,
+      "Cache-Control": versioned ? "private, max-age=300" : "private, max-age=60",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
 
 /** The stored picture for a key, or null when the object is missing. */
