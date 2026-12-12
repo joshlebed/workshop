@@ -106,8 +106,14 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   response.** `aws lambda update-function-code` / `update-function-configuration` /
   `get-function-configuration` return the whole function config, including every env var in
   plaintext; GitHub only masks values it knows as secrets. Add `--query` (or `> /dev/null`) to
-  any such call in a workflow. Same class: a `terraform plan` prints a Lambda env value in
-  plaintext when it was set by hand and state doesn't yet mark it sensitive.
+  any such call in a workflow. Same class: a `terraform plan` prints a value in plaintext when
+  state doesn't mark it sensitive (set by hand, or imported) — an OpenAI key leaked that way in
+  Oct 2026 public plan/apply logs. Two guards now: the Lambda's env map is `sensitive({...})` in
+  `infra/lambda.tf`, and any job holding prod AWS credentials runs
+  `node scripts/ci-prod-secrets.mjs mask` first (`::add-mask::` for every `/workshop-prod/*`
+  SecureString; it fails the job if it can't read them). Masks cover the log only: a file that
+  becomes an artifact, PR comment or issue goes through `… redact <file>` first (the Terraform
+  plan does). A new workflow or job with prod credentials gets the mask step.
 - **`permissions:` blocks aren't least-privilege by default** — `permissions: contents: read`
   matches GitHub's push-event default but blocks PR metadata. Actions needing PR data
   (`dorny/paths-filter`, label/comment on PR) need explicit `pull-requests: read`. Failure is

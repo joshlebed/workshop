@@ -81,6 +81,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
+      # Public repo: every log line, artifact, PR comment and issue below is
+      # public. Mask every prod secret before anything can print one.
+      - name: Mask prod secrets
+        run: node scripts/ci-prod-secrets.mjs mask
+
       - name: Fetch database_url from SSM
         id: ssm
         run: |
@@ -120,6 +125,10 @@ jobs:
           echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
           # Strip the saved-plan footer (we don't share it across steps).
           sed -e '/^Saved the plan to:/,$d' -e '/^To perform exactly these actions/,$d' plan_raw.txt > plan.txt
+          rm plan_raw.txt
+          # plan.txt becomes an artifact, a PR comment and a drift issue,
+          # which log masking doesn't cover.
+          node ../scripts/ci-prod-secrets.mjs redact plan.txt
           echo "---- terraform plan (exit ${ec}) ----"
           cat plan.txt
           if [ "$ec" = "1" ]; then
@@ -229,6 +238,11 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN_TF_APPLY }}
           aws-region: us-east-1
+
+      # Public repo: every log line, artifact, PR comment and issue below is
+      # public. Mask every prod secret before anything can print one.
+      - name: Mask prod secrets
+        run: node scripts/ci-prod-secrets.mjs mask
 
       - name: Fetch database_url from SSM
         id: ssm
