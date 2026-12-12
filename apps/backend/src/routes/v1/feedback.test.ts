@@ -13,6 +13,7 @@ import {
   FEEDBACK_MAX_LENGTH,
   FEEDBACK_PAGE_SIZE,
 } from "@workshop/shared/feedback";
+import type { DeskThread, IssueDetails, IssuePage, QueuePage } from "@workshop/shared/feedbackDesk";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -390,6 +391,206 @@ describe("admin triage", () => {
     );
     return row?.id ?? "";
   }
+
+  const endpoint = "/v1/admin/feedback-desk";
+  function write(body: unknown, user = adminId) {
+    return app.request(endpoint, {
+      method: "POST",
+      headers: headers(signSession(user)),
+      body: JSON.stringify(body),
+    });
+  }
+  async function read<T>(suffix = "") {
+    const res = await app.request(endpoint + suffix, { headers: headers(signSession(adminId)) });
+    expect(res.status).toBe(200);
+    return (await res.json()) as T;
+  }
+  it("gates reads and writes, uses stable cursors under ties and searches the full history", async () => {
+    expect((await app.request(endpoint, { headers: headers(signSession(playerId)) })).status).toBe(
+      403,
+    );
+    expect((await write({}, playerId)).status).toBe(403);
+    await rows(
+      `insert into feedback(user_id,body) select $1,'Trial '||x from generate_series(1,45) x`,
+      [playerId],
+    );
+    const first = await read<QueuePage>();
+    expect(first.items).toHaveLength(40);
+    expect(first.counts.inbox).toBe(45);
+    const next = await read<QueuePage>(`?after=${first.next}`);
+    expect(next.next).toBeNull();
+    expect(new Set([...first.items, ...next.items].map((i) => i.id)).size).toBe(45);
+    const id = first.items[0]?.id;
+    await rows(
+      "insert into player_messages(user_id,feedback_id,from_admin,body) values ($1,$2,true,'reproduction')",
+      [playerId, id],
+    );
+    expect((await read<QueuePage>("?q=production")).items).toMatchObject([{ id }]);
+    expect((await read<QueuePage>("?q=%25")).items).toEqual([]);
+  });
+
+  it("returns due reminders, reopens a closed thread on reply and preserves the first waiting time", async () => {
+    const id = await seed("thread", playerId, "2025-01-01", "planned");
+    const triage = {
+      kind: "triage",
+      id,
+      revision: 0,
+      state: "team",
+      adminNote: "private",
+      claim: true,
+      reviewAt: new Date(Date.now() + 3600000).toISOString(),
+    };
+    expect((await write(triage)).status).toBe(200);
+    expect((await write(triage)).status).toBe(409);
+    expect((await read<QueuePage>()).items).toHaveLength(0);
+    expect((await read<QueuePage>("?filter=waiting")).items).toMatchObject([{ id, owner: "Josh" }]);
+    await rows("update feedback set review_at=now()-interval '1 hour' where id=$1", [id]);
+    expect((await read<QueuePage>()).items).toMatchObject([{ id }]);
+    expect((await write({ ...triage, revision: 1, state: "closed" })).status).toBe(200);
+    await rows(
+      "insert into player_messages(user_id,feedback_id,from_admin,body) values ($1,$2,true,'Can you try again?')",
+      [playerId, id],
+    );
+    const reply = () =>
+      app.request("/v1/feedback/replies", {
+        method: "POST",
+        headers: headers(signSession(playerId)),
+        body: JSON.stringify({ threadId: id, body: "Still happening" }),
+      });
+    await rows("insert into feedback(user_id,body) select $1,'More' from generate_series(1,101)", [
+      playerId,
+    ]);
+    for (const [user, count] of [
+      [playerId, 1],
+      [otherId, 0],
+    ] as const) {
+      const res = await app.request(`/v1/feedback/mine?thread=${id}`, {
+        headers: headers(signSession(user)),
+      });
+      expect(((await res.json()) as { threads: unknown[] }).threads).toHaveLength(count);
+    }
+    await rows("delete from feedback where body='More'");
+    expect((await reply()).status).toBe(201);
+    const [a] = (await read<QueuePage>()).items;
+    expect(a).toMatchObject({ id, revision: 3, state: "open", reviewAt: null, owner: "Josh" });
+    expect((await reply()).status).toBe(201);
+    expect((await read<QueuePage>()).items[0]?.waitingSince).toBe(a?.waitingSince);
+    expect((await read<DeskThread>(`/thread/${id}`)).item.adminNote).toBe("private");
+    const res = await app.request("/v1/feedback/mine", { headers: headers(signSession(playerId)) });
+    expect(await res.text()).not.toContain("private");
+  });
+
+  it("groups reports and PRs, holds other platforms, rechecks skips and withdraws a rollback", async () => {
+    const a = await seed("same issue", playerId, "2025-01-01");
+    const b = await seed("same twice", playerId, "2025-01-02");
+    const c = await seed("other device", otherId, "2025-01-02");
+    await rows("update feedback set platform=case when id=$1 then 'ios' else 'web' end", [c]);
+    const fields = { title: "Date not changing", summary: "Board", urgent: true };
+    const created = await write({ kind: "create", ...fields, ids: [a, b, c], follow: true });
+    expect(created.status).toBe(200);
+    const { id } = (await created.json()) as { id: string };
+    const issue = () => read<IssueDetails>(`/issue/${id}`);
+    expect((await issue()).issue).toMatchObject({ reports: 3, players: 2, revision: 0 });
+    expect(
+      (
+        await write({
+          kind: "task",
+          id,
+          revision: 0,
+          intent: "fix",
+          taskId: "task_int_sample",
+          stage: "review",
+          prs: [15, 16, 15],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await issue()).tasks).toMatchObject([{ prs: [15, 16] }]);
+    expect(
+      (await write({ kind: "verify", id, revision: 1, platform: "web", proof: "Live build A" }))
+        .status,
+    ).toBe(200);
+    const web = await issue();
+    expect(web.recipients).toMatchObject([{ feedbackId: b }]);
+    expect((await read<IssuePage>("?filter=followups")).items).toMatchObject([
+      { id, followups: 1 },
+    ]);
+    expect(
+      (await write({ kind: "edit", id, revision: 2, state: "released", ...fields })).status,
+    ).toBe(409);
+    const skip = {
+      kind: "skip",
+      feedbackId: b,
+      releaseId: web.recipients[0]?.releaseId,
+      revision: 0,
+      reason: "Already notified",
+    };
+    expect((await write({ ...skip, kind: "defer", days: 1 })).status).toBe(200);
+    expect((await issue()).recipients).toHaveLength(0);
+    await rows(
+      "update feedback_followups set deferred_until=now()-interval '1 minute' where release_id=$1",
+      [skip.releaseId],
+    );
+    expect((await issue()).recipients).toHaveLength(1);
+    expect((await write(skip)).status).toBe(200);
+    expect((await write(skip)).status).toBe(409);
+    expect((await issue()).recipients).toHaveLength(0);
+    expect(
+      (await write({ kind: "verify", id, revision: 2, platform: "ios", proof: "iOS build B" }))
+        .status,
+    ).toBe(200);
+    const ios = await issue();
+    expect(ios.recipients).toMatchObject([{ feedbackId: c }]);
+    const releaseId = ios.recipients[0]?.releaseId;
+    expect((await write({ kind: "rollback", id, revision: 3, releaseId })).status).toBe(200);
+    expect((await write({ ...skip, feedbackId: c, releaseId })).status).toBe(409);
+    expect((await issue()).recipients).toHaveLength(0);
+  });
+
+  it("requires manual reconciliation after an unknown start and refuses to clear an in-flight request", async () => {
+    const { id } = (await (
+      await write({
+        kind: "create",
+        title: "Reconcile",
+        summary: "",
+        urgent: false,
+        ids: [],
+        follow: false,
+      })
+    ).json()) as { id: string };
+    const [b] = await rows<{ id: string }>(
+      "insert into feedback_builds(issue_id,comment,dispatch_status) values ($1,'Check','pending') returning id",
+      [id],
+    );
+    const action = { kind: "confirmAbsent", id, revision: 0, buildId: b?.id };
+    expect((await write(action)).status).toBe(409);
+    await rows("update feedback_builds set dispatch_status='unknown' where id=$1", [b?.id]);
+    expect((await write(action)).status).toBe(200);
+    expect(
+      await rows("select dispatch_status,reconciled_by from feedback_builds where id=$1", [b?.id]),
+    ).toMatchObject([{ dispatch_status: "rejected", reconciled_by: adminId }]);
+    const [second] = await rows<{ id: string }>(
+      "insert into feedback_builds(issue_id,comment,dispatch_status) values ($1,'Check','unknown') returning id",
+      [id],
+    );
+    expect(
+      (
+        await write({
+          kind: "task",
+          id,
+          revision: 1,
+          buildId: second?.id,
+          taskId: "task_int_local",
+          intent: "fix",
+          stage: "working",
+          prs: [],
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await rows("select dispatch_status,task_ids from feedback_builds where id=$1", [second?.id]),
+    ).toMatchObject([{ dispatch_status: "accepted", task_ids: ["task_int_local"] }]);
+    expect((await read<IssueDetails>(`/issue/${id}`)).pendingBuilds).toEqual([]);
+  });
 
   it("is for the real admin only", async () => {
     const player = signSession(playerId);

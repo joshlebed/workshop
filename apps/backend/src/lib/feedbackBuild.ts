@@ -27,6 +27,7 @@
 // reviewing the task's pull request, which the automation prompt forbids the
 // task to merge.
 
+import { createHash } from "node:crypto";
 import {
   FEEDBACK_BUILD_COMMENT_MAX,
   FEEDBACK_BUILD_CONFIRM_WORD,
@@ -41,7 +42,15 @@ import {
 } from "@workshop/shared/feedback";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { feedback, feedbackBuildItems, feedbackBuilds, games } from "../db/schema.js";
+import {
+  feedback,
+  feedbackBuildItems,
+  feedbackBuilds,
+  feedbackIssueReports,
+  feedbackIssues,
+  feedbackIssueTasks,
+  games,
+} from "../db/schema.js";
 import { getConfig } from "./config.js";
 import { toIsoString } from "./dates.js";
 import { readSsmParameter } from "./discordBot.js";
@@ -69,6 +78,8 @@ const commentSchema = z
 
 export const feedbackBuildPreviewSchema = z.object({
   feedbackIds: feedbackIdsSchema,
+  issueId: z.string().uuid().optional(),
+  intent: z.enum(["investigate", "fix"]).optional(),
   comment: commentSchema,
 });
 
@@ -363,16 +374,36 @@ async function loadRows(db: DbClient, ids: string[]): Promise<BuildRow[] | null>
 const PREVIEW_BUILD_ID = "(assigned when sent)";
 
 /** What a build of these rows would send. Stores and sends nothing. */
+function linkedReports(db: DbClient, issueId: string, ids: string[]) {
+  return db
+    .select({ id: feedbackIssueReports.feedbackId })
+    .from(feedbackIssueReports)
+    .where(
+      and(eq(feedbackIssueReports.issueId, issueId), inArray(feedbackIssueReports.feedbackId, ids)),
+    );
+}
+
+function instructions(input: BuildInput) {
+  return input.intent === "investigate"
+    ? `Investigate only. Report findings without changing code or opening a PR.\n${input.comment}`
+    : input.comment;
+}
+
 export async function previewFeedbackBuild(
   db: DbClient,
   input: BuildInput,
   imageUrl: (key: string) => string,
 ): Promise<FeedbackBuildPreviewResponse | null> {
+  if (
+    input.issueId &&
+    (await linkedReports(db, input.issueId, input.feedbackIds)).length !== input.feedbackIds.length
+  )
+    return null;
   const rows = await loadRows(db, input.feedbackIds);
   if (!rows) return null;
   const built = buildFeedbackPayload({
     buildId: PREVIEW_BUILD_ID,
-    comment: input.comment,
+    comment: instructions(input),
     rows,
     imageUrl,
   });
@@ -552,7 +583,8 @@ type Reservation =
   | { kind: "send"; buildId: string }
   | { kind: "replay"; buildId: string; taskIds: string[] }
   | { kind: "refuse"; reason: "in_progress" | "unresolved"; buildId: string }
-  | { kind: "mismatch" };
+  | { kind: "mismatch" }
+  | { kind: "unlinked" };
 
 function sameSet(a: string[], b: string[]): boolean {
   const left = new Set(a);
@@ -575,16 +607,25 @@ async function reserveBuild(
   adminUserId: string,
   input: StartInput,
   feedbackIds: string[],
+  payloadDigest: string,
 ): Promise<Reservation> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${BUILD_LOCK}))`);
 
+    if (
+      input.issueId &&
+      (await linkedReports(tx, input.issueId, feedbackIds).for("share")).length !==
+        feedbackIds.length
+    )
+      return { kind: "unlinked" };
     let reuseId: string | null = null;
     if (input.requestKey) {
       const [existing] = await tx
         .select({
           id: feedbackBuilds.id,
           createdBy: feedbackBuilds.createdBy,
+          issueId: feedbackBuilds.issueId,
+          intent: feedbackBuilds.intent,
           comment: feedbackBuilds.comment,
           taskId: feedbackBuilds.taskId,
           taskIds: feedbackBuilds.taskIds,
@@ -600,6 +641,8 @@ async function reserveBuild(
         const matches =
           existing.createdBy === adminUserId &&
           existing.comment === input.comment &&
+          existing.issueId === (input.issueId ?? null) &&
+          existing.intent === (input.intent ?? "fix") &&
           sameSet(
             items.map((item) => item.feedbackId),
             feedbackIds,
@@ -649,6 +692,9 @@ async function reserveBuild(
         createdBy: adminUserId,
         comment: input.comment,
         requestKey: input.requestKey ?? null,
+        payloadDigest,
+        issueId: input.issueId,
+        intent: input.intent ?? "fix",
         dispatchStatus: "pending",
       })
       .returning({ id: feedbackBuilds.id });
@@ -680,7 +726,16 @@ export async function startFeedbackBuild(
   if (!rows) return { ok: false, reason: "missing_feedback" };
   const feedbackIds = rows.map((row) => row.id);
 
-  const reservation = await reserveBuild(db, adminUserId, input, feedbackIds);
+  // Hash the exact reviewed content before dispatch, excluding the generated build ID.
+  const payload = buildFeedbackPayload({
+    buildId: PREVIEW_BUILD_ID,
+    comment: instructions(input),
+    rows,
+    imageUrl: deps.imageUrl,
+  });
+  const digest = createHash("sha256").update(payloadAsText(payload.body)).digest("hex");
+  const reservation = await reserveBuild(db, adminUserId, input, feedbackIds, digest);
+  if (reservation.kind === "unlinked") return { ok: false, reason: "missing_feedback" };
   if (reservation.kind === "mismatch") return { ok: false, reason: "request_key_mismatch" };
   if (reservation.kind === "refuse") {
     logger.info("feedback build refused: earlier build unresolved", {
@@ -703,12 +758,7 @@ export async function startFeedbackBuild(
   }
 
   const buildId = reservation.buildId;
-  const built = buildFeedbackPayload({
-    buildId,
-    comment: input.comment,
-    rows,
-    imageUrl: deps.imageUrl,
-  });
+  const built = { ...payload, body: { ...payload.body, buildId } };
   const outcome = await fireBuildWebhook(
     config,
     built.body,
@@ -751,14 +801,34 @@ export async function startFeedbackBuild(
     warned: built.items.filter((item) => item.warnings.length > 0).length,
   });
   try {
-    await db
-      .update(feedbackBuilds)
-      .set({ taskId, taskIds: outcome.taskIds, dispatchStatus: "accepted" })
-      .where(eq(feedbackBuilds.id, buildId));
-    await db
-      .update(feedback)
-      .set({ status: "planned", updatedAt: new Date() })
-      .where(and(inArray(feedback.id, feedbackIds), eq(feedback.status, "new")));
+    await db.transaction(async (tx) => {
+      const issueId = input.issueId;
+      if (issueId) {
+        await tx
+          .update(feedbackIssues)
+          .set({ updatedAt: new Date(), revision: sql`revision+1` })
+          .where(eq(feedbackIssues.id, issueId));
+        await tx
+          .insert(feedbackIssueTasks)
+          .values(
+            outcome.taskIds.map((taskId) => ({
+              issueId,
+              taskId,
+              intent: input.intent ?? "fix",
+              stage: "working",
+            })),
+          )
+          .onConflictDoNothing();
+      }
+      await tx
+        .update(feedbackBuilds)
+        .set({ taskId, taskIds: outcome.taskIds, dispatchStatus: "accepted" })
+        .where(eq(feedbackBuilds.id, buildId));
+      await tx
+        .update(feedback)
+        .set({ status: "planned", updatedAt: new Date() })
+        .where(and(inArray(feedback.id, feedbackIds), eq(feedback.status, "new")));
+    });
   } catch (error) {
     // The build stays `pending`, so nothing can send these rows again until
     // an operator resolves it; the task ids are in the log line above.

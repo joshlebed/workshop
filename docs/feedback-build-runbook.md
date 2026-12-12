@@ -1,10 +1,12 @@
 # Feedback build runbook (admin dashboard → Niteshift task)
 
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
-feedback. Choose **Select for build**, tick rows, then choose **Review**. Write what
-should be built, read the preview, type `BUILD` and send. The
+feedback. Link the reports to one issue using **Inbox → Select**. Under **Issues → Tasks**,
+check existing work first. Use **Link task** for work that already started, or **Prepare new task**
+to select an investigation or a fix and choose up to ten reports. Write your instruction,
+read the preview, type `BUILD` and send. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
-the task opens a pull request.
+a fix task can open a pull request. Investigations request findings only. Check the stage and PRs in Niteshift and update the task record manually.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.
@@ -143,7 +145,9 @@ node scripts/discord.mjs post "<one line + PR link>"
   stored as `rejected`, no status changed; send again.
 - **"Niteshift may have started the task" (502 `NITESHIFT_OUTCOME_UNKNOWN`) or "An earlier build
   … may have started a task" (409):** check <https://niteshift.dev> for the build id, then
-  resolve the `unknown` (or stuck `pending`) row before sending these rows again. Nothing retries
+  open the issue’s **Tasks** view. Use **Confirm existing task** to attach its ID.
+  Only if you verified no task started, choose **No task found** and confirm.
+  A stuck `pending` request must be at least five minutes old. Nothing retries
   on its own.
 - **Logs:** `./scripts/logs.sh --filter "feedback build"` shows `feedback build started`,
   `feedback build outcome unknown`, `feedback build rejected by niteshift`,

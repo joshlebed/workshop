@@ -271,7 +271,7 @@ describe("direct messages", () => {
         feedbackId: null,
         text: "Welcome to HighScore! Tell us what you think.",
         // The row stays the team's; the admin is named beside it.
-        user: { displayName: "HighScore", avatarVersion: null },
+        user: { id: playerId, displayName: "HighScore", avatarVersion: null },
         adminName: "Josh",
       },
     ]);

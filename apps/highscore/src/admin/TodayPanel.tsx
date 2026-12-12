@@ -5,7 +5,7 @@
 // as Activity and Feedback, so it costs those sections nothing.
 
 import { errorMessage } from "@workshop/api-client/api";
-import type { AdminFeedbackItem } from "@workshop/shared/feedback";
+import type { Report } from "@workshop/shared/feedbackDesk";
 import { formatRelative } from "@workshop/ui";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { ProfileName } from "../components/ProfileName";
@@ -13,7 +13,7 @@ import { Button, PixelIcon, Text, tokens } from "../theme";
 import { AdminNav, type AdminNavBadges } from "./AdminNav";
 import { SeriesChart, useAdminAnalytics } from "./AnalyticsPanel";
 import { ERRORS_STAT, statValue } from "./analyticsView";
-import { useAdminFeedbackList } from "./feedbackQuery";
+import { useInbox } from "./feedbackQuery";
 import { type AdminStat, Columns, StatRow, useAdminContentWidth } from "./parts";
 import type { AdminSection } from "./sections";
 import { type AttentionItem, attentionItems } from "./today";
@@ -35,7 +35,7 @@ const PULSE_CHARTS = ["dau", "scores"];
 
 interface Props {
   onNavigate: (section: AdminSection) => void;
-  onNewFeedback: () => void;
+  onNewFeedback: (id?: string) => void;
   /** A phone has no sidebar, so home carries the menu. */
   showMenu: boolean;
   badges: AdminNavBadges;
@@ -45,10 +45,10 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
   const width = useAdminContentWidth();
   const rail = width >= RAIL_FROM;
   const analytics = useAdminAnalytics(RANGE);
-  const feedback = useAdminFeedbackList("new", "newest");
+  const feedback = useInbox();
 
   const firstPage = feedback.data?.pages[0];
-  const newCount = firstPage?.counts.new ?? null;
+  const newCount = firstPage?.counts.inbox ?? null;
   const waiting = attentionItems({
     newFeedback: newCount,
     serverErrors: statValue(analytics.data, ERRORS_STAT),
@@ -70,13 +70,15 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
             <AttentionRow
               key={item.key}
               item={item}
-              onPress={item.key === "feedback" ? onNewFeedback : () => onNavigate(item.section)}
+              onPress={
+                item.key === "feedback" ? () => onNewFeedback() : () => onNavigate(item.section)
+              }
             />
           ))}
         </View>
       ) : settled && !analytics.isError && !feedback.isError ? (
         <Text tone="secondary" testID="admin-today-clear">
-          Nothing. No new feedback, no server errors in the last 24 hours.
+          Nothing. No feedback due, no server errors in the last 24 hours.
         </Text>
       ) : !settled ? (
         <ActivityIndicator color={tokens.accent.default} style={styles.spinner} />
@@ -102,16 +104,16 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
   const preview =
     firstPage && firstPage.items.length > 0 ? (
       <View style={styles.block} testID="admin-today-feedback">
-        <Text variant="heading">Newest feedback</Text>
+        <Text variant="heading">Feedback needing attention</Text>
         <View>
           {firstPage.items.slice(0, PREVIEW_ROWS).map((item) => (
-            <FeedbackPreviewRow key={item.id} item={item} onPress={onNewFeedback} />
+            <FeedbackPreviewRow key={item.id} item={item} onPress={() => onNewFeedback(item.id)} />
           ))}
         </View>
         {newCount !== null && newCount > PREVIEW_ROWS ? (
           <Pressable
             accessibilityRole="button"
-            onPress={onNewFeedback}
+            onPress={() => onNewFeedback()}
             hitSlop={8}
             style={styles.more}
           >
@@ -184,7 +186,7 @@ function AttentionRow({ item, onPress }: { item: AttentionItem; onPress: () => v
 // The sender's name opens their profile; the rest of the row opens the
 // Feedback tab. Two siblings, not one button holding another (nested
 // `<button>`s on web).
-function FeedbackPreviewRow({ item, onPress }: { item: AdminFeedbackItem; onPress: () => void }) {
+function FeedbackPreviewRow({ item, onPress }: { item: Report; onPress: () => void }) {
   const sender = item.user.displayName?.trim() || item.user.email || "Someone";
   return (
     <View style={styles.previewRow} testID="admin-today-feedback-row">
@@ -199,7 +201,7 @@ function FeedbackPreviewRow({ item, onPress }: { item: AdminFeedbackItem; onPres
         </ProfileName>
         <View style={styles.flex} />
         <Text variant="caption" tone="muted">
-          {formatRelative(item.createdAt)}
+          {formatRelative(item.waitingSince)}
         </Text>
       </View>
       <Pressable
@@ -211,7 +213,7 @@ function FeedbackPreviewRow({ item, onPress }: { item: AdminFeedbackItem; onPres
       >
         {/* Written by an app user: rendered as text only. */}
         <Text tone="secondary" numberOfLines={3}>
-          {item.body}
+          {item.lastBody ?? item.body}
         </Text>
       </Pressable>
     </View>

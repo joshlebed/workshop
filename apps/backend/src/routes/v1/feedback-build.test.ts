@@ -436,7 +436,17 @@ describe("send to build: at most once", () => {
 
   it("answers a repeat of an accepted request from the record, without a second task", async () => {
     const id = await seed("x");
-    const body = { feedbackIds: [id], comment: "Go", confirm: "BUILD", requestKey: KEY };
+    await rows("insert into feedback_issues(id,title) values ($1,'Queue test')", [id]);
+    const body = {
+      feedbackIds: [id],
+      issueId: id,
+      intent: "investigate",
+      comment: "Go",
+      confirm: "BUILD",
+      requestKey: KEY,
+    };
+    expect((await post("", body)).status).toBe(400);
+    await rows("insert into feedback_issue_reports(issue_id,feedback_id) values ($1,$1)", [id]);
     respond = () => Response.json({ taskIds: ["task_int_abc123", "task_int_def456"] });
 
     const first = await post("", body);
@@ -454,6 +464,11 @@ describe("send to build: at most once", () => {
 
     const again = await post("", body);
     expect(again.status).toBe(200);
+    expect(await rows("select intent from feedback_issue_tasks where issue_id=$1", [id])).toEqual([
+      { intent: "investigate" },
+      { intent: "investigate" },
+    ]);
+    expect((await post("", { ...body, intent: "fix" })).status).toBe(409);
     expect(await again.json()).toEqual({ ...started, replayed: true });
 
     expect(calls).toHaveLength(1);

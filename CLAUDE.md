@@ -356,7 +356,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 - **HighScore's admin surface is one dashboard, `/admin`** (You page → "Admin dashboard"), and
   **`apps/highscore/src/admin/sections.ts` is its map**: every section, its group and its order
   (by how often the operator opens it, not by when it was built). A bare `/admin` is **Today**
-  (what is waiting: untriaged feedback, 5xx in the last day; four headline numbers; two charts);
+  (what is waiting: feedback due for review, 5xx in the last day; four headline numbers; two charts);
   the rest are `?tab=`: `feedback`, then Metrics (`overview` = Activity, `activation`,
   `playtime`, `health` = API & versions), People (`users` + `&view=force|clusters|tree|list` +
   `&user=<id>`, `impersonate`), Send to players (`push`, `release` = the App Store update
@@ -430,11 +430,13 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   while impersonating, never the account being viewed. Context is best effort: a bad or stale
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The sheet does not list what is stored with the text (the operator chose a bare box); the privacy page does, so a new attached field goes there.** Triage is
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
-  `GET /v1/admin/feedback` and `PATCH /v1/admin/feedback/:id` (real-admin gate). The queue
-  opens across all statuses with `sort=activity` (latest public reply or original submission).
-  `needsReply=1` includes new submissions with no replies and threads where the player wrote
-  last, even when marked done. Both apply before pagination (50 rows). The API still defaults
-  to newest submission for older clients. The sender never sees a status or the
+  `/v1/admin/feedback-desk` (real-admin gate). The Inbox and daily digest use
+  `feedback.inbox_state` plus due `review_at`, independent of the legacy `status` used by
+  `/v1/admin/feedback`. An accepted build cannot hide a conversation. New player messages
+  reopen it and preserve the oldest unanswered time. Use `inbox_revision` to reject stale
+  admin writes. Issues link many reports and tasks. A verified release opens follow-ups for
+  opted-in reports on that platform only. One player can receive one private reply per release.
+  The sender never sees a status or the
   note. Replies are in-app threads (next bullet). Screenshots are optional. The app never prompts for feedback. Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
   Shared constants and types: `@workshop/shared/feedback`.
@@ -479,7 +481,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   but never sent is an orphan file; nothing cleans those up yet.
 
 - **"Send to build" turns feedback into a Niteshift task, and it is the operator's alone.** In
-  the Feedback tab the admin ticks rows, writes an instruction, reads the server's preview and
+  Feedback → Issues → Tasks → Prepare new task the admin picks reports, writes an instruction, reads the server's preview and
   types `BUILD`; `POST /v1/admin/feedback/builds` (real-admin gate) then posts to a Niteshift
   automation webhook and stores a `feedback_builds` row. **The task is privileged and feedback is
   user-written, so the security model is the feature: read the header of

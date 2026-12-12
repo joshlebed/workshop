@@ -7,8 +7,6 @@ import { apiRequest } from "@workshop/api-client/api";
 import type {
   AdminConversationResponse,
   AdminConversationsResponse,
-  AdminFeedbackItem,
-  AdminFeedbackListResponse,
   AdminFeedbackReplyResponse,
   AdminMessageUsersResponse,
   AdminSendMessageResponse,
@@ -16,13 +14,10 @@ import type {
   CreateFeedbackResponse,
   FeedbackBuildPreviewResponse,
   FeedbackBuildRequest,
-  FeedbackFilter,
-  FeedbackSort,
   MyFeedbackResponse,
   PlayerReplyResponse,
   StartFeedbackBuildRequest,
   StartFeedbackBuildResponse,
-  UpdateFeedbackRequest,
   UploadFeedbackImageResponse,
 } from "@workshop/shared/feedback";
 
@@ -37,39 +32,6 @@ export function sendFeedback(
     token,
     body,
     ...(signal ? { signal } : {}),
-  });
-}
-
-export interface AdminFeedbackQuery {
-  filter: FeedbackFilter;
-  sort: FeedbackSort;
-}
-
-export function fetchAdminFeedback(
-  token: string | null,
-  query: AdminFeedbackQuery,
-  offset: number,
-): Promise<AdminFeedbackListResponse> {
-  const params = new URLSearchParams({ sort: query.sort, offset: String(offset) });
-  if (query.filter === "needs_reply") params.set("needsReply", "1");
-  else if (query.filter) params.set("status", query.filter);
-  return apiRequest<AdminFeedbackListResponse>({
-    method: "GET",
-    path: `/v1/admin/feedback?${params.toString()}`,
-    token,
-  });
-}
-
-export function updateAdminFeedback(
-  token: string | null,
-  id: string,
-  body: UpdateFeedbackRequest,
-): Promise<AdminFeedbackItem> {
-  return apiRequest<AdminFeedbackItem>({
-    method: "PATCH",
-    path: `/v1/admin/feedback/${encodeURIComponent(id)}`,
-    token,
-    body,
   });
 }
 
@@ -125,8 +87,15 @@ export function uploadFeedbackImage(
 /** The viewer's feedback threads; the You page's Feedback group reads it too. */
 export const myFeedbackQueryKey = ["feedback", "mine"] as const;
 
-export function fetchMyFeedback(token: string | null): Promise<MyFeedbackResponse> {
-  return apiRequest<MyFeedbackResponse>({ method: "GET", path: "/v1/feedback/mine", token });
+export function fetchMyFeedback(
+  token: string | null,
+  thread?: string,
+): Promise<MyFeedbackResponse> {
+  return apiRequest<MyFeedbackResponse>({
+    method: "GET",
+    path: thread ? `/v1/feedback/mine?thread=${encodeURIComponent(thread)}` : "/v1/feedback/mine",
+    token,
+  });
 }
 
 /** Answer the team in a thread: a feedback id, or `DIRECT_THREAD_ID`. */
@@ -148,12 +117,13 @@ export function replyToFeedback(
   token: string | null,
   id: string,
   body: string,
+  options: { revision: number; close: boolean; releaseId?: string },
 ): Promise<AdminFeedbackReplyResponse> {
   return apiRequest<AdminFeedbackReplyResponse>({
     method: "POST",
     path: `/v1/admin/feedback/${encodeURIComponent(id)}/replies`,
     token,
-    body: { body },
+    body: { body, ...options },
   });
 }
 
