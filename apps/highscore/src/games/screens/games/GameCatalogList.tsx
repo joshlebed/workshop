@@ -1,16 +1,23 @@
-// The Add-game screen's list: one list of games, most played first, never
-// split into sections by type (`sortCatalogRows`; the type chips above it
-// narrow it instead). Each row is one-tap addable. Ruled rows, not boxed cards,
-// so the eye runs down icons and names; the right edge says only what you can
-// do: Add, or a check once the game is yours. Tapping a row opens the game.
-// Data, grouping, filtering and the add mutation live at the call site
+// The Add-game screen's list: one list of games, what your friends play first,
+// then what everyone plays, never split into sections (`sortCatalogRows`; the
+// chips above it narrow it instead). Each row is one-tap addable. Ruled rows,
+// not boxed cards, so the eye runs down icons and names; the right edge says
+// only what you can do: Add, or a check once the game is yours. Tapping a row
+// opens the game.
+//
+// Adding by link is two more rows in the same shape, never a second input:
+//   - `LinkRow`: the search box holds a link no game is at, so the link itself
+//     is a row ("playplain.app · Add this link as a game") with the same Add.
+//   - `CantFindRow`: always the last row. It sends the player to the search
+//     box, which is where a link goes.
+// Data, ordering, filtering and the add mutations live at the call site
 // (AddGame); this file only renders.
 
 import type { ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
-import type { CatalogRow } from "../../lib/catalogSections";
+import type { CatalogLinkOffer, CatalogRow } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
   rows: CatalogRow[];
@@ -26,9 +33,20 @@ interface GameCatalogListProps {
    * you lack shows there with an Add). The row's Add button stays one tap.
    */
   openAny?: boolean;
+  /** The link in the search box, when no game is at it; `onAddLink` adds it. */
+  link: CatalogLinkOffer | null;
+  addingLink: boolean;
+  onAddLink: () => void;
+  /** Shows the "Can't find your game?" row at the end of the list; null hides it. */
+  onCantFind: (() => void) | null;
   onRefresh: () => Promise<unknown>;
-  /** Rendered in place of the rows when there are none (loading, empty, error, no match). */
+  /**
+   * Rendered in place of the rows when there are none (loading, empty, error,
+   * no match); null when a link row is the whole answer.
+   */
   empty: ReactNode;
+  /** The home-indicator inset: the list runs to the bottom of the screen. */
+  bottomInset: number;
   /** testID stem → `${testIDPrefix}-row-${id}` / `-add-${id}` / `-list`. */
   testIDPrefix: string;
 }
@@ -40,8 +58,13 @@ export function GameCatalogList({
   onAdd,
   onOpen,
   openAny = false,
+  link,
+  addingLink,
+  onAddLink,
+  onCantFind,
   onRefresh,
   empty,
+  bottomInset,
   testIDPrefix,
 }: GameCatalogListProps) {
   return (
@@ -54,7 +77,7 @@ export function GameCatalogList({
         renderItem={({ item, index }) => (
           <CatalogRowView
             row={item}
-            first={index === 0}
+            first={index === 0 && link?.position !== "first"}
             adding={addingGameIds.includes(item.game.id)}
             added={addedGameIds.includes(item.game.id)}
             openAny={openAny}
@@ -63,8 +86,29 @@ export function GameCatalogList({
             testIDPrefix={testIDPrefix}
           />
         )}
-        ListEmptyComponent={<View style={styles.empty}>{empty}</View>}
-        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          link?.position === "first" ? (
+            <LinkRow link={link} adding={addingLink} onAdd={onAddLink} first />
+          ) : undefined
+        }
+        ListEmptyComponent={empty ? <View style={styles.empty}>{empty}</View> : undefined}
+        ListFooterComponent={
+          <>
+            {link?.position === "last" ? (
+              <LinkRow
+                link={link}
+                adding={addingLink}
+                onAdd={onAddLink}
+                first={rows.length === 0}
+              />
+            ) : null}
+            {onCantFind ? <CantFindRow onPress={onCantFind} /> : null}
+          </>
+        }
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: tokens.space.xl + bottomInset },
+        ]}
         testID={`${testIDPrefix}-list`}
       />
     </PullToRefresh>
@@ -136,29 +180,118 @@ function CatalogRowView({
           <Text style={styles.stateText}>Added</Text>
         </View>
       ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${game.title}`}
-          aria-busy={adding}
+        <AddButton
+          label={`Add ${game.title}`}
+          adding={adding}
           onPress={() => onAdd(row)}
-          disabled={adding}
           testID={`${testIDPrefix}-add-${game.id}`}
-          hitSlop={8}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.addBtn,
-            (pressed || hovered) && styles.addBtnHover,
-          ]}
-        >
-          {adding ? (
-            <ActivityIndicator size="small" color={tokens.neon.pink} />
-          ) : (
-            <>
-              <PixelIcon name="plus" size={16} color={tokens.neon.pinkTint} />
-              <Text style={styles.addLabel}>Add</Text>
-            </>
-          )}
-        </Pressable>
+        />
       )}
+    </Pressable>
+  );
+}
+
+function AddButton({
+  label,
+  adding,
+  onPress,
+  testID,
+}: {
+  label: string;
+  adding: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      aria-busy={adding}
+      onPress={onPress}
+      disabled={adding}
+      testID={testID}
+      hitSlop={8}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.addBtn,
+        (pressed || hovered) && styles.addBtnHover,
+      ]}
+    >
+      {adding ? (
+        <ActivityIndicator size="small" color={tokens.neon.pink} />
+      ) : (
+        <>
+          <PixelIcon name="plus" size={16} color={tokens.neon.pinkTint} />
+          <Text style={styles.addLabel}>Add</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * The link in the search box as a row: the site where a game's name would be
+ * (it has no name until the server reads the page), the same Add at the right.
+ * Once added, the game it became takes this row's place as an ordinary row.
+ */
+function LinkRow({
+  link,
+  adding,
+  onAdd,
+  first,
+}: {
+  link: CatalogLinkOffer;
+  adding: boolean;
+  onAdd: () => void;
+  first: boolean;
+}) {
+  return (
+    <View style={[styles.row, !first && styles.rowRule]} testID="add-game-link-row">
+      <View style={styles.cover}>
+        <PixelIcon name="link" size={24} color={tokens.text.secondary} />
+      </View>
+      <View style={styles.text}>
+        <Text style={styles.linkHost} numberOfLines={1}>
+          {link.host}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          Add this link as a game
+        </Text>
+      </View>
+      <AddButton
+        label={`Add ${link.host} as a game`}
+        adding={adding}
+        onPress={onAdd}
+        testID="add-game-link-add"
+      />
+    </View>
+  );
+}
+
+/** The list's standing last row: the way to a game that isn't in it. */
+function CantFindRow({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Can't find your game? Add it by link"
+      onPress={onPress}
+      testID="add-game-cant-find"
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.row,
+        styles.rowRule,
+        (pressed || hovered) && styles.rowHover,
+      ]}
+    >
+      <View style={styles.linkGlyph}>
+        <PixelIcon name="link" size={24} color={tokens.text.secondary} />
+      </View>
+      <View style={styles.text}>
+        <Text variant="body" tone="secondary" numberOfLines={1}>
+          Can't find your game?
+        </Text>
+        <Text style={styles.cantFindAction} numberOfLines={1}>
+          Add it by link
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -172,7 +305,6 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: homeLayout.horizontalInset,
     paddingTop: tokens.space.xs,
-    paddingBottom: tokens.space.xl,
     flexGrow: 1,
   },
   empty: { flex: 1, justifyContent: "center", paddingVertical: tokens.space.xl },
@@ -200,7 +332,16 @@ const styles = StyleSheet.create({
   },
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
   coverGlyph: { fontSize: 22 },
+  // The same slot as a cover, with no tile: this row is not a game.
+  linkGlyph: { width: COVER, height: COVER, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },
+  linkHost: { ...bodyType("semibold"), fontSize: 15, lineHeight: 20, color: tokens.text.primary },
+  cantFindAction: {
+    ...bodyType("semibold"),
+    fontSize: 14,
+    lineHeight: 18,
+    color: tokens.neon.pinkTint,
+  },
   title: { color: tokens.text.primary },
   addBtn: {
     width: TRAILING,

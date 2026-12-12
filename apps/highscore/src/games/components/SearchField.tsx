@@ -3,8 +3,15 @@
 // clear button once there is text. Used by the challenge menu and the Add game
 // screen; matching is `searchFold` in `lib/searchText.ts`.
 
-import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
+import { type RefObject, useState } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { bodyType, PixelIcon, tokens } from "../../theme";
 
 interface SearchFieldProps {
@@ -13,6 +20,10 @@ interface SearchFieldProps {
   placeholder: string;
   testID: string;
   onFocusChange?: (focused: boolean) => void;
+  /** Return key on the keyboard. */
+  onSubmit?: () => void;
+  /** To focus the box from outside (Add game's "Add it by link" row). */
+  inputRef?: RefObject<TextInputInstance | null>;
   style?: ViewStyle;
 }
 
@@ -22,6 +33,8 @@ export function SearchField({
   placeholder,
   testID,
   onFocusChange,
+  onSubmit,
+  inputRef,
   style,
 }: SearchFieldProps) {
   const [focused, setFocused] = useState(false);
@@ -33,10 +46,12 @@ export function SearchField({
     <View style={[styles.search, style, focused && styles.searchFocused]}>
       <PixelIcon name="search" size={16} color={focused ? tokens.neon.pink : tokens.text.muted} />
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChange}
         onFocus={() => focus(true)}
         onBlur={() => focus(false)}
+        onSubmitEditing={onSubmit}
         placeholder={placeholder}
         placeholderTextColor={tokens.text.muted}
         accessibilityLabel={placeholder}
