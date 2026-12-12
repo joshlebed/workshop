@@ -241,9 +241,9 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
 
 - **The HighScore catalog is operator-curated code, not a DB flag.** Add a game (`/games/add`,
   `apps/highscore/src/games/screens/games/AddGame.tsx`) has a **Friends play / All games**
-  switch (default Friends play) over one list grouped by game type: **Friends play** (`/discovery?includeOwned=1`, says how many and which friends play each game)
+  switch (default Friends play) over one list (no type headers; type chips filter it): **Friends play** (`/discovery?includeOwned=1`, says how many and which friends play each game)
   and **All games** = the catalog (`GET /v1/games/catalog`: platform-wide `playerCount`, **never a name**).
-  Types sort by their most-played game, rows by popularity with games you already have last (`lib/catalogSections.ts`). Game
+  Rows sort by popularity with games you already have last, chips by their type's most-played game (`lib/catalogSections.ts`). Game
   types are `category` on each `GameDefinition` in `packages/shared/src/gameRegistry.ts`
   (`GAME_CATEGORIES` is the fallback order; `other` catches every unknown URL). Unlisted games
   a friend plays get their type from `UNLISTED_GAME_CATEGORIES` (same file; categorizing never lists). "Listed" means

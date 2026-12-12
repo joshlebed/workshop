@@ -462,9 +462,11 @@ A full screen, not a sheet: the home action bar's "Add game" and the empty state
 Top to bottom: a segmented "Friends play" / "All games" switch (`CatalogViewSwitch`; it replaced a
 "Friends only" checkbox that read as a setting), a search box (`SearchField`, shared with the
 challenge menu; name or site, `searchFold` in `lib/searchText.ts`), type chips when the view has
-more than one type, then one `GameCatalogList` of ruled rows (no boxed cards). Sections come from
-`lib/catalogSections.ts` (`groupCatalogRows` — addable games first, then by weight; types by their
-most-played game; `filterCatalogSections` for the search and chip), rows from `friendsFeedRows` /
+more than one type, then one `GameCatalogList` of ruled rows (no boxed cards). **It is one list,
+never sections with type headers** (operator call): addable games first, most played first, so
+types mix; the chips are the only way types show, and they filter. Rules are in
+`lib/catalogSections.ts` (`sortCatalogRows`, `catalogTypeChips` — chips ordered by their type's
+most-played game, `filterCatalogRows` for the search and chip), rows from `friendsFeedRows` /
 `catalogRows`. One-tap Add stays on the screen and turns into a grey "✓ Added", the same as a game
 you already had (operator call: one quiet state, no celebration); a game added on this visit
 keeps its place when the refetch marks it owned (`keepInPlace`). A search that finds nothing offers "Search all games" from Friends play.

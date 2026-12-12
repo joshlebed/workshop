@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   catalogNoMatch,
   catalogRows,
-  filterCatalogSections,
+  catalogTypeChips,
+  filterCatalogRows,
   friendsFeedRows,
   friendsPlayLine,
-  groupCatalogRows,
   playerCountLine,
+  sortCatalogRows,
 } from "./catalogSections";
 
 function game(id: string, gameKey: string | null, title = id): Game {
@@ -32,93 +33,102 @@ const row = (id: string, key: string | null, weight: number, title = id, inMyGam
   inMyGames,
 });
 
-describe("groupCatalogRows", () => {
-  it("sorts rows by weight inside a type, and types by their most-played game", () => {
-    const sections = groupCatalogRows([
+const ids = (rows: { game: { id: string } }[]) => rows.map((r) => r.game.id);
+
+describe("sortCatalogRows", () => {
+  it("is one list, most played first, types mixed", () => {
+    const rows = sortCatalogRows([
       row("wordle", "wordle", 1),
       row("connections", "connections", 2),
       row("globle", "globle", 5),
       row("mystery", null, 3),
     ]);
-    expect(sections.map((s) => [s.title, s.data.map((r) => r.game.id)])).toEqual([
-      ["Geography", ["globle"]],
-      ["Other", ["mystery"]],
-      ["Word games", ["connections", "wordle"]],
+    expect(ids(rows)).toEqual(["globle", "mystery", "connections", "wordle"]);
+  });
+
+  it("breaks weight ties by title", () => {
+    expect(ids(sortCatalogRows([row("b", null, 0, "Beta"), row("a", null, 0, "Alpha")]))).toEqual([
+      "a",
+      "b",
     ]);
   });
 
-  it("breaks weight ties by registry category order, then title", () => {
-    const sections = groupCatalogRows([
-      row("b", null, 0, "Beta"),
-      row("a", null, 0, "Alpha"),
-      row("wordle", "wordle", 0),
-      row("globle", "globle", 0),
-    ]);
-    expect(sections.map((s) => s.category)).toEqual(["words", "geography", "other"]);
-    expect(sections[2]?.data.map((r) => r.game.title)).toEqual(["Alpha", "Beta"]);
-  });
-
-  it("drops empty categories", () => {
-    expect(groupCatalogRows([])).toEqual([]);
-  });
-
-  it("puts games you can still add first in a type, owned ones after", () => {
-    const [geo] = groupCatalogRows([
+  it("puts games you can still add first, owned ones after", () => {
+    const rows = sortCatalogRows([
       row("globle", "globle", 30, "Globle", true),
-      row("worldle", "worldle", 5, "Worldle"),
+      row("wordle", "wordle", 5, "Wordle"),
       row("tradle", "tradle", 9, "Tradle"),
     ]);
-    expect(geo?.data.map((r) => r.game.id)).toEqual(["tradle", "worldle", "globle"]);
-  });
-
-  it("orders types by their most-played game, owned or not", () => {
-    const sections = groupCatalogRows([
-      row("wordle", "wordle", 10),
-      row("globle", "globle", 30, "Globle", true),
-    ]);
-    expect(sections.map((s) => s.category)).toEqual(["geography", "words"]);
+    expect(ids(rows)).toEqual(["tradle", "wordle", "globle"]);
   });
 
   it("keeps a game added on this visit in place once the server says it is owned", () => {
     const rows = [row("worldle", "worldle", 20, "Worldle", true), row("tradle", "tradle", 9)];
-    expect(groupCatalogRows(rows)[0]?.data.map((r) => r.game.id)).toEqual(["tradle", "worldle"]);
-    expect(groupCatalogRows(rows, ["worldle"])[0]?.data.map((r) => r.game.id)).toEqual([
-      "worldle",
-      "tradle",
-    ]);
+    expect(ids(sortCatalogRows(rows))).toEqual(["tradle", "worldle"]);
+    expect(ids(sortCatalogRows(rows, ["worldle"]))).toEqual(["worldle", "tradle"]);
+  });
+
+  it("does not change its input", () => {
+    const rows = [row("a", null, 1), row("b", null, 2)];
+    sortCatalogRows(rows);
+    expect(ids(rows)).toEqual(["a", "b"]);
   });
 });
 
-describe("filterCatalogSections", () => {
-  const sections = groupCatalogRows([
+describe("catalogTypeChips", () => {
+  it("counts each type and leads with the type of the most played game", () => {
+    const chips = catalogTypeChips([
+      row("wordle", "wordle", 1),
+      row("connections", "connections", 2),
+      row("globle", "globle", 5),
+      row("mystery", null, 3),
+    ]);
+    expect(chips).toEqual([
+      { category: "geography", title: "Geography", count: 1 },
+      { category: "other", title: "Other", count: 1 },
+      { category: "words", title: "Word games", count: 2 },
+    ]);
+  });
+
+  it("breaks ties by registry category order", () => {
+    const chips = catalogTypeChips([
+      row("a", null, 0),
+      row("wordle", "wordle", 0),
+      row("globle", "globle", 0),
+    ]);
+    expect(chips.map((c) => c.category)).toEqual(["words", "geography", "other"]);
+  });
+
+  it("is empty for no rows", () => {
+    expect(catalogTypeChips([])).toEqual([]);
+  });
+});
+
+describe("filterCatalogRows", () => {
+  const rows = sortCatalogRows([
     row("wordle", "wordle", 3, "Wordle"),
     row("globle", "globle", 5, "Globle"),
     row("mystery", null, 1, "Café Quiz"),
   ]);
 
-  it("returns everything for a blank search and no type", () => {
-    expect(filterCatalogSections(sections, { query: "  ", category: null })).toEqual(sections);
+  it("returns everything, in order, for a blank search and no type", () => {
+    expect(filterCatalogRows(rows, { query: "  ", category: null })).toEqual(rows);
   });
 
-  it("matches anywhere in the name, case and accents folded, and drops empty types", () => {
-    const out = filterCatalogSections(sections, { query: "CAFE", category: null });
-    expect(out.map((s) => [s.category, s.data.map((r) => r.game.id)])).toEqual([
-      ["other", ["mystery"]],
-    ]);
-    expect(
-      filterCatalogSections(sections, { query: "bl", category: null }).map((s) => s.category),
-    ).toEqual(["geography"]);
+  it("matches anywhere in the name, case and accents folded", () => {
+    expect(ids(filterCatalogRows(rows, { query: "CAFE", category: null }))).toEqual(["mystery"]);
+    expect(ids(filterCatalogRows(rows, { query: "bl", category: null }))).toEqual(["globle"]);
   });
 
   it("matches the game's site", () => {
-    const out = filterCatalogSections(sections, { query: "wordle.example", category: null });
-    expect(out.flatMap((s) => s.data.map((r) => r.game.id))).toEqual(["wordle"]);
+    expect(ids(filterCatalogRows(rows, { query: "wordle.example", category: null }))).toEqual([
+      "wordle",
+    ]);
   });
 
-  it("narrows to one type", () => {
-    expect(
-      filterCatalogSections(sections, { query: "", category: "words" }).map((s) => s.category),
-    ).toEqual(["words"]);
+  it("narrows to one type, together with the search", () => {
+    expect(ids(filterCatalogRows(rows, { query: "", category: "words" }))).toEqual(["wordle"]);
+    expect(ids(filterCatalogRows(rows, { query: "glo", category: "words" }))).toEqual([]);
   });
 
   it("says what found nothing", () => {

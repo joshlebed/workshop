@@ -1,26 +1,19 @@
-// The Add-game screen's list: games grouped by game type
-// (`groupCatalogRows`), each row one-tap addable. Ruled rows, not boxed cards,
+// The Add-game screen's list: one list of games, most played first, never
+// split into sections by type (`sortCatalogRows`; the type chips above it
+// narrow it instead). Each row is one-tap addable. Ruled rows, not boxed cards,
 // so the eye runs down icons and names; the right edge says only what you can
 // do: Add, or a check once the game is yours. Tapping a row opens the game.
 // Data, grouping, filtering and the add mutation live at the call site
 // (AddGame); this file only renders.
 
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, SectionList, StyleSheet, View } from "react-native";
-import {
-  bodyType,
-  homeLayout,
-  PixelIcon,
-  PullToRefresh,
-  sectionLabelType,
-  Text,
-  tokens,
-} from "../../../theme";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
-import type { CatalogRow, CatalogSection } from "../../lib/catalogSections";
+import type { CatalogRow } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
-  sections: CatalogSection[];
+  rows: CatalogRow[];
   /** Game ids whose add request is in flight (spinner on Add). */
   addingGameIds: string[];
   /** Game ids added this visit: the row's Add turns into a lit check. */
@@ -34,14 +27,14 @@ interface GameCatalogListProps {
    */
   openAny?: boolean;
   onRefresh: () => Promise<unknown>;
-  /** Rendered in place of the sections when there are none (loading, empty, error, no match). */
+  /** Rendered in place of the rows when there are none (loading, empty, error, no match). */
   empty: ReactNode;
-  /** testID stem → `${testIDPrefix}-row-${id}` / `-add-${id}` / `-section-${category}`. */
+  /** testID stem → `${testIDPrefix}-row-${id}` / `-add-${id}` / `-list`. */
   testIDPrefix: string;
 }
 
 export function GameCatalogList({
-  sections,
+  rows,
   addingGameIds,
   addedGameIds,
   onAdd,
@@ -53,18 +46,11 @@ export function GameCatalogList({
 }: GameCatalogListProps) {
   return (
     <PullToRefresh onRefresh={onRefresh}>
-      <SectionList
-        sections={sections}
+      <FlatList
+        data={rows}
         keyExtractor={(row) => row.game.id}
-        stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader} testID={`${testIDPrefix}-section-${section.category}`}>
-            <Text style={styles.sectionLabel}>{section.title}</Text>
-            <Text style={styles.sectionCount}>{section.data.length}</Text>
-          </View>
-        )}
         renderItem={({ item, index }) => (
           <CatalogRowView
             row={item}
@@ -185,18 +171,10 @@ const TRAILING = 84;
 const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: homeLayout.horizontalInset,
+    paddingTop: tokens.space.xs,
     paddingBottom: tokens.space.xl,
     flexGrow: 1,
   },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    paddingTop: tokens.space.xl,
-    paddingBottom: tokens.space.xs,
-  },
-  sectionLabel: { ...sectionLabelType(), color: tokens.text.secondary },
-  sectionCount: { ...sectionLabelType(), color: tokens.text.secondary, opacity: 0.7 },
   empty: { flex: 1, justifyContent: "center", paddingVertical: tokens.space.xl },
   row: {
     minHeight: 68,
