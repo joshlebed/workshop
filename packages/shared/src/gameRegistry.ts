@@ -765,6 +765,7 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "playzebra.io": "trivia", // medical Krillion: rarer answers score more
   "polygonle.com": "words", // word puzzle with a shape clue
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
+  "qbdimes.io": "other", // Dimes: football QB reads (reviewed 2026-12-11; no sports type)
   "redactle.net": "words", // uncover a redacted Wikipedia article
   "redactle.net/fr": "words",
   "semantle.com": "words", // guess the word by meaning
