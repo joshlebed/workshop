@@ -64,7 +64,14 @@ export const playerReplySchema = z.object({
   body: messageBodySchema,
 });
 
-export const adminFeedbackReplySchema = z.object({ body: messageBodySchema });
+export const adminFeedbackReplySchema = z
+  .object({
+    body: messageBodySchema,
+    revision: z.number().int().nonnegative().optional(),
+    close: z.boolean().optional(),
+    releaseId: z.string().uuid().optional(),
+  })
+  .refine((v) => !v.releaseId || v.revision !== undefined);
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
@@ -225,12 +232,25 @@ export async function replyAsPlayer(
     .limit(1);
   if (!teamMessage) return { ok: false, reason: feedbackId ? "not_open" : "not_found" };
 
-  await db.insert(playerMessages).values({
-    userId,
-    feedbackId,
-    authorId: userId,
-    fromAdmin: false,
-    body: input.body,
+  await db.transaction(async (tx) => {
+    // Further messages in an unanswered thread must not reset its clock.
+    if (feedbackId)
+      await tx
+        .update(feedback)
+        .set({
+          inboxState: "open",
+          reviewAt: null,
+          waitingSince: sql`case when inbox_state='open' then coalesce(waiting_since,created_at) else now() end`,
+          inboxRevision: sql`inbox_revision+1`,
+        })
+        .where(eq(feedback.id, feedbackId));
+    await tx.insert(playerMessages).values({
+      userId,
+      feedbackId,
+      authorId: userId,
+      fromAdmin: false,
+      body: input.body,
+    });
   });
   const threads = await loadMyThreads(db, userId, imageUrl);
   const thread = threads.find((t) => t.id === input.threadId);
@@ -256,18 +276,23 @@ function threadPath(feedbackId: string | null): string {
 export async function sendTeamMessage(
   db: DbClient,
   input: { adminId: string; userId: string; feedbackId: string | null; body: string },
-  opts: { fetchFn?: typeof fetch } = {},
+  opts: { fetchFn?: typeof fetch; beforeInsert?: (tx: DbClient) => Promise<void> } = {},
 ): Promise<{ message: PlayerMessage; delivery: TeamMessageDelivery }> {
-  const [row] = await db
-    .insert(playerMessages)
-    .values({
-      userId: input.userId,
-      feedbackId: input.feedbackId,
-      authorId: input.adminId,
-      fromAdmin: true,
-      body: input.body,
-    })
-    .returning(insertedColumns);
+  // Keep the inbox transition, release receipt and actual message atomic.
+  // Push runs after commit, never while holding a lock.
+  const [row] = await db.transaction(async (tx) => {
+    await opts.beforeInsert?.(tx);
+    return tx
+      .insert(playerMessages)
+      .values({
+        userId: input.userId,
+        feedbackId: input.feedbackId,
+        authorId: input.adminId,
+        fromAdmin: true,
+        body: input.body,
+      })
+      .returning(insertedColumns);
+  });
   if (!row) throw new Error("team message insert returned no row");
   const [admin] = await db
     .select({ displayName: users.displayName })
