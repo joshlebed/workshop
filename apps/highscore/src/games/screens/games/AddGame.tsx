@@ -1,29 +1,20 @@
 // Add a game — a full screen (like Paste score), reached from the home
-// action bar's "Add game" and the empty state. Top to bottom:
+// action bar's "Add game" and the empty state.
 //
-//   - a two-way switch (`CatalogViewSwitch`):
-//       "Friends play" — only games your friends play, each saying how many
-//         and which friends; backed by `GET /v1/games/discovery?includeOwned=1`.
-//       "All games" — the official catalog (operator-reviewed, see
-//         docs/catalog-ops-runbook.md): every listed game with a
-//         platform-wide player count and no names.
-//     The default is "Friends play", except a v2 viewer with no friends.
-//   - a search box (name or site) and, when the view has more than one game
-//     type, a row of type chips that narrow the list to one type;
-//   - one list (`GameCatalogList`, ordered by `lib/catalogSections`: games
-//     you can still add first, most played first, types mixed; no headers).
-//
-// Both views add in place: tap Add, the row's button turns into a lit check,
-// keep browsing. Tapping a row opens the game. The footer keeps the bootstrap
-// path — paste any game's URL (spec §3.3: known dailies collapse onto their
-// catalog row, unknown URLs get a link-preview title + favicon) — which adds
-// and returns home. That footer is `addByUrl/AddByUrlFooter.tsx`; it steps
-// aside while the search box has the keyboard on a phone, so the results keep
-// the room.
+// Unified catalog architecture:
+//   - Header: Back · "Add game" · "By link" (opens a focused URL sheet).
+//   - One omnibox (`SearchField`): searches the entire merged catalog
+//     (friends' games — listed or unlisted — plus every official catalog game),
+//     always ranked friends-played first, then everyone else. Typing or pasting
+//     a URL matches existing games (including `GAME_URL_ALIASES`) or offers an
+//     inline "Add game from link" row with zero clipboard sniffing.
+//   - Type chips (`catalogTypeChips`) filter the merged results; one flat list
+//     with no type headers (`GameCatalogList`).
+//   - One-tap Add flips the row in place to a quiet grey "✓ Added" and keeps
+//     its position on this visit; adding by URL returns home with a toast.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { fetchFriends } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import type { GameCategory } from "@workshop/shared/gameRegistry";
@@ -45,6 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePokesV2 } from "../../../lib/pokesV2";
 import {
   Button,
+  bodyType,
   Chip,
   EmptyState,
   homeLayout,
@@ -55,22 +47,21 @@ import {
   useToast,
 } from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
-import { CatalogViewSwitch } from "../../components/CatalogViewSwitch";
 import { SearchField } from "../../components/SearchField";
 import {
+  addByUrlOffer,
   type CatalogRow,
   catalogNoMatch,
-  catalogRows,
   catalogTypeChips,
   filterCatalogRows,
-  friendsFeedRows,
+  mergeCatalogRows,
   sortCatalogRows,
 } from "../../lib/catalogSections";
-import { addGameFriendsOnly } from "../../lib/gameDetail";
 import { goBack } from "../../lib/navigation";
 import { useGamesRuntime } from "../../runtime";
 import { useToday } from "../../state/viewDay";
-import { AddByUrlFooter } from "./addByUrl/AddByUrlFooter";
+import { AddByUrlSheet } from "./addByUrl/AddByUrlSheet";
+import { useAddByUrl } from "./addByUrl/useAddByUrl";
 import { GameCatalogList } from "./GameCatalogList";
 
 export function AddGame() {
@@ -81,17 +72,15 @@ export function AddGame() {
   const livePoll = useLivePollingInterval();
   const insets = useSafeAreaInsets();
   const todayKey = useToday();
-
   const pokesV2 = usePokesV2();
-  // Default on; a v2 viewer with no friends lands on the catalog (their
-  // friends view would be empty). Their own toggle wins once used.
-  const [friendsOnlyChoice, setFriendsOnly] = useState<boolean | null>(null);
-  // Per-row add state so each row shows its own spinner / "✓ Added" pill.
+
+  // Per-row add state so each row shows its own spinner / "✓ Added" state.
   const [addingIds, setAddingIds] = useState<string[]>([]);
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<GameCategory | null>(null);
-  const [searchFocused, setSearchFocused] = useState(false);
+  const [linkSheetOpen, setLinkSheetOpen] = useState(false);
+
   // The chip row scrolls sideways; a chosen chip is scrolled into view so it
   // never sits half off the edge.
   const chipsRef = useRef<ScrollViewInstance>(null);
@@ -102,43 +91,32 @@ export function AddGame() {
     chipsRef.current?.scrollTo({ x: Math.max(0, x - homeLayout.horizontalInset), animated: true });
   };
 
-  const friendsQuery = useQuery({
-    queryKey: queryKeys.friends.all,
-    queryFn: () => fetchFriends(token),
-    enabled: !!token && (friendsOnlyChoice !== false || pokesV2),
-  });
-  const friendsOnly = addGameFriendsOnly({
-    choice: friendsOnlyChoice,
-    pokesV2,
-    friendCount: friendsQuery.data ? friendsQuery.data.friends.length : null,
-  });
-  const onFriends = friendsOnly;
+  // Both endpoints run in parallel and merge on the client into one ranked
+  // catalog: friends' games (including unlisted) first, then official catalog.
   const discoveryQuery = useQuery({
     queryKey: queryKeys.games.discovery(),
     queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
-    enabled: !!token && onFriends,
+    enabled: !!token,
     refetchInterval: livePoll,
   });
   const catalogQuery = useQuery({
     queryKey: queryKeys.games.catalog,
     queryFn: () => fetchGameCatalog(token),
-    enabled: !!token && !onFriends,
+    enabled: !!token,
     refetchInterval: livePoll,
   });
-  const activeQuery = onFriends ? discoveryQuery : catalogQuery;
 
   const allRows = useMemo(
     () =>
       sortCatalogRows(
-        onFriends
-          ? friendsFeedRows(discoveryQuery.data?.games ?? [])
-          : catalogRows(catalogQuery.data?.games ?? []),
+        mergeCatalogRows(discoveryQuery.data?.games ?? [], catalogQuery.data?.games ?? []),
         addedIds,
       ),
-    [onFriends, discoveryQuery.data, catalogQuery.data, addedIds],
+    [discoveryQuery.data, catalogQuery.data, addedIds],
   );
+
   // Chips list the types the search leaves; a chosen type that is gone
-  // (another view, a narrower search) quietly means every type.
+  // quietly resets to every type.
   const searched = useMemo(
     () => filterCatalogRows(allRows, { query, category: null }),
     [allRows, query],
@@ -149,6 +127,7 @@ export function AddGame() {
     () => filterCatalogRows(searched, { query: "", category: activeCategory }),
     [searched, activeCategory],
   );
+  const urlOffer = useMemo(() => addByUrlOffer(query, allRows), [query, allRows]);
 
   const invalidateGameLists = () =>
     Promise.all([
@@ -176,59 +155,45 @@ export function AddGame() {
     },
   });
 
-  // URL add (footer): the game lands on the home list, so go there.
+  // URL add (inline omnibox row or "By link" sheet): adds the game and returns home.
   const onUrlAdded = async (game: Game) => {
     await invalidateGameLists();
     showToast({ message: `Added ${game.title}`, tone: "success" });
     goBack(routes.home);
   };
+  const inlineUrlAdd = useAddByUrl(onUrlAdded);
 
-  const friends = friendsQuery.data?.friends ?? [];
+  const refetchAll = () => Promise.all([discoveryQuery.refetch(), catalogQuery.refetch()]);
 
-  const empty = activeQuery.isPending ? (
+  // Wait while both queries are still loading so friends' games don't pop in
+  // above catalog games a beat later; if one fails, show what succeeded.
+  const loading =
+    (discoveryQuery.isPending && catalogQuery.isPending) ||
+    ((discoveryQuery.isPending || catalogQuery.isPending) && allRows.length === 0);
+  const bothErrored = discoveryQuery.isError && catalogQuery.isError;
+
+  const empty = loading ? (
     <ActivityIndicator color={tokens.accent.default} />
   ) : allRows.length > 0 ? (
-    // Games exist; the search found none of them.
-    // Just the line: the switch and the link box are already on screen.
+    // Games exist; the non-URL search found none of them.
     <EmptyState title={catalogNoMatch(query)} />
-  ) : activeQuery.isError ? (
+  ) : bothErrored ? (
     <EmptyState
-      title={onFriends ? "Couldn't load your friends' games" : "Couldn't load the catalog"}
-      description={errorMessage(activeQuery.error)}
-      action={<Button label="Retry" variant="secondary" onPress={() => activeQuery.refetch()} />}
-    />
-  ) : onFriends && !friendsQuery.isPending && friends.length === 0 ? (
-    <EmptyState
-      title="See what your friends play"
-      description="Add a friend and their games show up here."
-      action={
-        <Button
-          label="Add friends"
-          onPress={() => router.push(routes.friends as Href)}
-          testID="add-game-go-friends"
-        />
-      }
-    />
-  ) : onFriends ? (
-    <EmptyState
-      title="No games yet"
-      description="Your friends haven't added any games. Browse the catalog to find one."
-      action={
-        <Button label="Show all games" variant="secondary" onPress={() => setFriendsOnly(false)} />
-      }
+      title="Couldn't load games"
+      description={errorMessage(catalogQuery.error ?? discoveryQuery.error)}
+      action={<Button label="Retry" variant="secondary" onPress={() => refetchAll()} />}
     />
   ) : (
-    <EmptyState title="The catalog is empty" description="Paste a game's URL below to add one." />
+    <EmptyState
+      title="No games yet"
+      description="Use By link above or paste a game's web address to add one."
+      action={<Button label="Add by link" onPress={() => setLinkSheetOpen(true)} />}
+    />
   );
 
   return (
-    // The URL footer is pinned to the bottom, so without keyboard avoidance
-    // the iOS keyboard slides up over it and the input you just tapped is
-    // hidden. keyboard-controller measures this view in *parent* coordinates
-    // (onLayout, not measureInWindow) and the root layout's top-edge
-    // SafeAreaView shifts every screen down by `insets.top`, so without the
-    // offset the padding is short by exactly that much (verified on iOS 26:
-    // 246pt applied vs a 309pt keyboard).
+    // Keep keyboardVerticalOffset={insets.top} under the root SafeAreaView so
+    // iOS keyboard padding lifts the scrollable list cleanly while searching.
     <KeyboardAvoidingView
       style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -246,18 +211,39 @@ export function AddGame() {
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
-          <Text variant="title">Add game</Text>
-          <View style={styles.navButton} />
+
+          <View pointerEvents="none" style={styles.headerTitleWrap}>
+            <Text variant="title">Add game</Text>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add game by link"
+            onPress={() => {
+              haptics.selection();
+              setLinkSheetOpen(true);
+            }}
+            testID="add-game-open-link-sheet"
+            hitSlop={8}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.linkTrigger,
+              (pressed || hovered) && styles.linkTriggerPressed,
+            ]}
+          >
+            <PixelIcon name="link" size={16} color={tokens.neon.pinkTint} />
+            <Text style={styles.linkTriggerLabel}>By link</Text>
+          </Pressable>
         </View>
 
         <View style={styles.controls}>
-          <CatalogViewSwitch friendsOnly={friendsOnly} onChange={setFriendsOnly} />
           <SearchField
             value={query}
             onChange={setQuery}
-            placeholder={onFriends ? "Search your friends' games" : "Search all games"}
+            placeholder="Search games or paste a link"
+            leadingIcon={urlOffer ? "link" : "search"}
+            returnKeyType={urlOffer ? "go" : "search"}
+            onSubmitEditing={urlOffer ? () => inlineUrlAdd.submit(urlOffer.raw) : undefined}
             testID="add-game-search"
-            onFocusChange={setSearchFocused}
             style={styles.search}
           />
         </View>
@@ -299,15 +285,20 @@ export function AddGame() {
             onAdd={(row: CatalogRow) => addRowMutation.mutate(row.game)}
             onOpen={(gameId) => router.push(routes.game(gameId) as Href)}
             openAny={pokesV2}
-            onRefresh={() => activeQuery.refetch()}
+            urlOffer={urlOffer}
+            addingUrl={inlineUrlAdd.pending}
+            onAddUrl={(raw) => inlineUrlAdd.submit(raw)}
+            onRefresh={refetchAll}
             empty={empty}
-            testIDPrefix={onFriends ? "friends-games" : "catalog-games"}
+            testIDPrefix="catalog-games"
           />
         </View>
 
-        {/* On a phone the keyboard is up while searching; the footer would ride
-            on it and squeeze the results, so it waits for the search to end. */}
-        {searchFocused && Platform.OS !== "web" ? null : <AddByUrlFooter onAdded={onUrlAdded} />}
+        <AddByUrlSheet
+          visible={linkSheetOpen}
+          onRequestClose={() => setLinkSheetOpen(false)}
+          onAdded={onUrlAdded}
+        />
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -320,8 +311,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: tokens.space.sm,
+    paddingRight: homeLayout.horizontalInset,
     paddingTop: tokens.space.xl,
     paddingBottom: tokens.space.sm,
+  },
+  headerTitleWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: tokens.space.xl,
+    bottom: tokens.space.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   navButton: {
     width: 40,
@@ -331,8 +332,28 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
+  linkTrigger: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.sm,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
+    backgroundColor: tokens.bg.surface,
+  },
+  linkTriggerPressed: {
+    backgroundColor: tokens.bg.elevated,
+    borderColor: tokens.neon.pink,
+  },
+  linkTriggerLabel: {
+    ...bodyType("semibold"),
+    fontSize: 14,
+    lineHeight: 18,
+    color: tokens.neon.pinkTint,
+  },
   controls: {
-    gap: tokens.space.sm,
     paddingHorizontal: homeLayout.horizontalInset,
     paddingBottom: tokens.space.sm,
   },

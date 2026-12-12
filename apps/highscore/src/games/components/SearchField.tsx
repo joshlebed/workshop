@@ -1,17 +1,27 @@
-// A quiet inset search field: a filled box with the magnifier and a
-// placeholder, no border until focused (then the one pink focus color), and a
-// clear button once there is text. Used by the challenge menu and the Add game
+// A quiet inset search field: a filled box with a leading pixel icon and a
+// placeholder, a crisp 2px bezel that lights up pink when focused, and a clear
+// button once there is text. Used by the challenge menu and the Add game
 // screen; matching is `searchFold` in `lib/searchText.ts`.
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
-import { bodyType, PixelIcon, tokens } from "../../theme";
+import {
+  Pressable,
+  type ReturnKeyTypeOptions,
+  StyleSheet,
+  TextInput,
+  View,
+  type ViewStyle,
+} from "react-native";
+import { bodyType, glow, PixelIcon, type PixelIconName, tokens } from "../../theme";
 
 interface SearchFieldProps {
   value: string;
   onChange: (text: string) => void;
   placeholder: string;
   testID: string;
+  leadingIcon?: PixelIconName;
+  returnKeyType?: ReturnKeyTypeOptions;
+  onSubmitEditing?: () => void;
   onFocusChange?: (focused: boolean) => void;
   style?: ViewStyle;
 }
@@ -21,6 +31,9 @@ export function SearchField({
   onChange,
   placeholder,
   testID,
+  leadingIcon = "search",
+  returnKeyType = "search",
+  onSubmitEditing,
   onFocusChange,
   style,
 }: SearchFieldProps) {
@@ -30,20 +43,33 @@ export function SearchField({
     onFocusChange?.(next);
   };
   return (
-    <View style={[styles.search, style, focused && styles.searchFocused]}>
-      <PixelIcon name="search" size={16} color={focused ? tokens.neon.pink : tokens.text.muted} />
+    // collapsable={false}: adding a shadow/glow only on focus can change the
+    // native wrapper in Fabric and dismiss the keyboard on iOS 26.
+    <View collapsable={false} style={[styles.search, style, focused && styles.searchFocused]}>
+      <PixelIcon
+        name={leadingIcon}
+        size={16}
+        color={
+          focused
+            ? tokens.neon.pink
+            : leadingIcon === "link"
+              ? tokens.neon.pinkTint
+              : tokens.text.muted
+        }
+      />
       <TextInput
         value={value}
         onChangeText={onChange}
         onFocus={() => focus(true)}
         onBlur={() => focus(false)}
+        onSubmitEditing={onSubmitEditing}
         placeholder={placeholder}
         placeholderTextColor={tokens.text.muted}
         accessibilityLabel={placeholder}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
-        returnKeyType="search"
+        returnKeyType={returnKeyType}
         clearButtonMode="never"
         style={styles.searchInput}
         testID={testID}
@@ -64,20 +90,25 @@ export function SearchField({
   );
 }
 
+const focusGlow = glow(tokens.neon.pinkGlow, 8);
+
 const styles = StyleSheet.create({
   search: {
-    minHeight: 40,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
     paddingLeft: tokens.space.md,
     paddingRight: tokens.space.xs,
     borderRadius: tokens.radius.md,
-    borderWidth: 1,
-    borderColor: "transparent",
+    borderWidth: tokens.bezel,
+    borderColor: tokens.border.default,
     backgroundColor: tokens.bg.canvas,
   },
-  searchFocused: { borderColor: tokens.neon.pink },
+  searchFocused: {
+    borderColor: tokens.neon.pink,
+    ...focusGlow,
+  },
   searchInput: {
     ...bodyType(),
     flex: 1,

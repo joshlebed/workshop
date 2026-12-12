@@ -1,22 +1,25 @@
-// The Add-game screen's list: one list of games, most played first, never
-// split into sections by type (`sortCatalogRows`; the type chips above it
-// narrow it instead). Each row is one-tap addable. Ruled rows, not boxed cards,
-// so the eye runs down icons and names; the right edge says only what you can
-// do: Add, or a check once the game is yours. Tapping a row opens the game.
-// Data, grouping, filtering and the add mutation live at the call site
-// (AddGame); this file only renders.
+// The Add-game screen's single unified list: addable games first (friends'
+// games first, then everyone else's), owned games last, never split into
+// sections by type (the type chips above narrow it instead). Ruled rows, not
+// boxed cards, so the eye runs down icons and names; the right edge says only
+// what you can do: "+ Add", or a quiet grey "✓ Added" once the game is yours.
+//
+// When the omnibox holds a valid game URL not yet in the list (`urlOffer`), an
+// inline "Add from link" row in the same geometry lets the player add it in
+// one tap (at the top when nothing matched, or right beneath partial host
+// matches).
 
 import type { ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
-import type { CatalogRow } from "../../lib/catalogSections";
+import type { AddByUrlOffer, CatalogRow } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
   rows: CatalogRow[];
   /** Game ids whose add request is in flight (spinner on Add). */
   addingGameIds: string[];
-  /** Game ids added this visit: the row's Add turns into a lit check. */
+  /** Game ids added this visit: the row's Add turns into a quiet check. */
   addedGameIds: string[];
   onAdd: (row: CatalogRow) => void;
   /** Tap on a row's game → its board / detail. */
@@ -26,6 +29,10 @@ interface GameCatalogListProps {
    * you lack shows there with an Add). The row's Add button stays one tap.
    */
   openAny?: boolean;
+  /** Inline "Add from link" row when the omnibox holds an unknown game URL. */
+  urlOffer?: AddByUrlOffer | null;
+  addingUrl?: boolean;
+  onAddUrl?: (rawUrl: string) => void;
   onRefresh: () => Promise<unknown>;
   /** Rendered in place of the rows when there are none (loading, empty, error, no match). */
   empty: ReactNode;
@@ -40,10 +47,16 @@ export function GameCatalogList({
   onAdd,
   onOpen,
   openAny = false,
+  urlOffer = null,
+  addingUrl = false,
+  onAddUrl,
   onRefresh,
   empty,
   testIDPrefix,
 }: GameCatalogListProps) {
+  const showOfferTop = urlOffer !== null && rows.length === 0;
+  const showOfferBottom = urlOffer !== null && rows.length > 0;
+
   return (
     <PullToRefresh onRefresh={onRefresh}>
       <FlatList
@@ -63,11 +76,71 @@ export function GameCatalogList({
             testIDPrefix={testIDPrefix}
           />
         )}
-        ListEmptyComponent={<View style={styles.empty}>{empty}</View>}
+        ListHeaderComponent={
+          showOfferTop && onAddUrl ? (
+            <AddByUrlRow offer={urlOffer} first adding={addingUrl} onAdd={onAddUrl} />
+          ) : undefined
+        }
+        ListFooterComponent={
+          showOfferBottom && onAddUrl ? (
+            <AddByUrlRow offer={urlOffer} first={false} adding={addingUrl} onAdd={onAddUrl} />
+          ) : undefined
+        }
+        ListEmptyComponent={showOfferTop ? undefined : <View style={styles.empty}>{empty}</View>}
         contentContainerStyle={styles.listContent}
         testID={`${testIDPrefix}-list`}
       />
     </PullToRefresh>
+  );
+}
+
+function AddByUrlRow({
+  offer,
+  first,
+  adding,
+  onAdd,
+}: {
+  offer: AddByUrlOffer;
+  first: boolean;
+  adding: boolean;
+  onAdd: (rawUrl: string) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Add ${offer.display} from link`}
+      aria-busy={adding}
+      onPress={() => onAdd(offer.raw)}
+      disabled={adding}
+      testID="add-game-url-offer-row"
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.row,
+        !first && styles.rowRule,
+        (pressed || hovered) && styles.rowHover,
+      ]}
+    >
+      <View style={[styles.cover, styles.urlCover]}>
+        <PixelIcon name="link" size={24} color={tokens.neon.pinkTint} />
+      </View>
+      <View style={styles.text}>
+        <Text numberOfLines={1} style={styles.urlTitle}>
+          {offer.display}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          Add game from link
+        </Text>
+      </View>
+      <View style={styles.addBtn} testID="add-game-url-offer-add">
+        {adding ? (
+          <ActivityIndicator size="small" color={tokens.neon.pink} />
+        ) : (
+          <>
+            <PixelIcon name="plus" size={16} color={tokens.neon.pinkTint} />
+            <Text style={styles.addLabel}>Add</Text>
+          </>
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -198,10 +271,23 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: tokens.bg.surface,
   },
+  urlCover: {
+    borderWidth: tokens.bezel,
+    borderColor: tokens.neon.pink,
+    backgroundColor: tokens.accent.muted,
+  },
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
   coverGlyph: { fontSize: 22 },
   text: { flex: 1, minWidth: 0, gap: 2 },
   title: { color: tokens.text.primary },
+  // URL host/path stays in Space Grotesk (Press Start 2P is reserved for game
+  // names, scores and wordmark per DESIGN.md, and lowercase URLs read clearly).
+  urlTitle: {
+    ...bodyType("semibold"),
+    fontSize: 16,
+    lineHeight: 22,
+    color: tokens.text.primary,
+  },
   addBtn: {
     width: TRAILING,
     height: 36,
