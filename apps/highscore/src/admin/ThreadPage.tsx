@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { DeskThread, Followup, InboxState } from "@workshop/shared/feedbackDesk";
+import type { DeskThread, InboxState } from "@workshop/shared/feedbackDesk";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -18,14 +18,16 @@ import {
   Failure,
   Field,
   Loading,
+  platform,
+  quantity,
   s,
   sender,
   stateName,
-  targetName,
 } from "./deskParts";
+import { FixPage } from "./FixPage";
 import { type Navigate, useAction, useThread } from "./feedbackQuery";
 
-type Props = { id: string; recipient?: Followup; back: () => void; push: Navigate };
+type Props = { id: string; back: () => void; push: Navigate };
 export function ThreadPage(props: Props) {
   const query = useThread(props.id);
   if (!query.data)
@@ -34,25 +36,22 @@ export function ThreadPage(props: Props) {
 }
 function Thread({
   id,
-  recipient,
   back,
   push,
   data,
   refresh,
 }: Props & { data: DeskThread; refresh: () => void }) {
-  const { item, report: r, issues } = data;
+  const { item, report: r } = data;
   const { token } = useAuth();
   const { showToast } = useToast();
   const client = useQueryClient();
   const [manage, setManage] = useState(false);
-  const [draft, setDraft] = useReplyDraft(
-    recipient ? `release:${recipient.releaseId}:${id}` : `admin:${id}`,
-  );
+  const [fix, setFix] = useState<DeskThread | null>(null);
+  const [draft, setDraft] = useReplyDraft(`admin:${id}`);
   const send = useMutation({
     mutationFn: () =>
       replyToFeedback(token, id, draft.trim(), {
         revision: r.revision,
-        releaseId: recipient?.releaseId,
       }),
     onSuccess: async ({ delivery }) => {
       setDraft("");
@@ -68,10 +67,8 @@ function Thread({
       back();
     },
   });
-  if (manage)
-    return <Manage data={data} back={() => setManage(false)} refresh={refresh} push={push} />;
-  const stale = recipient && recipient.revision !== r.revision;
-  const issue = issues[0];
+  if (fix) return <FixPage data={fix} back={() => setFix(null)} done={back} />;
+  if (manage) return <Manage data={data} back={() => setManage(false)} refresh={refresh} />;
   return (
     <Conversation
       admin
@@ -81,50 +78,36 @@ function Thread({
       canReply
       draft={draft}
       onDraft={setDraft}
-      sending={send.isPending || !!stale}
+      sending={send.isPending}
       sendError={send.error ? replyErrorMessage(send.error) : null}
       onSend={() => send.mutate()}
       header={
         <View>
-          <Bar back={back} action={<Action label="Manage" onPress={() => setManage(true)} />}>
+          <Bar
+            back={back}
+            action={
+              <Action
+                label={item.adminNote ? "Details & note" : "Details"}
+                quiet
+                onPress={() => setManage(true)}
+              />
+            }
+          >
             <ProfileName userId={r.user.id} variant="heading" tone="primary">
               {sender(r)}
             </ProfileName>
             <Text tone="secondary" variant="caption" numberOfLines={1}>
-              {[
-                stateName[r.state],
-                r.owner,
-                r.platform === "ios" ? "iOS" : r.platform === "web" ? "Web" : null,
-                r.appVersion,
-              ]
+              {[r.fixed ? "Fixed" : stateName[r.state], platform(r), r.appVersion]
                 .filter(Boolean)
                 .join(" · ")}
             </Text>
           </Bar>
-          <View style={{ paddingHorizontal: 16 }}>
-            {recipient ? (
-              <View style={{ paddingVertical: 8 }}>
-                <Text variant="label" tone="spotlight" numberOfLines={2}>
-                  {stale
-                    ? "Thread changed. Return to the issue to review again."
-                    : `Verified on ${targetName[recipient.platform]} · ${recipient.proof}`}
-                </Text>
-              </View>
-            ) : (
-              <View style={s.apart}>
-                {issue ? (
-                  <Action
-                    label={issue.title + (issues.length > 1 ? ` +${issues.length - 1}` : "")}
-                    onPress={() => push({ kind: "issue", id: issue.id })}
-                  />
-                ) : (
-                  <Action label="+ Link issue" onPress={() => push({ kind: "link", ids: [id] })} />
-                )}
-                {item.adminNote && (
-                  <Action label="Private note" quiet onPress={() => setManage(true)} />
-                )}
-              </View>
-            )}
+          <View style={[s.apart, { paddingHorizontal: 16 }]}>
+            <Action
+              label={r.taskCount ? `${quantity(r.taskCount, "linked task")}` : "Link task"}
+              onPress={() => push({ kind: "link", ids: [id] })}
+            />
+            {r.state !== "closed" && <Action label="Mark fixed" onPress={() => setFix(data)} />}
           </View>
         </View>
       }
@@ -145,23 +128,16 @@ function Manage({
   data,
   back,
   refresh,
-  push,
 }: {
   data: DeskThread;
   back: () => void;
   refresh: () => void;
-  push: Navigate;
 }) {
-  const { report: r, item, issues } = data;
+  const { report: r, item } = data;
   const [revision] = useState(r.revision);
   const [state, setState] = useState(r.state);
   const [note, setNote] = useState(item.adminNote ?? "");
-  const [claim, setClaim] = useState<boolean>();
-  const [days, setDays] = useState<"1" | "3" | "7" | "keep">(
-    r.reviewAt && Date.parse(r.reviewAt) > Date.now() ? "keep" : "1",
-  );
   const action = useAction();
-  const waiting = state === "player" || state === "team";
   const email = item.user.email;
   const place = item.screen
     ? (feedbackScreenLabel(item.screen, item.game?.title) ?? item.screen)
@@ -195,38 +171,10 @@ function Manage({
             onPress={() => openExternalUrl(`mailto:${email}?subject=Your%20HighScore%20feedback`)}
           />
         )}
-        <View style={s.apart}>
-          <Text variant="heading">Conversation</Text>
-          <Action
-            label={(claim ?? !!r.owner) ? "Unassign" : "Assign to me"}
-            onPress={() => setClaim(!(claim ?? !!r.owner))}
-          />
-        </View>
-        <Text variant="label" tone="secondary">
-          Owner · {claim === undefined ? (r.owner ?? "Unassigned") : claim ? "Me" : "Unassigned"}
-        </Text>
+        <Text variant="label">Conversation status</Text>
         <Choices<InboxState> options={stateName} value={state} onChange={setState} />
-        {waiting && (
-          <>
-            <Text variant="label">Return to inbox</Text>
-            <Choices
-              options={{
-                "1": "Tomorrow",
-                "3": "In 3 days",
-                "7": "In a week",
-                ...(r.reviewAt && Date.parse(r.reviewAt) > Date.now()
-                  ? { keep: new Date(r.reviewAt).toLocaleDateString() }
-                  : {}),
-              }}
-              value={days}
-              onChange={setDays}
-            />
-          </>
-        )}
         <Field
-          label={
-            state === "closed" ? "Private note · reason for closing" : "Private note · admins only"
-          }
+          label="Private note · admins only"
           value={note}
           set={setNote}
           multi
@@ -250,32 +198,12 @@ function Manage({
                 id: r.id,
                 revision,
                 state,
-                claim: claim ?? (state === "team" ? true : undefined),
                 adminNote: note,
-                reviewAt: waiting
-                  ? days === "keep"
-                    ? r.reviewAt
-                    : new Date(Date.now() + Number(days) * 86400000).toISOString()
-                  : null,
               },
               { onSuccess: back },
             )
           }
         />
-        <View style={s.block}>
-          <View style={s.apart}>
-            <Text variant="heading">Linked issues</Text>
-            <Action label="+ Link issue" onPress={() => push({ kind: "link", ids: [r.id] })} />
-          </View>
-          {issues.map((i) => (
-            <View key={i.id} style={s.tight}>
-              <Action label={i.title} onPress={() => push({ kind: "issue", id: i.id })} />
-              <Text tone="secondary" variant="label">
-                {i.follow ? "Follow up after release" : "No follow-up scheduled"}
-              </Text>
-            </View>
-          ))}
-        </View>
       </ScrollView>
     </View>
   );

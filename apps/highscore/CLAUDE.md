@@ -685,10 +685,11 @@ the Feedback sheet while the player has no thread and the page otherwise (`feedb
 the page's “New” opens the sheet for a new thread. The sheet invalidates
 `myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens just that conversation.
 The admin taps the conversation preview in the Feedback tab. Both sides use
-`src/feedback/Conversation.tsx`. Manage owns the state, reminders and private notes.
-Today opens the due inbox, with `feedbackId` for a specific conversation. The desk has
+`src/feedback/Conversation.tsx`. Details holds the conversation status and private note.
+Today opens Needs reply, with `feedbackId` for a specific conversation. The desk has
 its own scroll containers so the composer can stay on screen beside the queue on desktop.
-Use Inbox → Select to group reports. Tasks and release checks live on the issue.
+Use Select to link several reports to a task. Mark fixed starts with just the current report.
+Other reports on the same task are opt-in, and leaving the message blank sends nothing.
 `useReplyDraft` keeps drafts in memory across navigation and filter changes. An admin can
 also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
 The admin writes direct messages from

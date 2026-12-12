@@ -1,37 +1,17 @@
 import { errorMessage } from "@workshop/api-client/api";
-import type {
-  InboxState,
-  Intent,
-  IssueState,
-  Report,
-  Target,
-  TaskStage,
-} from "@workshop/shared/feedbackDesk";
+import type { InboxState, Report } from "@workshop/shared/feedbackDesk";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { bodyType, IconButton, PixelIcon, Text, tokens } from "../theme";
 
 export const stateName: Record<InboxState, string> = {
-  open: "Needs us",
-  player: "Waiting for player",
-  team: "Waiting for team",
+  open: "Needs reply",
+  player: "Waiting",
   closed: "Closed",
 };
-export const issueName: Record<IssueState, string> = {
-  investigating: "Investigating",
-  planned: "Planned",
-  released: "Released",
-  declined: "Declined",
-};
-export const stageName: Record<TaskStage, string> = {
-  working: "In progress",
-  attention: "Needs input",
-  review: "In review",
-  completed: "Completed",
-  failed: "Failed",
-};
-export const intentName: Record<Intent, string> = { investigate: "Investigate", fix: "Fix" };
-export const targetName: Record<Target, string> = { web: "Web", ios: "iOS" };
+export function platform(r: Report) {
+  return r.platform === "ios" ? "iOS" : r.platform === "web" ? "Web" : r.platform;
+}
 export function sender(r: Report) {
   return r.user.displayName?.trim() || r.user.email || "Player";
 }
@@ -115,6 +95,8 @@ export function Field({
         placeholder={placeholder}
         placeholderTextColor={tokens.text.muted}
         value={value}
+        autoCapitalize={multi ? "sentences" : "none"}
+        autoCorrect={multi}
         onChangeText={set}
         maxLength={limit}
         multiline={multi}

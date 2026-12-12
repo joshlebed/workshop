@@ -164,7 +164,6 @@ export interface AdminFeedbackBuildRef {
 
 /** `POST /v1/admin/feedback/builds/preview` and `.../builds` (which adds `confirm`). */
 export interface FeedbackBuildRequest {
-  issueId?: string;
   intent?: "fix" | "investigate";
   feedbackIds: string[];
   /** The operator's own instruction to the task. The only instruction it gets. */

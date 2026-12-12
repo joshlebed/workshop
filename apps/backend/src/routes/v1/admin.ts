@@ -1,6 +1,6 @@
 import { ADMIN_ANALYTICS_RANGES, WORKSHOP_CLIENTS } from "@workshop/shared/constants";
 import { FEEDBACK_BUILD_ERROR_CODES } from "@workshop/shared/feedback";
-import { deskActionSchema } from "@workshop/shared/feedbackDesk";
+import { deskActionSchema, reportIds } from "@workshop/shared/feedbackDesk";
 import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -52,11 +52,9 @@ import {
 import {
   DeskConflict,
   deskQuery,
-  finishFollowup,
-  getDeskIssue,
   getDeskThread,
+  getTaskSelection,
   listInbox,
-  listIssues,
   performDeskAction,
 } from "../../lib/feedbackDesk.js";
 import { imageUrlMaker } from "../../lib/images.js";
@@ -108,27 +106,26 @@ adminRoutes.get("/feedback-desk", async (c) => {
   const result = deskQuery.safeParse(c.req.query());
   if (!result.success) return err(c, "VALIDATION", "Invalid queue filters.");
   const query = result.data;
-  if (query.after && !z.string().uuid().safeParse(query.after.split(":")[2]).success)
+  if (query.after && !z.string().uuid().safeParse(query.after.split(":")[1]).success)
     return err(c, "VALIDATION", "Invalid cursor.");
-  return ok(
-    c,
-    query.filter === "issues" || query.filter === "followups"
-      ? await listIssues(getDb(), query)
-      : await listInbox(getDb(), query),
-  );
+  return ok(c, await listInbox(getDb(), query));
 });
-adminRoutes.get("/feedback-desk/:kind/:id", async (c) => {
+adminRoutes.get("/feedback-desk/selection", async (c) => {
   const denied = await requireRealAdmin(c);
   if (denied) return denied;
   c.header("Cache-Control", "no-store");
-  const { id, kind } = c.req.param();
+  const ids = reportIds.safeParse(c.req.query("ids")?.split(","));
+  if (!ids.success) return err(c, "VALIDATION", "Invalid selection.");
+  const selection = await getTaskSelection(getDb(), ids.data, imageUrlMaker(c));
+  return selection ? ok(c, selection) : err(c, "NOT_FOUND", "A selected thread no longer exists.");
+});
+adminRoutes.get("/feedback-desk/thread/:id", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  const { id } = c.req.param();
   if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "Not found.");
-  const data =
-    kind === "issue"
-      ? await getDeskIssue(getDb(), id, imageUrlMaker(c))
-      : kind === "thread"
-        ? await getDeskThread(getDb(), id, imageUrlMaker(c))
-        : null;
+  const data = await getDeskThread(getDb(), id, imageUrlMaker(c));
   return data ? ok(c, data) : err(c, "NOT_FOUND", "This item no longer exists.");
 });
 adminRoutes.post("/feedback-desk", async (c) => {
@@ -137,6 +134,9 @@ adminRoutes.post("/feedback-desk", async (c) => {
   const parsed = await parseJsonBody(c, deskActionSchema);
   if (!parsed.ok) return parsed.response;
   c.header("Cache-Control", "no-store");
+  if (parsed.data.kind === "fixed" && containsObjectionableContent(parsed.data.body)) {
+    return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
+  }
   try {
     const updated = await performDeskAction(getDb(), parsed.data, adminUserId);
     logger.info("admin feedback updated", { adminUserId, kind: parsed.data.kind, id: updated.id });
@@ -399,7 +399,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
     },
     {
       beforeInsert: async (tx) => {
-        const { revision, releaseId } = parsed.data;
+        const { revision } = parsed.data;
         const [row] = await tx
           .select({ id: feedback.id })
           .from(feedback)
@@ -411,13 +411,10 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
           )
           .for("update");
         if (!row) throw new DeskConflict("New activity in this thread. Review it before sending.");
-        if (releaseId) await finishFollowup(tx, releaseId, id, adminUserId);
         await tx
           .update(feedback)
           .set({
-            assignedTo: adminUserId,
             inboxState: "player",
-            reviewAt: null,
             waitingSince: new Date(),
             inboxRevision: sql`inbox_revision+1`,
           })

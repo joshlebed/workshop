@@ -3,20 +3,15 @@ import { apiRequest } from "@workshop/api-client/api";
 import type {
   DeskAction,
   DeskThread,
-  Followup,
   InboxFilter,
-  IssueDetails,
-  IssuePage,
   QueuePage,
+  TaskSelection,
 } from "@workshop/shared/feedbackDesk";
 import { useEffect, useState } from "react";
 import { adminFeedbackQueryKey } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
 
-export type Place =
-  | { kind: "thread"; id: string; recipient?: Followup }
-  | { kind: "issue"; id: string; review?: boolean }
-  | { kind: "link"; ids: string[] };
+export type Place = { kind: "thread"; id: string } | { kind: "link"; ids: string[] };
 export type Navigate = (place: Place) => void;
 const desk = "/v1/admin/feedback-desk";
 
@@ -29,26 +24,20 @@ export function useSearch(text: string) {
   return search;
 }
 
-function useQueue<T extends QueuePage | IssuePage>(filter: string, q: string, enabled: boolean) {
+export function useInbox(filter: InboxFilter = "open", q = "", enabled = true) {
   const { token } = useAuth();
   return useInfiniteQuery({
     queryKey: [...adminFeedbackQueryKey, "desk", filter, q],
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams({ filter, q });
       if (pageParam) query.set("after", pageParam);
-      return apiRequest<T>({ method: "GET", token, path: `${desk}?${query.toString()}` });
+      return apiRequest<QueuePage>({ method: "GET", token, path: `${desk}?${query.toString()}` });
     },
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
     enabled: !!token && enabled,
     refetchInterval: 60_000,
   });
-}
-export function useInbox(filter: InboxFilter = "open", q = "", enabled = true) {
-  return useQueue<QueuePage>(filter, q, enabled);
-}
-export function useIssues(filter: "issues" | "followups", q: string, enabled = true) {
-  return useQueue<IssuePage>(filter, q, enabled);
 }
 export function useThread(id: string) {
   const { token } = useAuth();
@@ -62,15 +51,15 @@ export function useThread(id: string) {
       }),
   });
 }
-export function useIssue(id: string) {
+export function useSelection(ids: string[]) {
   const { token } = useAuth();
   return useQuery({
-    queryKey: [...adminFeedbackQueryKey, "issue", id],
+    queryKey: [...adminFeedbackQueryKey, "selection", ids],
     queryFn: () =>
-      apiRequest<IssueDetails>({
+      apiRequest<TaskSelection>({
         method: "GET",
         token,
-        path: `${desk}/issue/${encodeURIComponent(id)}`,
+        path: `${desk}/selection?ids=${ids.join(",")}`,
       }),
   });
 }
@@ -79,7 +68,7 @@ export function useAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: DeskAction) =>
-      apiRequest<{ id: string }>({ token, path: desk, method: "POST", body }),
+      apiRequest<{ id: string; notified?: number }>({ token, path: desk, method: "POST", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: adminFeedbackQueryKey }),
   });
 }

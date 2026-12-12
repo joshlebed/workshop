@@ -49,20 +49,20 @@ import {
 
 export function FeedbackBuildCard({
   selected,
-  issueId,
   intent,
   available,
   onRemove,
   onClear,
+  onStarted,
 }: {
   /** Selected rows, in the order they were picked. */
   selected: Pick<AdminFeedbackItem, "id" | "images" | "body">[];
-  issueId: string;
   intent: "investigate" | "fix";
   /** Whether the backend has the Niteshift webhook configured. */
   available: boolean;
   onRemove: (id: string) => void;
   onClear: () => void;
+  onStarted: () => void;
 }) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
@@ -81,7 +81,7 @@ export function FeedbackBuildCard({
   const [uncertain, setUncertain] = useState<{ sendKey: string; message: string } | null>(null);
 
   const ids = selected.map((item) => item.id);
-  const key = issueId + intent + buildRequestKey(ids, comment);
+  const key = intent + buildRequestKey(ids, comment);
   const current = preview?.key === key ? preview.data : null;
   const hasComment = comment.trim().length > 0;
 
@@ -89,7 +89,6 @@ export function FeedbackBuildCard({
     mutationFn: (input: { key: string; ids: string[]; comment: string }) =>
       previewFeedbackBuild(token, {
         feedbackIds: input.ids,
-        issueId,
         intent,
         comment: input.comment,
       }),
@@ -105,7 +104,6 @@ export function FeedbackBuildCard({
     mutationFn: (input: { ids: string[]; comment: string; sendKey: string }) =>
       startFeedbackBuild(token, {
         feedbackIds: input.ids,
-        issueId,
         intent,
         comment: input.comment,
         confirm: FEEDBACK_BUILD_CONFIRM_WORD,
@@ -117,7 +115,7 @@ export function FeedbackBuildCard({
       setUncertain(null);
       setComment("");
       setConfirmText("");
-      onClear();
+      onStarted();
       void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
       showToast({
         message: data.replayed ? "Already started: same task" : "Niteshift task started",
@@ -157,7 +155,7 @@ export function FeedbackBuildCard({
           Check progress in Niteshift. Starting a task keeps player conversations open.
         </Text>
         <View style={styles.actions}>
-          <Button label="Dismiss" variant="ghost" onPress={() => setStarted(null)} />
+          <Button label="Dismiss" variant="ghost" onPress={onClear} />
           {taskUrls.map((url, i) => (
             <Button
               key={url}

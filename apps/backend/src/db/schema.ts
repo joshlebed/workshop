@@ -1421,8 +1421,6 @@ export const feedback = pgTable(
     adminNote: text("admin_note"),
     inboxState: text("inbox_state").notNull().default("open"),
     waitingSince: timestamp("waiting_since", { withTimezone: true }),
-    reviewAt: timestamp("review_at", { withTimezone: true }),
-    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
     inboxRevision: integer("inbox_revision").notNull().default(0),
     screen: text("screen"),
     gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
@@ -1436,11 +1434,8 @@ export const feedback = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
-    inboxCheck: check(
-      "feedback_inbox_state",
-      sql`${t.inboxState} in ('open','player','team','closed')`,
-    ),
-    inboxQueue: index("feedback_inbox_queue").on(t.inboxState, t.reviewAt, t.waitingSince, t.id),
+    inboxCheck: check("feedback_inbox_state", sql`${t.inboxState} in ('open','player','closed')`),
+    inboxQueue: index("feedback_inbox_queue").on(t.inboxState, t.waitingSince, t.id),
     statusCreatedIdx: index("feedback_status_created_idx").on(t.status, t.createdAt),
     userCreatedIdx: index("feedback_user_created_idx").on(t.userId, t.createdAt),
     statusCheck: check(
@@ -1454,99 +1449,21 @@ export const feedback = pgTable(
   }),
 );
 
-// One private conversation may point to several product issues. The issue
-// outlives any one reporter, so its title and notes are written by the operator.
-export const feedbackIssues = pgTable(
-  "feedback_issues",
+// Both manual links and successful builds group reports by Niteshift task.
+export const feedbackTasks = pgTable(
+  "feedback_tasks",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    title: text("title").notNull(),
-    summary: text("summary").notNull().default(""),
-    state: text("state").notNull().default("investigating"),
-    urgent: boolean("urgent").notNull().default(false),
-    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
-    revision: integer("revision").notNull().default(0),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    stateCheck: check(
-      "feedback_issues_state",
-      sql`${t.state} in ('investigating','planned','released','declined')`,
-    ),
-    sort: index("feedback_issues_sort").on(t.updatedAt, t.id),
-  }),
-);
-export const feedbackIssueReports = pgTable(
-  "feedback_issue_reports",
-  {
-    issueId: uuid("issue_id")
-      .notNull()
-      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
     feedbackId: uuid("feedback_id")
       .notNull()
       .references(() => feedback.id, { onDelete: "cascade" }),
-    follow: boolean("follow").notNull().default(false),
-  },
-  (t) => ({
-    pk: primaryKey({ columns: [t.issueId, t.feedbackId] }),
-    byReport: index("feedback_issue_reports_by_report").on(t.feedbackId),
-  }),
-);
-export const feedbackIssueTasks = pgTable(
-  "feedback_issue_tasks",
-  {
-    issueId: uuid("issue_id")
-      .notNull()
-      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
     taskId: text("task_id").notNull(),
-    intent: text("intent").notNull(),
-    stage: text("stage").notNull().default("working"),
-    prs: integer("prs").array().notNull().default(sql`'{}'::integer[]`),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    label: text("label"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
-    pk: primaryKey({ columns: [t.issueId, t.taskId] }),
-    stageCheck: check(
-      "feedback_task_stage",
-      sql`${t.stage} in ('working','attention','review','completed','failed')`,
-    ),
+    pk: primaryKey({ columns: [t.feedbackId, t.taskId] }),
+    byTask: index("feedback_tasks_by_task").on(t.taskId),
   }),
-);
-export const feedbackReleases = pgTable(
-  "feedback_releases",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    issueId: uuid("issue_id")
-      .notNull()
-      .references(() => feedbackIssues.id, { onDelete: "cascade" }),
-    platform: text("platform").notNull(),
-    proof: text("proof").notNull(),
-    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
-    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
-    active: boolean("active").notNull().default(true),
-  },
-  (t) => ({
-    once: uniqueIndex("feedback_release_per_target")
-      .on(t.issueId, t.platform)
-      .where(sql`${t.active}`),
-  }),
-);
-export const feedbackFollowups = pgTable(
-  "feedback_followups",
-  {
-    releaseId: uuid("release_id")
-      .notNull()
-      .references(() => feedbackReleases.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    handledBy: uuid("handled_by").references(() => users.id, { onDelete: "set null" }),
-    skippedReason: text("skipped_reason"),
-    deferredUntil: timestamp("deferred_until", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({ pk: primaryKey({ columns: [t.releaseId, t.userId] }) }),
 );
 
 /**
@@ -1557,7 +1474,6 @@ export const feedbackFollowups = pgTable(
  * what was sent to a privileged agent, by whom, and when.
  */
 export const feedbackBuilds = pgTable("feedback_builds", {
-  issueId: uuid("issue_id").references(() => feedbackIssues.id, { onDelete: "set null" }),
   intent: text("intent").notNull().default("fix"),
   id: uuid("id").primaryKey().defaultRandom(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),

@@ -28,6 +28,7 @@ import type {
   TeamMessageDelivery,
 } from "@workshop/shared/feedback";
 import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import { MAX_REPORTS } from "@workshop/shared/feedbackDesk";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -64,13 +65,10 @@ export const playerReplySchema = z.object({
   body: messageBodySchema,
 });
 
-export const adminFeedbackReplySchema = z
-  .object({
-    body: messageBodySchema,
-    revision: z.number().int().nonnegative().optional(),
-    releaseId: z.string().uuid().optional(),
-  })
-  .refine((v) => !v.releaseId || v.revision !== undefined);
+export const adminFeedbackReplySchema = z.object({
+  body: messageBodySchema,
+  revision: z.number().int().nonnegative().optional(),
+});
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
@@ -262,7 +260,6 @@ export async function replyAsPlayer(
         .update(feedback)
         .set({
           inboxState: "open",
-          reviewAt: null,
           waitingSince: sql`case when inbox_state='open' then coalesce(waiting_since,created_at) else now() end`,
           inboxRevision: sql`inbox_revision+1`,
         })
@@ -365,7 +362,7 @@ export async function sendTeamMessage(
 // --- Fix notices: one approved message to many feedback threads ---------------
 
 /** Most reports one fix notice may answer. */
-export const FIX_NOTICE_MAX_RECIPIENTS = 50;
+export const FIX_NOTICE_MAX_RECIPIENTS = MAX_REPORTS;
 
 export type FixNotice = { id: string; userId: string; feedbackId: string };
 

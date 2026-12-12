@@ -1,12 +1,17 @@
 # Feedback build runbook (admin dashboard → Niteshift task)
 
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
-feedback. Link the reports to one issue using **Inbox → Select**. Under **Issues → Tasks**,
-check existing work first. Use **Link task** for work that already started, or **Prepare new task**
-to select an investigation or a fix and choose up to ten reports. Write your instruction,
+one report or several. Open the conversation and tap **Link task**, or use **Select** in
+the inbox to link several reports. Check existing work first. Paste a task link or ID for
+work that already started. Use **Create new task** to request an investigation or a fix for
+up to ten selected reports. Write your instruction,
 read the preview, type `BUILD` and send. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
-a fix task can open a pull request. Investigations request findings only. Check the stage and PRs in Niteshift and update the task record manually.
+a fix task can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
+
+When the fix is available, open the thread and choose **Mark fixed**. Select any other affected
+reports on the same task. Leave the message blank to move them to Done silently, or write a
+private update and check the player count before sending. Each player gets one message.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.
@@ -145,8 +150,8 @@ node scripts/discord.mjs post "<one line + PR link>"
   stored as `rejected`, no status changed; send again.
 - **"Niteshift may have started the task" (502 `NITESHIFT_OUTCOME_UNKNOWN`) or "An earlier build
   … may have started a task" (409):** check <https://niteshift.dev> for the build id, then
-  open the issue’s **Tasks** view. Use **Confirm existing task** to attach its ID.
-  Only if you verified no task started, choose **No task found** and confirm.
+  open the conversation’s task view. Paste the existing task ID and link it.
+  Only if you verified no task started, choose **I checked and found no task** and confirm.
   A stuck `pending` request must be at least five minutes old. Nothing retries
   on its own.
 - **Logs:** `./scripts/logs.sh --filter "feedback build"` shows `feedback build started`,

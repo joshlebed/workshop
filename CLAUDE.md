@@ -431,11 +431,12 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The sheet does not list what is stored with the text (the operator chose a bare box); the privacy page does, so a new attached field goes there.** Triage is
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
   `/v1/admin/feedback-desk` (real-admin gate). The Inbox and daily digest use
-  `feedback.inbox_state` plus due `review_at`, independent of the legacy `status` used by
-  `/v1/admin/feedback`. An accepted build cannot hide a conversation. New player messages
-  reopen it and preserve the oldest unanswered time. Use `inbox_revision` to reject stale
-  admin writes. Issues link many reports and tasks. A verified release opens follow-ups for
-  opted-in reports on that platform only. One player can receive one private reply per release.
+  `feedback.inbox_state`. A reply moves the thread to Waiting. A player response reopens
+  it without resetting the oldest unanswered time. Linking a Niteshift task in `feedback_tasks`
+  (manually or via an accepted build) leaves that clock alone. **Mark fixed** closes the selected
+  reports and only sends a private update if the operator wrote one. The server locks the reports,
+  checks `inbox_revision` and shared task membership, then stores at most one message per player
+  in the same transaction. Push happens after commit. Only the operator may send updates.
   The sender never sees a status or the
   note. Replies are in-app threads (next bullet). Screenshots are optional. The app never prompts for feedback. Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
@@ -481,7 +482,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   but never sent is an orphan file; nothing cleans those up yet.
 
 - **"Send to build" turns feedback into a Niteshift task, and it is the operator's alone.** In
-  Feedback → Issues → Tasks → Prepare new task the admin picks reports, writes an instruction, reads the server's preview and
+  Feedback → Link task → Create new task the admin picks reports, writes an instruction, reads the server's preview and
   types `BUILD`; `POST /v1/admin/feedback/builds` (real-admin gate) then posts to a Niteshift
   automation webhook and stores a `feedback_builds` row. **The task is privileged and feedback is
   user-written, so the security model is the feature: read the header of

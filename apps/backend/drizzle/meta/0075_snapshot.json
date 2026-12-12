@@ -1,6 +1,6 @@
 {
-  "id": "4d077147-b985-420a-aa94-d380b342e2d3",
-  "prevId": "c738f49c-0452-4dd8-9791-9a2e64241c5e",
+  "id": "50829477-dce3-4d39-b897-24f998ca5a80",
+  "prevId": "f6a5f39e-6191-4782-8d76-32ecbc0fd5bf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -851,18 +851,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "review_at": {
-          "name": "review_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assigned_to": {
-          "name": "assigned_to",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "inbox_revision": {
           "name": "inbox_revision",
           "type": "integer",
@@ -934,12 +922,6 @@
           "columns": [
             {
               "expression": "inbox_state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "review_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1019,19 +1001,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "feedback_assigned_to_users_id_fk": {
-          "name": "feedback_assigned_to_users_id_fk",
-          "tableFrom": "feedback",
-          "tableTo": "users",
-          "columnsFrom": [
-            "assigned_to"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "feedback_game_id_games_id_fk": {
           "name": "feedback_game_id_games_id_fk",
           "tableFrom": "feedback",
@@ -1052,7 +1021,7 @@
       "checkConstraints": {
         "feedback_inbox_state": {
           "name": "feedback_inbox_state",
-          "value": "\"feedback\".\"inbox_state\" in ('open','player','team','closed')"
+          "value": "\"feedback\".\"inbox_state\" in ('open','player','closed')"
         },
         "feedback_status_check": {
           "name": "feedback_status_check",
@@ -1145,12 +1114,6 @@
       "name": "feedback_builds",
       "schema": "",
       "columns": {
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "intent": {
           "name": "intent",
           "type": "text",
@@ -1189,6 +1152,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "payload_digest": {
+          "name": "payload_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconciled_at": {
+          "name": "reconciled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconciled_by": {
+          "name": "reconciled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "task_ids": {
           "name": "task_ids",
           "type": "text[]",
@@ -1213,12 +1194,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "feedback_builds_issue_id_feedback_issues_id_fk": {
-          "name": "feedback_builds_issue_id_feedback_issues_id_fk",
+        "feedback_builds_created_by_users_id_fk": {
+          "name": "feedback_builds_created_by_users_id_fk",
           "tableFrom": "feedback_builds",
-          "tableTo": "feedback_issues",
+          "tableTo": "users",
           "columnsFrom": [
-            "issue_id"
+            "created_by"
           ],
           "columnsTo": [
             "id"
@@ -1226,12 +1207,12 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "feedback_builds_created_by_users_id_fk": {
-          "name": "feedback_builds_created_by_users_id_fk",
+        "feedback_builds_reconciled_by_users_id_fk": {
+          "name": "feedback_builds_reconciled_by_users_id_fk",
           "tableFrom": "feedback_builds",
           "tableTo": "users",
           "columnsFrom": [
-            "created_by"
+            "reconciled_by"
           ],
           "columnsTo": [
             "id"
@@ -1254,30 +1235,24 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.feedback_followups": {
-      "name": "feedback_followups",
+    "public.feedback_tasks": {
+      "name": "feedback_tasks",
       "schema": "",
       "columns": {
-        "release_id": {
-          "name": "release_id",
+        "feedback_id": {
+          "name": "feedback_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "handled_by": {
-          "name": "handled_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "skipped_reason": {
-          "name": "skipped_reason",
+        "label": {
+          "name": "label",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1290,92 +1265,12 @@
           "default": "now()"
         }
       },
-      "indexes": {},
-      "foreignKeys": {
-        "feedback_followups_release_id_feedback_releases_id_fk": {
-          "name": "feedback_followups_release_id_feedback_releases_id_fk",
-          "tableFrom": "feedback_followups",
-          "tableTo": "feedback_releases",
-          "columnsFrom": [
-            "release_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "feedback_followups_user_id_users_id_fk": {
-          "name": "feedback_followups_user_id_users_id_fk",
-          "tableFrom": "feedback_followups",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "feedback_followups_handled_by_users_id_fk": {
-          "name": "feedback_followups_handled_by_users_id_fk",
-          "tableFrom": "feedback_followups",
-          "tableTo": "users",
-          "columnsFrom": [
-            "handled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "feedback_followups_release_id_user_id_pk": {
-          "name": "feedback_followups_release_id_user_id_pk",
-          "columns": [
-            "release_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.feedback_issue_reports": {
-      "name": "feedback_issue_reports",
-      "schema": "",
-      "columns": {
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "feedback_id": {
-          "name": "feedback_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "follow": {
-          "name": "follow",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        }
-      },
       "indexes": {
-        "feedback_issue_reports_by_report": {
-          "name": "feedback_issue_reports_by_report",
+        "feedback_tasks_by_task": {
+          "name": "feedback_tasks_by_task",
           "columns": [
             {
-              "expression": "feedback_id",
+              "expression": "task_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1388,22 +1283,9 @@
         }
       },
       "foreignKeys": {
-        "feedback_issue_reports_issue_id_feedback_issues_id_fk": {
-          "name": "feedback_issue_reports_issue_id_feedback_issues_id_fk",
-          "tableFrom": "feedback_issue_reports",
-          "tableTo": "feedback_issues",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "feedback_issue_reports_feedback_id_feedback_id_fk": {
-          "name": "feedback_issue_reports_feedback_id_feedback_id_fk",
-          "tableFrom": "feedback_issue_reports",
+        "feedback_tasks_feedback_id_feedback_id_fk": {
+          "name": "feedback_tasks_feedback_id_feedback_id_fk",
+          "tableFrom": "feedback_tasks",
           "tableTo": "feedback",
           "columnsFrom": [
             "feedback_id"
@@ -1416,316 +1298,14 @@
         }
       },
       "compositePrimaryKeys": {
-        "feedback_issue_reports_issue_id_feedback_id_pk": {
-          "name": "feedback_issue_reports_issue_id_feedback_id_pk",
+        "feedback_tasks_feedback_id_task_id_pk": {
+          "name": "feedback_tasks_feedback_id_task_id_pk",
           "columns": [
-            "issue_id",
-            "feedback_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.feedback_issue_tasks": {
-      "name": "feedback_issue_tasks",
-      "schema": "",
-      "columns": {
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "intent": {
-          "name": "intent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stage": {
-          "name": "stage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'working'"
-        },
-        "prs": {
-          "name": "prs",
-          "type": "integer[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::integer[]"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "feedback_issue_tasks_issue_id_feedback_issues_id_fk": {
-          "name": "feedback_issue_tasks_issue_id_feedback_issues_id_fk",
-          "tableFrom": "feedback_issue_tasks",
-          "tableTo": "feedback_issues",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "feedback_issue_tasks_issue_id_task_id_pk": {
-          "name": "feedback_issue_tasks_issue_id_task_id_pk",
-          "columns": [
-            "issue_id",
+            "feedback_id",
             "task_id"
           ]
         }
       },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "feedback_task_stage": {
-          "name": "feedback_task_stage",
-          "value": "\"feedback_issue_tasks\".\"stage\" in ('working','attention','review','completed','failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.feedback_issues": {
-      "name": "feedback_issues",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'investigating'"
-        },
-        "urgent": {
-          "name": "urgent",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "feedback_issues_sort": {
-          "name": "feedback_issues_sort",
-          "columns": [
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "feedback_issues_owner_id_users_id_fk": {
-          "name": "feedback_issues_owner_id_users_id_fk",
-          "tableFrom": "feedback_issues",
-          "tableTo": "users",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "feedback_issues_state": {
-          "name": "feedback_issues_state",
-          "value": "\"feedback_issues\".\"state\" in ('investigating','planned','released','declined')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.feedback_releases": {
-      "name": "feedback_releases",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proof": {
-          "name": "proof",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verified_by": {
-          "name": "verified_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        }
-      },
-      "indexes": {
-        "feedback_release_per_target": {
-          "name": "feedback_release_per_target",
-          "columns": [
-            {
-              "expression": "issue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "platform",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"feedback_releases\".\"active\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "feedback_releases_issue_id_feedback_issues_id_fk": {
-          "name": "feedback_releases_issue_id_feedback_issues_id_fk",
-          "tableFrom": "feedback_releases",
-          "tableTo": "feedback_issues",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "feedback_releases_verified_by_users_id_fk": {
-          "name": "feedback_releases_verified_by_users_id_fk",
-          "tableFrom": "feedback_releases",
-          "tableTo": "users",
-          "columnsFrom": [
-            "verified_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

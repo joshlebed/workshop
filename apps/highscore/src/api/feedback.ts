@@ -117,7 +117,7 @@ export function replyToFeedback(
   token: string | null,
   id: string,
   body: string,
-  options: { revision: number; releaseId?: string },
+  options: { revision: number },
 ): Promise<AdminFeedbackReplyResponse> {
   return apiRequest<AdminFeedbackReplyResponse>({
     method: "POST",
