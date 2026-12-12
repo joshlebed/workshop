@@ -5,6 +5,7 @@ import type {
   DeskThread,
   InboxFilter,
   QueuePage,
+  TaskGroup,
   TaskSelection,
 } from "@workshop/shared/feedbackDesk";
 import { useEffect, useState } from "react";
@@ -24,12 +25,13 @@ export function useSearch(text: string) {
   return search;
 }
 
-export function useInbox(filter: InboxFilter = "open", q = "", enabled = true) {
+export function useInbox(filter: InboxFilter = "open", q = "", enabled = true, task?: string) {
   const { token } = useAuth();
   return useInfiniteQuery({
-    queryKey: [...adminFeedbackQueryKey, "desk", filter, q],
+    queryKey: [...adminFeedbackQueryKey, "desk", filter, q, task],
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams({ filter, q });
+      if (task) query.set("task", task);
       if (pageParam) query.set("after", pageParam);
       return apiRequest<QueuePage>({ method: "GET", token, path: `${desk}?${query.toString()}` });
     },
@@ -70,5 +72,18 @@ export function useAction() {
     mutationFn: (body: DeskAction) =>
       apiRequest<{ id: string; notified?: number }>({ token, path: desk, method: "POST", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: adminFeedbackQueryKey }),
+  });
+}
+
+export function useTaskGroups(q: string) {
+  const { token } = useAuth();
+  return useQuery({
+    queryKey: [...adminFeedbackQueryKey, "tasks", q],
+    queryFn: () =>
+      apiRequest<TaskGroup[]>({
+        token,
+        method: "GET",
+        path: `${desk}/tasks?q=${encodeURIComponent(q)}`,
+      }),
   });
 }

@@ -50,6 +50,7 @@ export function Attachments({ images }: { images: string[] | undefined }) {
 
 interface ConversationProps {
   header: ReactNode;
+  deliveryHint?: string;
   sendErrorAction?: ReactNode;
   original: Post | null;
   messages: readonly PlayerMessage[];
@@ -65,6 +66,7 @@ interface ConversationProps {
 
 export function Conversation({
   header,
+  deliveryHint,
   sendErrorAction,
   original,
   messages,
@@ -147,7 +149,7 @@ export function Conversation({
           <>
             {admin && (
               <Text variant="caption" tone="secondary">
-                Sends to this player’s inbox and push if enabled.
+                {deliveryHint ?? "Sends to this player’s inbox and push if enabled."}
               </Text>
             )}
             {sendError && (

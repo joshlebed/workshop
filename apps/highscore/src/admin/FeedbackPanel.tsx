@@ -7,6 +7,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, bodyType, Checkbox, PixelIcon, Text, tokens } from "../theme";
+import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
 import { type Navigate, type Place, useInbox, useSearch } from "./feedbackQuery";
 import { useAdminContentWidth } from "./parts";
@@ -14,9 +15,9 @@ import { TaskPage } from "./TaskPage";
 import { ThreadPage } from "./ThreadPage";
 
 const filters: Record<InboxFilter, string> = {
-  open: "Needs reply",
+  open: "Inbox",
   waiting: "Waiting",
-  closed: "Done",
+  closed: "Closed",
   all: "All",
 };
 
@@ -24,32 +25,40 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const { feedbackId } = useLocalSearchParams<{ feedbackId?: string }>();
   const split = useAdminContentWidth() >= 840;
   const [filter, setFilter] = useState<InboxFilter>("open");
+  const [beforeSearch, setBeforeSearch] = useState<InboxFilter>("open");
   const [text, setText] = useState("");
   const [stack, setStack] = useState<Place[]>(
     feedbackId ? [{ kind: "thread", id: feedbackId }] : [],
   );
-  const [selected, select] = useState<string[] | null>(null);
+  const [selected, select] = useState<Report[] | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [task, setTask] = useState<{ taskId: string; label: string | null } | null>(null);
   const q = useSearch(text);
-  const query = useInbox(filter, q);
+  const query = useInbox(filter, q, true, task?.taskId);
   const counts = query.data?.pages[0]?.counts;
   const items = query.data?.pages.flatMap((page) => page.items);
   const current = stack.at(-1);
-  const firstId = items?.[0]?.id;
+  const first = items?.[0];
   useEffect(() => {
     onReading(!split && !!current);
   }, [split, current, onReading]);
   // Open the first result once per desktop queue. A later refresh must never
   // switch the conversation while the operator is writing.
   useEffect(() => {
-    if (!split || selected || !firstId || q !== text.trim()) return;
-    setStack((old) => (old.length ? old : [{ kind: "thread", id: firstId }]));
-  }, [firstId, split, selected, q, text]);
-  const back = () => setStack((old) => old.slice(0, -1));
+    if (!split || current || selected || !first || q !== text.trim()) return;
+    setStack((old) => (old.length ? old : [{ kind: "thread", id: first.id }]));
+  }, [first, split, current, selected, q, text]);
+  // A late reply callback must not pop a different thread.
+  const back = () => setStack((old) => (old.at(-1) === current ? old.slice(0, -1) : old));
   const push: Navigate = (place) => setStack((old) => [...old, place]);
   const open = (id: string) => setStack([{ kind: "thread", id }]);
-  const reset = () => {
+  const group = (value: typeof task) => {
+    setPicker(false);
+    setTask(value);
+    setFilter("all");
+    setText("");
     setStack([]);
-    select(null);
   };
   const empty = text
     ? "No matching conversations"
@@ -68,13 +77,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
               style={[styles.tab, filter === key && styles.active]}
               onPress={() => {
                 setFilter(key);
-                reset();
+                setStack([]);
               }}
             >
               <Text variant="label" style={[styles.tabLabel, filter === key && styles.activeText]}>
                 {filters[key]}
               </Text>
-              {key === "open" && counts && (
+              {key === "open" && !task && !text && counts && (
                 <Text variant="caption" tone={filter === key ? "link" : "secondary"}>
                   {counts.inbox}
                 </Text>
@@ -83,51 +92,111 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
           ))}
         </View>
         <View style={styles.tools}>
+          {task && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Clear task filter"
+              style={[s.row, s.inset]}
+              onPress={() => group(null)}
+            >
+              <PixelIcon name="link" size={16} />
+              <Text style={s.flex} numberOfLines={1} variant="label">
+                {task.label || task.taskId}
+              </Text>
+              <PixelIcon name="close" size={16} />
+            </Pressable>
+          )}
           <Search
             value={text}
             set={(v) => {
+              if (!text.trim() && v.trim()) {
+                setBeforeSearch(filter);
+                setFilter("all");
+              }
+              if (text.trim() && !v.trim()) setFilter(beforeSearch);
               setText(v);
-              reset();
+              setStack([]);
             }}
-            placeholder="Search players, messages or tasks"
+            placeholder="Search players, messages, tasks…"
           />
           <View style={s.apart}>
-            {selected?.length ? (
-              <Action
-                label={`Link ${selected.length} to task`}
-                onPress={() => push({ kind: "link", ids: selected })}
-              />
+            {selected ? (
+              <>
+                <Text variant="label">{selected.length} selected</Text>
+                <Action label="Move" disabled={!selected.length} onPress={() => setMoving(true)} />
+                <Action
+                  label="Link task"
+                  disabled={!selected.length}
+                  onPress={() => setStack([{ kind: "link", ids: selected.map((r) => r.id) }])}
+                />
+                <Action
+                  quiet
+                  label="Cancel"
+                  onPress={() => {
+                    select(null);
+                    setStack([]);
+                  }}
+                />
+              </>
             ) : (
-              <Text variant="caption" tone="secondary" style={s.flex}>
-                {selected
-                  ? "Select reports to link"
-                  : filter === "open"
-                    ? "Longest waiting first"
-                    : "Latest activity"}
-              </Text>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[s.row, { minHeight: 44 }]}
+                  onPress={() => setPicker(true)}
+                >
+                  <PixelIcon name="link" size={16} />
+                  <Text variant="label" tone="secondary">
+                    By task
+                  </Text>
+                  <PixelIcon name="chevron-down" size={16} />
+                </Pressable>
+                <Text variant="caption" tone="secondary" numberOfLines={1}>
+                  {filter === "open" ? "Oldest first" : "Latest activity"}
+                </Text>
+                <Action
+                  label="Select"
+                  onPress={() => {
+                    select([]);
+                    setStack([]);
+                  }}
+                />
+              </>
             )}
-            <Action
-              label={selected ? "Cancel" : "Select"}
-              onPress={() => {
-                select(selected ? null : []);
+          </View>
+          {picker && (
+            <TaskPicker
+              choose={group}
+              close={() => setPicker(false)}
+              unlinked={() => group({ taskId: "unlinked", label: "No linked task" })}
+            />
+          )}
+          {moving && selected && (
+            <MoveDialog
+              reports={selected}
+              close={() => setMoving(false)}
+              done={() => {
+                setMoving(false);
+                select(null);
                 setStack([]);
               }}
             />
-          </View>
+          )}
         </View>
         <FlatList<Report>
-          key={filter + q}
+          key={JSON.stringify([filter, q, task?.taskId])}
           data={items ?? []}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
           refreshing={query.isRefetching}
           onRefresh={() => void query.refetch()}
           renderItem={({ item }) => {
-            const checked = selected?.includes(item.id);
-            const tap = () =>
-              selected
-                ? select(checked ? selected.filter((id) => id !== item.id) : [...selected, item.id])
-                : open(item.id);
+            const checked = selected?.some((r) => r.id === item.id);
+            const tap = () => {
+              if (!selected) return open(item.id);
+              setStack([]);
+              select(checked ? selected.filter((r) => r.id !== item.id) : [...selected, item]);
+            };
             const disabled = !!selected && !checked && selected.length >= MAX_REPORTS;
             return (
               <View
@@ -156,7 +225,12 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                   onPress={tap}
                   style={({ pressed }) => [s.flex, styles.inside, pressed && s.faded]}
                 >
-                  <ReportRow item={item} selecting={!!selected} due={filter === "open"} />
+                  <ReportRow
+                    item={item}
+                    grouped={!!task}
+                    selecting={!!selected}
+                    due={filter === "open"}
+                  />
                 </Pressable>
               </View>
             );
@@ -188,11 +262,12 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       {current ? (
         <View style={s.flex}>
           {current.kind === "thread" ? (
-            <ThreadPage key={current.id} id={current.id} back={back} push={push} />
+            <ThreadPage split={split} key={current.id} id={current.id} back={back} push={push} />
           ) : (
             <TaskPage
               key={current.ids.join(",")}
               ids={current.ids}
+              browse={group}
               back={back}
               done={() => {
                 select(null);
@@ -205,7 +280,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
         <View style={[s.flex, styles.empty]}>
           <PixelIcon name="message" color={tokens.text.muted} size={32} />
           <Text tone="secondary">
-            {selected ? "Select reports to link" : "Choose a conversation"}
+            {selected ? "Select threads to move or link" : "Choose a conversation"}
           </Text>
         </View>
       ) : null}
@@ -215,10 +290,12 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
 
 function ReportRow({
   item: r,
+  grouped,
   selecting,
   due,
 }: {
   item: Report;
+  grouped: boolean;
   selecting: boolean;
   due: boolean;
 }) {
@@ -239,20 +316,31 @@ function ReportRow({
           {r.lastBody ? (r.fromAdmin ? "Team · " : "") + r.lastBody : r.body}
         </Text>
         <View style={s.row}>
-          {r.taskLabel && <PixelIcon name="link" color={tokens.text.secondary} size={16} />}
-          <Text tone="secondary" variant="caption" style={s.flex} numberOfLines={1}>
-            {[
-              due
-                ? r.lastBody
+          <Text
+            tone={r.fixed ? "success" : r.state === "open" ? "primary" : "secondary"}
+            variant="caption"
+          >
+            {due
+              ? r.fromAdmin
+                ? "Reopened"
+                : r.lastBody
                   ? "Player replied"
                   : "New"
-                : r.fixed
-                  ? "Fixed"
-                  : stateName[r.state],
-              r.taskLabel ?? platform(r),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+              : r.fixed
+                ? "Closed · Fixed"
+                : stateName[r.state]}
+          </Text>
+          {r.taskLabel && !grouped && (
+            <PixelIcon name="link" color={tokens.text.secondary} size={16} />
+          )}
+          <Text tone="secondary" variant="caption" style={s.flex} numberOfLines={1}>
+            {grouped || !r.taskLabel
+              ? [platform(r), r.appVersion, r.taskCount > 1 ? `${r.taskCount} tasks` : null]
+                  .filter(Boolean)
+                  .join(" · ")
+              : r.taskCount > 1
+                ? `${r.taskCount} tasks · ${r.taskLabel}`
+                : r.taskLabel}
           </Text>
           {r.imageCount > 0 && <PixelIcon name="image" color={tokens.text.secondary} size={16} />}
         </View>
@@ -289,12 +377,12 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 14, lineHeight: 20, color: tokens.text.secondary },
   active: { borderColor: tokens.neon.pink },
   activeText: { color: tokens.text.primary },
-  tools: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+  tools: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
   inside: { flexDirection: "row", gap: 12 },
   entry: {
     flexDirection: "row",
     alignItems: "flex-start",
-    paddingVertical: 16,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     gap: 12,
     borderTopWidth: 1,

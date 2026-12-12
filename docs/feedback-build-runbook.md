@@ -3,15 +3,19 @@
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
 one report or several. Open the conversation and tap **Link task**, or use **Select** in
 the inbox to link several reports. Check existing work first. Paste a task link or ID for
-work that already started. Use **Create new task** to request an investigation or a fix for
+work that already started, or choose **Browse linked tasks** to reuse an existing link. Use **Create new task** to request an investigation or a fix for
 up to ten selected reports. Read the reports, optionally add instructions and tap
 **Send to Niteshift**. This starts the task immediately. If you leave instructions blank,
 the app supplies a fixed instruction based on **Investigate** (default) or **Fix**. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
 a fix task can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
 
-When the fix is available, open the thread and choose **Mark fixed**. Select any other affected
-reports on the same task. Leave the message blank to move them to Done silently, or write a
+Use **By task** to find all threads for a task, including closed ones. **Select → Move**
+moves threads silently. An admin reply moves a thread to Waiting. A player reply brings it
+back to Inbox. Use **Close without a fix** for a conversation that needs no more work.
+
+When the fix is available, open the thread’s status menu and choose **Close as fixed**.
+Select any other affected reports on the same task. Leave the message blank to close silently, or write a
 private update and check the player count before sending. Each player gets one message.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and

@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react
 import { bodyType, IconButton, PixelIcon, Text, tokens } from "../theme";
 
 export const stateName: Record<InboxState, string> = {
-  open: "Needs reply",
+  open: "Inbox",
   player: "Waiting",
   closed: "Closed",
 };
@@ -170,15 +170,17 @@ export function Bar({
   children,
   action,
 }: {
-  back: () => void;
+  back?: () => void;
   children: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <View style={[s.row, s.bar]}>
-      <IconButton accessibilityLabel="Back to previous view" onPress={back}>
-        <PixelIcon name="chevron-left" color={tokens.text.primary} />
-      </IconButton>
+    <View style={[s.row, s.bar, !back && { paddingLeft: 16 }]}>
+      {back && (
+        <IconButton accessibilityLabel="Back to previous view" onPress={back}>
+          <PixelIcon name="chevron-left" color={tokens.text.primary} />
+        </IconButton>
+      )}
       <View style={s.flex}>{children}</View>
       {action}
     </View>

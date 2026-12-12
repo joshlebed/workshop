@@ -55,6 +55,7 @@ import {
   getDeskThread,
   getTaskSelection,
   listInbox,
+  listTaskGroups,
   performDeskAction,
 } from "../../lib/feedbackDesk.js";
 import { imageUrlMaker } from "../../lib/images.js";
@@ -109,6 +110,14 @@ adminRoutes.get("/feedback-desk", async (c) => {
   if (query.after && !z.string().uuid().safeParse(query.after.split(":")[1]).success)
     return err(c, "VALIDATION", "Invalid cursor.");
   return ok(c, await listInbox(getDb(), query));
+});
+adminRoutes.get("/feedback-desk/tasks", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  const result = deskQuery.shape.q.safeParse(c.req.query("q"));
+  if (!result.success) return err(c, "VALIDATION", "Invalid task search.");
+  return ok(c, await listTaskGroups(getDb(), result.data));
 });
 adminRoutes.get("/feedback-desk/selection", async (c) => {
   const denied = await requireRealAdmin(c);
