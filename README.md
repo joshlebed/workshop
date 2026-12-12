@@ -44,7 +44,8 @@ In HighScore, open **You → Help → Feedback** to send feedback or revisit a c
 Once the team replies, you can answer in the same thread. **New** starts a separate conversation.
 Admins can [send reports to Niteshift](docs/feedback-build-runbook.md) from the Feedback
 dashboard. Use **By task** to find related conversations and **Select** to move or link
-several at once. Sending to Niteshift is disabled locally without a configured webhook.
+several at once. Replies close the thread by default. Choose **Wait for player** for a question
+or **Follow up** to keep it in your Inbox. Sending to Niteshift is disabled locally without a configured webhook.
 
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly
 next to streaming backend logs):

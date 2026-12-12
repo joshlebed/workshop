@@ -103,7 +103,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
             {buildIds.length > 0 && (
               <>
                 <Choices
-                  options={{ investigate: "Investigate", fix: "Fix" }}
+                  options={{ investigate: "Investigate", fix: "Request change" }}
                   value={intent}
                   onChange={setIntent}
                 />

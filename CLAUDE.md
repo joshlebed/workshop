@@ -438,9 +438,11 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The sheet does not list what is stored with the text (the operator chose a bare box); the privacy page does, so a new attached field goes there.** Triage is
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
   `/v1/admin/feedback-desk` (real-admin gate). The Inbox and daily digest use
-  `feedback.inbox_state`. A reply moves the thread to Waiting. A player response reopens
+  `feedback.inbox_state`. Admin replies set the chosen next state in the message transaction
+  (Close by default, Wait for player, or Follow up in Inbox). Clients without `afterReply`
+  still move to Waiting. The desk leaves legacy work status alone on moves and replies. A player response reopens
   it without resetting the oldest unanswered time. Linking a Niteshift task in `feedback_tasks`
-  (manually or via an accepted build) leaves that clock alone. **Close as fixed** closes the selected
+  (manually or via an accepted build) leaves that clock alone. **Close** closes the selected
   reports and only sends a private update if the operator wrote one. The server locks the reports,
   checks `inbox_revision` and shared task membership, then stores at most one message per player
   in the same transaction. Push happens after commit. Only the operator may send updates.
@@ -489,7 +491,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   but never sent is an orphan file; nothing cleans those up yet.
 
 - **Send to Niteshift turns feedback into a task and is the operator's alone.** In
-  Feedback → Link task → Create new task the admin chooses Investigate or Fix and can add
+  Feedback → Link task → Create new task the admin chooses Investigate or Request change and can add
   instructions. One tap posts to `POST /v1/admin/feedback/builds` (real-admin gate), which calls an
   automation webhook and stores a `feedback_builds` row. **The task is privileged and feedback is
   user-written, so the security model is the feature: read the header of

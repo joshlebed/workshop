@@ -103,8 +103,8 @@ export function FeedbackBuildCard({
     const instruction =
       comment.trim() ||
       (intent === "investigate"
-        ? "Investigate the reported issue and summarize your findings."
-        : "Verify the reported issue and open a PR with a focused fix if warranted.");
+        ? "Investigate this feedback and summarize your findings."
+        : "Review this feedback and open a PR with a focused change if warranted.");
     const key = intent + buildRequestKey(feedbackIds, instruction);
     if (lastSend.current?.key !== key) lastSend.current = { key, requestKey: newIdempotencyKey() };
     sending.current = true;

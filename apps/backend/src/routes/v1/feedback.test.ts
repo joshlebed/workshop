@@ -535,10 +535,14 @@ describe("admin triage", () => {
     expect(
       (await read<QueuePage>("?task=task_int_one_more&filter=all&q=timezone")).items,
     ).toMatchObject([{ id: a }]);
+    expect(
+      (await read<QueuePage>("?task=linked&filter=all")).items.map((r) => r.id).sort(),
+    ).toEqual([a, b].sort());
+    expect((await read<QueuePage>("?task=linked")).items).toMatchObject([{ id: b }]);
     expect((await read<QueuePage>("?task=unlinked")).items).toMatchObject([{ id: c }]);
   });
 
-  it("moves a batch atomically and leaves notes and already fixed threads alone", async () => {
+  it("moves a batch atomically and leaves notes and already closed threads alone", async () => {
     const a = await seed("Board", playerId, "2026-01-01");
     const b = await seed("Time", otherId, "2026-01-02");
     expect(
@@ -567,12 +571,12 @@ describe("admin triage", () => {
     ];
     expect((await write({ ...move, reports })).status).toBe(200);
     expect(await read<DeskThread>(`/thread/${a}`)).toMatchObject({
-      item: { adminNote: "private" },
-      report: { state: "closed", fixed: false, revision: 2 },
+      item: { adminNote: "private", status: "new" },
+      report: { state: "closed", revision: 2 },
     });
     expect((await read<DeskThread>(`/thread/${b}`)).report).toMatchObject({
       state: "closed",
-      fixed: true,
+
       revision: 1,
     });
     expect(
@@ -592,12 +596,14 @@ describe("admin triage", () => {
       await rows("select id from player_messages where feedback_id in ($1,$2)", [a, b]),
     ).toEqual([]);
   });
-  it("marks fixed without sending anything when the message is blank", async () => {
+  it("accepts the old fixed action but exposes only the conversation state", async () => {
     const id = await seed("Board", playerId, "2026-01-01");
     expect(
       (await write({ kind: "fixed", reports: [{ id, revision: 0 }], body: "  " })).status,
     ).toBe(200);
-    expect((await read<QueuePage>("?filter=closed")).items).toMatchObject([{ id, fixed: true }]);
+    const closed = await read<QueuePage>("?filter=closed");
+    expect(closed.items).toMatchObject([{ id, state: "closed" }]);
+    expect(closed.items[0]).not.toHaveProperty("fixed");
     expect(await rows("select id from player_messages where feedback_id=$1", [id])).toEqual([]);
   });
   it("checks all revisions and sends a single private update per player, even on retry", async () => {
@@ -608,29 +614,29 @@ describe("admin triage", () => {
       (await write({ kind: "link", ids: [a, b, c], taskId: "task_int_board", label: "Reset" }))
         .status,
     ).toBe(200);
-    const fixed = {
-      kind: "fixed",
+    const update = {
+      kind: "closeRelated",
       reports: [a, b, c].map((id) => ({ id, revision: 0 })),
-      body: "Now fixed!",
+      body: "Thanks for your suggestions!",
     };
     await rows("update feedback set inbox_revision=1 where id=$1", [c]);
-    expect((await write(fixed)).status).toBe(409);
+    expect((await write(update)).status).toBe(409);
     expect((await read<QueuePage>()).counts.inbox).toBe(3);
-    fixed.reports[2] = { id: c, revision: 1 };
-    expect((await write(fixed, playerId)).status).toBe(403);
-    expect(await (await write(fixed)).json()).toMatchObject({ id: a, notified: 2 });
-    expect((await write(fixed)).status).toBe(409);
+    update.reports[2] = { id: c, revision: 1 };
+    expect((await write(update, playerId)).status).toBe(403);
+    expect(await (await write(update)).json()).toMatchObject({ id: a, notified: 2 });
+    expect((await write(update)).status).toBe(409);
     expect((await read<QueuePage>()).counts.inbox).toBe(0);
     expect(
       await rows(
-        "select user_id,feedback_id,author_id from player_messages where body='Now fixed!' order by user_id",
+        "select user_id,feedback_id,author_id from player_messages where body='Thanks for your suggestions!' order by user_id",
       ),
     ).toEqual([
       { user_id: playerId, feedback_id: a, author_id: adminId },
       { user_id: otherId, feedback_id: c, author_id: adminId },
     ]);
     expect((await read<DeskThread>(`/thread/${c}`)).item.messages).toMatchObject([
-      { adminName: "Josh", body: "Now fixed!" },
+      { adminName: "Josh", body: "Thanks for your suggestions!" },
     ]);
   });
   it("only resolves a missing build after a manual check, against the original reports", async () => {

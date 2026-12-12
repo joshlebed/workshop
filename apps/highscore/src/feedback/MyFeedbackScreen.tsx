@@ -201,7 +201,7 @@ function ThreadView({
   header: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useReplyDraft(thread.id);
+  const { draft, setDraft } = useReplyDraft(thread.id);
   const reply = useMutation({
     mutationFn: (body: string) => sendPlayerReply(token, thread.id, body),
     onSuccess: ({ thread: saved }) => {

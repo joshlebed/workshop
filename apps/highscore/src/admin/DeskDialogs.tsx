@@ -61,21 +61,32 @@ function Option({ title, detail, choose }: { title: string; detail: string; choo
 export function TaskPicker({
   close,
   choose,
-  unlinked,
+  filter,
 }: {
   close: () => void;
   choose: (task: TaskGroup) => void;
-  unlinked?: () => void;
+  filter?: (kind: "linked" | "unlinked") => void;
 }) {
   const [text, setText] = useState("");
   const q = useSearch(text);
   const groups = useTaskGroups(q);
   return (
-    <Dialog title={unlinked ? "Filter by task" : "Choose a linked task"} close={close}>
+    <Dialog title={filter ? "Filter by task" : "Choose a linked task"} close={close}>
       <Search value={text} set={setText} placeholder="Find a task by name or ID" />
       <ScrollView keyboardShouldPersistTaps="handled">
-        {unlinked && !text && (
-          <Option title="No linked task" detail="Threads without a task" choose={unlinked} />
+        {filter && !text && (
+          <>
+            <Option
+              title="Any linked task"
+              detail="Review threads with work attached"
+              choose={() => filter("linked")}
+            />
+            <Option
+              title="No linked task"
+              detail="Threads without a task"
+              choose={() => filter("unlinked")}
+            />
+          </>
         )}
         {!groups.data || q !== text.trim() ? (
           <Loading error={groups.error} reload={() => void groups.refetch()} />
@@ -111,12 +122,12 @@ export function MoveDialog({
   reports,
   close,
   done,
-  fix,
+  review,
 }: {
   reports: Report[];
   close: () => void;
   done: () => void;
-  fix?: () => void;
+  review?: () => void;
 }) {
   const action = useAction();
   const { showToast } = useToast();
@@ -166,16 +177,13 @@ export function MoveDialog({
             )}
             {reports.some((r) => r.state !== "closed") && (
               <Option
-                title="Close without a fix"
-                detail="Move to Closed without messaging anyone."
-                choose={() => move("closed")}
-              />
-            )}
-            {fix && single && single.state !== "closed" && (
-              <Option
-                title="Close as fixed"
-                detail="Review related threads and optionally send an update."
-                choose={fix}
+                title={review ? "Close…" : "Close"}
+                detail={
+                  review
+                    ? "Review related threads and an optional update."
+                    : "No further action needed. No message sent."
+                }
+                choose={review ?? (() => move("closed"))}
               />
             )}
             <Failure error={action.error} />

@@ -12,7 +12,6 @@ export type Report = {
   body: string;
   createdAt: string;
   state: InboxState;
-  fixed: boolean;
   revision: number;
   platform: string | null;
   appVersion: string | null;
@@ -87,7 +86,8 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unlink"), id, taskId }),
   z.object({ kind: z.literal("confirmAbsent"), buildId: id }),
   z.object({
-    kind: z.literal("fixed"),
+    // Older clients use "fixed" for the same reviewed batch.
+    kind: z.enum(["closeRelated", "fixed"]),
     reports: reportVersions,
     body: clean(PLAYER_MESSAGE_MAX_LENGTH),
   }),

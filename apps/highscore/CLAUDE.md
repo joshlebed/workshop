@@ -714,9 +714,10 @@ Today opens Inbox, with `feedbackId` for a specific conversation. The desk has
 its own scroll containers so the composer can stay on screen beside the queue on desktop.
 Select keeps the original revisions across filters. A stale batch fails as a unit.
 By task filters the full history by exact ID. Search also matches private notes.
-Close as fixed starts with just the current report.
+Close is silent. If other active threads share a task, Close opens a review
+with just the current report selected.
 Other reports on the same task are opt-in, and leaving the message blank sends nothing.
-`useReplyDraft` keeps drafts in memory across navigation and filter changes. An admin can
+`useReplyDraft` keeps text and the after-reply choice in memory across navigation and filter changes. An admin can
 also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
 The admin writes direct messages from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).

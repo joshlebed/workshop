@@ -48,7 +48,9 @@ export function Choices<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: {
+  disabled?: boolean;
   options: Partial<Record<T, string>>;
   value: T;
   onChange: (v: T) => void;
@@ -59,7 +61,8 @@ export function Choices<T extends string>({
         <Pressable
           key={key}
           accessibilityRole="button"
-          accessibilityState={{ selected: key === value }}
+          disabled={disabled}
+          accessibilityState={{ selected: key === value, disabled }}
           onPress={() => onChange(key)}
           style={({ pressed }) => [s.choice, key === value && s.on, pressed && s.faded]}
         >

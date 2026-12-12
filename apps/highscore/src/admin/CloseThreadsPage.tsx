@@ -8,7 +8,7 @@ import { useAction } from "./feedbackQuery";
 
 // Use the snapshot the admin opened. Never silently add a new recipient, or
 // advance the revision on a thread whose new messages haven't been reviewed.
-export function FixPage({
+export function CloseThreadsPage({
   data,
   back,
   done,
@@ -29,7 +29,7 @@ export function FixPage({
   return (
     <View style={s.flex}>
       <Bar back={back}>
-        <Text variant="heading">Close as fixed</Text>
+        <Text variant="heading">Close threads</Text>
       </Bar>
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -89,7 +89,7 @@ export function FixPage({
             set={setBody}
             multi
             limit={PLAYER_MESSAGE_MAX_LENGTH}
-            placeholder="What changed for the player?"
+            placeholder="Write an update for everyone selected"
           />
           <Text tone="secondary" variant="caption">
             {sending
@@ -99,12 +99,16 @@ export function FixPage({
         </View>
         <Failure error={action.error} />
         <Button
-          label={sending ? `Close & notify ${quantity(count, "player")}` : "Close as fixed"}
+          label={
+            sending
+              ? `Close & notify ${quantity(count, "player")}`
+              : `Close ${quantity(selected.length, "thread")}`
+          }
           loading={action.isPending}
           onPress={() =>
             action.mutate(
               {
-                kind: "fixed",
+                kind: "closeRelated",
                 body,
                 reports: selected.map(({ id, revision }) => ({ id, revision })),
               },
@@ -112,8 +116,8 @@ export function FixPage({
                 onSuccess: ({ notified }) => {
                   showToast({
                     message: notified
-                      ? `Fixed · ${quantity(notified, "player")} notified`
-                      : "Closed as fixed",
+                      ? `Closed · ${quantity(notified, "player")} notified`
+                      : "Threads closed",
                     tone: "success",
                   });
                   done();

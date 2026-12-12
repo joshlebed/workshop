@@ -160,6 +160,38 @@ describe("admin reply to feedback", () => {
     expect(list.items[0]?.messages).toHaveLength(1);
   });
 
+  it.each(["closed", "open", "player"])(
+    "commits the reply and %s together and rejects stale drafts",
+    async (afterReply) => {
+      const id = await feedbackFrom(playerId, "Could we add a new game?");
+      const path = `/v1/admin/feedback/${id}/replies`;
+      const reply = { body: "Thanks for the suggestion!", afterReply };
+      expect((await call("POST", path, admin(), reply)).status).toBe(400);
+      expect(
+        (await call("POST", path, admin(), { ...reply, revision: 0, afterReply: "fixed" })).status,
+      ).toBe(400);
+      expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(201);
+      expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(409);
+      expect(
+        await rows("select inbox_state,inbox_revision,status from feedback where id=$1", [id]),
+      ).toEqual([{ inbox_state: afterReply, inbox_revision: 1, status: "new" }]);
+      expect(await rows("select body from player_messages where feedback_id=$1", [id])).toEqual([
+        { body: reply.body },
+      ]);
+      expect(
+        (
+          await call("POST", "/v1/feedback/replies", player(), {
+            body: "One more thing",
+            threadId: id,
+          })
+        ).status,
+      ).toBe(201);
+      expect(await rows("select inbox_state from feedback where id=$1", [id])).toEqual([
+        { inbox_state: "open" },
+      ]);
+    },
+  );
+
   it("is the admin's alone", async () => {
     const feedbackId = await feedbackFrom(otherId);
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, player(), {

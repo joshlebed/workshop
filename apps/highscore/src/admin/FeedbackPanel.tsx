@@ -168,7 +168,12 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
             <TaskPicker
               choose={group}
               close={() => setPicker(false)}
-              unlinked={() => group({ taskId: "unlinked", label: "No linked task" })}
+              filter={(kind) =>
+                group({
+                  taskId: kind,
+                  label: kind === "linked" ? "Any linked task" : "No linked task",
+                })
+              }
             />
           )}
           {moving && selected && (
@@ -227,7 +232,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                 >
                   <ReportRow
                     item={item}
-                    grouped={!!task}
+                    grouped={!!task && task.taskId !== "linked"}
                     selecting={!!selected}
                     due={filter === "open"}
                   />
@@ -316,19 +321,16 @@ function ReportRow({
           {r.lastBody ? (r.fromAdmin ? "Team · " : "") + r.lastBody : r.body}
         </Text>
         <View style={s.row}>
-          <Text
-            tone={r.fixed ? "success" : r.state === "open" ? "primary" : "secondary"}
-            variant="caption"
-          >
+          <Text tone={r.state === "open" ? "primary" : "secondary"} variant="caption">
             {due
               ? r.fromAdmin
-                ? "Reopened"
+                ? "Follow up"
                 : r.lastBody
                   ? "Player replied"
-                  : "New"
-              : r.fixed
-                ? "Closed · Fixed"
-                : stateName[r.state]}
+                  : r.taskCount
+                    ? "No reply yet"
+                    : "New"
+              : stateName[r.state]}
           </Text>
           {r.taskLabel && !grouped && (
             <PixelIcon name="link" color={tokens.text.secondary} size={16} />

@@ -12,6 +12,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
+import type { InboxState } from "@workshop/shared/feedbackDesk";
 import { useSegments } from "expo-router";
 import {
   createContext,
@@ -67,20 +68,27 @@ const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) |
 
 // Reply drafts survive backing out of a conversation. Keep them in memory,
 // scoped to the current account, separate from the new-feedback sheet.
-const ReplyDraftContext = createContext<Map<string, string> | null>(null);
+type ReplyDraft = { text: string; afterReply: InboxState };
+const ReplyDraftContext = createContext<Map<string, ReplyDraft> | null>(null);
 
 export function useReplyDraft(id: string) {
   const drafts = useContext(ReplyDraftContext);
   if (!drafts) throw new Error("useReplyDraft must be used within FeedbackProvider");
-  const [draft, setDraft] = useState(() => drafts.get(id) ?? "");
-  return [
-    draft,
-    (text: string) => {
-      if (text) drafts.set(id, text);
-      else drafts.delete(id);
-      setDraft(text);
-    },
-  ] as const;
+  const [draft, setDraft] = useState<ReplyDraft>(
+    () => drafts.get(id) ?? { text: "", afterReply: "closed" },
+  );
+  const save = (next: ReplyDraft) => {
+    if (next.text || next.afterReply !== "closed") drafts.set(id, next);
+    else drafts.delete(id);
+    setDraft(next);
+  };
+  return {
+    draft: draft.text,
+    setDraft: (text: string) => save({ ...draft, text }),
+    afterReply: draft.afterReply,
+    setAfterReply: (afterReply: InboxState) => save({ ...draft, afterReply }),
+    clearDraft: () => save({ text: "", afterReply: "closed" }),
+  };
 }
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
@@ -105,7 +113,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const userId = user?.id ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
-  const drafts = useMemo(() => new Map<string, string>(), [userId]);
+  const drafts = useMemo(() => new Map<string, ReplyDraft>(), [userId]);
   // A draft belongs to the account that typed it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on account change only
   useEffect(() => {

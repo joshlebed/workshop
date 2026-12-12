@@ -11,10 +11,12 @@ import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
 import { Button, PixelIcon, Text, tokens, useToast } from "../theme";
+import { CloseThreadsPage } from "./CloseThreadsPage";
 import { MoveDialog } from "./DeskDialogs";
 import {
   Action,
   Bar,
+  Choices,
   Failure,
   Field,
   Loading,
@@ -24,7 +26,6 @@ import {
   sender,
   stateName,
 } from "./deskParts";
-import { FixPage } from "./FixPage";
 import { type Navigate, useAction, useThread } from "./feedbackQuery";
 
 type Props = { split: boolean; id: string; back: () => void; push: Navigate };
@@ -54,15 +55,13 @@ function Thread({
   const client = useQueryClient();
   const [manage, setManage] = useState(false);
   const [moving, setMoving] = useState<DeskThread | null>(null);
-  const [fix, setFix] = useState<DeskThread | null>(null);
-  const [draft, setDraft] = useReplyDraft(`admin:${id}`);
+  const [closing, setClosing] = useState<DeskThread | null>(null);
+  const { draft, setDraft, afterReply, setAfterReply, clearDraft } = useReplyDraft(`admin:${id}`);
   const send = useMutation({
     mutationFn: () =>
-      replyToFeedback(token, id, draft.trim(), {
-        revision: r.revision,
-      }),
+      replyToFeedback(token, id, { body: draft.trim(), afterReply, revision: r.revision }),
     onSuccess: async ({ delivery }) => {
-      setDraft("");
+      clearDraft();
       showToast({
         message: delivery.pushed
           ? "Reply sent and pushed"
@@ -75,7 +74,7 @@ function Thread({
       back();
     },
   });
-  if (fix) return <FixPage data={fix} back={() => setFix(null)} done={back} />;
+  if (closing) return <CloseThreadsPage data={closing} back={() => setClosing(null)} done={back} />;
   if (manage) return <Manage data={data} back={() => setManage(false)} refresh={refresh} />;
   return (
     <Conversation
@@ -83,7 +82,19 @@ function Thread({
       original={item}
       messages={item.messages ?? []}
       player={item.user}
-      deliveryHint="Reply moves this to Waiting. The player gets an inbox message and push if enabled."
+      replyOptions={
+        <View style={s.wrap}>
+          <Text variant="caption" tone="secondary">
+            After reply
+          </Text>
+          <Choices
+            options={{ closed: "Close", player: "Wait for player", open: "Follow up" }}
+            value={afterReply}
+            onChange={setAfterReply}
+            disabled={send.isPending}
+          />
+        </View>
+      }
       canReply
       draft={draft}
       onDraft={setDraft}
@@ -145,9 +156,7 @@ function Thread({
               ]}
               onPress={() => setMoving(data)}
             >
-              <Text variant="label" tone={r.fixed ? "success" : "primary"}>
-                {r.fixed ? "Closed · Fixed" : stateName[r.state]}
-              </Text>
+              <Text variant="label">{stateName[r.state]}</Text>
               <PixelIcon name="chevron-down" size={16} />
             </Pressable>
             <Pressable
@@ -177,10 +186,14 @@ function Thread({
               reports={[moving.report]}
               close={() => setMoving(null)}
               done={back}
-              fix={() => {
-                setMoving(null);
-                setFix(moving);
-              }}
+              review={
+                moving.related.length
+                  ? () => {
+                      setMoving(null);
+                      setClosing(moving);
+                    }
+                  : undefined
+              }
             />
           )}
         </View>

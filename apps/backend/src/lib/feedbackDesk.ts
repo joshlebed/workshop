@@ -20,7 +20,7 @@ import { type DbClient, executeRows } from "./sql.js";
 export const deskQuery = z.object({
   filter: z.enum(["open", "waiting", "closed", "all"]).default("open"),
   q: z.string().trim().max(160).default(""),
-  task: z.union([taskId, z.literal("unlinked")]).optional(),
+  task: z.union([taskId, z.enum(["linked", "unlinked"])]).optional(),
   after: z
     .string()
     .regex(/^-?\d{1,15}:[a-f0-9-]{36}$/)
@@ -29,7 +29,7 @@ export const deskQuery = z.object({
 type Query = z.infer<typeof deskQuery>;
 const PAGE_SIZE = 40;
 const reportColumns = sql`f.id, f.body,f.created_at "createdAt", f.inbox_state state, f.inbox_revision revision, f.screen, f.platform, f.app_version "appVersion",
- coalesce(f.waiting_since,f.created_at) "waitingSince",(f.inbox_state='closed' and f.status='done') fixed,
+ coalesce(f.waiting_since,f.created_at) "waitingSince",
  json_build_object('id',u.id,'displayName',u.display_name,'email',u.email) "user",
  cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", greatest(last.created_at,f.updated_at,f.created_at) activity,
  links.title "taskLabel", links.n "taskCount"`;
@@ -61,9 +61,11 @@ export async function listInbox(
   const group =
     task === "unlinked"
       ? sql`and links.n=0`
-      : task
-        ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
-        : sql.empty();
+      : task === "linked"
+        ? sql`and links.n>0`
+        : task
+          ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
+          : sql.empty();
   const search = q
     ? sql`and (f.admin_note ilike ${pattern(q)} or f.body ilike ${pattern(q)} or u.display_name ilike ${pattern(q)} or u.email ilike ${pattern(q)} or f.screen ilike ${pattern(q)} or f.app_version ilike ${pattern(q)}
   or exists(select 1 from games g where g.id=f.game_id and g.title ilike ${pattern(q)})
@@ -200,7 +202,11 @@ export class DeskConflict extends Error {}
 const conflict = () =>
   new DeskConflict("A thread changed. Go back and review it before continuing.");
 
-async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>, actor: string) {
+async function closeRelated(
+  db: DbClient,
+  a: Extract<DeskAction, { kind: "fixed" | "closeRelated" }>,
+  actor: string,
+) {
   const ids = a.reports.map((r) => r.id);
   const first = ids[0];
   if (!first) throw conflict();
@@ -234,7 +240,8 @@ async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>
     await tx
       .update(feedback)
       .set({
-        status: "done",
+        // Preserve the old work outcome only for clients explicitly marking a fix.
+        ...(a.kind === "fixed" ? { status: "done" } : {}),
         inboxState: "closed",
         inboxRevision: sql`inbox_revision+1`,
         updatedAt: new Date(),
@@ -258,7 +265,7 @@ async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>
 }
 
 export async function performDeskAction(db: DbClient, a: DeskAction, actor: string) {
-  if (a.kind === "fixed") return markFixed(db, a, actor);
+  if ("body" in a) return closeRelated(db, a, actor);
   return db.transaction(async (tx) => {
     if (a.kind === "triage" || a.kind === "move") {
       const reports = a.kind === "move" ? a.reports : [a];
@@ -281,7 +288,6 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
         .update(feedback)
         .set({
           inboxState: a.state,
-          status: sql`case when inbox_state=${a.state} then status when ${a.state}='closed' then 'wont_do' when status in ('done','wont_do') then 'new' else status end`,
           ...(a.kind === "triage" ? { adminNote: a.adminNote || null } : {}),
           waitingSince: sql`case when inbox_state=${a.state} then waiting_since else now() end`,
           inboxRevision: sql`inbox_revision+1`,

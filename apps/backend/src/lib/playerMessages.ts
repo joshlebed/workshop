@@ -28,7 +28,7 @@ import type {
   TeamMessageDelivery,
 } from "@workshop/shared/feedback";
 import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
-import { MAX_REPORTS } from "@workshop/shared/feedbackDesk";
+import { inboxStates, MAX_REPORTS } from "@workshop/shared/feedbackDesk";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -65,10 +65,16 @@ export const playerReplySchema = z.object({
   body: messageBodySchema,
 });
 
-export const adminFeedbackReplySchema = z.object({
-  body: messageBodySchema,
-  revision: z.number().int().nonnegative().optional(),
-});
+export const adminFeedbackReplySchema = z
+  .object({
+    body: messageBodySchema,
+    revision: z.number().int().nonnegative().optional(),
+    afterReply: z.enum(inboxStates).optional(),
+  })
+  .refine(
+    (v) => v.afterReply === undefined || v.revision !== undefined,
+    "Review the thread before changing its status.",
+  );
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
