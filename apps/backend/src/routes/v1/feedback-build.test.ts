@@ -427,8 +427,8 @@ describe("send to build: start", () => {
 });
 
 describe("send to build: at most once", () => {
-  const KEY = "rk_0123456789abcdef0123";
-  const OTHER_KEY = "rk_fedcba9876543210fedc";
+  const KEY = "test-request-001";
+  const OTHER_KEY = "test-request-002";
 
   function code(json: unknown): string | undefined {
     return (json as { details?: { code?: string } }).details?.code;
