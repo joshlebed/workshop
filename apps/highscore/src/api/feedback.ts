@@ -16,8 +16,8 @@ import type {
   CreateFeedbackResponse,
   FeedbackBuildPreviewResponse,
   FeedbackBuildRequest,
+  FeedbackFilter,
   FeedbackSort,
-  FeedbackStatus,
   MyFeedbackResponse,
   PlayerReplyResponse,
   StartFeedbackBuildRequest,
@@ -41,8 +41,7 @@ export function sendFeedback(
 }
 
 export interface AdminFeedbackQuery {
-  /** Null lists every status. */
-  status: FeedbackStatus | null;
+  filter: FeedbackFilter;
   sort: FeedbackSort;
 }
 
@@ -52,7 +51,8 @@ export function fetchAdminFeedback(
   offset: number,
 ): Promise<AdminFeedbackListResponse> {
   const params = new URLSearchParams({ sort: query.sort, offset: String(offset) });
-  if (query.status) params.set("status", query.status);
+  if (query.filter === "needs_reply") params.set("needsReply", "1");
+  else if (query.filter) params.set("status", query.filter);
   return apiRequest<AdminFeedbackListResponse>({
     method: "GET",
     path: `/v1/admin/feedback?${params.toString()}`,

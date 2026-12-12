@@ -22,9 +22,9 @@ import {
   FEEDBACK_SORTS,
   FEEDBACK_STATUSES,
 } from "@workshop/shared/feedback";
-import { asc, desc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import { feedback, games, users } from "../db/schema.js";
+import { feedback, games, playerMessages, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
 import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
@@ -114,6 +114,7 @@ export async function createFeedback(
 
 export const adminFeedbackQuerySchema = z.object({
   status: z.enum(FEEDBACK_STATUSES).optional(),
+  needsReply: z.literal("1").optional(),
   sort: z.enum(FEEDBACK_SORTS).optional(),
   offset: z.coerce.number().int().min(0).max(100_000).optional(),
 });
@@ -138,8 +139,22 @@ const STATUS_RANK = sql`CASE ${feedback.status}
 /** Sort key for "by user": what the list shows as the sender, case-folded. */
 const USER_SORT_KEY = sql`lower(coalesce(nullif(btrim(${users.displayName}), ''), ${users.email}, ''))`;
 
+// Same tie break as loadFeedbackThreads. Consult the last public message only:
+// a private note must neither reorder a thread nor count as a reply.
+const LAST_REPLY = sql`from ${playerMessages}
+  where ${playerMessages.feedbackId} = ${feedback.id}
+  order by ${playerMessages.createdAt} desc, ${playerMessages.id} desc limit 1`;
+const NEEDS_REPLY = sql`coalesce((select not ${playerMessages.fromAdmin} ${LAST_REPLY}), ${feedback.status} = 'new')`;
+
 function orderFor(sort: FeedbackSort): SQL[] {
   switch (sort) {
+    case "activity":
+      return [
+        desc(
+          sql`coalesce((select ${playerMessages.createdAt} ${LAST_REPLY}), ${feedback.createdAt})`,
+        ),
+        desc(feedback.id),
+      ];
     case "oldest":
       return [asc(feedback.createdAt), asc(feedback.id)];
     case "status":
@@ -218,7 +233,12 @@ export async function listAdminFeedback(
 ): Promise<AdminFeedbackListResponse> {
   const offset = query.offset ?? 0;
   const base = selectItems(db);
-  const filtered = query.status ? base.where(eq(feedback.status, query.status)) : base;
+  const filtered = base.where(
+    and(
+      query.status ? eq(feedback.status, query.status) : undefined,
+      query.needsReply ? NEEDS_REPLY : undefined,
+    ),
+  );
   // One extra row says whether another page exists.
   const rows = await filtered
     .orderBy(...orderFor(query.sort ?? "newest"))
@@ -226,7 +246,11 @@ export async function listAdminFeedback(
     .offset(offset);
 
   const countRows = await db
-    .select({ status: feedback.status, count: sql<number>`count(*)::int` })
+    .select({
+      status: feedback.status,
+      count: sql<number>`count(*)::int`,
+      needsReply: sql<number>`count(*) filter (where ${NEEDS_REPLY})::int`,
+    })
     .from(feedback)
     .groupBy(feedback.status);
   const counts: Record<FeedbackStatus, number> = { new: 0, planned: 0, done: 0, wont_do: 0 };
@@ -248,6 +272,7 @@ export async function listAdminFeedback(
       messages: threads.get(item.id) ?? [],
     })),
     counts,
+    needsReplyCount: countRows.reduce((sum, row) => sum + Number(row.needsReply), 0),
     nextOffset: rows.length > FEEDBACK_PAGE_SIZE ? offset + FEEDBACK_PAGE_SIZE : null,
   };
 }

@@ -1,7 +1,8 @@
 # Feedback build runbook (admin dashboard → Niteshift task)
 
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
-feedback: tick rows, write what should be built, read the preview, type `BUILD`, send. The
+feedback. Choose **Select for build**, tick rows, then choose **Review**. Write what
+should be built, read the preview, type `BUILD` and send. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
 the task opens a pull request.
 
@@ -75,7 +76,8 @@ Niteshift webhook is missing" and the route answers 409 (`BUILD_NOT_CONFIGURED`)
    The Lambda re-reads the parameter within 5 minutes. No Terraform apply, no deploy.
    `node scripts/discord.mjs setup` keeps keys it does not know.
 
-3. Open `/admin?tab=feedback`, tick one row, preview. "Not set up" is gone when it works.
+3. Open `/admin?tab=feedback`, choose **Select for build**, tick one row, then choose
+   **Review** and preview. "Not set up" is gone when it works.
 
 To turn the feature off, remove the two keys (or pause the automation).
 

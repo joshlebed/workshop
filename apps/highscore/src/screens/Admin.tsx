@@ -67,9 +67,10 @@ export default function Admin() {
   // A section's own params (the users view, the play-time player) belong to
   // it: leaving the section drops them so the next URL says only where you are.
   const navigate = useCallback(
-    (next: AdminSection) =>
+    (next: AdminSection, feedbackFilter?: "new") =>
       router.setParams({
         tab: adminSectionParam(next),
+        feedbackFilter,
         view: undefined,
         user: undefined,
         player: undefined,
@@ -83,7 +84,7 @@ export default function Admin() {
   const [range, setRange] = useState<AdminAnalyticsRange>(30);
   const [impersonateQuery, setImpersonateQuery] = useState("");
 
-  // The same first page Today and Feedback read: its count is the nav badge.
+  // Today's new submissions feed the badge even when Feedback shows all activity.
   const newFeedback = useAdminFeedbackList("new", "newest", { enabled: isAdmin });
   const newCount = newFeedback.data?.pages[0]?.counts.new ?? 0;
   const badges: AdminNavBadges = { feedback: newCount };
@@ -105,7 +106,14 @@ export default function Admin() {
   const renderSection = () => {
     switch (section) {
       case "today":
-        return <TodayPanel onNavigate={navigate} showMenu={!sidebar} badges={badges} />;
+        return (
+          <TodayPanel
+            onNavigate={navigate}
+            onNewFeedback={() => navigate("feedback", "new")}
+            showMenu={!sidebar}
+            badges={badges}
+          />
+        );
       case "feedback":
         return <FeedbackPanel />;
       case "overview":

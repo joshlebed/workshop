@@ -430,9 +430,11 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   while impersonating, never the account being viewed. Context is best effort: a bad or stale
   `screen` / `gameId` / `periodKey` is stored as NULL and never refuses the feedback. **The sheet does not list what is stored with the text (the operator chose a bare box); the privacy page does, so a new attached field goes there.** Triage is
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
-  `GET /v1/admin/feedback?status=&sort=&offset=` and `PATCH /v1/admin/feedback/:id` (real-admin
-  gate): four statuses (`FEEDBACK_STATUSES`: new, planned, done, won't do), a private note, sort
-  by newest / oldest / status / sender, 50 rows a page. The sender never sees a status or the
+  `GET /v1/admin/feedback` and `PATCH /v1/admin/feedback/:id` (real-admin gate). The queue
+  opens across all statuses with `sort=activity` (latest public reply or original submission).
+  `needsReply=1` includes new submissions with no replies and threads where the player wrote
+  last, even when marked done. Both apply before pagination (50 rows). The API still defaults
+  to newest submission for older clients. The sender never sees a status or the
   note. Replies are in-app threads (next bullet). Screenshots are optional. The app never prompts for feedback. Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
   digest's `actions` CTE, and the digest counts what arrived and what still waits for triage.
   Shared constants and types: `@workshop/shared/feedback`.

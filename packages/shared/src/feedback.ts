@@ -23,9 +23,10 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   wont_do: "Won't do",
 };
 
-/** Admin list orders. `status` and `user` break ties newest first. */
-export const FEEDBACK_SORTS = ["newest", "oldest", "status", "user"] as const;
+/** Activity includes replies. Newest and oldest use the original submission. */
+export const FEEDBACK_SORTS = ["activity", "newest", "oldest", "status", "user"] as const;
 export type FeedbackSort = (typeof FEEDBACK_SORTS)[number];
+export type FeedbackFilter = FeedbackStatus | "needs_reply" | null;
 
 /** Rows per page of the admin list. */
 export const FEEDBACK_PAGE_SIZE = 50;
@@ -85,6 +86,8 @@ export interface AdminFeedbackListResponse {
   items: AdminFeedbackItem[];
   /** Rows per status across the whole table, whatever the filter. */
   counts: Record<FeedbackStatus, number>;
+  /** New unanswered submissions plus threads where the player replied last. */
+  needsReplyCount?: number;
   /** Offset to pass for the next page, or null at the end. */
   nextOffset: number | null;
 }
