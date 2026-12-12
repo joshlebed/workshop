@@ -10,6 +10,7 @@
     "./authBootstrap": "./src/authBootstrap.ts",
     "./config": "./src/config.ts",
     "./friends": "./src/friends.ts",
+    "./idempotencyKey": "./src/idempotencyKey.ts",
     "./oauth/apple": "./src/oauth/apple/index.ts",
     "./oauth/google": "./src/oauth/google/index.ts",
     "./queryKeys": "./src/queryKeys.ts",

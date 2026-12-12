@@ -1,4 +1,5 @@
 import { ADMIN_ANALYTICS_RANGES, WORKSHOP_CLIENTS } from "@workshop/shared/constants";
+import { FEEDBACK_BUILD_ERROR_CODES } from "@workshop/shared/feedback";
 import { deskActionSchema } from "@workshop/shared/feedbackDesk";
 import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -564,24 +565,61 @@ adminRoutes.post(
     });
     c.header("Cache-Control", "no-store");
     if (!result.ok) {
-      if (result.reason === "missing_feedback") {
-        return err(c, "VALIDATION", "some of that feedback no longer exists");
+      switch (result.reason) {
+        case "missing_feedback":
+          return err(c, "VALIDATION", "some of that feedback no longer exists");
+        case "not_configured":
+          // Not a server fault: 409, so it does not trip the 5xx alarm.
+          return err(c, "CONFLICT", "send to build is not set up on this server", {
+            code: "BUILD_NOT_CONFIGURED",
+          });
+        case "request_key_mismatch":
+          return err(
+            c,
+            "CONFLICT",
+            "This send no longer matches its preview. Preview again before sending.",
+            { code: FEEDBACK_BUILD_ERROR_CODES.keyMismatch },
+          );
+        case "in_progress":
+          return err(c, "CONFLICT", "This build is still being sent. Wait, then check.", {
+            code: FEEDBACK_BUILD_ERROR_CODES.inProgress,
+            buildId: result.buildId,
+          });
+        case "unresolved":
+          return err(
+            c,
+            "CONFLICT",
+            "An earlier build of this feedback may have started a task. Check niteshift.dev and resolve it before sending again.",
+            { code: FEEDBACK_BUILD_ERROR_CODES.unresolved, buildId: result.buildId },
+          );
+        case "outcome_unknown":
+          return err(
+            c,
+            "INTERNAL",
+            "Niteshift may have started the task. Check niteshift.dev before trying again.",
+            { code: FEEDBACK_BUILD_ERROR_CODES.outcomeUnknown, buildId: result.buildId },
+            502,
+          );
+        default:
+          return err(
+            c,
+            "INTERNAL",
+            "Niteshift did not accept the task. Nothing was started; you can try again.",
+            { code: FEEDBACK_BUILD_ERROR_CODES.notAccepted, buildId: result.buildId },
+            502,
+          );
       }
-      if (result.reason === "not_configured") {
-        // Not a server fault: 409, so it does not trip the 5xx alarm.
-        return err(c, "CONFLICT", "send to build is not set up on this server", {
-          code: "BUILD_NOT_CONFIGURED",
-        });
-      }
-      return err(
-        c,
-        "INTERNAL",
-        "Niteshift did not accept the task. Check niteshift.dev before trying again.",
-        { code: "NITESHIFT_NOT_ACCEPTED" },
-        502,
-      );
     }
+    const body = {
+      buildId: result.buildId,
+      taskUrl: result.taskUrl,
+      taskUrls: result.taskUrls,
+      dispatchStatus: "accepted" as const,
+      replayed: result.replayed,
+    };
+    // A replay sent nothing: no second ping, and the same answer as the first time.
+    if (result.replayed) return ok(c, body, 200);
     await notifyFeedbackBuild(adminUserId, { count: result.count, taskUrl: result.taskUrl });
-    return ok(c, { buildId: result.buildId, taskUrl: result.taskUrl }, 201);
+    return ok(c, body, 201);
   },
 );
