@@ -39,7 +39,7 @@ describe("support page copy", () => {
   it("describes the in-app Feedback button as it ships", () => {
     // In-app form, not a mail link: where it is and what goes with the text.
     expect(supportText).toContain("feedback button in the app");
-    for (const place of ["games home", "game board", "friends", "you page"]) {
+    for (const place of ["games home", "game board", "friends", "profile page"]) {
       expect(supportText).toContain(place);
     }
     expect(supportText).toContain("the screen you were on, your app version and your platform");

@@ -40,7 +40,7 @@ export const SUPPORT_SECTIONS: LegalSection[] = [
     heading: "Getting a faster answer",
     body: [
       "Include the game and date you were looking at, plus the display name on your account. Screenshots help — the paste box and the leaderboard row usually show what went wrong.",
-      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the You page. It sends your text with the screen you were on, your app version and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your You page, and you can answer there.",
+      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the Profile page. It sends your text with the screen you were on, your app version and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your Profile page, and you can answer there.",
     ],
   },
   {
