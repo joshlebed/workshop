@@ -23,8 +23,7 @@ import {
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
+import { FeedbackLink } from "../../feedback/FeedbackLink";
 import { usePokesV2 } from "../../lib/pokesV2";
 import { ensurePushRegistered } from "../../lib/pushRegistration";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
@@ -126,9 +125,6 @@ export default function GameBoard() {
   const challengeToken = Array.isArray(params.challenge) ? params.challenge[0] : params.challenge;
   const { token, user, routes } = useGamesRuntime();
   const openProfile = useOpenProfile();
-  const insets = useSafeAreaInsets();
-  // The last row scrolls clear of the floating Feedback button.
-  const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl * 2);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const notifyPosted = usePostedScoreNotice();
@@ -827,7 +823,7 @@ export default function GameBoard() {
         </View>
 
         <ScrollView
-          contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
+          contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
@@ -978,9 +974,8 @@ export default function GameBoard() {
               ) : null}
             </View>
           )}
+          <FeedbackLink context={{ gameId: game.id, periodKey: date }} />
         </ScrollView>
-
-        <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
 
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}

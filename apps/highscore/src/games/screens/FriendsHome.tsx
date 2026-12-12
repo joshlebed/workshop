@@ -16,8 +16,7 @@ import { confirm, haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
+import { FeedbackLink } from "../../feedback/FeedbackLink";
 import { usePokesV2 } from "../../lib/pokesV2";
 import {
   Button,
@@ -64,12 +63,9 @@ export default function FriendsScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const livePoll = useLivePollingInterval();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   // Pokes v2 offers one copy-invite button; incoming requests stay on the You page.
   const pokesV2 = usePokesV2();
-  // The last row scrolls clear of the floating Feedback button.
-  const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
 
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [answeringIds, setAnsweringIds] = useState<string[]>([]);
@@ -214,10 +210,7 @@ export default function FriendsScreen() {
         <View style={styles.navButton} />
       </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {/* Invite — the share-link path for people outside the graph. */}
         {pokesV2 ? (
           <InviteFriends />
@@ -375,8 +368,8 @@ export default function FriendsScreen() {
             <FriendList people={mutuals} subtitle={mutualLine} testID="friend-mutuals" />
           </View>
         ) : null}
+        <FeedbackLink />
       </ScrollView>
-      <FeedbackButton />
     </Screen>
   );
 }

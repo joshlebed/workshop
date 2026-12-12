@@ -18,7 +18,6 @@ import { goBack } from "@workshop/ui/navigation";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdminNav, type AdminNavBadges } from "../admin/AdminNav";
 import { AnalyticsPanel } from "../admin/AnalyticsPanel";
 import { FeedbackPanel } from "../admin/FeedbackPanel";
@@ -38,7 +37,7 @@ import {
 } from "../admin/sections";
 import { TodayPanel } from "../admin/TodayPanel";
 import { UsersPanel } from "../admin/UsersPanel";
-import { FeedbackButton, feedbackButtonInset } from "../feedback/FeedbackButton";
+import { FeedbackLink } from "../feedback/FeedbackLink";
 import { useAuth } from "../hooks/useAuth";
 import { Card, IconButton, PixelIcon, Text, tokens } from "../theme";
 
@@ -56,9 +55,6 @@ export default function Admin() {
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ tab?: string; user?: string }>();
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  // The last row scrolls clear of the floating Feedback button.
-  const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl);
   const isAdmin = Boolean(user?.isAdmin);
   const sidebar = isAdmin && width >= SIDEBAR_FROM;
 
@@ -212,10 +208,7 @@ export default function Admin() {
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={[
-              styles.body,
-              { paddingHorizontal: gutter, paddingBottom: feedbackInset },
-            ]}
+            contentContainerStyle={[styles.body, { paddingHorizontal: gutter }]}
             keyboardShouldPersistTaps="handled"
             scrollEnabled={!fixedBody}
             onLayout={(e) =>
@@ -225,10 +218,9 @@ export default function Admin() {
             <AdminContentWidth width={contentWidth}>
               <View style={{ width: "100%", maxWidth: contentWidth }}>{renderSection()}</View>
             </AdminContentWidth>
+            <FeedbackLink />
           </ScrollView>
         )}
-        {/* Inside `main`, so it sits beside the sidebar, not over it. */}
-        <FeedbackButton />
       </View>
     </View>
   );
