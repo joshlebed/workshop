@@ -54,7 +54,11 @@ resource "aws_lambda_function" "api" {
   source_code_hash = data.archive_file.placeholder.output_base64sha256
 
   environment {
-    variables = {
+    # sensitive(): the whole map prints as "(sensitive value)" in a plan,
+    # even when state holds a value that isn't marked sensitive (set by
+    # hand, or imported). Plan and apply logs are public; an OpenAI key
+    # leaked through this map in Oct 2026.
+    variables = sensitive({
       STAGE                                = "prod"
       DATABASE_URL                         = aws_ssm_parameter.db_url.value
       SESSION_SECRET                       = random_password.session_secret.result
@@ -83,7 +87,7 @@ resource "aws_lambda_function" "api" {
       NEON_PROJECT_ID                      = local.neon_project_id
       IMAGE_BUCKET                         = aws_s3_bucket.images.bucket
       LOG_LEVEL                            = "info"
-    }
+    })
   }
 
   # CI always replaces the code; ignore it so `terraform apply` doesn't
