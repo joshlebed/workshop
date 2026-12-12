@@ -18,10 +18,13 @@
 //      two addresses (same site with a longer path, or the same name), and
 //      rows whose address now has an alias but were never merged. Listed for
 //      a human; never aliased or merged by the automation.
+//   5. Declined: games a past audit researched and decided not to list
+//      (`DECLINED_CATALOG_GAMES`). They are counted, never re-proposed.
 //
 // Pure SQL reads via drizzle; the script wrapper opens the session read-only.
 
 import {
+  catalogDeclineReason,
   GAME_CATEGORIES,
   type GameCategory,
   gameCategoryFor,
@@ -29,6 +32,7 @@ import {
   isOfficiallyListed,
   OFFICIAL_CATALOG_EXTRAS,
   REVIEWED_SEPARATE_GAMES,
+  UNLISTED_GAME_CATEGORIES,
 } from "@workshop/shared/gameRegistry";
 import { normalizeGameUrl } from "@workshop/shared/games";
 import { asc, desc, eq, gte, sql } from "drizzle-orm";
@@ -53,6 +57,8 @@ interface CatalogCandidate {
   hasParser: boolean;
   hasFormatter: boolean;
   suggestedCategory: GameCategory;
+  /** True when `suggestedCategory` comes from a reviewed registry entry, not the keyword guess. */
+  typeReviewed: boolean;
   /**
    * `objectionable-title`: the title/url trips the content filter — do not
    * list; consider `admin:eject`. `tagline-title`: the stored title reads
@@ -105,8 +111,11 @@ interface CatalogAuditReport {
     unhealthyListed: number;
     staleExtras: number;
     possibleDuplicates: number;
+    declined: number;
   };
   candidates: CatalogCandidate[];
+  /** Played, unlisted games a past audit decided not to list (`DECLINED_CATALOG_GAMES`). */
+  declined: { normalizedUrl: string; title: string; playerCount: number; reason: string }[];
   unhealthy: ListedGameHealth[];
   staleExtras: { normalizedUrl: string; title: string }[];
   possibleDuplicates: PossibleDuplicate[];
@@ -155,6 +164,11 @@ export function findPossibleDuplicates(played: ReadonlyArray<PlayedGame>): Possi
 // Checked in order: a specific signal ("heard", "globe") beats the loose
 // "…dle" word-game catch-all at the end.
 const CATEGORY_HINTS: { category: GameCategory; pattern: RegExp }[] = [
+  {
+    category: "sports",
+    pattern:
+      /sport|football|soccer|basketball|baseball|hockey|golf|tennis|cricket|rugby|\b(?:nba|nfl|mlb|nhl|f1|qb)\b|olymp|athlet|quarterback|stadium/i,
+  },
   {
     category: "music-movies",
     pattern: /music|song|heard|movie|film|frame|actor|cinema|album|band|\btv\b|show/i,
@@ -245,6 +259,7 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
     .orderBy(desc(sql`coalesce(${players.n}, 0)`), asc(games.title));
 
   const candidates: CatalogCandidate[] = [];
+  const declined: CatalogAuditReport["declined"] = [];
   const unhealthy: ListedGameHealth[] = [];
   let gamesWithPlayers = 0;
   let listed = 0;
@@ -263,6 +278,16 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
 
     if (!isOfficiallyListed(g)) {
       if (r.playerCount === 0) continue;
+      const declineReason = catalogDeclineReason(g.normalizedUrl);
+      if (declineReason) {
+        declined.push({
+          normalizedUrl: g.normalizedUrl,
+          title: g.title,
+          playerCount: r.playerCount,
+          reason: declineReason,
+        });
+        continue;
+      }
       const flags: string[] = [];
       if (containsObjectionableContent(`${g.title} ${g.url}`)) flags.push("objectionable-title");
       const tagline = titleLooksLikeTagline(g.title);
@@ -281,6 +306,9 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
         hasParser,
         hasFormatter,
         suggestedCategory: reviewedOrGuessedCategory(g),
+        typeReviewed:
+          Object.hasOwn(UNLISTED_GAME_CATEGORIES, g.normalizedUrl) ||
+          gameDefinitionForKey(g.gameKey) !== null,
         flags,
         ...(suggestedTitle && suggestedTitle !== g.title ? { suggestedTitle } : {}),
       });
@@ -341,8 +369,10 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
       unhealthyListed: unhealthy.length,
       staleExtras: staleExtras.length,
       possibleDuplicates: possibleDuplicates.length,
+      declined: declined.length,
     },
     candidates,
+    declined,
     unhealthy,
     staleExtras,
     possibleDuplicates,
@@ -361,7 +391,7 @@ export function renderCatalogAuditMarkdown(report: CatalogAuditReport): string {
   out.push(
     `${report.totals.gamesWithPlayers} games have players · ${report.totals.listed} listed · ` +
       `${report.totals.candidates} candidates · ${report.totals.unhealthyListed} listed games need attention · ` +
-      `${report.totals.staleExtras} stale extras`,
+      `${report.totals.staleExtras} stale extras · ${report.totals.declined} declined`,
   );
   out.push("");
 
@@ -420,6 +450,12 @@ export function renderCatalogAuditMarkdown(report: CatalogAuditReport): string {
   out.push("## Stale extras (listed, no games row)");
   if (report.staleExtras.length === 0) out.push("_None._");
   else for (const e of report.staleExtras) out.push(`- ${e.title} — \`${e.normalizedUrl}\``);
+  out.push("");
+
+  out.push("## Declined (researched, not listed)");
+  if (report.declined.length === 0) out.push("_None._");
+  else
+    for (const d of report.declined) out.push(`- ${d.title} — \`${d.normalizedUrl}\`: ${d.reason}`);
   out.push("");
 
   out.push("## Possible duplicates (a human decides)");

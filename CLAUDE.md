@@ -259,10 +259,14 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   that is the content gate. **A catalog game must have a parser and a formatter** (operator
   rule): an untaught extra stays out until taught, and the audit only proposes taught ones. Not
   enforced at read time on purpose — fresh DBs (tests) lack Wordle/Framed/Strands/Spelling Bee's
-  prod-only formatters, so a `/catalog` gate would hide them. The daily "HighScore catalog audit" Niteshift automation runs
-  `pnpm --filter @workshop/backend run ops:catalog-audit` (read-only, prod via SSM) and opens a
-  PR proposing extras + reporting parser/formatter health; the operator edits categories and
-  merges. `docs/catalog-ops-runbook.md`. **A URL path makes a new game** (`playplain.app/play` ≠
+  prod-only formatters, so a `/catalog` gate would hide them. The daily "HighScore catalog audit" Niteshift automation follows
+  `docs/catalog-ops-runbook.md` → "The daily task" (its prompt is only a pointer there, so change
+  the process in the runbook): it researches every game that needs work (`ops:catalog-research`,
+  read-only, real share texts), writes hand-written parsers/formatters and registry entries, keeps
+  **one** PR on branch `ops/catalog-audit` that each run rebases and continues (archiving older
+  run tasks), and after the operator merges runs the PR's "Run after merge" commands
+  (`admin:game-code --handwritten`, re-reads) itself. Games it decides not to list go in
+  `DECLINED_CATALOG_GAMES` so they stop reappearing. **A URL path makes a new game** (`playplain.app/play` ≠
   `playplain.app`), so one game can split across two boards: a reviewed `GAME_URL_ALIASES` entry
   (`packages/shared/src/games.ts`, applied inside `normalizeGameUrl`) stops new splits, and
   `admin:merge-games` (dry run by default) combines existing rows. Runbook → "Duplicate games".

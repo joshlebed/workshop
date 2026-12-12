@@ -123,6 +123,10 @@ describe("suggestCategory", () => {
     expect(suggestCategory("Squaredle", "https://squaredle.app")).toBe("words");
     expect(suggestCategory("Countryle", "https://countryle.com")).toBe("geography");
     expect(suggestCategory("Heardle", "https://heardle.app")).toBe("music-movies");
+    expect(suggestCategory("Long Shot", "https://thegravityreport.com/longshot/nba")).toBe(
+      "sports",
+    );
+    expect(suggestCategory("Dimes: a daily quarterback read", "https://qbdimes.io")).toBe("sports");
     expect(suggestCategory("Zzyzx", "https://zzyzx.example")).toBe("other");
   });
 });
