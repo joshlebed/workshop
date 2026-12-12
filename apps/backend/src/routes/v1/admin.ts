@@ -1,9 +1,10 @@
 import { ADMIN_ANALYTICS_RANGES, WORKSHOP_CLIENTS } from "@workshop/shared/constants";
-import { eq } from "drizzle-orm";
+import { deskActionSchema } from "@workshop/shared/feedbackDesk";
+import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
-import { users } from "../../db/schema.js";
+import { feedback, users } from "../../db/schema.js";
 import { isAdminUser } from "../../lib/admin.js";
 import { buildAdminAnalytics } from "../../lib/adminAnalytics.js";
 import { buildAdminGraph } from "../../lib/adminGraph.js";
@@ -47,6 +48,16 @@ import {
   previewFeedbackBuild,
   startFeedbackBuild,
 } from "../../lib/feedbackBuild.js";
+import {
+  DeskConflict,
+  deskQuery,
+  finishFollowup,
+  getDeskIssue,
+  getDeskThread,
+  listInbox,
+  listIssues,
+  performDeskAction,
+} from "../../lib/feedbackDesk.js";
 import { imageUrlMaker } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
 import { notifyFeedbackBuild } from "../../lib/opsNotifications.js";
@@ -88,6 +99,52 @@ async function realAdmin(c: Context) {
   }
   return { denied: null, adminUserId };
 }
+
+adminRoutes.get("/feedback-desk", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  const result = deskQuery.safeParse(c.req.query());
+  if (!result.success) return err(c, "VALIDATION", "Invalid queue filters.");
+  const query = result.data;
+  if (query.after && !z.string().uuid().safeParse(query.after.split(":")[2]).success)
+    return err(c, "VALIDATION", "Invalid cursor.");
+  return ok(
+    c,
+    query.filter === "issues" || query.filter === "followups"
+      ? await listIssues(getDb(), query)
+      : await listInbox(getDb(), query),
+  );
+});
+adminRoutes.get("/feedback-desk/:kind/:id", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  const { id, kind } = c.req.param();
+  if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "Not found.");
+  const data =
+    kind === "issue"
+      ? await getDeskIssue(getDb(), id, imageUrlMaker(c))
+      : kind === "thread"
+        ? await getDeskThread(getDb(), id, imageUrlMaker(c))
+        : null;
+  return data ? ok(c, data) : err(c, "NOT_FOUND", "This item no longer exists.");
+});
+adminRoutes.post("/feedback-desk", async (c) => {
+  const { denied, adminUserId } = await realAdmin(c);
+  if (denied) return denied;
+  const parsed = await parseJsonBody(c, deskActionSchema);
+  if (!parsed.ok) return parsed.response;
+  c.header("Cache-Control", "no-store");
+  try {
+    const updated = await performDeskAction(getDb(), parsed.data, adminUserId);
+    logger.info("admin feedback updated", { adminUserId, kind: parsed.data.kind, id: updated.id });
+    return ok(c, updated);
+  } catch (error) {
+    if (error instanceof DeskConflict) return err(c, "CONFLICT", error.message);
+    throw error;
+  }
+});
 
 const analyticsQuerySchema = z.object({
   client: z.enum(WORKSHOP_CLIENTS).optional(),
@@ -331,12 +388,47 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
   const db = getDb();
   const senderId = await feedbackSender(db, id);
   if (!senderId) return err(c, "NOT_FOUND", "feedback not found");
-  const { message, delivery } = await sendTeamMessage(db, {
-    adminId: adminUserId,
-    userId: senderId,
-    feedbackId: id,
-    body: parsed.data.body,
+  const sent = await sendTeamMessage(
+    db,
+    {
+      adminId: adminUserId,
+      userId: senderId,
+      feedbackId: id,
+      body: parsed.data.body,
+    },
+    {
+      beforeInsert: async (tx) => {
+        const { revision, releaseId, close } = parsed.data;
+        const [row] = await tx
+          .select({ id: feedback.id })
+          .from(feedback)
+          .where(
+            and(
+              eq(feedback.id, id),
+              revision !== undefined ? eq(feedback.inboxRevision, revision) : undefined,
+            ),
+          )
+          .for("update");
+        if (!row) throw new DeskConflict("New activity in this thread. Review it before sending.");
+        if (releaseId) await finishFollowup(tx, releaseId, id, adminUserId);
+        await tx
+          .update(feedback)
+          .set({
+            assignedTo: adminUserId,
+            inboxState: close ? "closed" : "player",
+            reviewAt: null,
+            waitingSince: new Date(),
+            inboxRevision: sql`inbox_revision+1`,
+          })
+          .where(eq(feedback.id, id));
+      },
+    },
+  ).catch((e: unknown) => {
+    if (e instanceof DeskConflict) return e;
+    throw e;
   });
+  if (sent instanceof DeskConflict) return err(c, "CONFLICT", sent.message);
+  const { message, delivery } = sent;
   logger.info("feedback reply sent", {
     feedbackId: id,
     messageId: message.id,
