@@ -445,6 +445,33 @@ describe("admin triage", () => {
     });
   });
 
+  it("surfaces follow-ups across statuses and pages without treating triage as a reply", async () => {
+    const old = await seed("follow-up", playerId, "2026-12-01T10:00:00Z", "done");
+    const answered = await seed("answered", playerId, "2026-12-02T10:00:00Z");
+    const planned = await seed("planned", playerId, "2026-12-03T10:00:00Z", "planned");
+    await seed("new", playerId, "2026-12-04T10:00:00Z");
+    await rows(
+      `INSERT INTO player_messages (user_id, feedback_id, from_admin, body, created_at) VALUES
+        ($1, $2, true, 'Fixed', '2026-12-02T10:00:00Z'),
+        ($1, $2, false, 'One more thing', '2026-12-06T10:00:00Z'),
+        ($1, $3, true, 'Thanks', '2026-12-05T10:00:00Z'),
+        ($1, NULL, false, 'Unrelated', '2026-12-07T10:00:00Z')`,
+      [playerId, old, answered],
+    );
+    await patch(planned, { adminNote: "Follow up later" });
+    const all = await list("?sort=activity");
+    expect(all.items.map((item) => item.body)).toEqual(["follow-up", "answered", "new", "planned"]);
+    expect(all.needsReplyCount).toBe(2);
+    const waiting = await list("?sort=activity&needsReply=1");
+    expect(waiting.items.map((item) => item.body)).toEqual(["follow-up", "new"]);
+    expect(waiting.items[0]?.status).toBe("done");
+    const next = await list("?sort=activity&needsReply=1&offset=1");
+    expect(next.items.map((item) => item.body)).toEqual(["new"]);
+    expect(next.needsReplyCount).toBe(2);
+    expect(next.counts).toEqual(all.counts);
+    expect((await list("?sort=newest")).items[0]?.body).toBe("new");
+  });
+
   it("rejects an unknown status, sort or offset", async () => {
     for (const query of ["?status=open", "?sort=random", "?offset=-1", "?offset=abc"]) {
       const res = await app.request(`/v1/admin/feedback${query}`, {

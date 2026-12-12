@@ -1,7 +1,7 @@
 // The admin dashboard's Feedback tab (`/admin?tab=feedback`): everything
 // people send from the in-app Feedback sheet, for triage. Filter by status,
 // sort, set a status (the row then leaves a filtered list, with Undo), keep a
-// private note, answer in the app (the thread under the row: the reply lands
+// private note, answer in the app (open the thread from the row: the reply lands
 // in the sender's inbox and is pushed to their devices, and they can answer
 // back), and tick rows to send to a build (`FeedbackBuildCard`). Backed by
 // `GET` / `PATCH /v1/admin/feedback` and `POST /v1/admin/feedback/:id/replies`
@@ -10,12 +10,13 @@
 
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
+import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type {
   AdminFeedbackItem,
   AdminFeedbackListResponse,
+  FeedbackFilter,
   FeedbackSort,
   FeedbackStatus,
-  PlayerMessage,
 } from "@workshop/shared/feedback";
 import {
   FEEDBACK_BUILD_MAX_ITEMS,
@@ -23,24 +24,51 @@ import {
   FEEDBACK_SORTS,
   FEEDBACK_STATUS_LABELS,
   FEEDBACK_STATUSES,
-  PLAYER_MESSAGE_MAX_LENGTH,
 } from "@workshop/shared/feedback";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
-import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { adminFeedbackQueryKey, replyToFeedback, updateAdminFeedback } from "../api/feedback";
 import { ProfileName } from "../components/ProfileName";
+import { Conversation } from "../feedback/Conversation";
+import { useReplyDraft } from "../feedback/FeedbackProvider";
+import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
-import { Button, bodyType, Card, Checkbox, Chip, Text, tokens, useToast } from "../theme";
+import {
+  Avatar,
+  Button,
+  bodyType,
+  Card,
+  Checkbox,
+  IconButton,
+  PixelIcon,
+  Sheet,
+  Text,
+  tokens,
+  useToast,
+} from "../theme";
 import { FeedbackBuildCard } from "./FeedbackBuildCard";
 import { useAdminFeedbackList } from "./feedbackQuery";
 
 const SORT_LABELS: Record<FeedbackSort, string> = {
-  newest: "Newest",
-  oldest: "Oldest",
-  status: "Status",
-  user: "Sender",
+  activity: "Latest activity",
+  newest: "Newest first",
+  oldest: "Oldest first",
+  status: "By status",
+  user: "By sender",
 };
 
 type Pages = InfiniteData<AdminFeedbackListResponse, number>;
@@ -64,12 +92,6 @@ function replyUrl(email: string): string {
   return `mailto:${email}?subject=${encodeURIComponent("Your HighScore feedback")}`;
 }
 
-/** The sender answered last: the row waits on the admin. */
-export function awaitsTeamReply(messages: readonly PlayerMessage[] | undefined): boolean {
-  const last = messages?.at(-1);
-  return last !== undefined && !last.fromAdmin;
-}
-
 /** What the toast says after a reply: it is in their inbox either way. */
 export function deliveryLabel(delivery: { devices: number; pushed: boolean }): string {
   if (delivery.pushed) return "Reply sent and pushed";
@@ -81,8 +103,16 @@ export function FeedbackPanel() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const [status, setStatus] = useState<FeedbackStatus | null>("new");
-  const [sort, setSort] = useState<FeedbackSort>("newest");
+  const router = useRouter();
+  const { feedbackFilter } = useLocalSearchParams<{ feedbackFilter?: string }>();
+  const status = FEEDBACK_STATUSES.find((s) => s === feedbackFilter) ?? null;
+  const filter: FeedbackFilter = feedbackFilter === "needs_reply" ? "needs_reply" : status;
+  const setFilter = (next: FeedbackFilter) =>
+    router.setParams({ feedbackFilter: next ?? undefined });
+  // Today's "new feedback" shortcut opens the same order as its preview.
+  const [sort, setSort] = useState<FeedbackSort>(filter === "new" ? "newest" : "activity");
+  const [noteDrafts] = useState(() => new Map<string, string>());
+  const [buildMode, setBuildMode] = useState<"off" | "select" | "review">("off");
   // Rows picked for "send to build". Kept as whole rows so the selection
   // survives a filter or sort change that hides them.
   const [selected, setSelected] = useState<Map<string, AdminFeedbackItem>>(new Map());
@@ -97,7 +127,11 @@ export function FeedbackPanel() {
       return next;
     });
   };
-  const query = useAdminFeedbackList(status, sort);
+  const query = useAdminFeedbackList(filter, sort);
+  const clearSelection = () => {
+    setSelected(new Map());
+    setBuildMode("off");
+  };
 
   const replaceRow = (saved: AdminFeedbackItem) =>
     queryClient.setQueriesData<Pages>({ queryKey: adminFeedbackQueryKey }, (pages) =>
@@ -119,8 +153,6 @@ export function FeedbackPanel() {
       replaceRow(item);
       showToast({ message: deliveryLabel(delivery), tone: "success" });
     },
-    onError: (e) =>
-      showToast({ message: errorMessage(e, "Couldn't send that reply."), tone: "danger" }),
   });
 
   const update = useMutation({
@@ -138,6 +170,12 @@ export function FeedbackPanel() {
       // Show the saved row where it is; the refetch below moves it out of a
       // status filter it no longer matches.
       replaceRow(saved);
+      if (
+        input.adminNote !== undefined &&
+        (noteDrafts.get(saved.id)?.trim() || null) === input.adminNote
+      ) {
+        noteDrafts.delete(saved.id);
+      }
       void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
       if (input.status === undefined) {
         showToast({ message: "Note saved", tone: "success" });
@@ -164,61 +202,89 @@ export function FeedbackPanel() {
   const items = [
     ...new Map(pages.flatMap((page) => page.items).map((item) => [item.id, item])).values(),
   ];
-  const counts = pages[pages.length - 1]?.counts;
-  const total = counts ? FEEDBACK_STATUSES.reduce((sum, s) => sum + counts[s], 0) : null;
+  const latest = pages.at(-1);
+  const counts = latest?.counts;
+  const total = counts ? FEEDBACK_STATUSES.reduce((sum, s) => sum + counts[s], 0) : undefined;
   const savingId = update.isPending ? update.variables.item.id : null;
-  const buildAvailable = pages[pages.length - 1]?.buildAvailable ?? false;
 
   return (
     <View style={styles.panel} testID="admin-feedback">
+      <View style={styles.tabs}>
+        <QueueTab
+          label="All"
+          count={total}
+          active={filter === null}
+          onPress={() => setFilter(null)}
+        />
+        <QueueTab
+          label="Needs reply"
+          count={latest?.needsReplyCount}
+          active={filter === "needs_reply"}
+          onPress={() => setFilter("needs_reply")}
+        />
+        <Choice
+          tab
+          title="Filter by status"
+          value={status}
+          options={FEEDBACK_STATUSES}
+          label={(s) => FEEDBACK_STATUS_LABELS[s]}
+          count={(s) => counts?.[s]}
+          onSelect={setFilter}
+          testID="admin-feedback-filter"
+        />
+      </View>
       <View style={styles.toolbar}>
-        <View style={styles.controls} testID="admin-feedback-filters">
-          {FEEDBACK_STATUSES.map((s) => (
-            <Chip
-              key={s}
-              label={
-                counts ? `${FEEDBACK_STATUS_LABELS[s]} ${counts[s]}` : FEEDBACK_STATUS_LABELS[s]
-              }
-              selected={status === s}
-              onPress={() => setStatus(s)}
-              testID={`admin-feedback-filter-${s}`}
-            />
-          ))}
-          <Chip
-            label={total !== null ? `All ${total}` : "All"}
-            selected={status === null}
-            onPress={() => setStatus(null)}
-            testID="admin-feedback-filter-all"
-          />
-        </View>
-        <View style={styles.controls} testID="admin-feedback-sorts">
-          <Text variant="caption" tone="muted">
-            Sort
-          </Text>
-          {FEEDBACK_SORTS.map((s) => (
-            <Chip
-              key={s}
-              label={SORT_LABELS[s]}
-              selected={sort === s}
-              onPress={() => setSort(s)}
-              testID={`admin-feedback-sort-${s}`}
-            />
-          ))}
-        </View>
+        <Choice
+          title="Sort by"
+          value={sort}
+          options={FEEDBACK_SORTS}
+          label={(s) => SORT_LABELS[s]}
+          onSelect={setSort}
+          testID="admin-feedback-sort"
+        />
+        {buildMode === "off" ? (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.action}
+            onPress={() => setBuildMode("select")}
+          >
+            <Text variant="label" tone="secondary">
+              Select for build
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={styles.inline}>
+            <Pressable accessibilityRole="button" style={styles.action} onPress={clearSelection}>
+              <Text variant="label" tone="secondary">
+                Cancel
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.action}
+              disabled={!selected.size}
+              onPress={() => setBuildMode(buildMode === "review" ? "select" : "review")}
+            >
+              <Text variant="label" tone={selected.size ? "link" : "muted"}>
+                {buildMode === "review" ? "Edit selection" : `Review (${selected.size})`}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
-      <FeedbackBuildCard
-        selected={[...selected.values()]}
-        available={buildAvailable}
-        onRemove={(id) =>
-          setSelected((prev) => {
-            const next = new Map(prev);
-            next.delete(id);
-            return next;
-          })
-        }
-        onClear={() => setSelected(new Map())}
-      />
+      <View style={buildMode === "select" ? styles.hidden : undefined}>
+        <FeedbackBuildCard
+          selected={[...selected.values()]}
+          available={latest?.buildAvailable ?? false}
+          onRemove={(id) => {
+            const item = selected.get(id);
+            if (item) toggleSelected(item);
+            if (selected.size === 1) setBuildMode("select");
+          }}
+          onClear={clearSelection}
+        />
+      </View>
 
       {query.isPending ? (
         <View style={styles.center}>
@@ -231,19 +297,23 @@ export function FeedbackPanel() {
         </Card>
       ) : items.length === 0 ? (
         <Text tone="secondary" style={styles.empty} testID="admin-feedback-empty">
-          {status === "new"
-            ? "No new feedback. Everything sent so far has been triaged."
-            : status
-              ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
-              : "No feedback yet."}
+          {filter === "needs_reply"
+            ? "No conversations need a reply."
+            : status === "new"
+              ? "No new feedback. Everything sent so far has been triaged."
+              : status
+                ? `Nothing marked ${FEEDBACK_STATUS_LABELS[status].toLowerCase()}.`
+                : "No feedback yet."}
         </Text>
       ) : (
-        <View style={styles.list} testID="admin-feedback-list">
+        <View testID="admin-feedback-list">
           {items.map((item) => (
             <FeedbackRow
               key={item.id}
               item={item}
               saving={savingId === item.id}
+              noteDrafts={noteDrafts}
+              selecting={buildMode === "select"}
               selected={selected.has(item.id)}
               onSelect={() => toggleSelected(item)}
               onStatus={(next, note) =>
@@ -277,26 +347,36 @@ export function FeedbackPanel() {
 function FeedbackRow({
   item,
   saving,
+  selecting,
   selected,
   onSelect,
   onStatus,
   onNote,
+  noteDrafts,
   replying,
   onReply,
 }: {
   item: AdminFeedbackItem;
   saving: boolean;
+  selecting: boolean;
   selected: boolean;
   onSelect: () => void;
   /** `note` is the row's unsaved note, when there is one, to save with the status. */
   onStatus: (status: FeedbackStatus, note?: string | null) => void;
+  noteDrafts: Map<string, string>;
   onNote: (note: string | null) => void;
   replying: boolean;
-  /** Resolves once the reply is stored; rejects (and has toasted) when it was not. */
+  /** Resolves once the reply is stored; rejects when it was not. */
   onReply: (body: string) => Promise<void>;
 }) {
   const saved = item.adminNote ?? "";
-  const [note, setNote] = useState(saved);
+  // Keep edits across filter/sort changes, which unmount individual rows.
+  const [note, setNote] = useState(() => noteDrafts.get(item.id) ?? saved);
+  const editNote = (text: string) => {
+    setNote(text);
+    if (text.trim() === saved) noteDrafts.delete(item.id);
+    else noteDrafts.set(item.id, text);
+  };
   // Follow the saved note when it changes underneath (a save landing, another
   // device, a refetch), but never over text typed here since: an edit made
   // while a save was in flight stays, still unsaved.
@@ -307,174 +387,189 @@ function FeedbackRow({
   }
   const dirty = note.trim() !== saved;
   const where = feedbackWhere(item);
-  const email = item.user.email;
   const messages = item.messages ?? [];
-  const [replyText, setReplyText] = useState("");
-  const replyReady = replyText.trim().length > 0 && !replying;
+  const [replyText, setReplyText] = useReplyDraft(`admin:${item.id}`);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const last = messages.at(-1);
+  const name = senderName(item);
+  const awaiting = last ? !last.fromAdmin : item.status === "new";
+  const activity = last
+    ? last.fromAdmin
+      ? "HighScore replied"
+      : "Player replied"
+    : awaiting
+      ? "Needs reply"
+      : "Submitted";
+  const age = formatRelative(last?.createdAt ?? item.createdAt);
+  const hasDraft = !!replyText.trim();
+  const replyCount = messages.length === 1 ? "1 reply" : `${messages.length} replies`;
+  const replyAction = hasDraft ? "Resume draft" : awaiting ? "Reply" : "Open thread";
 
   return (
     <View style={styles.row} testID={`admin-feedback-row-${item.id}`}>
       <View style={styles.rowHead}>
-        <Checkbox
-          checked={selected}
-          onChange={onSelect}
-          accessibilityLabel="Select for a build"
-          testID="admin-feedback-select"
-        />
+        {selecting ? (
+          <Checkbox
+            checked={selected}
+            onChange={onSelect}
+            accessibilityLabel={`Select feedback from ${name} for a build`}
+            testID="admin-feedback-select"
+            style={styles.check}
+          />
+        ) : (
+          <Avatar name={name} size="sm" imageUrl={userAvatarImageUrl(item.user.id)} />
+        )}
         <ProfileName
           userId={item.user.id}
-          variant="label"
-          tone="link"
+          style={styles.name}
           pressableStyle={styles.sender}
           testID="admin-feedback-sender"
         >
-          {senderName(item)}
+          {name}
         </ProfileName>
-        {email ? (
-          <Text variant="caption" tone="muted" selectable numberOfLines={1} style={styles.flex}>
-            {email}
-          </Text>
-        ) : (
-          <View style={styles.flex} />
+        {last && (
+          <View style={styles.replyCount} accessibilityLabel={replyCount}>
+            <PixelIcon name="message" size={16} color={tokens.text.muted} />
+            <Text variant="label" tone="muted">
+              {messages.length}
+            </Text>
+          </View>
         )}
-        {awaitsTeamReply(messages) ? (
-          <Text variant="caption" tone="spotlight" testID="admin-feedback-awaiting">
-            They replied
-          </Text>
-        ) : null}
-        <Text variant="caption" tone="muted">
-          {formatRelative(item.createdAt)}
-        </Text>
+        {!!item.images?.length && <PixelIcon name="image" size={16} />}
+        <View style={styles.spacer} />
+        <Choice
+          title="Change status"
+          options={FEEDBACK_STATUSES}
+          value={item.status}
+          label={(s) => FEEDBACK_STATUS_LABELS[s]}
+          disabled={saving}
+          testID="admin-feedback-status"
+          onSelect={(s) => {
+            if (item.status !== s) onStatus(s, dirty ? note.trim() || null : undefined);
+          }}
+        />
+        <Pressable
+          onPress={() => setEditing(!editing)}
+          accessibilityLabel={
+            dirty
+              ? "Unsaved private note"
+              : saved
+                ? "Details and private note"
+                : "Details and notes"
+          }
+          accessibilityRole="button"
+          accessibilityState={{ expanded: editing }}
+          testID="admin-feedback-note-toggle"
+          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+        >
+          <PixelIcon
+            name={saved || dirty ? "pencil" : "more-horizontal"}
+            size={saved || dirty ? 16 : 24}
+            color={editing || dirty ? tokens.neon.pinkTint : tokens.text.secondary}
+          />
+        </Pressable>
       </View>
-      <Text selectable testID="admin-feedback-body">
-        {item.body}
-      </Text>
-      {(item.images ?? []).length > 0 ? (
-        <View style={styles.images} testID="admin-feedback-images">
-          {(item.images ?? []).map((url) => (
-            <Pressable
-              key={url}
-              accessibilityRole="link"
-              accessibilityLabel="Open image"
-              onPress={() => openExternalUrl(url)}
-            >
-              <Image source={{ uri: url }} style={styles.image} accessibilityIgnoresInvertColors />
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      {where ? (
-        <Text variant="caption" tone="muted" testID="admin-feedback-where">
-          {where}
-        </Text>
-      ) : null}
-      {(item.builds ?? []).map((build) => (
-        <View key={build.id} style={styles.buildRef} testID="admin-feedback-build-ref">
-          <Text variant="caption" tone="muted">
-            Sent to build {formatRelative(build.createdAt)}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${replyAction} · ${name} · ${item.body} · ${activity} · ${age}${last ? ` · ${replyCount} · ${last.body}` : ""}`}
+        onPress={() => setOpen(true)}
+        testID="admin-feedback-open"
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.preview,
+          (pressed || hovered) && styles.pressed,
+        ]}
+      >
+        <View style={styles.flex}>
+          <Text numberOfLines={2} style={styles.subject} testID="admin-feedback-body">
+            {item.body.replace(/\s+/g, " ")}
           </Text>
-          {build.taskUrl ? (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => openExternalUrl(build.taskUrl)}
-              hitSlop={8}
+          <View style={styles.caption}>
+            <Text
+              variant="label"
+              style={[styles.previewName, (awaiting || hasDraft) && styles.link]}
+              tone="secondary"
+              testID={awaiting ? "admin-feedback-awaiting" : undefined}
             >
-              <Text variant="caption" tone="link">
-                Open the task
-              </Text>
-            </Pressable>
-          ) : null}
+              {hasDraft ? "Resume draft" : activity}
+            </Text>
+            <Text variant="label" tone="muted">
+              · {age}
+            </Text>
+          </View>
+          {last && (
+            <Text numberOfLines={1} style={styles.snippet} tone="secondary">
+              {last.body.replace(/\s+/g, " ")}
+            </Text>
+          )}
         </View>
-      ))}
-      {messages.length > 0 ? (
-        <View style={styles.thread} testID="admin-feedback-thread">
-          {messages.map((message) => (
-            <View
-              key={message.id}
-              style={[styles.message, message.fromAdmin ? styles.messageTeam : null]}
-            >
-              <Text variant="caption" tone={message.fromAdmin ? "spotlight" : "muted"}>
-                {message.fromAdmin ? "HighScore" : senderName(item)} ·{" "}
-                {formatRelative(message.createdAt)}
+        <PixelIcon name="chevron-right" size={24} />
+      </Pressable>
+      {open && (
+        <AdminThread
+          item={item}
+          replying={replying}
+          draft={replyText}
+          onDraft={setReplyText}
+          onClose={() => setOpen(false)}
+          onReply={onReply}
+        />
+      )}
+      {editing && (
+        <View style={styles.details}>
+          <Text variant="label" tone="secondary">
+            Submitted {formatRelative(item.createdAt)}
+          </Text>
+          {where ? (
+            <Text variant="label" tone="muted" style={styles.where} testID="admin-feedback-where">
+              {where}
+            </Text>
+          ) : null}
+          {(item.builds ?? []).map((build) => (
+            <View key={build.id} style={styles.buildRef} testID="admin-feedback-build-ref">
+              <Text variant="caption" tone="muted">
+                Sent to build {formatRelative(build.createdAt)}
               </Text>
-              <Text selectable>{message.body}</Text>
+              {build.taskUrl ? (
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => openExternalUrl(build.taskUrl)}
+                  hitSlop={8}
+                >
+                  <Text variant="caption" tone="link">
+                    Open the task
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ))}
-        </View>
-      ) : null}
-      <View style={styles.replyRow}>
-        <TextInput
-          value={replyText}
-          onChangeText={setReplyText}
-          placeholder="Reply in the app (inbox + push)"
-          placeholderTextColor={tokens.text.secondary}
-          accessibilityLabel="Reply in the app"
-          multiline
-          maxLength={PLAYER_MESSAGE_MAX_LENGTH}
-          editable={!replying}
-          style={[styles.note, styles.flex]}
-          testID="admin-feedback-reply-input"
-        />
-        <Button
-          label="Reply"
-          onPress={() =>
-            void onReply(replyText.trim())
-              .then(() => setReplyText(""))
-              .catch(() => {
-                // Toasted by the mutation; the text stays to try again.
-              })
-          }
-          disabled={!replyReady}
-          loading={replying}
-          testID="admin-feedback-reply-send"
-        />
-      </View>
-      <View style={styles.controls}>
-        {FEEDBACK_STATUSES.map((s) => (
-          <Chip
-            key={s}
-            label={FEEDBACK_STATUS_LABELS[s]}
-            selected={item.status === s}
-            disabled={saving}
-            onPress={() => {
-              // A status change can move the row out of the list, so an
-              // unsaved note goes with it instead of being lost.
-              if (item.status !== s) onStatus(s, dirty ? note.trim() || null : undefined);
-            }}
-            testID={`admin-feedback-status-${s}`}
+
+          <Text variant="label" style={styles.noteLabel}>
+            Private note
+          </Text>
+          <TextInput
+            value={note}
+            onChangeText={editNote}
+            placeholder="Only visible to admins"
+            placeholderTextColor={tokens.text.secondary}
+            accessibilityLabel="Private note"
+            keyboardAppearance="dark"
+            multiline
+            maxLength={FEEDBACK_NOTE_MAX_LENGTH}
+            style={styles.note}
+            testID="admin-feedback-note"
           />
-        ))}
-        {email ? (
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => openExternalUrl(replyUrl(email))}
-            hitSlop={8}
-            style={styles.reply}
-            testID="admin-feedback-reply"
-          >
-            <Text variant="label" tone="link">
-              Reply by email
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <TextInput
-        value={note}
-        onChangeText={setNote}
-        placeholder="Private note"
-        placeholderTextColor={tokens.text.secondary}
-        accessibilityLabel="Private note"
-        multiline
-        maxLength={FEEDBACK_NOTE_MAX_LENGTH}
-        style={styles.note}
-        testID="admin-feedback-note"
-      />
-      {dirty ? (
+        </View>
+      )}
+      {editing && dirty ? (
         <View style={styles.noteActions}>
           <Button
             label="Discard"
             variant="ghost"
-            onPress={() => setNote(saved)}
+            onPress={() => {
+              editNote(saved);
+              setEditing(false);
+            }}
             disabled={saving}
           />
           <Button
@@ -491,51 +586,339 @@ function FeedbackRow({
   );
 }
 
+/** Keep the queue mounted behind the conversation so returning preserves position. */
+function AdminThread({
+  item,
+  replying,
+  draft,
+  onDraft,
+  onClose,
+  onReply,
+}: {
+  item: AdminFeedbackItem;
+  replying: boolean;
+  draft: string;
+  onDraft: (text: string) => void;
+  onClose: () => void;
+  onReply: (body: string) => Promise<void>;
+}) {
+  const email = item.user.email;
+  const name = senderName(item);
+  const queryClient = useQueryClient();
+  const sent = useRef(false);
+  const close = () => {
+    if (replying) return;
+    onClose();
+    // Only reorder the queue after leaving the thread. A successful reply
+    // can remove this row from Needs reply, unmounting the modal with it.
+    if (sent.current) void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
+  };
+  const [sendError, setSendError] = useState<string | null>(null);
+  const send = async () => {
+    setSendError(null);
+    try {
+      await onReply(draft.trim());
+      sent.current = true;
+      onDraft("");
+    } catch (error) {
+      setSendError(replyErrorMessage(error));
+    }
+  };
+  return (
+    <Modal visible transparent animationType="none" onRequestClose={close}>
+      <SafeAreaView edges={["top"]} style={styles.backdrop}>
+        <View style={styles.detail}>
+          <Conversation
+            admin
+            original={item}
+            messages={item.messages ?? []}
+            player={item.user}
+            canReply
+            draft={draft}
+            onDraft={onDraft}
+            sending={replying}
+            sendError={sendError}
+            onSend={send}
+            header={
+              <View style={styles.detailHeader}>
+                <IconButton
+                  accessibilityLabel="Back to feedback"
+                  onPress={close}
+                  disabled={replying}
+                  style={styles.icon}
+                >
+                  <PixelIcon name="chevron-left" color={tokens.text.primary} />
+                </IconButton>
+                <View style={styles.flex}>
+                  <Text variant="heading" numberOfLines={1} accessibilityRole="header">
+                    {name}
+                  </Text>
+                  {email && email !== name && (
+                    <Text selectable numberOfLines={1} variant="label" tone="secondary">
+                      {email}
+                    </Text>
+                  )}
+                </View>
+                {email && (
+                  <IconButton
+                    accessibilityLabel="Reply by email"
+                    onPress={() => openExternalUrl(replyUrl(email))}
+                    testID="admin-feedback-reply"
+                    style={styles.icon}
+                  >
+                    <PixelIcon name="mail" color={tokens.neon.pink} />
+                  </IconButton>
+                )}
+              </View>
+            }
+          />
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+function QueueTab({
+  label,
+  count,
+  active,
+  onPress,
+}: {
+  label: string;
+  count: number | undefined;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.choice, styles.tab, active && styles.activeTab]}
+    >
+      <Text style={styles.tabLabel} tone={active ? "link" : "secondary"}>
+        {label}
+      </Text>
+      {count !== undefined && (
+        <Text variant="label" tone={active ? "link" : "muted"}>
+          {count}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+/** One visible value per control. Only mount the active picker. */
+function Choice<T extends string>({
+  title,
+  options,
+  value,
+  label,
+  onSelect,
+  testID,
+  tab = false,
+  count,
+  disabled = false,
+}: {
+  title: string;
+  options: readonly T[];
+  value: T | null;
+  label: (option: T) => string;
+  onSelect: (option: T) => void;
+  testID: string;
+  disabled?: boolean;
+  tab?: boolean;
+  count?: (option: T) => number | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const { height } = useWindowDimensions();
+  const active = tab && value !== null;
+  const text = value === null ? "Status" : label(value);
+  const currentCount = value && count ? count(value) : undefined;
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${text}`}
+        disabled={disabled}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [
+          styles.choice,
+          tab && styles.tab,
+          active && styles.activeTab,
+          pressed && styles.pressed,
+        ]}
+        testID={testID}
+      >
+        <Text
+          variant="label"
+          tone={active ? "link" : "secondary"}
+          style={tab ? styles.tabLabel : styles.choiceLabel}
+        >
+          {text}
+        </Text>
+        {currentCount !== undefined && (
+          <Text variant="label" tone="link">
+            {currentCount}
+          </Text>
+        )}
+        <PixelIcon
+          name="chevron-down"
+          size={16}
+          color={active ? tokens.neon.pink : tokens.text.secondary}
+        />
+      </Pressable>
+      {open && (
+        <Sheet visible onRequestClose={() => setOpen(false)} contentStyle={styles.sheet}>
+          <View style={styles.inline}>
+            <Text accessibilityRole="header" variant="heading" style={styles.flex}>
+              {title}
+            </Text>
+            <IconButton accessibilityLabel="Close" onPress={() => setOpen(false)}>
+              <PixelIcon name="close" />
+            </IconButton>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: height * 0.6 }}>
+            {options.map((option) => (
+              <Pressable
+                key={option}
+                accessibilityRole="button"
+                accessibilityState={{ selected: option === value }}
+                onPress={() => {
+                  setOpen(false);
+                  onSelect(option);
+                }}
+                testID={`${testID}-${option}`}
+                style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+              >
+                <View style={styles.inline}>
+                  <Text tone={option === value ? "link" : "primary"}>{label(option)}</Text>
+                  {count && <Text tone="muted">{count(option)}</Text>}
+                </View>
+                {option === value && <PixelIcon name="check" color={tokens.neon.pink} />}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  // Feedback is prose: hold it to a readable line instead of the full desktop width.
-  panel: { gap: tokens.space.md, width: "100%", maxWidth: 880 },
-  toolbar: {
+  panel: { width: "100%", maxWidth: 760 },
+  hidden: { display: "none" },
+  tabs: {
     flexDirection: "row",
+    alignItems: "center",
+    columnGap: tokens.space.lg,
     flexWrap: "wrap",
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.border.subtle,
+  },
+  tab: { borderBottomWidth: tokens.bezel, borderColor: "transparent" },
+  activeTab: { borderColor: tokens.neon.pink },
+  tabLabel: { ...bodyType("semibold"), fontSize: 15, lineHeight: 20 },
+  spacer: { flexGrow: 1 },
+  more: {
+    minHeight: 44,
+    width: 44,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: -10,
+  },
+  subject: { ...bodyType("semibold") },
+  caption: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: tokens.space.sm,
+    marginTop: tokens.space.sm,
+  },
+  details: {
+    backgroundColor: tokens.bg.surface,
+    padding: tokens.space.md,
+    borderRadius: tokens.radius.sm,
+    marginBottom: tokens.space.sm,
+  },
+  noteLabel: { marginTop: tokens.space.md, marginBottom: tokens.space.sm },
+  previewName: { ...bodyType("medium"), fontSize: 14, lineHeight: 20 },
+  replyCount: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
+  toolbar: {
+    flexWrap: "wrap",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    columnGap: tokens.space.xl,
-    rowGap: tokens.space.sm,
   },
-  list: { gap: 0 },
-  card: { gap: tokens.space.md },
-  // `maxWidth` lets the chips wrap inside the wrapping toolbar on a phone.
-  controls: {
+  choice: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, minHeight: 44 },
+  choiceLabel: { ...bodyType("semibold"), fontSize: 14 },
+  option: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.space.sm,
-    flexWrap: "wrap",
-    maxWidth: "100%",
+    justifyContent: "space-between",
+    minHeight: 48,
   },
+  sheet: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  card: { gap: tokens.space.md },
   empty: { paddingVertical: tokens.space.md },
   center: { paddingVertical: tokens.space.xl, alignItems: "center" },
-  // Ruled, not boxed: a stack of identical rows (see `Card`).
   row: {
-    gap: tokens.space.sm,
-    paddingVertical: tokens.space.lg,
-    paddingHorizontal: tokens.space.sm,
+    paddingTop: tokens.space.xs,
+    paddingBottom: tokens.space.md,
     borderTopWidth: 1,
     borderTopColor: tokens.border.subtle,
   },
-  rowHead: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
-  images: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
-  image: {
-    width: 96,
-    height: 96,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.surface,
+  rowHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
   },
-  buildRef: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },
-  sender: { flexShrink: 1 },
-  reply: { marginLeft: "auto" },
+  check: { width: 44, height: 44, justifyContent: "center", marginLeft: -11, marginRight: -6 },
+  sender: { minHeight: 44, justifyContent: "center" },
+  name: { ...bodyType("semibold"), fontSize: 15 },
+  where: { marginTop: tokens.space.xs },
+  buildRef: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    marginTop: tokens.space.sm,
+  },
+  inline: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  link: { ...bodyType("semibold"), color: tokens.neon.pinkTint, fontSize: 14, lineHeight: 20 },
+  preview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.md,
+    paddingVertical: tokens.space.xs,
+    minHeight: 44,
+  },
+  pressed: { backgroundColor: tokens.bg.surface },
+  snippet: { fontSize: 15, lineHeight: 21, marginTop: tokens.space.xs },
   flex: { flex: 1, minWidth: 0 },
+  backdrop: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Platform.OS === "web" ? "rgba(0,0,0,0.7)" : tokens.bg.canvas,
+  },
+  detail: {
+    width: "100%",
+    maxWidth: 560,
+    flex: 1,
+    ...(Platform.OS === "web" ? { maxHeight: 820 } : {}),
+    backgroundColor: tokens.bg.canvas,
+  },
+  detailHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+    paddingHorizontal: tokens.space.sm,
+    paddingVertical: tokens.space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: tokens.border.default,
+  },
+  icon: { width: 44, height: 44 },
+  action: { minHeight: 44, justifyContent: "center" },
   note: {
     ...bodyType(),
     minHeight: 44,
@@ -550,14 +933,10 @@ const styles = StyleSheet.create({
     fontSize: tokens.font.size.md,
     textAlignVertical: "top",
   },
-  noteActions: { flexDirection: "row", justifyContent: "flex-end", gap: tokens.space.sm },
-  thread: {
+  noteActions: {
+    marginTop: tokens.space.sm,
+    flexDirection: "row",
+    justifyContent: "flex-end",
     gap: tokens.space.sm,
-    paddingLeft: tokens.space.md,
-    borderLeftWidth: 2,
-    borderLeftColor: tokens.border.default,
   },
-  message: { gap: 2 },
-  messageTeam: { paddingLeft: tokens.space.md },
-  replyRow: { flexDirection: "row", alignItems: "flex-end", gap: tokens.space.sm },
 });

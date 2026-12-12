@@ -40,6 +40,9 @@ agent-browser can drive the real UI. The web app auto-signs in as a seeded dev u
 
 Niteshift starts the local push recorder automatically. See the [push runbook](docs/push-runbook.md#local--sandbox-testing) for shell inspection and how to start it in a regular checkout.
 
+In HighScore, open **You → Help → Feedback** to send feedback or revisit a conversation.
+Once the team replies, you can answer in the same thread. **New** starts a separate conversation.
+
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly
 next to streaming backend logs):
 

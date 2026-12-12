@@ -35,12 +35,13 @@ const PULSE_CHARTS = ["dau", "scores"];
 
 interface Props {
   onNavigate: (section: AdminSection) => void;
+  onNewFeedback: () => void;
   /** A phone has no sidebar, so home carries the menu. */
   showMenu: boolean;
   badges: AdminNavBadges;
 }
 
-export function TodayPanel({ onNavigate, showMenu, badges }: Props) {
+export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Props) {
   const width = useAdminContentWidth();
   const rail = width >= RAIL_FROM;
   const analytics = useAdminAnalytics(RANGE);
@@ -66,7 +67,11 @@ export function TodayPanel({ onNavigate, showMenu, badges }: Props) {
       {waiting.length > 0 ? (
         <View>
           {waiting.map((item) => (
-            <AttentionRow key={item.key} item={item} onPress={() => onNavigate(item.section)} />
+            <AttentionRow
+              key={item.key}
+              item={item}
+              onPress={item.key === "feedback" ? onNewFeedback : () => onNavigate(item.section)}
+            />
           ))}
         </View>
       ) : settled && !analytics.isError && !feedback.isError ? (
@@ -100,13 +105,13 @@ export function TodayPanel({ onNavigate, showMenu, badges }: Props) {
         <Text variant="heading">Newest feedback</Text>
         <View>
           {firstPage.items.slice(0, PREVIEW_ROWS).map((item) => (
-            <FeedbackPreviewRow key={item.id} item={item} onPress={() => onNavigate("feedback")} />
+            <FeedbackPreviewRow key={item.id} item={item} onPress={onNewFeedback} />
           ))}
         </View>
         {newCount !== null && newCount > PREVIEW_ROWS ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => onNavigate("feedback")}
+            onPress={onNewFeedback}
             hitSlop={8}
             style={styles.more}
           >

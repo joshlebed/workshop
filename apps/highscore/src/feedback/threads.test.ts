@@ -1,12 +1,14 @@
+import { ApiError } from "@workshop/api-client/apiError";
 import type { MyFeedbackThread, PlayerMessage } from "@workshop/shared/feedback";
 import { describe, expect, it } from "vitest";
 import {
   canSendReply,
   feedbackRowAction,
   feedbackThreadHref,
-  orderThreads,
+  replyErrorMessage,
   teamWroteLast,
-  threadTitle,
+  threadPreview,
+  withReply,
   youFeedbackSummary,
 } from "./threads";
 
@@ -36,11 +38,38 @@ describe("feedback threads", () => {
     expect(feedbackThreadHref()).toBe("/feedback");
   });
 
-  it("puts the asked-for thread first and keeps the rest in order", () => {
-    const threads = [thread("a"), thread("b"), thread("direct")];
-    expect(orderThreads(threads, "direct").map((t) => t.id)).toEqual(["direct", "a", "b"]);
-    expect(orderThreads(threads, "missing").map((t) => t.id)).toEqual(["a", "b", "direct"]);
-    expect(orderThreads(threads, null).map((t) => t.id)).toEqual(["a", "b", "direct"]);
+  it("moves a sent reply to the top without keeping the stale thread", () => {
+    const saved = thread("b", [message(true), message(false)]);
+    expect(withReply([thread("a"), thread("b"), thread("direct")], saved)).toEqual([
+      saved,
+      thread("a"),
+      thread("direct"),
+    ]);
+  });
+
+  it("keeps the original subject and previews only the last reply", () => {
+    expect(threadPreview(thread("a"))).toEqual({
+      subject: "the board is slow",
+      author: "Sent",
+      reply: undefined,
+    });
+    expect(threadPreview(thread("a", [message(true), message(false, "works\nnow")]))).toEqual({
+      subject: "the board is slow",
+      author: "You",
+      reply: "works now",
+    });
+    expect(threadPreview(thread("direct", [message(true)]))).toEqual({
+      subject: "Messages from HighScore",
+      author: "HighScore",
+      reply: "hi",
+    });
+  });
+
+  it("explains a failed connection and preserves server guidance", () => {
+    expect(replyErrorMessage(new TypeError("Failed to fetch"))).toContain("Check your connection");
+    expect(replyErrorMessage(new ApiError("FORBIDDEN", "Stop impersonating", 403))).toBe(
+      "Stop impersonating",
+    );
   });
 
   it("knows who wrote last", () => {
@@ -49,9 +78,7 @@ describe("feedback threads", () => {
     expect(teamWroteLast(thread("a", [message(true), message(false)]))).toBe(false);
   });
 
-  it("words the headings and the You page row", () => {
-    expect(threadTitle(thread("direct"))).toBe("Messages from HighScore");
-    expect(threadTitle(thread("a"))).toBe("Your feedback");
+  it("words the You page row", () => {
     expect(youFeedbackSummary([thread("a")])).toBe("1 sent");
     expect(youFeedbackSummary([thread("a"), thread("b", [message(true)])])).toBe(
       "2 sent · HighScore replied",

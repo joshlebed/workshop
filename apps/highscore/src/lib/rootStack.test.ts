@@ -29,7 +29,9 @@ function routeNames(dir: string): string[] {
 
 describe("root Stack", () => {
   const layout = readFileSync(join(APP_DIR, "_layout.tsx"), "utf8");
-  const declared = new Set([...layout.matchAll(/<Stack\.Screen name="([^"]+)"/g)].map((m) => m[1]));
+  const declared = new Set(
+    [...layout.matchAll(/<Stack\.Screen\s+name="([^"]+)"/g)].map((m) => m[1]),
+  );
 
   it("declares every route file", () => {
     const missing = routeNames(APP_DIR).filter((name) => !declared.has(name));
