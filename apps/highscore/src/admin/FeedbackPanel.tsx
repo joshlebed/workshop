@@ -1,3 +1,4 @@
+import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import {
   type InboxFilter,
   type InboxState,
@@ -19,7 +20,7 @@ import {
   View,
 } from "react-native";
 import { useInboxMemory } from "../feedback/FeedbackProvider";
-import { Button, bodyType, Checkbox, IconButton, PixelIcon, Text, tokens } from "../theme";
+import { Avatar, Button, bodyType, Checkbox, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
 import { useInbox, useSearch } from "./feedbackQuery";
@@ -371,6 +372,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                     style={({ pressed }) => [s.flex, styles.inside, pressed && s.faded]}
                   >
                     <View style={s.row}>
+                      <View aria-hidden>
+                        <Avatar
+                          size="sm"
+                          name={sender(r)}
+                          imageUrl={userAvatarImageUrl(r.user.id, r.user.avatarVersion)}
+                        />
+                      </View>
                       <Text
                         variant="label"
                         numberOfLines={1}

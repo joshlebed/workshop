@@ -417,7 +417,10 @@ describe("admin triage", () => {
     const first = await read<QueuePage>();
     expect(first.items).toHaveLength(40);
     expect(first.counts.inbox).toBe(45);
+    expect(first.items[0]?.user.avatarVersion).toBeNull();
+    await rows("update users set avatar_key = $1 where id = $2", ["avatar.jpg", playerId]);
     const next = await read<QueuePage>(`?after=${first.next}`);
+    expect(next.items[0]?.user.avatarVersion).toMatch(/^[a-f0-9]{8}$/);
     expect(next.next).toBeNull();
     expect(new Set([...first.items, ...next.items].map((i) => i.id)).size).toBe(45);
     const id = first.items[0]?.id;
