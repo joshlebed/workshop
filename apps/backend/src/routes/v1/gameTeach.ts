@@ -63,6 +63,7 @@ import {
   toScoreShape,
   wrongGameFor,
 } from "../../lib/teach/scores.js";
+import { simpleTargets } from "../../lib/teach/simpleScores.js";
 import { rollbackParser, teachFromPick } from "../../lib/teach/teach.js";
 import { recordShareExtensionScore } from "../../lib/userFlags.js";
 import { addToMyGames } from "../../lib/userGames.js";
@@ -441,9 +442,23 @@ export function registerGameTeachRoutes(router: Hono): void {
         labelled: false,
       };
       if (candidates.length === 0) return ok(c, response);
+      const local = simpleTargets(scoreRaw, candidates);
+      if (local) {
+        logger.info("teach_targets", {
+          kind: "teach_targets",
+          step: "local_targets",
+          request_id: context.requestId,
+          user_id: context.userId,
+          game_id: game.id,
+          outcome: "labelled",
+          score_id: local.scoreId,
+          candidates: candidates.length,
+        });
+        return ok(c, { ...response, ...local, labelled: true });
+      }
+      const requestStartedAt = Date.now();
       // The global daily cap on model calls: once spent, chips stay unlabelled.
       if (!(await claimTeachLlmCall("find_targets", context))) return ok(c, response);
-      const requestStartedAt = Date.now();
       const found = await findTargets(
         { gameTitle: game.title, raw: scoreRaw, features: candidates },
         { timeoutMs: FIND_TARGETS_TIMEOUT_MS },

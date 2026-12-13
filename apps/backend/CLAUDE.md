@@ -371,12 +371,16 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
 Product spec: `docs/highscore-score-validation-spec.md`. A user who disagrees with (or has no)
 parse taps a **computed candidate**; that pick always fixes their own score, and — when the
 text names the game by label or URL — becomes a confirmed example the game's parser is
-re-taught from. Two LLM steps, both OpenAI Responses API via plain `fetch` (`openai.ts`: one
+re-taught from. `simpleScores.ts` labels standalone literals and simple named fraction or
+time headlines locally (`teach_targets.step = local_targets`). A first teach from such a
+headline can use a fixed parser in its first evaluation slot (`parser_accept.step =
+headline_parser`). It still runs the sandbox gates and uses the normal revision transaction.
+Local work spends no model budget. The two model steps use the OpenAI Responses API via plain `fetch` (`openai.ts`: one
 POST, one timeout, strict JSON schema out, zod on the way back in, never throws):
 
 1. **find targets** (`findTargets.ts`, 4s budget) labels the candidates and names the likely
    score. It answers with candidate _numbers_ only; values are never the model's.
-2. **write code** (`writeCode.ts`, 5s per call, at most two calls per teach) writes `parse(raw)`.
+2. **write code** (`writeCode.ts`, 6.5s per call, at most two calls per teach) writes `parse(raw)`.
    Its prompt quotes `contract.ts`, a verbatim copy of the README sections
    (`contract.test.ts` fails on drift) and must keep the thousands-separator sentence.
 
@@ -477,8 +481,8 @@ pick_conflict | direction_change | game_recognition | sandbox_failure | parser_r
   the preview, not after it), step 2 on each `kind: "parser_accept"`
   attempt (6.5 s per call inside the 12 s teach budget). In CloudWatch Logs Insights on
   `/aws/lambda/workshop-prod-api`:
-  `filter kind = "teach_targets" | stats count(*), pct(llm_ms, 50), pct(llm_ms, 95) by llm_timed_out`
-  — swap in `kind = "parser_accept" and ispresent(llm_ms)` for step 2.
+  `filter kind = "teach_targets" and step = "find_targets" | stats count(*), pct(llm_ms, 50), pct(llm_ms, 95) by llm_timed_out`
+  — swap in `kind = "parser_accept" and step = "write_code"` for step 2.
 - **Code is written through `applyGameCodeChange`** (`lib/gameCode/admin.ts`, source
   `teach`), inside the transaction that also re-reads rows and settles picks, after a
   `SELECT … FOR UPDATE` check that `code_version` has not moved. Teach does **not** use

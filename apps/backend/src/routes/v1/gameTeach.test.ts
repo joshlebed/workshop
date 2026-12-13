@@ -483,6 +483,109 @@ describe("the share-flow preview — text with no game", () => {
 });
 
 describe("candidates — step 1 labels", () => {
+  it("labels standalone literals without spending the model budget", async () => {
+    const gameId = await newGame();
+    for (const scoreRaw of ["42", "3,417", "0:48", " 4/6 ", "+2", "23h 00m"]) {
+      const { body } = await call<ScoreCandidatesResponse>(
+        josh,
+        "POST",
+        `/${gameId}/scores/candidates`,
+        { scoreRaw },
+      );
+      expect(body.labelled).toBe(true);
+      expect(body.scoreId).toBe(body.candidates[0]?.id);
+      expect(body.roles[body.scoreId ?? ""]).toBe("score");
+    }
+    expect(llm.calls).toHaveLength(0);
+    expect(
+      await rows("SELECT 1 FROM rate_limits WHERE bucket_key = 'teach.llm.global'"),
+    ).toHaveLength(0);
+  });
+
+  it("leaves ambiguous numbers and multiple results to the model", async () => {
+    const gameId = await newGame();
+    llm.targets = { score: null, puzzle_number: [1] };
+    for (const scoreRaw of [
+      "Krillion #81",
+      "Krillion #81 4/6/2026",
+      "Krillion #81 4/6\nFinal score: 7",
+      "Krillion #81 7/6",
+      "Krillion #81 X/6",
+    ]) {
+      const { body } = await call<ScoreCandidatesResponse>(
+        josh,
+        "POST",
+        `/${gameId}/scores/candidates`,
+        { scoreRaw },
+      );
+      expect(body.scoreId).toBeNull();
+    }
+    expect(llm.calls).toHaveLength(5);
+  });
+
+  it("teaches a named fraction through the sandbox and re-reads scores and losses without a model", async () => {
+    const gameId = await newGame();
+    const scoreRaw = "Krillion #81 4/6\n🟩🟩";
+    const { body } = await call<ScoreCandidatesResponse>(
+      josh,
+      "POST",
+      `/${gameId}/scores/candidates`,
+      { scoreRaw },
+    );
+    expect(body.roles).toEqual({ "number@10": "puzzle_number", "fraction@13": "score" });
+    expect(body.scoreId).toBe("fraction@13");
+    await post(dag, gameId, today, "Krillion #81 3/6");
+    await post(paloma, gameId, today, "Krillion #81 X/6");
+    await post(josh, gameId, today, scoreRaw, {
+      pick: { kind: "feature", featureId: body.scoreId },
+    });
+    const attempts = await logged("parser_accept", async () => {
+      expect((await teach(josh, gameId, today, { scoreDirection: "asc" })).body.outcome).toBe(
+        "accepted",
+      );
+    });
+    expect(attempts[0]).toMatchObject({ step: "headline_parser", llm_ms: 0, rows_newly_read: 2 });
+    expect(attempts[0]?.sandbox_runs).toBeGreaterThanOrEqual(4);
+    expect(await scoreRow(gameId, dag, today)).toMatchObject({ score_value: "3", code_version: 1 });
+    expect(await scoreRow(gameId, paloma, today)).toMatchObject({
+      parse_status: "no_result",
+      score_value: null,
+      code_version: 1,
+    });
+    expect((await preview(josh, gameId, "Krillion #1,500 2/6")).body.preview.scoreValue).toBe(2);
+    for (const text of [
+      "Other #81 4/6",
+      "Krillion #81 4/8",
+      "Krillion #81 4/6/2026",
+      "Krillion #81 7/6",
+    ]) {
+      expect((await preview(josh, gameId, text)).body.preview.parseStatus).toBe("failed");
+    }
+    expect(llm.calls).toHaveLength(0);
+    expect(teachPings()).toHaveLength(1);
+  });
+
+  it("learns a timed headline in seconds and ignores later times in the text", async () => {
+    const gameId = await newGame();
+    const scoreRaw = "Krillion #81 | 1:09 🌀";
+    const { body } = await call<ScoreCandidatesResponse>(
+      josh,
+      "POST",
+      `/${gameId}/scores/candidates`,
+      { scoreRaw },
+    );
+    expect(body.roles).toEqual({ "number@10": "puzzle_number", "duration@15": "score" });
+    await post(josh, gameId, today, scoreRaw, {
+      pick: { kind: "feature", featureId: body.scoreId },
+    });
+    expect((await teach(josh, gameId, today)).body.outcome).toBe("accepted");
+    expect((await gameRow(gameId)).score_unit).toBe("seconds");
+    expect(
+      (await preview(josh, gameId, "Krillion #82 | 2:03\nBest: 0:40")).body.preview.scoreValue,
+    ).toBe(123);
+    expect(llm.calls).toHaveLength(0);
+  });
+
   it("returns the model's role labels and the candidate to pre-select", async () => {
     const gameId = await newGame();
     // Candidates are numbered in the order the server lists them: 1 is the
