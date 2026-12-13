@@ -1,7 +1,7 @@
 # infra — coding agent guide
 
 One production stack with S3 state. Use `bash scripts/terraform-init.sh` from the root.
-See `infra/README.md` for the import guard and state recovery.
+See `infra/README.md` for the S3 safeguards and state recovery.
 
 CI auto-applies on merge to `main`. Don't run `terraform apply` from your laptop unless
 recovering from a stuck pipeline.
