@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { api, expect, mintScratchUser, type ScratchUser, seedSession, test } from "./helpers";
 
 // Opt in against the running HighScore dev server:
@@ -63,13 +64,56 @@ test("friend lists share request state, keep failed adds retryable, and separate
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("button", { name: "Requested E2E Suggested" })).toBeDisabled();
     await expect(
-      page.getByTestId("friends-list").getByRole("button", { name: "E2E Incoming" }),
+      page
+        .getByTestId(`friends-list-${incoming.user.id}`)
+        .getByRole("button", { name: "E2E Incoming" }),
     ).toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Requested E2E Suggested" })).toBeDisabled();
     await expect(page.getByRole("button", { name: /Remove/ })).toHaveCount(0);
   } finally {
     // Only accounts minted by this test, never snapshot users.
+    for (const user of users) await api(user, "DELETE", "/v1/users/me");
+  }
+});
+
+test("Friends requests only visible pictures and skips initials", async ({ page }) => {
+  const users: ScratchUser[] = [];
+  try {
+    for (const name of ["Viewer", "Photo", "Initials", "Later"]) {
+      users.push(await mintScratchUser(name));
+    }
+    const [viewer, photo, initials, later] = users;
+    if (!viewer || !photo || !initials || !later) throw new Error("Missing scratch users");
+    const avatarUrl = `data:image/png;base64,${readFileSync("apps/highscore/assets/icon.png", "base64")}`;
+    for (const person of [photo, later]) await api(person, "PATCH", "/v1/users/me", { avatarUrl });
+    // Later is suggested through Photo, below both friends in a short viewport.
+    for (const [a, b] of [
+      [viewer, initials],
+      [viewer, photo],
+      [photo, later],
+    ] as const) {
+      await api(a, "POST", "/v1/friends/requests", { userId: b.user.id });
+      await api(b, "POST", "/v1/friends/requests", { userId: a.user.id });
+    }
+    await page.setViewportSize({ width: 390, height: 305 });
+    await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
+    await seedSession(page, viewer.token);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/avatar")) requests.push(url.pathname + url.search);
+    });
+    await page.goto(`${highscore}/friends`);
+    const suggestion = page.getByTestId(`friend-mutuals-${later.user.id}`);
+    await expect(suggestion).toBeAttached();
+    await expect(suggestion).not.toBeInViewport();
+    const picture = (user: ScratchUser) =>
+      expect.stringMatching(new RegExp(`^/v1/users/${user.user.id}/avatar[?]v=[a-f0-9]{8}$`));
+    await expect.poll(() => requests).toEqual([picture(photo)]);
+    await suggestion.scrollIntoViewIfNeeded();
+    await expect.poll(() => requests).toEqual([picture(photo), picture(later)]);
+  } finally {
     for (const user of users) await api(user, "DELETE", "/v1/users/me");
   }
 });

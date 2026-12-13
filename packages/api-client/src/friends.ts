@@ -25,9 +25,13 @@ import { safeParseSummarySpec } from "@workshop/shared/summarySpec";
 import { z } from "zod";
 import { apiRequest } from "./api";
 
-const friendSummarySchema = z.object({
+const friendUserSchema = z.object({
   userId: z.string(),
   displayName: z.string().nullable(),
+  avatarVersion: z.string().nullable().optional(),
+});
+
+const friendSummarySchema = friendUserSchema.extend({
   friendsSince: z.string(),
 });
 
@@ -125,12 +129,9 @@ export function unfriend(userId: string, token: string | null): Promise<{ ok: tr
   });
 }
 
-const friendUserSchema = z.object({
-  userId: z.string(),
-  displayName: z.string().nullable(),
+const friendRequestSummarySchema = friendUserSchema.extend({
+  requestedAt: z.string(),
 });
-
-const friendRequestSummarySchema = friendUserSchema.extend({ requestedAt: z.string() });
 
 const friendRequestsResponseSchema = z.object({
   inbound: z.array(friendRequestSummarySchema),

@@ -14,7 +14,7 @@ import { useGamesRuntime } from "../runtime";
 import { FriendAction, FriendRow } from "./FriendRow";
 
 /** All social lists share request state, cache updates and error feedback. */
-export function FriendList<T extends FriendUser & { avatarVersion?: string | null }>({
+export function FriendList<T extends FriendUser>({
   people,
   subtitle,
   allowRequests = true,
@@ -27,6 +27,31 @@ export function FriendList<T extends FriendUser & { avatarVersion?: string | nul
   onRequested?: (userId: string) => void;
   testID?: string;
 }) {
+  const rows = useFriendRows<T>({ allowRequests, onRequested });
+  return (
+    <View testID={testID}>
+      {rows.retryNotice}
+      {people.map((person) =>
+        rows.renderRow(person, { subtitle: subtitle?.(person), testIDPrefix: testID }),
+      )}
+    </View>
+  );
+}
+
+/**
+ * The request state behind `FriendList`, for a screen that renders its rows
+ * itself (the Friends screen's virtualized list). `renderRow` draws one
+ * `FriendRow` with its Add / Requested / Accept action; `retryNotice` is the
+ * "Couldn't load friend requests" line to show above the rows, or null.
+ * `loadImage: false` draws initials until the row has been on screen.
+ */
+export function useFriendRows<T extends FriendUser>({
+  allowRequests = true,
+  onRequested,
+}: {
+  allowRequests?: boolean;
+  onRequested?: (userId: string) => void;
+} = {}) {
   const { token, user } = useGamesRuntime();
   const router = useRouter();
   const openProfile = useOpenProfile();
@@ -100,53 +125,61 @@ export function FriendList<T extends FriendUser & { avatarVersion?: string | nul
     },
   });
 
-  return (
-    <View testID={testID}>
-      {allowRequests && failed && !ready ? (
-        <View>
-          <Text tone="secondary">Couldn't load friend requests.</Text>
-          <FriendAction
-            label="Retry"
-            onPress={() => {
-              void friends.refetch();
-              void requests.refetch();
-            }}
-          />
-        </View>
-      ) : null}
-      {people.map((person) => {
-        const self = person.userId === user?.id;
-        const connected = !allowRequests || friendIds.has(person.userId);
-        const requested = outboundIds.has(person.userId);
-        const inbound = inboundIds.has(person.userId);
-        const label = requested ? "Requested" : inbound ? "Accept" : "Add";
-        return (
-          <FriendRow
-            key={person.userId}
-            person={person}
-            subtitle={self ? "You" : subtitle?.(person)}
-            onPress={() => (self ? router.push("/profile") : openProfile(person.userId))}
-            testID={`${testID}-${person.userId}`}
-            action={
-              !self && !connected ? (
-                <FriendAction
-                  label={label}
-                  accessibilityLabel={`${label} ${person.displayName?.trim() || "Someone"}`}
-                  disabled={requested || !ready}
-                  busy={sending.includes(person.userId) || (!ready && !failed)}
-                  testID={`${testID}-add-${person.userId}`}
-                  onPress={() => {
-                    if (inFlight.current.has(person.userId)) return;
-                    inFlight.current.add(person.userId);
-                    setSending((ids) => [...ids, person.userId]);
-                    send.mutate(person);
-                  }}
-                />
-              ) : undefined
-            }
-          />
-        );
-      })}
-    </View>
-  );
+  const retryNotice =
+    allowRequests && failed && !ready ? (
+      <View>
+        <Text tone="secondary">Couldn't load friend requests.</Text>
+        <FriendAction
+          label="Retry"
+          onPress={() => {
+            void friends.refetch();
+            void requests.refetch();
+          }}
+        />
+      </View>
+    ) : null;
+
+  const renderRow = (
+    person: T,
+    {
+      subtitle,
+      testIDPrefix,
+      loadImage,
+    }: { subtitle?: string; testIDPrefix: string; loadImage?: boolean },
+  ) => {
+    const self = person.userId === user?.id;
+    const connected = !allowRequests || friendIds.has(person.userId);
+    const requested = outboundIds.has(person.userId);
+    const inbound = inboundIds.has(person.userId);
+    const label = requested ? "Requested" : inbound ? "Accept" : "Add";
+    return (
+      <FriendRow
+        key={person.userId}
+        person={person}
+        subtitle={self ? "You" : subtitle}
+        loadImage={loadImage}
+        onPress={() => (self ? router.push("/profile") : openProfile(person.userId))}
+        testID={`${testIDPrefix}-${person.userId}`}
+        action={
+          !self && !connected ? (
+            <FriendAction
+              label={label}
+              accessibilityLabel={`${label} ${person.displayName?.trim() || "Someone"}`}
+              disabled={requested || !ready}
+              busy={sending.includes(person.userId) || (!ready && !failed)}
+              testID={`${testIDPrefix}-add-${person.userId}`}
+              onPress={() => {
+                if (inFlight.current.has(person.userId)) return;
+                inFlight.current.add(person.userId);
+                setSending((ids) => [...ids, person.userId]);
+                send.mutate(person);
+              }}
+            />
+          ) : undefined
+        }
+      />
+    );
+  };
+
+  return { renderRow, retryNotice, friendsQuery: friends, requestsQuery: requests };
 }

@@ -157,7 +157,7 @@ friendRoutes.get("/", requireAuth, async (c) => {
     friendIds.length === 0
       ? []
       : await db
-          .select({ id: users.id, displayName: users.displayName })
+          .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
           .from(users)
           .where(inArray(users.id, friendIds));
 
@@ -165,6 +165,7 @@ friendRoutes.get("/", requireAuth, async (c) => {
     .map((u) => ({
       userId: u.id,
       displayName: u.displayName,
+      avatarVersion: u.avatarVersion,
       friendsSince: toIsoString(byFriendId.get(u.id) ?? new Date(0)),
     }))
     .sort((a, b) => b.friendsSince.localeCompare(a.friendsSince));
@@ -418,7 +419,7 @@ friendRoutes.post(
     }
 
     const [inviter] = await db
-      .select({ id: users.id, displayName: users.displayName })
+      .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
       .from(users)
       .where(eq(users.id, request.inviterId))
       .limit(1);
@@ -461,6 +462,7 @@ friendRoutes.post(
           friend: {
             userId: inviter.id,
             displayName: inviter.displayName,
+            avatarVersion: inviter.avatarVersion,
             friendsSince: toIsoString(edge.createdAt),
           },
           status: "accepted",
@@ -496,6 +498,7 @@ friendRoutes.post(
         friend: {
           userId: inviter.id,
           displayName: inviter.displayName,
+          avatarVersion: inviter.avatarVersion,
           friendsSince: toIsoString(since),
         },
         status: result.status,
@@ -523,6 +526,7 @@ friendRoutes.post(
       friend: {
         userId: inviter.id,
         displayName: inviter.displayName,
+        avatarVersion: inviter.avatarVersion,
         friendsSince: toIsoString(edge.createdAt),
       },
       status: "accepted",
@@ -545,6 +549,7 @@ friendRoutes.get("/requests", requireAuth, async (c) => {
       .select({
         userId: users.id,
         displayName: users.displayName,
+        avatarVersion: avatarVersionSql,
         requestedAt: friendRequests.createdAt,
       })
       .from(friendRequests)
@@ -555,6 +560,7 @@ friendRoutes.get("/requests", requireAuth, async (c) => {
       .select({
         userId: users.id,
         displayName: users.displayName,
+        avatarVersion: avatarVersionSql,
         requestedAt: friendRequests.createdAt,
       })
       .from(friendRequests)
@@ -566,6 +572,7 @@ friendRoutes.get("/requests", requireAuth, async (c) => {
   const toSummary = (r: (typeof inboundRows)[number]): FriendRequestSummary => ({
     userId: r.userId,
     displayName: r.displayName,
+    avatarVersion: r.avatarVersion,
     requestedAt: toIsoString(r.requestedAt),
   });
   const response: FriendRequestsResponse = {
@@ -598,7 +605,7 @@ friendRoutes.post(
 
     const db = getDb();
     const [target] = await db
-      .select({ id: users.id, displayName: users.displayName })
+      .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
       .from(users)
       .where(eq(users.id, targetId))
       .limit(1);
@@ -609,6 +616,7 @@ friendRoutes.post(
     const friendShape = (edgeCreatedAt: Date): FriendSummary => ({
       userId: target.id,
       displayName: target.displayName,
+      avatarVersion: target.avatarVersion,
       friendsSince: toIsoString(edgeCreatedAt),
     });
 
@@ -689,7 +697,7 @@ friendRoutes.post(
     const edge = await formFriendshipFromRequest(senderId, userId);
     const [[sender]] = await Promise.all([
       db
-        .select({ id: users.id, displayName: users.displayName })
+        .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
         .from(users)
         .where(eq(users.id, senderId))
         .limit(1),
@@ -700,6 +708,7 @@ friendRoutes.post(
       friend: {
         userId: sender.id,
         displayName: sender.displayName,
+        avatarVersion: sender.avatarVersion,
         friendsSince: toIsoString(edge.createdAt),
       },
     };
@@ -769,20 +778,21 @@ friendRoutes.get("/mutuals", requireAuth, async (c) => {
     ]),
   ];
   const nameRows = await db
-    .select({ id: users.id, displayName: users.displayName })
+    .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
     .from(users)
     .where(inArray(users.id, nameIds));
-  const nameById = new Map(nameRows.map((u) => [u.id, u.displayName]));
+  const personById = new Map(nameRows.map((u) => [u.id, u]));
   const byName = (a: FriendUser, b: FriendUser) =>
     (a.displayName ?? "").localeCompare(b.displayName ?? "");
 
   const mutuals: MutualSummary[] = [...connectorsByCandidate.entries()]
     .map(([candidateId, connectors]) => ({
       userId: candidateId,
-      displayName: nameById.get(candidateId) ?? null,
+      displayName: personById.get(candidateId)?.displayName ?? null,
+      avatarVersion: personById.get(candidateId)?.avatarVersion ?? null,
       mutualCount: connectors.size,
       mutualFriends: [...connectors]
-        .map((id) => ({ userId: id, displayName: nameById.get(id) ?? null }))
+        .map((id) => ({ userId: id, displayName: personById.get(id)?.displayName ?? null }))
         .sort(byName),
     }))
     .sort((a, b) => b.mutualCount - a.mutualCount || byName(a, b));
