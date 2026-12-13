@@ -270,7 +270,7 @@ module, then drop them in that PR. Never remove the current `version` from the l
 
 **1.3.0 (build 40) and 1.3.1 crash at launch on iOS ≤17** (dyld: `__from_native_exception_pointer`
 missing from libc++; root CLAUDE.md → "Xcode 27 builds can reference iOS 18-only libc++ symbols").
-Both were built with Nitro 0.37.1. 1.3.2 upgrades Nitro to 0.37.2, which fixes it, and is also a
+Both were built with Nitro 0.35.9. 1.3.2 upgrades Nitro to 0.37.2, which fixes it, and is also a
 full in-SDK dependency refresh (expo 58.1.3, RN 0.88.2 and every SDK satellite), so its JS is
 built against newer natives than 1.3.0 / 1.3.1 have: both were dropped from the list in the same
 PR and keep their last update until their users take 1.3.2.
