@@ -57,8 +57,7 @@ export type TeachPreview = z.infer<typeof previewSchema>;
 
 /** A preview answer: the dry run, or the reason the server refuses the text. */
 export type PreviewAnswer =
-  | { kind: "preview"; preview: TeachPreview }
-  | { kind: "rejected"; reason: ScoreInputRejection };
+  { kind: "preview"; preview: TeachPreview } | { kind: "rejected"; reason: ScoreInputRejection };
 
 const REJECTIONS: readonly ScoreInputRejection[] = [
   "empty",
@@ -127,8 +126,7 @@ export type SharePreview = z.infer<typeof sharePreviewSchema>;
 
 /** A share-flow preview answer: the recognised game and its dry run, or a refusal. */
 export type SharePreviewAnswer =
-  | ({ kind: "preview" } & SharePreview)
-  | { kind: "rejected"; reason: ScoreInputRejection };
+  ({ kind: "preview" } & SharePreview) | { kind: "rejected"; reason: ScoreInputRejection };
 
 /** `POST /v1/games/score-preview` — the share flow: text with no game chosen yet. */
 export async function previewSharedScore(

@@ -41,11 +41,7 @@ const PENDING_LINK_KEYS: PendingLinkKeys = {
 const AUTO_DEV_OPT_OUT_KEY = "workshop.disable-auto-dev";
 
 export type AuthStatus =
-  | "loading"
-  | "unavailable"
-  | "signed-out"
-  | "needs-display-name"
-  | "signed-in";
+  "loading" | "unavailable" | "signed-out" | "needs-display-name" | "signed-in";
 
 interface AuthState {
   status: AuthStatus;

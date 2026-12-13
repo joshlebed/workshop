@@ -39,7 +39,4 @@ export interface WindowScore {
 
 /** The acceptance gates, in the order they are applied. */
 export type AcceptanceGate =
-  | "sandbox_limit"
-  | "alteration_test"
-  | "reproduction"
-  | "changes_other_read_scores";
+  "sandbox_limit" | "alteration_test" | "reproduction" | "changes_other_read_scores";

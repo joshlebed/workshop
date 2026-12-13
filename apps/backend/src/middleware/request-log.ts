@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { routePath } from "hono/route";
 import { callerIp } from "../lib/clientIp.js";
 import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
@@ -77,7 +78,7 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       request_id: requestId,
       method: c.req.method,
       path: c.req.path,
-      route: c.req.routePath,
+      route: routePath(c),
       status,
       duration_ms: Date.now() - start,
       user_id: c.get("userId") ?? null,

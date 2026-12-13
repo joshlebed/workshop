@@ -19,9 +19,7 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
 }
 
 export type ReturnTarget =
-  | { kind: "slug"; slug: string }
-  | { kind: "list"; id: string }
-  | { kind: "invite"; token: string };
+  { kind: "slug"; slug: string } | { kind: "list"; id: string } | { kind: "invite"; token: string };
 
 /** Which list a (safe) return path points at, for the sign-in screen's preview. */
 export function parseReturnPath(raw: string | null | undefined): ReturnTarget | null {

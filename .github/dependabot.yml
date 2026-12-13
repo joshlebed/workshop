@@ -1,49 +1,105 @@
 version: 2
-# Monthly cadence (down from weekly) — combined with aggressive grouping this
-# keeps Dependabot CI churn under ~50 Actions minutes/month for ~3 grouped PRs.
-# Bump to weekly when the dep matrix grows or when a security advisory window
-# matters more than minutes.
+# Monthly cadence (the 1st of the month) with
+# aggressive grouping: ~3 grouped PRs a month. Actions minutes are free on this
+# public repo, so weekly is fine if a faster advisory window matters.
+#
+# Merge or close these PRs. GitHub pauses Dependabot on a repo whose Dependabot
+# PRs sit untouched for 90 days: no human acted on one after #123 (2026-05-12),
+# every later PR was closed by Dependabot itself as superseded, and the monthly
+# runs stopped after 2026-08-01 (#370, #373, #374 sat open until #728 closed them).
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
-      day: monday
       time: "09:00"
       timezone: America/Los_Angeles
     open-pull-requests-limit: 10
     versioning-strategy: increase
-    # `expo install --check` defines the supported matrix for the iOS app.
-    # Dependabot must not move RN or its satellites past the SDK-pinned major —
-    # it breaks Metro codegen (see docs/plans/HANDOFF.md §CI/CD unblock).
-    # react-native + react-native-reanimated also fail expo-doctor on patch
-    # drift (PR #98 bumped them off the SDK 55 matrix and broke CI), so ignore
-    # patches there too. react/react-dom are pinned exact (e.g. 19.2.0); even
-    # patch bumps fail expo-doctor, so ignore patches too. typescript follows
-    # expo's `~5.9.x`. Re-open these ignores when the Expo SDK itself is bumped.
+    # Expo SDK 58 (expo 58.1.3) defines the native matrix. CI enforces it with
+    # scripts/check-expo-sdk-deps.mjs (installed == expo/bundledNativeModules.json,
+    # declared range inside the SDK's), so a bump off that map fails Quality.
+    # - Exact pins in the SDK map (react-native, reanimated, worklets, svg,
+    #   keyboard-controller, async-storage, react, react-dom): ignore every bump.
+    # - Tilde ranges in the SDK map (gesture-handler, safe-area-context, screens,
+    #   react-native-web): patches are fine, ignore minor + major.
+    # - expo, expo-*, @expo/*: patches/minors within 58.x are what the SDK ships;
+    #   a major is the next SDK, done by hand (#562 did 55 -> 58), never by
+    #   Dependabot.
+    # - typescript: apps stay on Expo's 5.9.x; backend uses the compiler API, which
+    #   TypeScript 7 does not ship. @types/node follows the Node 24 runtime.
+    #   @babel/core 8 waits for babel-preset-expo. postgres 4 changes parameter
+    #   typing and the tests run on PGlite, so it is a hand-verified upgrade.
+    # - react-native-nitro-modules: 0.35.9 + patches/ (0.37.2 does not link under
+    #   Xcode 27.2; root CLAUDE.md). Move it by hand with a Release build.
+    # Re-check this list when the Expo SDK is bumped.
     ignore:
       - dependency-name: "react-native"
         update-types:
           ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "react-native-gesture-handler"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-reanimated"
         update-types:
           ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "react-native-safe-area-context"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "react-native-screens"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-worklets"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-svg"
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-keyboard-controller"
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "@react-native-async-storage/async-storage"
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react"
         update-types:
           ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-dom"
         update-types:
           ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-gesture-handler"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-safe-area-context"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-screens"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-native-web"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "typescript"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "expo"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "expo-*"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "@expo/*"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "babel-preset-expo"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "jest-expo"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "@babel/core"
+        update-types:
+          ["version-update:semver-major"]
+      - dependency-name: "react-native-nitro-modules"
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "postgres"
+        update-types:
+          ["version-update:semver-major"]
     groups:
       # Native-side: anything that touches the iOS bundle. Kept separate so a
       # broken Metro/codegen bump can be reverted without dragging tooling.
@@ -81,7 +137,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
-      day: monday
       time: "09:00"
       timezone: America/Los_Angeles
     open-pull-requests-limit: 10
@@ -96,7 +151,6 @@ updates:
     directory: /infra
     schedule:
       interval: monthly
-      day: monday
       time: "09:00"
       timezone: America/Los_Angeles
     open-pull-requests-limit: 5

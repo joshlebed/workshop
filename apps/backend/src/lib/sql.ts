@@ -16,8 +16,7 @@ export interface SqlExecutor {
  * the helper needs structured queries.
  */
 export type DbClient =
-  | ReturnType<typeof getDb>
-  | Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+  ReturnType<typeof getDb> | Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 export async function executeRows<TRow = Record<string, unknown>>(
   db: SqlExecutor,

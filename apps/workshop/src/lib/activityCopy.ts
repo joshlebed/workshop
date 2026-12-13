@@ -149,15 +149,7 @@ export function firstName(displayName: string | null | undefined): string {
 }
 
 export type ActivityMark =
-  | "plus"
-  | "minus"
-  | "check"
-  | "undo"
-  | "move"
-  | "in"
-  | "out"
-  | "sync"
-  | "edit";
+  "plus" | "minus" | "check" | "undo" | "move" | "in" | "out" | "sync" | "edit";
 
 /** Which glyph the feed row leads with, by event family. */
 export function activityMark(type: ActivityEvent["type"]): ActivityMark {
