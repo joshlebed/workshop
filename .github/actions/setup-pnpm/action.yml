@@ -1,6 +1,6 @@
 name: Setup pnpm + Node + cached deps
 description: |
-  Pin pnpm 10.34.9, restore the hoisted node_modules cache, and install via
+  Pin pnpm 10.34.10, restore the hoisted node_modules cache, and install via
   `pnpm fetch && pnpm install --offline` on cache miss. Pulls the same block
   out of every workflow so a pnpm bump is one edit instead of seven.
 
@@ -27,8 +27,8 @@ runs:
     - name: Install pnpm (standalone binary from GitHub releases)
       shell: bash
       env:
-        PNPM_VERSION: 10.34.9
-        PNPM_SHA256: 3ec79240658f0ee4e8977f21ee2c598c7a8b8d06b86dc564f2ec6cb099fd8ac2
+        PNPM_VERSION: 10.34.10
+        PNPM_SHA256: fceb713618a4251feabbdf397d0ff941a098096f04e4f83df244d8745d74b62c
       run: |
         set -euo pipefail
         if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
@@ -45,7 +45,7 @@ runs:
         echo "$dest" >> "$GITHUB_PATH"
         "$dest/pnpm" --version
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
 

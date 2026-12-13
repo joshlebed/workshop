@@ -166,7 +166,7 @@ packages:
     "lint:fix": "biome check --write .",
     "test": "vitest run"
   },
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@10.34.10",
   "engines": { "node": ">=24 <25" },
   "devDependencies": {
     "@biomejs/biome": "^2.0.0",
