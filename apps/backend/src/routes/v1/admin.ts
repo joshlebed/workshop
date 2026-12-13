@@ -56,6 +56,7 @@ import {
   getTaskSelection,
   listInbox,
   listTaskGroups,
+  listTopics,
   performDeskAction,
 } from "../../lib/feedbackDesk.js";
 import { imageUrlMaker } from "../../lib/images.js";
@@ -101,15 +102,21 @@ async function realAdmin(c: Context) {
 }
 
 adminRoutes.get("/feedback-desk", async (c) => {
-  const denied = await requireRealAdmin(c);
+  const { denied, adminUserId } = await realAdmin(c);
   if (denied) return denied;
   c.header("Cache-Control", "no-store");
   const result = deskQuery.safeParse(c.req.query());
   if (!result.success) return err(c, "VALIDATION", "Invalid queue filters.");
   const query = result.data;
-  if (query.after && !z.string().uuid().safeParse(query.after.split(":")[1]).success)
+  if (query.after && !z.string().uuid().safeParse(query.after.split(":").at(-1)).success)
     return err(c, "VALIDATION", "Invalid cursor.");
-  return ok(c, await listInbox(getDb(), query));
+  return ok(c, await listInbox(getDb(), query, adminUserId));
+});
+adminRoutes.get("/feedback-desk/topics", async (c) => {
+  const denied = await requireRealAdmin(c);
+  if (denied) return denied;
+  c.header("Cache-Control", "no-store");
+  return ok(c, await listTopics(getDb()));
 });
 adminRoutes.get("/feedback-desk/tasks", async (c) => {
   const denied = await requireRealAdmin(c);

@@ -236,6 +236,8 @@ export const s = StyleSheet.create({
   search: {
     minHeight: 44,
     paddingLeft: 12,
+    borderWidth: 1,
+    borderColor: tokens.border.default,
     backgroundColor: tokens.bg.surface,
     borderRadius: tokens.radius.sm,
   },

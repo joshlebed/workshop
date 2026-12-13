@@ -1,11 +1,11 @@
-import type { InboxState, Report, TaskGroup } from "@workshop/shared/feedbackDesk";
+import type { InboxFilter, InboxState, Report, TaskGroup } from "@workshop/shared/feedbackDesk";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { IconButton, PixelIcon, Text, tokens, useToast } from "../theme";
-import { Failure, Loading, quantity, Search, s, sender, stateName } from "./deskParts";
-import { useAction, useSearch, useTaskGroups } from "./feedbackQuery";
+import { Failure, Loading, quantity, Search, s, sender } from "./deskParts";
+import { useAction, useSearch, useTaskGroups, useTopics } from "./feedbackQuery";
 
 function Dialog({
   title,
@@ -62,20 +62,47 @@ export function TaskPicker({
   close,
   choose,
   filter,
+  scope,
 }: {
   close: () => void;
   choose: (task: TaskGroup) => void;
+  scope?: (filter: InboxFilter, topic?: string) => void;
   filter?: (kind: "linked" | "unlinked") => void;
 }) {
   const [text, setText] = useState("");
   const q = useSearch(text);
   const groups = useTaskGroups(q);
+  const topics = useTopics();
   return (
-    <Dialog title={filter ? "Filter by task" : "Choose a linked task"} close={close}>
-      <Search value={text} set={setText} placeholder="Find a task by name or ID" />
+    <Dialog title={filter ? "Filter feedback" : "Choose a linked task"} close={close}>
+      <Search
+        value={text}
+        set={setText}
+        placeholder={filter ? "Find a topic or task" : "Find a task by name or ID"}
+      />
       <ScrollView keyboardShouldPersistTaps="handled">
         {filter && !text && (
           <>
+            {scope && (
+              <>
+                <Option title="All feedback" detail="Open and closed" choose={() => scope("all")} />
+                <Option
+                  title="Player last"
+                  detail="Open threads from other players who wrote last"
+                  choose={() => scope("players")}
+                />
+                <Option
+                  title="You replied"
+                  detail="Open threads where the team wrote last"
+                  choose={() => scope("replied")}
+                />
+                <Option
+                  title="Your reports"
+                  detail="Open threads you started"
+                  choose={() => scope("mine")}
+                />
+              </>
+            )}
             <Option
               title="Any linked task"
               detail="Review threads with work attached"
@@ -86,6 +113,29 @@ export function TaskPicker({
               detail="Threads without a task"
               choose={() => filter("unlinked")}
             />
+          </>
+        )}
+        {scope && (
+          <>
+            <Failure error={topics.error} reload={() => void topics.refetch()} />
+            {topics.data
+              ?.filter((t) => t.topic.includes(q.toLowerCase()))
+              .map((t) => (
+                <Option
+                  key={t.topic}
+                  title={t.topic}
+                  detail={
+                    "Topic / " +
+                    quantity(t.count, "thread") +
+                    " / " +
+                    quantity(t.players, "reporter")
+                  }
+                  choose={() => scope("all", t.topic)}
+                />
+              ))}
+            <Text variant="overline" tone="secondary">
+              Niteshift tasks
+            </Text>
           </>
         )}
         {!groups.data || q !== text.trim() ? (
@@ -118,29 +168,58 @@ export function TaskPicker({
   );
 }
 
-export function MoveDialog({
-  reports,
-  close,
-  done,
-}: {
-  reports: Report[];
-  close: () => void;
-  done: () => void;
-}) {
+export function useMove() {
   const action = useAction();
   const { showToast } = useToast();
-  const move = (state: InboxState) => {
+  const move = (reports: Report[], state: InboxState, done?: () => void) => {
     if (action.isPending) return;
+    const changes = reports
+      .filter((r) => r.state !== state)
+      .map(({ id, revision }) => ({ id, revision }));
     action.mutate(
-      { kind: "move", state, reports: reports.map(({ id, revision }) => ({ id, revision })) },
+      { kind: "move", reports: changes, state },
       {
         onSuccess: () => {
-          showToast({ message: `Moved to ${stateName[state]}`, tone: "success" });
-          done();
+          showToast({
+            message:
+              quantity(changes.length, "thread") + (state === "closed" ? " closed" : " reopened"),
+            actionLabel: "Undo",
+            durationMs: 6000,
+            onAction: () => {
+              void action
+                .mutateAsync({
+                  kind: "move",
+                  reports: changes.map((r) => ({ ...r, revision: r.revision + 1 })),
+                  state: state === "open" ? "closed" : "open",
+                })
+                .catch(() =>
+                  showToast({
+                    message: "Thread changed. Refresh before undoing.",
+                    tone: "danger",
+                  }),
+                );
+            },
+          });
+          done?.();
         },
       },
     );
   };
+  return { action, move };
+}
+
+export function MoveDialog({
+  reports,
+  target,
+  close,
+  done,
+}: {
+  reports: Report[];
+  target?: InboxState;
+  close: () => void;
+  done: () => void;
+}) {
+  const { action, move } = useMove();
   const single = reports.length === 1 ? reports[0] : null;
   return (
     <Dialog
@@ -159,15 +238,23 @@ export function MoveDialog({
           <Text>Moving…</Text>
         ) : (
           <>
-            {reports.some((r) => r.state !== "open") && (
+            {target !== "closed" && reports.some((r) => r.state !== "open") && (
               <Option
                 title="Reopen"
                 detail="Bring back for review. No message sent."
-                choose={() => move("open")}
+                choose={() => move(reports, "open", done)}
               />
             )}
-            {reports.some((r) => r.state !== "closed") && (
-              <Option title="Close" detail="No message sent." choose={() => move("closed")} />
+            {target !== "open" && reports.some((r) => r.state !== "closed") && (
+              <Option
+                title="Close"
+                detail={
+                  reports.some((r) => r.state === "open" && r.fromAdmin === null)
+                    ? "No message sent. Players can’t follow up here until the team replies."
+                    : "No message sent."
+                }
+                choose={() => move(reports, "closed", done)}
+              />
             )}
             <Failure error={action.error} />
           </>

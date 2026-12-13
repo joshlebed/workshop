@@ -45,7 +45,7 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
   const width = useAdminContentWidth();
   const rail = width >= RAIL_FROM;
   const analytics = useAdminAnalytics(RANGE);
-  const feedback = useInbox("player-last");
+  const feedback = useInbox("players");
 
   const firstPage = feedback.data?.pages[0];
   const newCount = firstPage?.counts.playerLast ?? null;
@@ -78,7 +78,7 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
         </View>
       ) : settled && !analytics.isError && !feedback.isError ? (
         <Text tone="secondary" testID="admin-today-clear">
-          Nothing. No feedback due, no server errors in the last 24 hours.
+          No players waiting for a reply. No server errors in the last 24 hours.
         </Text>
       ) : !settled ? (
         <ActivityIndicator color={tokens.accent.default} style={styles.spinner} />
@@ -104,7 +104,7 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
   const preview =
     firstPage && firstPage.items.length > 0 ? (
       <View style={styles.block} testID="admin-today-feedback">
-        <Text variant="heading">Feedback needing attention</Text>
+        <Text variant="heading">Player last</Text>
         <View>
           {firstPage.items.slice(0, PREVIEW_ROWS).map((item) => (
             <FeedbackPreviewRow key={item.id} item={item} onPress={() => onNewFeedback(item.id)} />
@@ -212,9 +212,12 @@ function FeedbackPreviewRow({ item, onPress }: { item: Report; onPress: () => vo
         testID="admin-today-feedback-open"
       >
         {/* Written by an app user: rendered as text only. */}
-        <Text tone="secondary" numberOfLines={3}>
-          {item.lastBody ?? item.body}
-        </Text>
+        <Text numberOfLines={item.lastBody ? 1 : 2}>{item.body}</Text>
+        {item.lastBody && (
+          <Text tone="secondary" numberOfLines={1}>
+            {item.lastBody}
+          </Text>
+        )}
       </Pressable>
     </View>
   );

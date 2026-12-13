@@ -7,6 +7,7 @@ import type {
   QueuePage,
   TaskGroup,
   TaskSelection,
+  TopicGroup,
 } from "@workshop/shared/feedbackDesk";
 import { useEffect, useState } from "react";
 import { adminFeedbackQueryKey } from "../api/feedback";
@@ -23,13 +24,22 @@ export function useSearch(text: string) {
   return search;
 }
 
-export function useInbox(filter: InboxFilter = "open", q = "", enabled = true, task?: string) {
+export function useInbox(
+  filter: InboxFilter,
+  q = "",
+  enabled = true,
+  task?: string,
+  topic?: string,
+  player?: string,
+) {
   const { token } = useAuth();
   return useInfiniteQuery({
-    queryKey: [...adminFeedbackQueryKey, "desk", filter, q, task],
+    queryKey: [...adminFeedbackQueryKey, "desk", filter, q, task, topic, player],
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams({ filter, q });
       if (task) query.set("task", task);
+      if (topic) query.set("topic", topic);
+      if (player) query.set("player", player);
       if (pageParam) query.set("after", pageParam);
       return apiRequest<QueuePage>({ method: "GET", token, path: `${desk}?${query.toString()}` });
     },
@@ -43,6 +53,8 @@ export function useThread(id: string) {
   const { token } = useAuth();
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "thread", id],
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
     queryFn: () =>
       apiRequest<DeskThread>({
         method: "GET",
@@ -68,20 +80,34 @@ export function useAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: DeskAction) =>
-      apiRequest<{ id: string; notified?: number }>({ token, path: desk, method: "POST", body }),
+      apiRequest<{ id: string; notified?: number; changed?: string[] }>({
+        token,
+        path: desk,
+        method: "POST",
+        body,
+      }),
     onSuccess: () => client.invalidateQueries({ queryKey: adminFeedbackQueryKey }),
   });
 }
 
-export function useTaskGroups(q: string) {
+export function useTaskGroups(q: string, enabled = true) {
   const { token } = useAuth();
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "tasks", q],
+    enabled,
     queryFn: () =>
       apiRequest<TaskGroup[]>({
         token,
         method: "GET",
         path: `${desk}/tasks?q=${encodeURIComponent(q)}`,
       }),
+  });
+}
+
+export function useTopics() {
+  const { token } = useAuth();
+  return useQuery({
+    queryKey: [...adminFeedbackQueryKey, "topics"],
+    queryFn: () => apiRequest<TopicGroup[]>({ method: "GET", token, path: `${desk}/topics` }),
   });
 }

@@ -40,13 +40,13 @@ agent-browser can drive the real UI. The web app auto-signs in as a seeded dev u
 
 Niteshift starts the local push recorder automatically. See the [push runbook](docs/push-runbook.md#local--sandbox-testing) for shell inspection and how to start it in a regular checkout.
 
-In HighScore, open **You → Help → Feedback** to send feedback or revisit a conversation.
+In HighScore, open **Profile → Help → Feedback** to send feedback or revisit a conversation.
 Once the team replies, you can answer in the same thread. **New** starts a separate conversation.
-Admins can [send reports to Niteshift](docs/feedback-build-runbook.md) from the Feedback
-dashboard. Use **By task** to find related conversations and **Select** to move or link
-several at once. **Open** includes all active conversations. **Player last** narrows
-them to new submissions and player follow-ups. **Close** and **Reopen** are explicit.
-On desktop, Enter sends and Shift+Enter adds a line. Replies keep the thread selected.
+In **Admin → Feedback**, **Open** puts player follow-ups and new reports first, followed by
+threads the team answered and your own reports. Search includes closed conversations. Use
+**Select** to group threads under a private topic, link them to [a Niteshift task](docs/feedback-build-runbook.md),
+or close and reopen several at once. Replies keep the same thread and status. On desktop,
+Enter sends and Shift+Enter adds a line.
 Sending to Niteshift is disabled locally without a configured webhook.
 
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly

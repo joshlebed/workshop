@@ -1,16 +1,25 @@
 import {
   type DeskAction,
   type DeskThread,
+  inboxFilter,
   MAX_REPORTS,
   type QueuePage,
   type Report,
   type TaskGroup,
   type TaskSelection,
+  type TopicGroup,
   taskId,
+  topicName,
 } from "@workshop/shared/feedbackDesk";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { feedback, feedbackBuildItems, feedbackBuilds, feedbackTasks } from "../db/schema.js";
+import {
+  feedback,
+  feedbackBuildItems,
+  feedbackBuilds,
+  feedbackTasks,
+  feedbackTopics,
+} from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { type ImageUrlFor, loadAdminFeedbackItem } from "./feedback.js";
 import { describeBuildRow, getFeedbackBuildConfig } from "./feedbackBuild.js";
@@ -18,12 +27,14 @@ import { pushFixNotices, storeFixNotices } from "./playerMessages.js";
 import { type DbClient, executeRows } from "./sql.js";
 
 export const deskQuery = z.object({
-  filter: z.enum(["open", "player-last", "closed", "all", "waiting"]).default("open"),
+  filter: inboxFilter.default("open"),
   q: z.string().trim().max(160).default(""),
   task: z.union([taskId, z.enum(["linked", "unlinked"])]).optional(),
+  topic: topicName.optional(),
+  player: z.string().uuid().optional(),
   after: z
     .string()
-    .regex(/^-?\d{1,15}:[a-f0-9-]{36}$/)
+    .regex(/^(?:[012]:)?-?\d{1,15}:[a-f0-9-]{36}$/)
     .optional(),
 });
 type Query = z.infer<typeof deskQuery>;
@@ -31,10 +42,11 @@ const PAGE_SIZE = 40;
 const reportColumns = sql`f.id, f.body,f.created_at "createdAt", f.inbox_state state, f.inbox_revision revision, f.screen, f.platform, f.app_version "appVersion",
  coalesce(f.waiting_since,f.created_at) "waitingSince",
  json_build_object('id',u.id,'displayName',u.display_name,'email',u.email) "user",
- cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", greatest(last.created_at,f.updated_at,f.created_at) activity,
+ cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", coalesce(last.created_at,f.created_at) activity, topics.names topics,
  links.title "taskLabel", links.n "taskCount"`;
 const reportFrom = sql`from feedback f join users u on u.id=f.user_id
  left join lateral (select body,from_admin,created_at from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) last on true
+ cross join lateral (select array(select topic from feedback_topics where feedback_id=f.id order by topic) names) topics
  left join lateral (select count(*)::int n,(array_agg(coalesce(t.label,t.task_id) order by t.created_at desc,t.task_id))[1] title
  from feedback_tasks t where t.feedback_id=f.id) links on true`;
 
@@ -50,22 +62,64 @@ function pattern(q: string) {
   return `%${q.replace(/[\\_%]/g, "\\$&")}%`;
 }
 
-// Stable seek pagination with an ID tiebreaker for bursts in the same millisecond.
+// Match the same field we display, including older replies. This join is only
+// paid for on search, never on the regular inbox or badge poll.
+function findMatch(q: string) {
+  if (!q) return sql.empty();
+  return sql`join lateral (
+    select json_build_object('source',source, 'text',value, 'messageId',mid) hit
+    from (
+      select 'Message' source, body value, id mid, created_at at_time from player_messages where feedback_id=f.id
+      union all select 'Report', f.body, null, f.created_at
+      union all select 'Player', u.display_name, null, null
+      union all select 'Email', u.email, null, null
+      union all select 'Game', title, null, null from games where id=f.game_id
+      union all select 'Screen', f.screen, null, null
+      union all select 'Version', f.app_version, null, null
+      union all select 'Platform', f.platform, null, null
+      union all select 'Topic', topic, null, null from feedback_topics where feedback_id=f.id
+      union all select 'Task', concat_ws(' ',label, task_id), null, null from feedback_tasks where feedback_id=f.id
+      union all select 'Private note', f.admin_note, null, null
+    ) candidates where value ilike ${pattern(q)}
+    order by at_time desc nulls last,mid desc,source,value limit 1
+  ) matches on true`;
+}
+
+// The clock starts at the first unanswered player message. A second
+// consecutive reply or a private note must not send someone to the back.
+const firstUnanswered = sql`coalesce((
+  select m.created_at from player_messages m where m.feedback_id=f.id and not m.from_admin
+  and (m.created_at,m.id) > (select a.created_at,a.id from player_messages a
+    where a.feedback_id=f.id and a.from_admin order by a.created_at desc,a.id desc limit 1)
+  order by m.created_at,m.id limit 1
+),f.created_at)`;
+
+function taskNameRows(db: DbClient, task: string) {
+  return executeRows<{ label: string }>(
+    db,
+    sql`select label from feedback_tasks
+    where task_id=${task} and label is not null order by created_at desc,feedback_id limit 1`,
+  );
+}
+
 export async function listInbox(
   db: DbClient,
-  { filter, after, q, task }: Query,
+  { filter, after, q, task, topic, player }: Query,
+  actor: string,
 ): Promise<QueuePage> {
-  // The initial submission is from the player. Only an admin message takes
-  // an open thread out of Player last. Keep legacy filter URLs readable.
-  const where =
-    filter === "all"
-      ? sql`true`
-      : filter === "player-last"
-        ? sql`f.inbox_state='open' and last.from_admin is not true`
-        : filter === "waiting"
-          ? sql`f.inbox_state='open' and last.from_admin`
-          : sql`f.inbox_state=${filter}`;
-  const [stamp, id] = after?.split(":") ?? [];
+  const own = sql`f.user_id=${actor}::uuid`;
+  const incoming = sql`last.from_admin is not true`;
+  const where = {
+    all: sql`true`,
+    closed: sql`f.inbox_state='closed'`,
+    open: sql`f.inbox_state='open'`,
+    inbox: sql`f.inbox_state='open'`,
+    "player-last": sql`f.inbox_state='open' and ${incoming}`,
+    waiting: sql`f.inbox_state='open' and last.from_admin`,
+    players: sql`f.inbox_state='open' and not (${own}) and ${incoming}`,
+    replied: sql`f.inbox_state='open' and not (${own}) and last.from_admin`,
+    mine: sql`f.inbox_state='open' and ${own}`,
+  }[filter];
   const group =
     task === "unlinked"
       ? sql`and links.n=0`
@@ -74,43 +128,62 @@ export async function listInbox(
         : task
           ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
           : sql.empty();
-  const search = q
-    ? sql`and (f.admin_note ilike ${pattern(q)} or f.body ilike ${pattern(q)} or u.display_name ilike ${pattern(q)} or u.email ilike ${pattern(q)} or f.screen ilike ${pattern(q)} or f.app_version ilike ${pattern(q)}
-  or exists(select 1 from games g where g.id=f.game_id and g.title ilike ${pattern(q)})
-  or exists(select 1 from player_messages m where m.feedback_id=f.id and m.body ilike ${pattern(q)})
-  or exists(select 1 from feedback_tasks t where t.feedback_id=f.id and (t.label ilike ${pattern(q)} or t.task_id ilike ${pattern(q)})))`
-    : sql.empty();
-  const time = sql`greatest(last.created_at,f.updated_at,f.created_at)`;
+  const order = filter === "inbox" || filter === "players";
+  const section = order
+    ? sql`case when ${own} then 2 when last.from_admin then 1 else 0 end`
+    : sql`0`;
+  const latest = sql`-floor(extract(epoch from coalesce(last.created_at,f.created_at))*1000)::bigint`;
+  const stamp = order
+    ? sql`case when ${incoming} and not (${own}) then floor(extract(epoch from ${firstUnanswered})*1000)::bigint else ${latest} end`
+    : latest;
+  const [id, time, rank] = after?.split(":").reverse() ?? [];
+  const modern = ["inbox", "mine", "replied", "players"].includes(filter);
   const [rows, [counts], [taskName]] = await Promise.all([
-    executeRows<Report & { stamp: string }>(
+    executeRows<Report & { rank: number; stamp: string }>(
       db,
       sql`
-      select * from (select ${reportColumns},
-      floor(extract(epoch from ${time})*1000)::bigint * -1 stamp
-      ${reportFrom} where ${where} ${group} ${search}) queue
-      ${id ? sql`where (stamp,id) > (${stamp}::bigint,${id}::uuid)` : sql.empty()}
-      order by stamp,id limit ${PAGE_SIZE + 1}`,
+      select * from (select ${reportColumns},${section} rank,${stamp} stamp
+        ${q ? sql`,matches.hit as "match"` : sql.empty()}
+        ${reportFrom} ${findMatch(q)}
+        where ${where} ${group}
+        ${topic ? sql`and ${topic}=any(topics.names)` : sql.empty()}
+        ${player ? sql`and f.user_id=${player}` : sql.empty()}
+      ) queue
+      ${id ? sql`where (rank,stamp,id) > (${rank ?? 0},${time},${id}::uuid)` : sql.empty()}
+      order by rank,stamp,id limit ${PAGE_SIZE + 1}`,
     ),
     executeRows<QueuePage["counts"]>(
       db,
       sql`select count(*)::int inbox,
-      (count(*) filter (where (select from_admin from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) is not true))::int "playerLast"
+      (count(*) filter (where ${modern ? sql`not (${own}) and` : sql.empty()} (select from_admin from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) is not true))::int "playerLast"
+      ${modern ? sql`, (count(*) filter (where ${own}))::int mine` : sql.empty()}
       from feedback f where inbox_state='open'`,
     ),
-    task?.startsWith("task_")
-      ? executeRows<{ label: string }>(
-          db,
-          sql`select label from feedback_tasks where task_id=${task} and label is not null order by created_at desc,feedback_id limit 1`,
-        )
-      : [],
+    task?.startsWith("task_") ? taskNameRows(db, task) : [],
   ]);
   const end = rows[PAGE_SIZE - 1];
+  const sections = ["players", "replied", "mine"] as const;
   return {
-    items: rows.slice(0, PAGE_SIZE).map(({ stamp, ...r }) => report(r)),
-    next: end && rows.length > PAGE_SIZE ? `${end.stamp}:${end.id}` : null,
+    items: rows
+      .slice(0, PAGE_SIZE)
+      .map(({ stamp, rank, ...r }) =>
+        report({ ...r, ...(order ? { section: sections[rank] ?? "mine" } : {}) }),
+      ),
+    next:
+      end && rows.length > PAGE_SIZE
+        ? `${order ? `${end.rank}:` : ""}${end.stamp}:${end.id}`
+        : null,
     counts: counts ?? { inbox: 0, playerLast: 0 },
     taskLabel: taskName?.label ?? null,
   };
+}
+
+export function listTopics(db: DbClient) {
+  return executeRows<TopicGroup>(
+    db,
+    sql`select t.topic,count(*)::int count,count(distinct f.user_id)::int players
+ from feedback_topics t join feedback f on f.id=t.feedback_id group by t.topic order by count(*) desc,t.topic`,
+  );
 }
 
 // Match any label for a task, but always count the entire group.
@@ -218,7 +291,7 @@ const conflict = () =>
 
 async function updateRelated(
   db: DbClient,
-  a: Extract<DeskAction, { kind: "fixed" | "notifyRelated" }>,
+  a: Extract<DeskAction, { kind: "fixed" | "notifyRelated" | "taskUpdate" }>,
   actor: string,
 ) {
   const ids = a.reports.map((r) => r.id);
@@ -246,7 +319,19 @@ async function updateRelated(
       )
     )
       throw conflict();
-    if (ids.length > 1) {
+    if (a.kind === "taskUpdate") {
+      // A thread with two tasks must never bridge the two recipient lists.
+      const linked = await tx
+        .select({ id: feedbackTasks.feedbackId })
+        .from(feedbackTasks)
+        .where(and(eq(feedbackTasks.taskId, a.taskId), inArray(feedbackTasks.feedbackId, ids)));
+      if (
+        linked.length !== ids.length ||
+        rows.some((r) => r.userId === actor) ||
+        new Set(rows.map((r) => r.userId)).size !== rows.length
+      )
+        throw conflict();
+    } else if (ids.length > 1) {
       const related = await executeRows<{ feedback_id: string }>(tx, relatedTo(first));
       const linked = new Set(related.map((r) => r.feedback_id));
       if (ids.slice(1).some((id) => !linked.has(id))) throw conflict();
@@ -314,6 +399,41 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
         );
       return { id: first.id };
     }
+    if (a.kind === "topic") {
+      const rows = await tx
+        .select({ id: feedback.id })
+        .from(feedback)
+        .where(inArray(feedback.id, a.ids))
+        .orderBy(feedback.id)
+        .for("update");
+      if (rows.length !== a.ids.length) throw conflict();
+      const changed = a.remove
+        ? await tx
+            .delete(feedbackTopics)
+            .where(
+              and(eq(feedbackTopics.topic, a.topic), inArray(feedbackTopics.feedbackId, a.ids)),
+            )
+            .returning()
+        : await tx
+            .insert(feedbackTopics)
+            .values(a.ids.map((feedbackId) => ({ feedbackId, topic: a.topic })))
+            .onConflictDoNothing()
+            .returning();
+      return { id: a.ids[0], changed: changed.map((x) => x.feedbackId) };
+    }
+    if (a.kind === "renameTask" || a.kind === "link") {
+      // Task labels are shared across links, including a concurrently pasted ID.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${a.taskId},0))`);
+    }
+    if (a.kind === "renameTask") {
+      const rows = await tx
+        .update(feedbackTasks)
+        .set({ label: a.label })
+        .where(eq(feedbackTasks.taskId, a.taskId))
+        .returning();
+      if (!rows.length) throw conflict();
+      return { id: a.taskId };
+    }
     if (a.kind === "unlink") {
       await tx
         .select({ id: feedback.id })
@@ -363,9 +483,14 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
       .orderBy(feedback.id)
       .for("update");
     if (rows.length !== a.ids.length) throw conflict();
+    const [existing] = await taskNameRows(tx, a.taskId);
+    const label = existing?.label || a.label || null;
+    if (label && !existing) {
+      await tx.update(feedbackTasks).set({ label }).where(eq(feedbackTasks.taskId, a.taskId));
+    }
     await tx
       .insert(feedbackTasks)
-      .values(a.ids.map((feedbackId) => ({ feedbackId, taskId: a.taskId, label: a.label || null })))
+      .values(a.ids.map((feedbackId) => ({ feedbackId, taskId: a.taskId, label })))
       .onConflictDoNothing();
     return { id: a.taskId };
   });

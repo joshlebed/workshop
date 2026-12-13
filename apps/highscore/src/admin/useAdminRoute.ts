@@ -16,6 +16,9 @@ type Params = Partial<
     | "feedbackId"
     | "filter"
     | "task"
+    | "topic"
+    | "work"
+    | "match"
     | "panel"
     | "ids"
     | "q",
@@ -63,7 +66,13 @@ export function useAdminRoute() {
         previous?.name === routes[index]?.name &&
         previous?.params &&
         "tab" in previous.params &&
-        previous.params.tab === params.tab
+        previous.params.tab === params.tab &&
+        // The thread's back arrow leads to the list even after Next or a completed tool.
+        !(
+          "feedbackId" in fallback &&
+          !fallback.feedbackId &&
+          ("feedbackId" in previous.params || "panel" in previous.params)
+        )
       ) {
         router.back();
         return;

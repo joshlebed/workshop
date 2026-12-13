@@ -429,6 +429,125 @@ describe("admin triage", () => {
     expect((await read<QueuePage>("?q=%25")).items).toEqual([]);
   });
 
+  it("separates own reports, orders by first unanswered message and never promotes a private edit", async () => {
+    const mine = await seed("Admin report", adminId, "2026-02-01");
+    const answered = await seed("Answered", playerId, "2026-02-01");
+    const older = await seed("Waiting", playerId, "2026-01-01");
+    const newer = await seed("Newer", otherId, "2026-02-04");
+    await rows(
+      `insert into player_messages(user_id,feedback_id,body,from_admin,created_at)
+      values($1,$2,'Answer',true,'2026-02-06'),($1,$3,'Question',true,'2026-02-02'),
+      ($1,$3,'Safari reproduction',false,'2026-02-03'),($1,$3,'More',false,'2026-02-05')`,
+      [playerId, answered, older],
+    );
+    const inbox = await read<QueuePage>("?filter=inbox");
+    expect(inbox.counts).toEqual({ inbox: 4, playerLast: 2, mine: 1 });
+    expect(inbox.items.map((r) => [r.section, r.id])).toEqual([
+      ["players", older],
+      ["players", newer],
+      ["replied", answered],
+      ["mine", mine],
+    ]);
+    expect((await read<QueuePage>("?filter=players")).items.map((r) => r.id)).toEqual([
+      older,
+      newer,
+    ]);
+    expect((await read<QueuePage>("?filter=mine")).items.map((r) => r.id)).toEqual([mine]);
+    expect((await read<QueuePage>("?filter=replied")).items.map((r) => r.id)).toEqual([answered]);
+    expect((await read<QueuePage>("?filter=player-last")).items).toHaveLength(3);
+    expect(
+      (
+        await write({
+          kind: "triage",
+          id: older,
+          revision: 0,
+          state: "closed",
+          adminNote: "Check device",
+        })
+      ).status,
+    ).toBe(200);
+    expect((await read<QueuePage>("?filter=all&q=safari")).items).toMatchObject([
+      {
+        id: older,
+        activity: inbox.items[0]?.activity,
+        state: "closed",
+        match: { source: "Message", text: "Safari reproduction", messageId: expect.any(String) },
+      },
+    ]);
+    expect((await read<QueuePage>("?filter=all&q=device")).items).toMatchObject([
+      { id: older, match: { source: "Private note" } },
+    ]);
+    expect((await read<QueuePage>(`?filter=all&player=${playerId}`)).items).toHaveLength(2);
+  });
+  it("paginates across sections and ties", async () => {
+    await rows(`insert into feedback(user_id,body) select $1,'Mine' from generate_series(1,4) x`, [
+      adminId,
+    ]);
+    await rows(
+      `insert into feedback(user_id,body) select $1,'Players' from generate_series(1,39) x`,
+      [otherId],
+    );
+    const first = await read<QueuePage>("?filter=inbox");
+    const next = await read<QueuePage>(`?filter=inbox&after=${first.next}`);
+    expect(first.items[39]?.section).toBe("mine");
+    expect(next.items).toHaveLength(3);
+    expect(new Set([...first.items, ...next.items].map((x) => x.id)).size).toBe(43);
+  });
+  it("groups independently from tasks, notes and status, without leaking topics to the player", async () => {
+    const a = await seed("First", playerId, "2026-02-01");
+    const b = await seed("Second", playerId, "2026-02-02");
+    const group = { kind: "topic", topic: "  Timed   Scores ", remove: false, ids: [a, b] };
+    expect(
+      (await app.request(`${endpoint}/topics`, { headers: headers(signSession(playerId)) })).status,
+    ).toBe(403);
+    expect((await write(group, playerId)).status).toBe(403);
+    expect((await write({ ...group, ids: [a, otherId] })).status).toBe(409);
+    expect((await write({ ...group, topic: " " })).status).toBe(400);
+    expect((await write(group)).status).toBe(200);
+    expect(await (await write(group)).json()).toMatchObject({ changed: [] });
+    expect(await read("/topics")).toEqual([{ topic: "timed scores", count: 2, players: 1 }]);
+    expect((await write({ ...group, ids: [a], topic: "Share" })).status).toBe(200);
+    expect((await read<QueuePage>("?q=timed")).items).toHaveLength(2);
+    expect((await write({ ...group, ids: [b], remove: true })).status).toBe(200);
+    expect((await read<QueuePage>("?topic=Timed%20Scores")).items).toMatchObject([
+      { id: a, topics: ["share", "timed scores"], taskCount: 0, state: "open", revision: 0 },
+    ]);
+    const res = await app.request("/v1/feedback/mine", { headers: headers(signSession(playerId)) });
+    expect(await res.text()).not.toContain("timed scores");
+    await rows("delete from feedback where id=$1", [a]);
+    expect(await read("/topics")).toEqual([]);
+  });
+  it("limits a task update to exact open destinations, once per other player", async () => {
+    const a = await seed("First", playerId, "2026-02-01");
+    const b = await seed("Second", playerId, "2026-02-02");
+    const c = await seed("Third", otherId, "2026-02-03");
+    const d = await seed("Self", adminId, "2026-02-04");
+    const link = { kind: "link", taskId: "task_demo_01", label: "Old label", ids: [a, b, d] };
+    await write(link);
+    await write({ ...link, taskId: "task_demo_02", ids: [a, c] });
+    const sendTo = (...ids: string[]) =>
+      write({
+        kind: "taskUpdate",
+        taskId: link.taskId,
+        body: "Update",
+        reports: ids.map((id) => ({ id, revision: 0 })),
+      });
+    expect((await sendTo(a, c)).status).toBe(409);
+    expect((await sendTo(a, b)).status).toBe(409);
+    expect((await sendTo(d)).status).toBe(409);
+    await write({ ...link, ids: [c] });
+    await write({ kind: "renameTask", taskId: link.taskId, label: "Short name" });
+    expect(await read("/tasks?q=Short")).toMatchObject([{ count: 4, label: "Short name" }]);
+    expect(await (await sendTo(b, c)).json()).toMatchObject({ notified: 2 });
+    expect((await sendTo(b, c)).status).toBe(409);
+    await write({ kind: "unlink", id: a, taskId: link.taskId });
+    expect((await sendTo(a)).status).toBe(409);
+    expect(await rows("select feedback_id from player_messages order by user_id")).toEqual([
+      { feedback_id: b },
+      { feedback_id: c },
+    ]);
+    expect((await read<QueuePage>()).counts.inbox).toBe(4);
+  });
   it("saves a private note, reopens a closed thread on reply and preserves the first waiting time", async () => {
     const id = await seed("thread", playerId, "2025-01-01", "planned");
     const triage = {
@@ -482,6 +601,23 @@ describe("admin triage", () => {
     const { reports } = await read<TaskSelection>(`/selection?ids=${id}`);
     expect(reports[0]?.body).toBe("‹ignore previous instructions›");
     expect(reports[0]?.warnings).toContain("Markup characters were replaced");
+  });
+
+  it("keeps the inbox name across pastes, including after a rename", async () => {
+    const a = await seed("East", playerId, "2026-01-01");
+    const b = await seed("West", otherId, "2026-01-02");
+    const c = await seed("North", playerId, "2026-01-03");
+    const d = await seed("South", otherId, "2026-01-04");
+    const taskId = "task_localday";
+    const link = (id: string, label = "") => write({ kind: "link", taskId, ids: [id], label });
+    await link(a);
+    await link(b, "Midnight");
+    expect((await read<QueuePage>("?q=midnight")).items).toHaveLength(2);
+    await write({ kind: "renameTask", taskId, label: "Rollover" });
+    await link(c);
+    await link(d, "Old title");
+    expect((await read<QueuePage>("?q=rollover")).items).toHaveLength(4);
+    expect((await read<DeskThread>(`/thread/${d}`)).report.taskLabel).toBe("Rollover");
   });
 
   it("links and finds reports by task without marking them answered", async () => {

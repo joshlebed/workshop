@@ -7,7 +7,7 @@ import type { AdminSection } from "./sections";
 export interface AttentionItem {
   key: "feedback" | "errors";
   count: number;
-  /** The sentence after the count: "feedback threads due". */
+  /** The sentence after the count: "threads with the player last". */
   text: string;
   /** Where a tap goes. */
   section: AdminSection;
@@ -37,7 +37,8 @@ export function attentionItems(input: {
     items.push({
       key: "feedback",
       count: input.newFeedback,
-      text: input.newFeedback === 1 ? "feedback thread due" : "feedback threads due",
+      text:
+        input.newFeedback === 1 ? "thread with the player last" : "threads with the player last",
       section: "feedback",
       tone: "spotlight",
     });

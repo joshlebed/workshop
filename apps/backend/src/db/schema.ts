@@ -1449,6 +1449,21 @@ export const feedback = pgTable(
   }),
 );
 
+// Private, normalized topic names. A topic disappears with its last membership.
+export const feedbackTopics = pgTable(
+  "feedback_topics",
+  {
+    feedbackId: uuid("feedback_id")
+      .notNull()
+      .references(() => feedback.id, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.feedbackId, t.topic] }),
+    byTopic: index("feedback_topics_by_topic").on(t.topic),
+  }),
+);
+
 // Both manual links and successful builds group reports by Niteshift task.
 export const feedbackTasks = pgTable(
   "feedback_tasks",
