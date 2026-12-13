@@ -39,13 +39,13 @@
     "@playwright/test": "^1.66.0",
     "@total-typescript/ts-reset": "0.6.1",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
-    "concurrently": "^9.2.5",
+    "concurrently": "^10.1.0",
     "knip": "6.56.0",
     "lefthook": "2.3.2",
     "prettier": "^3.10.2",
     "semver": "^7.8.6",
     "typescript": "5.9.3",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "dependencies": {

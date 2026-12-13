@@ -71,12 +71,12 @@ if (args[0] === "--regen") {
   const cache = JSON.parse(
     readFileSync(join(root, "node_modules/.vite/vitest", cacheFile), "utf8"),
   );
-  const measured = new Map(
-    cache.results.map(([k, v]) => [
-      k.includes(":") ? k.slice(k.indexOf(":") + 1) : k,
-      Math.round(v.duration),
-    ]),
-  );
+  // vitest 5: { version, projects: { <name>: { files: { <path>: { duration } } } } }.
+  // vitest 4 and older: { results: [["<project>:<path>", { duration }], ...] }.
+  const entries = cache.projects
+    ? Object.values(cache.projects).flatMap((p) => Object.entries(p.files ?? {}))
+    : cache.results.map(([k, v]) => [k.includes(":") ? k.slice(k.indexOf(":") + 1) : k, v]);
+  const measured = new Map(entries.map(([k, v]) => [k, Math.round(v.duration)]));
   const out = {};
   for (const f of testFiles()) out[f] = measured.get(f) ?? DEFAULT_MS;
   writeFileSync(weightsPath, `${JSON.stringify(out, null, 2)}\n`);

@@ -22,7 +22,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   INTERNAL: 500,
 };
 
-export function ok<T>(c: Context, data: T, status: ContentfulStatusCode = 200) {
+export function ok<T>(c: Context, data: T, status: ContentfulStatusCode = 200): Response {
   return c.json(data, status);
 }
 

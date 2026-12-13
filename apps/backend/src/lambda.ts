@@ -1,4 +1,4 @@
-import { handle, type LambdaEvent } from "hono/aws-lambda";
+import { handle, type LambdaEvent } from "@hono/aws-lambda";
 import { buildApp } from "./app.js";
 import { runDailyDigestJob } from "./jobs/dailyDigest.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";

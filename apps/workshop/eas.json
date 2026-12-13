@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 27.4.0",
+    "version": ">= 28.3.1",
     "appVersionSource": "remote"
   },
   "build": {
