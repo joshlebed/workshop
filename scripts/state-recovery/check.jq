@@ -4,7 +4,7 @@
 def bookkeeping:
   .change.actions == ["update"] and
   ([.change.after_unknown | .. | booleans | select(.)] | length == 0) and
-  (.change.before == .change.after or
+  ((.address == "aws_lambda_function.api" and .change.before == .change.after) or
     (.type == "aws_sns_topic_subscription" and
       ((.change.before | del(.confirmation_timeout_in_minutes,.endpoint_auto_confirms)) ==
        (.change.after | del(.confirmation_timeout_in_minutes,.endpoint_auto_confirms)))));
