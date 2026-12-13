@@ -1,5 +1,5 @@
 ---
-description: Source the workshop repo's `.admin.env` into the current session so this agent can use admin tokens (TF_API_TOKEN, CLOUDFLARE_API_TOKEN, EXPO_TOKEN, NEON_API_KEY), then run a health-check sweep that verifies every credential is alive. TRIGGER when the user asks to "elevate", "go admin", "use admin access", run `terraform apply`, deploy via wrangler, rotate a secret, or take any action that needs more than read-only access. SKIP for everyday read-only debugging — `./scripts/logs.sh`, `psql` via the AWS SSO profile, and `terraform plan` already work without elevation. GitHub is intentionally absent — Niteshift auto-injects it in sandbox; on laptop, `gh auth login` (web) is canonical.
+description: Source the workshop repo's `.admin.env` into the current session so this agent can use admin tokens (CLOUDFLARE_API_TOKEN, EXPO_TOKEN, NEON_API_KEY), then run a health-check sweep that verifies every credential is alive. TRIGGER when the user asks to "elevate", "go admin", "use admin access", run `terraform apply`, deploy via wrangler, rotate a secret, or take any action that needs more than read-only access. SKIP for everyday read-only debugging — `./scripts/logs.sh`, `psql` via the AWS SSO profile, and `terraform plan` already work without elevation. GitHub is intentionally absent — Niteshift auto-injects it in sandbox; on laptop, `gh auth login` (web) is canonical.
 ---
 
 # /admin-elevate
@@ -10,16 +10,15 @@ in the same shell pick up the env vars.
 
 ## What this skill does
 
-1. Sources `<repo>/.admin.env` (gitignored, mode 600) so `TF_API_TOKEN`,
+1. Sources `<repo>/.admin.env` (gitignored, mode 600) so
    `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `EXPO_TOKEN`,
    `NEON_API_KEY`, and the Apple bits are available to subsequent
    commands. GitHub is intentionally absent — `gh auth login` handles
    it on the laptop, and Niteshift auto-injects it in sandbox.
 2. Runs a one-shot health sweep — `aws sts get-caller-identity`,
-   `gh auth status`, `wrangler whoami`, `curl <api>/health`, and a
-   terraform-token probe — and reports which credentials are live vs missing
+   `gh auth status`, `wrangler whoami`, `curl <api>/health` — and reports which credentials are live vs missing
    vs expired.
-3. Echoes back a one-line "admin mode active — TF ✓ CF ✓ GH ✓ Expo ✓ AWS ✓"
+3. Echoes back a one-line "admin mode active — CF ✓ GH ✓ Expo ✓ AWS ✓"
    summary so the rest of the session knows what's wired.
 
 ## Playbook
@@ -48,13 +47,7 @@ else
   echo "✗ AWS  — run: aws sso login --profile workshop-prod"
 fi
 
-# HCP Terraform — probe the user account endpoint with the bearer token.
-if [ -n "$TF_API_TOKEN" ] && curl -fsS -H "Authorization: Bearer $TF_API_TOKEN" \
-    https://app.terraform.io/api/v2/account/details >/dev/null 2>&1; then
-  echo "✓ TF   (HCP token)"
-else
-  echo "✗ TF   — generate at https://app.terraform.io/app/settings/tokens"
-fi
+# Terraform state access uses the same AWS credentials.
 
 # Cloudflare — token verify endpoint.
 if [ -n "$CLOUDFLARE_API_TOKEN" ] && curl -fsS \
@@ -80,7 +73,7 @@ else
 fi
 
 # API health (sanity check the env actually targets prod).
-API_URL=$(cd infra 2>/dev/null && AWS_PROFILE=workshop-prod terraform output -raw api_url 2>/dev/null) || API_URL=""
+API_URL=https://flaqpucm3f.execute-api.us-east-1.amazonaws.com
 if [ -n "$API_URL" ] && curl -fsS "$API_URL/health" >/dev/null 2>&1; then
   echo "✓ API  ($API_URL/health 200)"
 fi
@@ -89,7 +82,7 @@ echo "── admin mode active ──"
 ```
 
 After the sweep, report the result to the user as one line: "admin mode
-active — TF ✓ CF ✓ GH ✓ Expo ✓ AWS ✓" (or list the ✗s explicitly).
+active — CF ✓ GH ✓ Expo ✓ AWS ✓" (or list the ✗s explicitly).
 
 ## What's auto-allowed vs always-confirm
 

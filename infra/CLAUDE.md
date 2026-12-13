@@ -1,7 +1,7 @@
 # infra — coding agent guide
 
-Terraform for the whole prod stack. One environment (`workshop-prod`), one stack. HCP
-Terraform state, org `josh-personal-org`, workspace `workshop-prod`, Local execution.
+One production stack with S3 state. Use `bash scripts/terraform-init.sh` from the root.
+See `infra/README.md` for the import guard and state recovery.
 
 CI auto-applies on merge to `main`. Don't run `terraform apply` from your laptop unless
 recovering from a stuck pipeline.
@@ -22,9 +22,9 @@ Account ID / org ID live in `terraform.tfvars` (gitignored). Region: `us-east-1`
 
 `.github/workflows/terraform.yml` owns the lifecycle:
 
-- **PR** (paths: `infra/**` or `terraform.yml`) → `terraform plan -detailed-exitcode
+- **PR** → `terraform plan -detailed-exitcode
 -refresh=false`, sticky PR comment. Informational, not a required check.
-- **Push to `main`** → `terraform apply -auto-approve` + `/health` smoke test. No human
+- **Infrastructure push to `main`** → `terraform apply -auto-approve` + `/health` smoke test. No human
   gate beyond PR review.
 - **Weekly cron** (Mon 13:00 UTC) + `workflow_dispatch` → plan; opens/updates a single
   `infra-drift` issue on drift.
@@ -38,8 +38,8 @@ this role's own trust policy).
 **A new `data` source on a non-SSM resource the plan role can't read WILL fail plan** —
 expand the role in the same PR or split.
 
-**Variables**: HCP workspace is Local-mode so vars aren't auto-injected. `database_url`
-is fetched from SSM at job runtime; `niteshift_external_id` from a GH secret;
+**Variables**: `session_secret` and `database_url` are
+fetched from SSM at job runtime; `niteshift_external_id` from a GH secret;
 everything else (Apple/Google/TMDB/Books/Spotify) uses empty-string defaults — backing
 SSM params have `lifecycle { ignore_changes = [value] }`, so apply doesn't clobber
 ops-set values.
@@ -54,18 +54,15 @@ DB password, session secret, OAuth audiences, third-party API keys — all in
 `lifecycle { ignore_changes = [value] }` so ops can rotate without Terraform clobbering.
 Don't commit secrets to `terraform.tfvars`.
 
-## HCP Terraform state lock
+## Terraform state lock
 
-HCP's state lock doesn't auto-release when terraform is killed. Symptom: `Error
-acquiring the state lock`. Fix: workspace UI → **Unlock** (top right). Prefer UI unlock
-over `-lock=false`.
+S3 holds the native lock. Confirm there is no active runner or local writer before using
+`terraform -chdir=infra force-unlock <lock-id>`. See `docs/recovery-runbook.md`.
 
 ## Recovery
 
 - Plan failed → fix on a new PR.
-- Apply failed partway → HCP locks; next push retries, or run locally with same vars
-  (state is in HCP, so local apply is safe).
-- State lock stuck → unlock in HCP UI.
+- Apply failed partway → inspect state and the new plan before retrying.
 
 Per-symptom recovery (TestFlight, EAS, CORS preflights, etc.) lives in
 `docs/recovery-runbook.md`. Admin commands live in `docs/admin-runbook.md`.

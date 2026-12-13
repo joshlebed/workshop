@@ -3,7 +3,7 @@
 For a coding agent (Claude Code, Codex, etc.) working interactively with a
 single developer who wants a working production iOS app plus backend. Same
 stack as `workshop`: Expo (SDK 55+) + Hono on Lambda + Postgres on Neon +
-Terraform on HCP + GitHub Actions.
+Terraform with S3 state + GitHub Actions.
 
 The user shows up with:
 
@@ -71,7 +71,6 @@ In parallel, have them create accounts while you scaffold the repo:
 | Account              | URL                                                         | Login method           | Why                 |
 | -------------------- | ----------------------------------------------------------- | ---------------------- | ------------------- |
 | **Neon**             | https://console.neon.tech/signup                            | "Continue with GitHub" | Postgres            |
-| **HCP Terraform**    | https://portal.cloud.hashicorp.com/sign-up                  | GitHub or email        | TF state            |
 | **Expo**             | https://expo.dev/signup                                     | GitHub recommended     | EAS Build / Update  |
 | **GitHub repo**      | `gh repo create <slug> --private --source=. --push` (later) | —                      | CI + source         |
 | **Domain registrar** | cloudflare.com/products/registrar/ or namecheap.com         | —                      | SES, branded sender |
@@ -83,15 +82,12 @@ regions with the Lambda adds 30-80ms to every cold query. Ask for the
 **pooled connection string** (the URL with `-pooler` in the hostname).
 If they send you the direct URL, it works for personal scale but flag it.
 
-### HCP workspace setup
+### Terraform state
 
-Create **one workspace per environment**, workflow: "CLI-driven",
-execution mode: **Local**. Not remote — remote would require stuffing AWS
-keys into HCP, which defeats the point of using OIDC from CI. Record the
-`<org>/<workspace>` pair (e.g. `josh-personal-org/workshop-prod`).
-
-Save the HCP API token locally (`terraform login`) **and** as a GitHub
-secret (`TF_API_TOKEN`). Same token, both places.
+Create a separate private S3 bucket with encryption, versioning and public access
+blocked. Configure one key per environment and use `use_lockfile = true`. See
+[Workshop infrastructure](../infra/README.md) for the AWS role split. The Workshop
+recovery inventory is specific to an existing deployment.
 
 ### Expo
 
@@ -463,13 +459,13 @@ Accept the default project ID. This writes `extra.eas.projectId` into
 
 ```
 infra/
-  versions.tf           # terraform + provider versions + HCP cloud backend
+  versions.tf           # terraform + provider versions + S3 backend
   providers.tf          # aws provider with default_tags, data sources
   variables.tf          # ses_verified_email, budget_email_recipient, database_url (sensitive), sending_domain, github_repository
   locals.tf             # { project, env, prefix } — prefix = "${project}-${env}"
   outputs.tf            # api_url, github_actions_role_arn, lambda_function_name, db_url_ssm_param, cloudwatch_log_group
   ses.tf                # domain identity + DKIM records OUTPUTTED as values
-  ssm.tf                # random_password.session_secret + aws_ssm_parameter { db_url (from var), session_secret }
+  ssm.tf                # aws_ssm_parameter { db_url (from var), session_secret }
   lambda.tf             # placeholder zip + lambda + role + log group + lifecycle.ignore_changes for [filename, source_code_hash]
   apigateway.tf         # HTTP API + routes + integration + stage
   iam_github_oidc.tf    # OIDC provider + role + scoped inline policy
@@ -518,9 +514,7 @@ statement {
 }
 ```
 
-Why narrow scoping: you'll never run `terraform apply` from CI (see
-"HCP + CI philosophy" below), so the role does NOT need broad AWS perms.
-Keeps blast radius small.
+Keep the deployment role narrow. Use a separate role for infrastructure applies.
 
 ### ⚠️ SES: domain identity, not email identity
 
@@ -554,22 +548,12 @@ Update the Lambda `SES_FROM_ADDRESS` env var to
 `"<AppName> <noreply@<sending_domain>>"`. Format matters — the display-name
 form improves open rates and trust.
 
-### HCP + CI philosophy (do NOT skip)
+### Terraform and CI
 
-`terraform apply` runs **only from a dev laptop**, never from CI. Reasons:
-
-1. HCP's state lock doesn't auto-release on SIGKILL (runner cancellation,
-   CI timeout). Every cancelled CI job leaves a stale lock that blocks the
-   next run.
-2. Giving CI role terraform-scoped perms means it effectively has admin on
-   the AWS account. With apply local-only, the CI role stays narrow.
-3. Dev-laptop apply means you see terraform's diff in real-time and can
-   ctrl-C if it's about to do something surprising. CI would just do it.
-
-The CI `terraform` job **only runs `terraform init` + `terraform output`**
-to feed the Lambda function name and API URL into downstream jobs. It
-needs `TF_API_TOKEN` (for HCP state) but NOT `AWS_ROLE_ARN` (for
-providers). See Phase 8 for the exact workflow shape.
+Use AWS OIDC for CI. Give plans read access to the state object and read, write
+and delete permissions on the adjacent lock file. Restrict state writes and
+infrastructure changes to the main branch apply role. Keep raw state and plans
+out of public CI logs and artifacts.
 
 ### Database pattern (Neon)
 
@@ -594,13 +578,11 @@ operation that needs it.
 
 ```bash
 cd infra
-AWS_PROFILE=<slug>-prod terraform init
+AWS_PROFILE=<slug>-prod terraform init -backend-config="bucket=<state-bucket>"
 AWS_PROFILE=<slug>-prod terraform apply
 ```
 
-**Before proceeding, verify real resources exist** (don't trust the
-"Apply complete!" summary — HCP has been known to declare success with
-partial creation during lock contention):
+**Before proceeding, verify real resources exist.**
 
 ```bash
 AWS_PROFILE=<slug>-prod aws resourcegroupstaggingapi get-resources \
@@ -666,7 +648,6 @@ echo -n "<value>" | gh secret set <NAME> --repo <owner>/<slug>
 
 | Secret                | Value                                              | Used by                                                                               |
 | --------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `TF_API_TOKEN`        | HCP user API token                                 | all workflows (to read state)                                                         |
 | `AWS_ROLE_ARN`        | `arn:aws:iam::<acct>:role/<prefix>-github-actions` | backend deploy                                                                        |
 | `DATABASE_URL`        | Neon pooled URL                                    | (unused by CI since no `terraform apply`, but keep for future workflows that need it) |
 | `EXPO_TOKEN`          | Expo CI access token                               | mobile deploys                                                                        |
@@ -676,24 +657,9 @@ echo -n "<value>" | gh secret set <NAME> --repo <owner>/<slug>
 
 ### `deploy-backend.yml` — the shape that actually works
 
-Three jobs: `terraform` (read outputs only), `migrate`, `deploy`. The
-`terraform` job does **init only**, no `apply`, no AWS creds:
-
-```yaml
-- uses: hashicorp/setup-terraform@v3
-  with:
-    terraform_version: 1.17.1
-    cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
-- name: terraform init
-  working-directory: infra
-  run: terraform init
-- name: Capture outputs
-  working-directory: infra
-  run: |
-    echo "lambda_name=$(terraform output -raw lambda_function_name)" >> "$GITHUB_OUTPUT"
-    echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
-    echo "db_url_param=$(terraform output -raw db_url_ssm_param)" >> "$GITHUB_OUTPUT"
-```
+Keep backend deployment independent of Terraform by recording the Lambda
+name, API endpoint and parameter names in the workflow. See
+[the deployment workflow](../.github/workflows/deploy-backend.yml).
 
 The `migrate` job's dummy SESSION_SECRET must be **32+ chars**:
 
@@ -856,21 +822,21 @@ SDK.
 Each of these cost 5-15 min of debug time the first time it happened.
 Check for them proactively.
 
-| Symptom                                                           | Cause                                                 | Fix                                                                  |
-| ----------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------- |
-| EAS build: `[Reanimated] Failed to validate worklets version`     | Missing `react-native-worklets` peer                  | `npx expo install react-native-worklets`                             |
-| EAS build: `should NOT have additional property 'newArchEnabled'` | SDK 55 default                                        | Remove from `app.json`                                               |
-| Expo Go: _"Project is incompatible with this version of Expo Go"_ | Latest SDK > App Store Expo Go SDK                    | Use dev client or downgrade to App Store SDK                         |
-| `Updates.addListener is not a function`                           | SDK ≤52 API called on SDK 55+                         | Use `Updates.useUpdates()` hook                                      |
-| Magic-code emails in spam                                         | SES email identity on a non-owned domain              | Switch to domain identity + DKIM + SPF + DMARC                       |
-| CI `terraform apply` fails with "No valid credential sources"     | Missing `aws-actions/configure-aws-credentials`       | Either add it, or (recommended) move apply to dev laptop             |
-| CI migrate step fails with zod "too_small"                        | `SESSION_SECRET` dummy < 32 chars                     | Pad to 32+                                                           |
-| CI `lambda wait function-updated` fails AccessDenied              | Missing `lambda:GetFunctionConfiguration`             | Add to IAM policy                                                    |
-| Apply hangs on state lock                                         | Prior CI kill left stale HCP lock                     | `terraform force-unlock <org>/<workspace>` or click Unlock in HCP UI |
-| `aws` CLI ignores `AWS_PROFILE=` in interactive shell             | User has a shell function wrapping `aws`              | Use `command aws` to bypass                                          |
-| TestFlight build opens to white screen                            | `EXPO_PUBLIC_API_URL` not baked into build            | Add to `eas.json` production profile's `env`                         |
-| OTA updates don't reach phone                                     | `branch` in `eas update` ≠ `channel` in build profile | Make them match (both `production`)                                  |
-| Expo-doctor warns about metro.config                              | Monorepo disableHierarchicalLookup override           | Expected — ignore                                                    |
+| Symptom                                                           | Cause                                                 | Fix                                                                |
+| ----------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
+| EAS build: `[Reanimated] Failed to validate worklets version`     | Missing `react-native-worklets` peer                  | `npx expo install react-native-worklets`                           |
+| EAS build: `should NOT have additional property 'newArchEnabled'` | SDK 55 default                                        | Remove from `app.json`                                             |
+| Expo Go: _"Project is incompatible with this version of Expo Go"_ | Latest SDK > App Store Expo Go SDK                    | Use dev client or downgrade to App Store SDK                       |
+| `Updates.addListener is not a function`                           | SDK ≤52 API called on SDK 55+                         | Use `Updates.useUpdates()` hook                                    |
+| Magic-code emails in spam                                         | SES email identity on a non-owned domain              | Switch to domain identity + DKIM + SPF + DMARC                     |
+| CI `terraform apply` fails with "No valid credential sources"     | Missing `aws-actions/configure-aws-credentials`       | Either add it, or (recommended) move apply to dev laptop           |
+| CI migrate step fails with zod "too_small"                        | `SESSION_SECRET` dummy < 32 chars                     | Pad to 32+                                                         |
+| CI `lambda wait function-updated` fails AccessDenied              | Missing `lambda:GetFunctionConfiguration`             | Add to IAM policy                                                  |
+| Apply hangs on state lock                                         | Prior CI cancellation left a lock                     | Confirm no writer remains, then `terraform force-unlock <lock-id>` |
+| `aws` CLI ignores `AWS_PROFILE=` in interactive shell             | User has a shell function wrapping `aws`              | Use `command aws` to bypass                                        |
+| TestFlight build opens to white screen                            | `EXPO_PUBLIC_API_URL` not baked into build            | Add to `eas.json` production profile's `env`                       |
+| OTA updates don't reach phone                                     | `branch` in `eas update` ≠ `channel` in build profile | Make them match (both `production`)                                |
+| Expo-doctor warns about metro.config                              | Monorepo disableHierarchicalLookup override           | Expected — ignore                                                  |
 
 ---
 
@@ -931,7 +897,7 @@ three phases downstream.
 
 ### Cannot do without user:
 
-- Register accounts (Neon, HCP, Expo, domain registrar, GitHub)
+- Register accounts (Neon, Expo, domain registrar, GitHub)
 - Interactive Apple 2FA (required for first `eas build` and first
   `eas submit`)
 - Add DNS records at their registrar

@@ -34,7 +34,7 @@ output "github_actions_tf_apply_role_arn" {
 }
 
 output "aws_region" {
-  value = data.aws_region.current.name
+  value = data.aws_region.current.region
 }
 
 output "aws_account_id" {

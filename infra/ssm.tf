@@ -1,21 +1,23 @@
-resource "random_password" "session_secret" {
-  length  = 48
-  special = false
-
-  # Bump to rotate. Replacing this resource re-issues SESSION_SECRET on the
-  # Lambda and in SSM on the next apply: every session is signed out once and
-  # secretBox-sealed values (Apple refresh tokens) become unreadable, which the
-  # backend treats as "nothing to revoke". 2026-10-08: the previous value had
-  # been printed in public Deploy Backend logs (fixed in #453).
-  keepers = {
-    rotation = "2026-10-08"
+# Preserve the signing key during state recovery. CI reads the current value
+# from SSM. Rotate there deliberately, then refresh Lambda's environment.
+variable "session_secret" {
+  type      = string
+  sensitive = true
+  validation {
+    condition     = length(var.session_secret) >= 32
+    error_message = "Supply the existing session secret from SSM."
   }
 }
 
 resource "aws_ssm_parameter" "session_secret" {
   name  = "/${local.prefix}/session_secret"
   type  = "SecureString"
-  value = random_password.session_secret.result
+  value = var.session_secret
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [value]
+  }
 }
 
 # DATABASE_URL points at an externally-managed Postgres (Neon). The connection

@@ -48,9 +48,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   EAS project `@joshlebed/workshop`.
 - **Hono on AWS Lambda + API Gateway HTTP API**, PostgreSQL on **Neon**, Drizzle ORM with
   `postgres-js`. DB URL lives in SSM → Lambda env.
-- **Terraform** for infra. HCP Terraform state, org `josh-personal-org`, workspace
-  `workshop-prod`, Local execution. Auto-applied by CI on merge to `main`.
-- **GitHub Actions** CI/CD, OIDC to AWS. Secrets: `TF_API_TOKEN`, `AWS_ROLE_ARN`,
+- **Terraform** for infra. State lives in a private versioned S3 bucket with native locking.
+  Run `bash scripts/terraform-init.sh` from the repo root. CI applies on merge to main.
+
+- **GitHub Actions** CI/CD, OIDC to AWS. Secrets: `AWS_ROLE_ARN`,
   `AWS_ROLE_ARN_TF_APPLY`, `NITESHIFT_EXTERNAL_ID`, `EXPO_TOKEN`, `EXPO_PUBLIC_API_URL`,
   `ASC_API_KEY_CONTENT`/`ASC_API_KEY_ID`/`ASC_API_ISSUER_ID` (provision via
   `pnpm setup:asc-key`, see manual-setup.md §5), `DISCORD_NOTIFY_WEBHOOK_URL` (testflight
@@ -741,7 +742,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   kept initials while rows mounted after showed the photo (the "my pfp is different in Daily
   Tens and Krillion" report). Standings entries now carry `avatarVersion` (`avatarVersionSql`, null without a picture); build row URLs with `userAvatarImageUrl(userId, avatarVersion)`
   so null skips the fetch and a new picture is a new `?v=` URL. Surfaces whose payload has no
-  version (friends list, profiles) still call the one-arg form and inherit the stale-for-60s
+  version (some profiles) still call the one-arg form and inherit the stale-for-60s
   behaviour; thread a version through when you touch them. **The route must stay cheap for a
   client that already has the picture:** a matching `If-None-Match` still gets a 304.
   S3 avatar downloads use a short-lived redirect signed for one object. Cache the
@@ -1379,7 +1380,7 @@ behind it. Cancel with `gh run cancel <run-id>`; the EAS build keeps running on 
 | **Google Cloud Console**        | <https://console.cloud.google.com/apis/credentials?project=workshop-494616&authuser=1> | OAuth client IDs, API keys (Books)                                                               |
 | **TMDB**                        | <https://www.themoviedb.org/settings/api>                                              | TMDB v3 API key                                                                                  |
 | **AWS SSM Parameter Store**     | `aws ssm describe-parameters` (prefix `/workshop-prod/`)                               | Lambda env values; SSM resources have `lifecycle { ignore_changes = [value] }`                   |
-| **HCP Terraform**               | <https://app.terraform.io/app/josh-personal-org/workspaces/workshop-prod>              | All AWS infra state                                                                              |
+| **Terraform state**             | Private S3 bucket `workshop-prod-tfstate-<account>`                                    | [Initialization and recovery](infra/README.md)                                                   |
 | **Cloudflare Pages**            | <https://dash.cloudflare.com/?to=/:account/pages/view/workshop>                        | Web build env vars (`EXPO_PUBLIC_*`), production URL `workshop-a2v.pages.dev`                    |
 | **GitHub Actions**              | <https://github.com/joshlebed/workshop/actions>                                        | CI runs, deploy runs, fingerprint tags (as git tags)                                             |
 | **Neon**                        | connection string in SSM `/workshop-prod/db/url`                                       | Production Postgres                                                                              |
@@ -1387,18 +1388,18 @@ behind it. Cancel with `gh run cancel <run-id>`; the EAS build keeps running on 
 
 Change something in the system above; don't trust caches in code or Terraform.
 
-## HCP Terraform state lock
+## Terraform state lock
 
-HCP's state lock doesn't auto-release when terraform is killed. Symptom: `Error acquiring the
-state lock`. Fix: workspace UI → **Unlock** (top right). Prefer UI unlock over `-lock=false`.
+S3 holds the native lock. Confirm there is no active runner or local writer before using
+`terraform -chdir=infra force-unlock <lock-id>`. See `docs/recovery-runbook.md`.
 
 ## Terraform deploy pipeline
 
 `.github/workflows/terraform.yml` owns the full lifecycle:
 
-- **PR (paths: `infra/**`or`terraform.yml`)** → `terraform plan -detailed-exitcode -refresh=false`,
+- **PR** → `terraform plan -detailed-exitcode -refresh=false`,
   sticky PR comment. Informational, not a required check.
-- **Push to `main`** → `terraform apply -auto-approve` + `/health` smoke test. No human gate
+- **Infrastructure push to `main`** → `terraform apply -auto-approve` + `/health` smoke test. No human gate
   beyond the PR review.
 - **Weekly cron (Mon 13:00 UTC)** + `workflow_dispatch` → plan; opens/updates one
   `infra-drift` issue on drift.
@@ -1408,7 +1409,7 @@ so it doesn't 403 on SSM params it can't read. Apply uses `AWS_ROLE_ARN_TF_APPLY
 (`AdministratorAccess`), assumable only by `ref:refs/heads/main`. Broad perms because
 Terraform manages IAM (including this role's own trust policy).
 
-**Variables**: HCP workspace is Local-mode so vars aren't auto-injected. `database_url`
+**Variables**: `session_secret` and `database_url` are
 fetched from SSM at job runtime. `niteshift_external_id` from GH secret. Everything else
 (Apple/Google/TMDB/Books/Spotify) uses empty-string defaults — backing SSM params have
 `lifecycle { ignore_changes = [value] }`, so apply doesn't clobber ops-set values.
@@ -1435,15 +1436,9 @@ updates through Terraform. If an apply is ever red, a Lambda env var can be set 
 set) — but a hand-set value is not marked sensitive in state, so `terraform plan` prints it in
 plaintext to the public Actions log until the next green apply. Fix the apply instead.
 
-**Backend code deploys don't touch HCP.** `deploy-backend.yml` used to `terraform init` only to
-read four outputs, so an app.terraform.io outage (Dec 9–10 2026) blocked every Lambda deploy. The
-Lambda name, DB-URL SSM param, log group and API URL are now constants in its "Resolve deploy
-targets" job; rename one in `infra/` and you must change it there too (a wrong value fails the
-upload or the `/health` smoke test). An HCP outage now blocks only infra changes.
-
-**Recovery**: `gh run view <run-id> --log` shows failure. Plan failed → fix on a new PR.
-Apply failed partway → HCP locks; next push retries, or run locally with same vars (state in
-HCP). State lock stuck → see "HCP Terraform state lock" above.
+**Backend code deploys run independently of Terraform.** Keep the constants in
+`deploy-backend.yml` in sync with infrastructure renames. Production state recovery
+and the one-time import procedure are in `infra/README.md`.
 
 ## Safe changes vs careful changes
 

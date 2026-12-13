@@ -22,7 +22,7 @@ you get the same account.
 - **Games UI**: app-owned in `apps/highscore/src/games` (removed from Workshop on 2026-11-06;
   Workshop only forwards old `/g/:token` links to HighScore)
 - **Cloudflare Pages Functions**: OG previews, AASA — `functions/`
-- **Infra**: Terraform on AWS, state in HCP Terraform — `infra/`
+- **Infra**: Terraform on AWS, [state in private S3](infra/README.md)
 - **CI/CD**: GitHub Actions — merge to `main` deploys the API and ships a JS OTA via
   EAS Update.
 
@@ -89,7 +89,7 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 ## First-time setup
 
 See [`docs/manual-setup.md`](./docs/manual-setup.md) for the ordered checklist of
-external accounts (AWS, HCP Terraform, Expo, Apple Dev) and one-time configuration.
+external accounts (AWS, Expo, Apple Dev) and one-time configuration.
 
 If `docs/plans/HANDOFF.md` exists, setup isn't finished — read that first.
 
