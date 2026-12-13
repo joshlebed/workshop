@@ -188,8 +188,8 @@ export interface HeadToHeadResponse {
   games: HeadToHeadGame[];
   /**
    * Whether the two have any game both posted to, in any range (all time up
-   * to `to`): the profile hides its head-to-head panel when false. True
-   * whenever `games` is non-empty. Absent on older servers.
+   * to `to`), even on different days. True whenever `games` is non-empty.
+   * Absent on older servers.
    */
   anyShared?: boolean;
 }

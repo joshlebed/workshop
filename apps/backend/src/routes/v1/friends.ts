@@ -1008,8 +1008,8 @@ friendRoutes.get("/users/:userId/head-to-head", requireAuth, async (c) => {
     query.data.range,
     today,
   );
-  // The profile's panel shows only when there is something to compare in any
-  // range; a non-empty range or "all" answers that without another query.
+  // Older clients use all-time overlap for the profile panel. A non-empty
+  // range or "all" answers that without another query.
   const anyShared =
     h2hGames.length > 0
       ? true

@@ -26,19 +26,11 @@ export interface Totals extends WinRecord {
   sharedDays: number;
 }
 
-/**
- * Whether a friend's profile shows the "Head to head" panel: only once the
- * read is in (never flash it in and out) and only when the page would have a
- * game to show in some range. The read is the profile's 30-day one, so its
- * games answer it; when they are empty, the server's `anyShared` says whether
- * an older game exists. An older server without it: shown, as before.
- */
-export function headToHeadPanelShown(
-  read: { games: readonly unknown[]; anyShared?: boolean | undefined } | null | undefined,
-): boolean {
-  if (!read) return false;
-  if (read.games.length > 0) return true;
-  return read.anyShared !== false;
+/** The profile needs a result in its 30-day range, even if both played the same game. */
+export function profileRecord(games: readonly HeadToHeadGame[] | undefined): WinRecord | null {
+  if (!games) return null;
+  const record = totals(games);
+  return record.wins + record.losses + record.ties > 0 ? record : null;
 }
 
 export function totals(games: readonly HeadToHeadGame[]): Totals {
