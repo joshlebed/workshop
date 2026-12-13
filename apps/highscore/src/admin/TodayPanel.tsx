@@ -78,7 +78,7 @@ export function TodayPanel({ onNavigate, onNewFeedback, showMenu, badges }: Prop
         </View>
       ) : settled && !analytics.isError && !feedback.isError ? (
         <Text tone="secondary" testID="admin-today-clear">
-          No new player messages or server errors in the last 24 hours.
+          No players waiting for a reply. No server errors in the last 24 hours.
         </Text>
       ) : !settled ? (
         <ActivityIndicator color={tokens.accent.default} style={styles.spinner} />

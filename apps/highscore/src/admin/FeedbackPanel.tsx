@@ -238,6 +238,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                     key={f}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: filter === f }}
+                    aria-selected={filter === f}
                     onPress={() => {
                       if (filter !== f) scope(f);
                     }}
@@ -361,6 +362,10 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                     accessibilityRole="button"
                     testID={`feedback-row-${r.id}`}
                     accessibilityState={{ selected: on, disabled }}
+                    {...(Platform.OS === "web" && !selected && on
+                      ? { "aria-current": "true" }
+                      : {})}
+                    {...(Platform.OS === "web" && selected ? { "aria-pressed": checked } : {})}
                     disabled={disabled}
                     onPress={tap}
                     style={({ pressed }) => [s.flex, styles.inside, pressed && s.faded]}
