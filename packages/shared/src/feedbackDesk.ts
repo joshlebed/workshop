@@ -23,7 +23,12 @@ export type Match = { source: string; text: string; messageId: string | null };
 
 export type Report = {
   id: string;
-  user: { id: string; displayName: string | null; email: string | null };
+  user: {
+    id: string;
+    displayName: string | null;
+    email: string | null;
+    avatarVersion?: string | null;
+  };
   body: string;
   createdAt: string;
   state: InboxState;

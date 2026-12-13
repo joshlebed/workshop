@@ -23,6 +23,7 @@ import {
 import { toIsoString } from "./dates.js";
 import { type ImageUrlFor, loadAdminFeedbackItem } from "./feedback.js";
 import { describeBuildRow, getFeedbackBuildConfig } from "./feedbackBuild.js";
+import { avatarVersionSql } from "./images.js";
 import { pushFixNotices, storeFixNotices } from "./playerMessages.js";
 import { type DbClient, executeRows } from "./sql.js";
 
@@ -41,10 +42,11 @@ type Query = z.infer<typeof deskQuery>;
 const PAGE_SIZE = 40;
 const reportColumns = sql`f.id, f.body,f.created_at "createdAt", f.inbox_state state, f.inbox_revision revision, f.screen, f.platform, f.app_version "appVersion",
  coalesce(f.waiting_since,f.created_at) "waitingSince",
- json_build_object('id',u.id,'displayName',u.display_name,'email',u.email) "user",
+ json_build_object('id',users.id,'displayName',users.display_name,'email',users.email,
+   'avatarVersion',${avatarVersionSql}) "user",
  cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", coalesce(last.created_at,f.created_at) activity, topics.names topics,
  links.title "taskLabel", links.n "taskCount"`;
-const reportFrom = sql`from feedback f join users u on u.id=f.user_id
+const reportFrom = sql`from feedback f join users on users.id=f.user_id
  left join lateral (select body,from_admin,created_at from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) last on true
  cross join lateral (select array(select topic from feedback_topics where feedback_id=f.id order by topic) names) topics
  left join lateral (select count(*)::int n,(array_agg(coalesce(t.label,t.task_id) order by t.created_at desc,t.task_id))[1] title
@@ -71,8 +73,8 @@ function findMatch(q: string) {
     from (
       select 'Message' source, body value, id mid, created_at at_time from player_messages where feedback_id=f.id
       union all select 'Report', f.body, null, f.created_at
-      union all select 'Player', u.display_name, null, null
-      union all select 'Email', u.email, null, null
+      union all select 'Player', users.display_name, null, null
+      union all select 'Email', users.email, null, null
       union all select 'Game', title, null, null from games where id=f.game_id
       union all select 'Screen', f.screen, null, null
       union all select 'Version', f.app_version, null, null
