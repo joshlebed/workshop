@@ -13,9 +13,9 @@
 // graph wants the whole viewport, so the dashboard manages its own column.
 
 import { useQueryClient } from "@tanstack/react-query";
-import type { AdminAnalyticsRange } from "@workshop/shared/constants";
+import { ADMIN_ANALYTICS_RANGES, type AdminAnalyticsRange } from "@workshop/shared/constants";
 import { goBack } from "@workshop/ui/navigation";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +23,6 @@ import { AdminNav, type AdminNavBadges } from "../admin/AdminNav";
 import { AnalyticsPanel } from "../admin/AnalyticsPanel";
 import { FeedbackPanel } from "../admin/FeedbackPanel";
 import { useInbox } from "../admin/feedbackQuery";
-import { displayName } from "../admin/graph/model";
 import { ImpersonationPanel } from "../admin/ImpersonationPanel";
 import { MessagesPanel } from "../admin/MessagesPanel";
 import { PlayTimePanel } from "../admin/PlayTimePanel";
@@ -38,6 +37,7 @@ import {
 } from "../admin/sections";
 import { TodayPanel } from "../admin/TodayPanel";
 import { UsersPanel } from "../admin/UsersPanel";
+import { useAdminRoute } from "../admin/useAdminRoute";
 import { FeedbackButton, feedbackButtonInset } from "../feedback/FeedbackButton";
 import { useAuth } from "../hooks/useAuth";
 import { Card, IconButton, PixelIcon, Text, tokens } from "../theme";
@@ -51,10 +51,15 @@ const CONTENT_MAX = 1280;
 const FULL_WIDTH: AdminSection[] = ["users", "playtime"];
 
 export default function Admin() {
+  const focused = useIsFocused();
+  // A history entry must not keep polling or navigating in the background.
+  return Platform.OS === "web" && !focused ? null : <AdminDashboard />;
+}
+function AdminDashboard() {
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ tab?: string; user?: string }>();
+  const { params, go } = useAdminRoute();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The last row scrolls clear of the floating Feedback button.
@@ -66,27 +71,22 @@ export default function Admin() {
   const info = adminSectionInfo(section);
   // A section's own params (the users view, the play-time player) belong to
   // it: leaving the section drops them so the next URL says only where you are.
-  const navigate = useCallback(
-    (next: AdminSection, feedbackId?: string) =>
-      router.setParams({
-        tab: adminSectionParam(next),
-        feedbackId,
-        view: undefined,
-        user: undefined,
-        player: undefined,
-        day: undefined,
-      }),
-    [router],
-  );
-
-  // One range for the three analytics sections: they read one response, so
-  // moving between them at the same range costs no request.
-  const [range, setRange] = useState<AdminAnalyticsRange>(30);
-  const [impersonateQuery, setImpersonateQuery] = useState("");
+  const range = ADMIN_ANALYTICS_RANGES.find((n) => String(n) === params.range) ?? 30;
+  const setRange = (n: AdminAnalyticsRange) => go({ range: String(n) });
+  const navigate = (next: AdminSection, feedbackId?: string) =>
+    go({
+      tab: adminSectionParam(next),
+      feedbackId,
+      range:
+        ["overview", "activation", "health"].includes(next) &&
+        ["overview", "activation", "health"].includes(section)
+          ? params.range
+          : undefined,
+    });
 
   // Conversations due for review feed the badge even when Feedback shows all activity.
-  const newFeedback = useInbox("open", "", isAdmin);
-  const newCount = newFeedback.data?.pages[0]?.counts.inbox ?? 0;
+  const newFeedback = useInbox("player-last", "", isAdmin);
+  const newCount = newFeedback.data?.pages[0]?.counts.playerLast ?? 0;
   const badges: AdminNavBadges = { feedback: newCount };
 
   // On native the Users section is a fixed, non-scrolling column so the
@@ -109,7 +109,7 @@ export default function Admin() {
         return (
           <TodayPanel
             onNavigate={navigate}
-            onNewFeedback={(id) => navigate("feedback", id)}
+            onNewFeedback={(id) => go({ tab: "feedback", filter: "player-last", feedbackId: id })}
             showMenu={!sidebar}
             badges={badges}
           />
@@ -128,24 +128,23 @@ export default function Admin() {
           <UsersPanel
             bodyHeight={body.height - BODY_TOP}
             onImpersonate={(node) => {
-              setImpersonateQuery(node.email ?? displayName(node));
-              navigate("impersonate");
+              go({ tab: "impersonate", user: node.id });
             }}
           />
         );
       case "impersonate":
         return (
           <ImpersonationPanel
-            key={impersonateQuery}
+            key={params.user}
             onSessionChanged={onSessionChanged}
-            initialQuery={impersonateQuery}
+            targetId={params.user}
           />
         );
       case "messages":
         return (
           <MessagesPanel
             userId={typeof params.user === "string" && params.user ? params.user : null}
-            onSelect={(id) => router.setParams({ user: id ?? undefined })}
+            onSelect={(id) => go({ user: id ?? undefined })}
           />
         );
       case "push":
@@ -207,7 +206,7 @@ export default function Admin() {
           </Text>
           <IconButton
             accessibilityLabel="Close admin"
-            onPress={() => goBack("/")}
+            onPress={() => (Platform.OS === "web" ? router.dismissTo("/") : goBack("/"))}
             style={styles.close}
             testID="admin-close"
           >

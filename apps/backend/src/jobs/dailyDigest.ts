@@ -53,8 +53,8 @@ export interface DailyDigest {
   letterboxdConnected: number;
   /** Feedback messages sent in the window. */
   feedbackReceived: number;
-  /** Feedback threads currently due in the admin inbox. */
-  feedbackUntriaged: number;
+  /** All open feedback threads, regardless of who wrote last. */
+  feedbackOpen: number;
   /** Challenge links minted (pokes v2). */
   challengeLinksMinted: number;
   /** Adds on a challenge link that made the friendship at once. */
@@ -177,7 +177,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         WHERE letterboxd_connected_at >= b.start_at AND letterboxd_connected_at < b.end_at) AS "letterboxdConnected",
       (SELECT count(*)::int FROM feedback
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "feedbackReceived",
-      (SELECT count(*)::int FROM feedback WHERE inbox_state='open') AS "feedbackUntriaged",
+      (SELECT count(*)::int FROM feedback WHERE inbox_state='open') AS "feedbackOpen",
       (SELECT count(*)::int FROM challenge_links
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "challengeLinksMinted",
       (SELECT count(*)::int FROM challenge_link_joins
@@ -211,7 +211,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
     listsJoined: n(row.listsJoined),
     letterboxdConnected: n(row.letterboxdConnected),
     feedbackReceived: n(row.feedbackReceived),
-    feedbackUntriaged: n(row.feedbackUntriaged),
+    feedbackOpen: n(row.feedbackOpen),
     challengeLinksMinted: n(row.challengeLinksMinted),
     challengeJoinsInstant: n(row.challengeJoinsInstant),
     challengeJoinsRequest: n(row.challengeJoinsRequest),
@@ -269,7 +269,7 @@ export function buildDailyDigestMessage(
   ]);
   const feedbackLine = nonZero([
     [d.feedbackReceived, `${d.feedbackReceived} received`],
-    [d.feedbackUntriaged, `${d.feedbackUntriaged} waiting for triage`],
+    [d.feedbackOpen, `${d.feedbackOpen} open`],
   ]);
   const challengeLine = nonZero([
     [d.challengeLinksMinted, `${d.challengeLinksMinted} minted`],

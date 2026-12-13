@@ -1,5 +1,5 @@
 // What the dashboard's home says is waiting for the operator. Two things can
-// wait: feedback nobody has triaged, and server errors in the last day.
+// wait: open feedback where the player wrote last, and server errors in the last day.
 // Pure, so the wording and the "nothing waiting" rule are tested.
 
 import type { AdminSection } from "./sections";

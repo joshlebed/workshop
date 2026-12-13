@@ -79,7 +79,7 @@ export function FeedbackBuildCard({
           {taskUrls.length > 1 ? `${taskUrls.length} tasks started` : "Task started"}
         </Text>
         <Text variant="caption" tone="muted">
-          Check progress in Niteshift. Starting a task keeps player conversations open.
+          Check progress in Niteshift. Starting a task leaves thread status unchanged.
         </Text>
         <View style={styles.actions}>
           <Button label="Dismiss" variant="ghost" onPress={onClear} />
@@ -103,8 +103,8 @@ export function FeedbackBuildCard({
     const instruction =
       comment.trim() ||
       (intent === "investigate"
-        ? "Investigate the reported issue and summarize your findings."
-        : "Verify the reported issue and open a PR with a focused fix if warranted.");
+        ? "Investigate this feedback and summarize your findings."
+        : "Review this feedback and open a PR with a focused change if warranted.");
     const key = intent + buildRequestKey(feedbackIds, instruction);
     if (lastSend.current?.key !== key) lastSend.current = { key, requestKey: newIdempotencyKey() };
     sending.current = true;

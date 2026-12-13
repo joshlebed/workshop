@@ -16,17 +16,16 @@ import type {
   AdminPlayTimeResponse,
   AdminPlayTimeUser,
 } from "@workshop/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { fetchAdminPlayTime, fetchAdminPlayTimeDay } from "../api/admin";
 import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
 import { Button, Card, Chip, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { Explainer, useAdminContentWidth } from "./parts";
+import { useAdminRoute } from "./useAdminRoute";
 
 const RANGES = [7, 30, 90] as const;
-type Range = (typeof RANGES)[number];
 const WIDE = 900;
 const DAY_MINUTES = 1440;
 const SOURCE_LABEL: Record<AdminPlayEstimateSource, string> = {
@@ -90,10 +89,9 @@ const pct = (minute: number) =>
 
 export function PlayTimePanel() {
   const { token } = useAuth();
-  const router = useRouter();
-  const params = useLocalSearchParams<{ player?: string; day?: string }>();
+  const { params, go } = useAdminRoute();
   const wide = useAdminContentWidth() >= WIDE;
-  const [range, setRange] = useState<Range>(30);
+  const range = RANGES.find((n) => String(n) === params.range) ?? 30;
 
   const query = useQuery<AdminPlayTimeResponse>({
     queryKey: queryKeys.admin.playTime(range),
@@ -110,8 +108,8 @@ export function PlayTimePanel() {
       ? params.day
       : lastActive;
 
-  const setPlayer = (id: string) => router.setParams({ player: id, day: undefined });
-  const setDay = (next: string) => router.setParams({ player: player?.id, day: next });
+  const setPlayer = (id: string) => go({ player: id, day: undefined });
+  const setDay = (next: string) => go({ player: player?.id, day: next });
 
   return (
     <View style={styles.body} testID="admin-playtime">
@@ -121,7 +119,7 @@ export function PlayTimePanel() {
             key={days}
             label={`${days} days`}
             selected={range === days}
-            onPress={() => setRange(days)}
+            onPress={() => go({ range: String(days), day: undefined })}
             testID={`admin-playtime-range-${days}`}
           />
         ))}

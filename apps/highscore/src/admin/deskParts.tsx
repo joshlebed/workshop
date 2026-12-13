@@ -5,8 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react
 import { bodyType, IconButton, PixelIcon, Text, tokens } from "../theme";
 
 export const stateName: Record<InboxState, string> = {
-  open: "Inbox",
-  player: "Waiting",
+  open: "Open",
   closed: "Closed",
 };
 export function platform(r: Report) {
@@ -48,7 +47,9 @@ export function Choices<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: {
+  disabled?: boolean;
   options: Partial<Record<T, string>>;
   value: T;
   onChange: (v: T) => void;
@@ -59,7 +60,8 @@ export function Choices<T extends string>({
         <Pressable
           key={key}
           accessibilityRole="button"
-          accessibilityState={{ selected: key === value }}
+          disabled={disabled}
+          accessibilityState={{ selected: key === value, disabled }}
           onPress={() => onChange(key)}
           style={({ pressed }) => [s.choice, key === value && s.on, pressed && s.faded]}
         >

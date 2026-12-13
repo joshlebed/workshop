@@ -19,7 +19,6 @@ import {
   type AdminAnalyticsPlatform,
   type AdminAnalyticsRange,
 } from "@workshop/shared/constants";
-import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { fetchAdminAnalytics } from "../api/admin";
 import { useAuth } from "../hooks/useAuth";
@@ -36,6 +35,7 @@ import {
 import { ActivationTable, PushFunnelTable } from "./ActivationTable";
 import { type AnalyticsView, analyticsSeries, analyticsStats } from "./analyticsView";
 import { ChartCard, Columns, StatRow } from "./parts";
+import { useAdminRoute } from "./useAdminRoute";
 
 const CLIENT = "highscore" as const;
 
@@ -133,7 +133,9 @@ interface Props {
 }
 
 export function AnalyticsPanel({ view, range, onRange }: Props) {
-  const [versionMode, setVersionMode] = useState<"count" | "share">("count");
+  const { params, go } = useAdminRoute();
+  const versionMode = params.mode === "share" ? "share" : "count";
+  const setVersionMode = (mode: "count" | "share") => go({ mode });
   const query = useAdminAnalytics(range);
   const data = query.data;
 

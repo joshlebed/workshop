@@ -143,7 +143,7 @@ adminRoutes.post("/feedback-desk", async (c) => {
   const parsed = await parseJsonBody(c, deskActionSchema);
   if (!parsed.ok) return parsed.response;
   c.header("Cache-Control", "no-store");
-  if (parsed.data.kind === "fixed" && containsObjectionableContent(parsed.data.body)) {
+  if ("body" in parsed.data && containsObjectionableContent(parsed.data.body)) {
     return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
   }
   try {
@@ -423,8 +423,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
         await tx
           .update(feedback)
           .set({
-            inboxState: "player",
-            waitingSince: new Date(),
+            // Only an explicit admin move changes status on this side.
             inboxRevision: sql`inbox_revision+1`,
           })
           .where(eq(feedback.id, id));

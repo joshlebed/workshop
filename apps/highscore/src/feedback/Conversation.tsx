@@ -21,6 +21,7 @@ import { BrandIcon } from "../components/BrandIcon";
 import { Avatar, bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { ToastOverlay } from "../theme/Toast";
 import { canSendReply, teamAuthorName } from "./threads";
+import { useAdminComposer } from "./useAdminComposer";
 
 type Post = {
   body: string;
@@ -50,7 +51,6 @@ export function Attachments({ images }: { images: string[] | undefined }) {
 
 interface ConversationProps {
   header: ReactNode;
-  deliveryHint?: string;
   sendErrorAction?: ReactNode;
   original: Post | null;
   messages: readonly PlayerMessage[];
@@ -66,7 +66,6 @@ interface ConversationProps {
 
 export function Conversation({
   header,
-  deliveryHint,
   sendErrorAction,
   original,
   messages,
@@ -149,7 +148,7 @@ export function Conversation({
           <>
             {admin && (
               <Text variant="caption" tone="secondary">
-                {deliveryHint ?? "Sends to this player’s inbox and push if enabled."}
+                Sends to this player’s inbox and push if enabled.
               </Text>
             )}
             {sendError && (
@@ -194,6 +193,9 @@ function Composer({
 }) {
   const [focused, setFocused] = useState(false);
   const ready = canSendReply(draft) && !sending;
+  const { ref, onKeyPress, desktop } = useAdminComposer(!!admin, sending, () => {
+    if (ready) onSend();
+  });
   const placeholder = admin ? "Reply as HighScore" : "Reply to HighScore";
   const remaining = PLAYER_MESSAGE_MAX_LENGTH - draft.length;
   return (
@@ -201,11 +203,15 @@ function Composer({
     // can reparent the input and dismiss the iOS keyboard on the first tap.
     <View collapsable={false} style={[styles.composer, focused && styles.focus]}>
       <TextInput
+        ref={ref}
+        onKeyPress={onKeyPress}
         value={draft}
         onChangeText={onDraft}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder={placeholder}
+        placeholder={
+          desktop ? "Reply as HighScore · Enter to send, Shift+Enter for a new line" : placeholder
+        }
         placeholderTextColor={tokens.text.secondary}
         accessibilityLabel={placeholder}
         multiline

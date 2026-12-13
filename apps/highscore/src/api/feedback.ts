@@ -7,6 +7,7 @@ import { apiRequest } from "@workshop/api-client/api";
 import type {
   AdminConversationResponse,
   AdminConversationsResponse,
+  AdminFeedbackReplyRequest,
   AdminFeedbackReplyResponse,
   AdminMessageUsersResponse,
   AdminSendMessageResponse,
@@ -96,14 +97,13 @@ export function sendPlayerReply(
 export function replyToFeedback(
   token: string | null,
   id: string,
-  body: string,
-  options: { revision: number },
+  body: AdminFeedbackReplyRequest,
 ): Promise<AdminFeedbackReplyResponse> {
   return apiRequest<AdminFeedbackReplyResponse>({
     method: "POST",
     path: `/v1/admin/feedback/${encodeURIComponent(id)}/replies`,
     token,
-    body: { body, ...options },
+    body,
   });
 }
 

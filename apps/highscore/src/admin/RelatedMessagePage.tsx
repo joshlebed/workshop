@@ -8,16 +8,8 @@ import { useAction } from "./feedbackQuery";
 
 // Use the snapshot the admin opened. Never silently add a new recipient, or
 // advance the revision on a thread whose new messages haven't been reviewed.
-export function FixPage({
-  data,
-  back,
-  done,
-}: {
-  data: DeskThread;
-  back: () => void;
-  done: () => void;
-}) {
-  const { report, related, moreRelated } = data;
+export function RelatedMessagePage({ data, back }: { data: DeskThread; back: () => void }) {
+  const [{ report, related, moreRelated }] = useState(data);
   const [ids, setIds] = useState<string[]>([]);
   const [body, setBody] = useState("");
   const action = useAction();
@@ -29,7 +21,7 @@ export function FixPage({
   return (
     <View style={s.flex}>
       <Bar back={back}>
-        <Text variant="heading">Close as fixed</Text>
+        <Text variant="heading">Message related players</Text>
       </Bar>
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -84,39 +76,36 @@ export function FixPage({
         )}
         <View style={s.block}>
           <Field
-            label="Message to players (optional)"
+            label="Message to players"
             value={body}
             set={setBody}
             multi
             limit={PLAYER_MESSAGE_MAX_LENGTH}
-            placeholder="What changed for the player?"
+            placeholder="Write an update for everyone selected"
           />
           <Text tone="secondary" variant="caption">
-            {sending
-              ? `Each player gets one private message. ${quantity(selected.length, "thread")} will move to Closed.`
-              : `${quantity(selected.length, "thread")} will move to Closed. No messages will be sent.`}
+            Each player gets one private message. Threads stay open.
           </Text>
         </View>
         <Failure error={action.error} />
         <Button
-          label={sending ? `Close & notify ${quantity(count, "player")}` : "Close as fixed"}
+          label={`Send to ${quantity(count, "player")}`}
+          disabled={!sending}
           loading={action.isPending}
           onPress={() =>
             action.mutate(
               {
-                kind: "fixed",
+                kind: "notifyRelated",
                 body,
                 reports: selected.map(({ id, revision }) => ({ id, revision })),
               },
               {
                 onSuccess: ({ notified }) => {
                   showToast({
-                    message: notified
-                      ? `Fixed · ${quantity(notified, "player")} notified`
-                      : "Closed as fixed",
+                    message: notified ? `${quantity(notified, "player")} notified` : "Sent",
                     tone: "success",
                   });
-                  done();
+                  back();
                 },
               },
             )

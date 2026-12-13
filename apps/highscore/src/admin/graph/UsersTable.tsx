@@ -4,9 +4,10 @@
 
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { AdminGraphNode, AdminGraphResponse } from "@workshop/shared";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Avatar, Text, tokens } from "../../theme";
+import { useAdminRoute } from "../useAdminRoute";
 import {
   ACTIVITY_BAND_LABEL,
   activityBand,
@@ -62,8 +63,9 @@ function cell(node: AdminGraphNode, key: UserSortKey): string {
 }
 
 export function UsersTable({ data, selectedId, onSelect, height, filter }: Props) {
-  const [sortKey, setSortKey] = useState<UserSortKey>("lastActiveDay");
-  const [desc, setDesc] = useState(true);
+  const { params, go } = useAdminRoute();
+  const sortKey = COLUMNS.find((c) => c.key === params.sort)?.key ?? "lastActiveDay";
+  const desc = params.order !== "asc";
   const now = useMemo(() => new Date(), []);
 
   const rows = useMemo(() => {
@@ -78,11 +80,8 @@ export function UsersTable({ data, selectedId, onSelect, height, filter }: Props
   }, [data.nodes, filter, sortKey, desc]);
 
   const onHeader = (key: UserSortKey) => {
-    if (key === sortKey) setDesc((d) => !d);
-    else {
-      setSortKey(key);
-      setDesc(key !== "name");
-    }
+    const descending = key === sortKey ? !desc : key !== "name";
+    go({ sort: key, order: descending ? "desc" : "asc" });
   };
 
   return (

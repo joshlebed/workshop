@@ -302,6 +302,7 @@ export interface TeamMessageDelivery {
 /** `POST /v1/admin/feedback/:id/replies` */
 export interface AdminFeedbackReplyRequest {
   body: string;
+  revision: number;
 }
 
 export interface AdminFeedbackReplyResponse {

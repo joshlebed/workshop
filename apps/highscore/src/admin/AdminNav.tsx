@@ -44,7 +44,7 @@ export function AdminNav({ variant, current, onNavigate, badges = {} }: Props) {
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     accessibilityLabel={
-                      count > 0 ? `${section.label}, ${count} in Inbox` : section.label
+                      count > 0 ? `${section.label}, ${count} with the player last` : section.label
                     }
                     {...(Platform.OS === "web" && active ? { "aria-current": "page" } : {})}
                     style={({ pressed }) => [

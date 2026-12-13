@@ -175,7 +175,7 @@ export function quoteUserText(text: string, maxChars: number): string {
 /**
  * Someone sent in-app feedback (HighScore's Feedback button). A person wrote
  * to the operator, so it pings as it lands; the text is quoted, never trusted.
- * The daily digest carries the count still waiting for triage.
+ * The daily digest counts all open feedback threads.
  */
 export function buildFeedbackNotification(
   user: string,

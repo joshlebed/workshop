@@ -3,20 +3,24 @@
 The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
 one report or several. Open the conversation and tap **Link task**, or use **Select** in
 the inbox to link several reports. Check existing work first. Paste a task link or ID for
-work that already started, or choose **Browse linked tasks** to reuse an existing link. Use **Create new task** to request an investigation or a fix for
+work that already started, or choose **Browse linked tasks** to reuse an existing link. Use **Create new task** to request an investigation or a change for
 up to ten selected reports. Read the reports, optionally add instructions and tap
 **Send to Niteshift**. This starts the task immediately. If you leave instructions blank,
-the app supplies a fixed instruction based on **Investigate** (default) or **Fix**. The
+the app supplies instructions based on **Investigate** (default) or **Request change**. The
 backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
-a fix task can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
+a change request can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
 
-Use **By task** to find all threads for a task, including closed ones. **Select → Move**
-moves threads silently. An admin reply moves a thread to Waiting. A player reply brings it
-back to Inbox. Use **Close without a fix** for a conversation that needs no more work.
+Use **By task → Any linked task** to review conversations with work attached.
+**Open** includes every active thread. **Player last** narrows that list to new submissions
+and conversations where the player wrote most recently. **Closed** shows the rest of the history.
+Linking a task and replying both leave status unchanged. An incoming player reply reopens a closed thread.
 
-When the fix is available, open the thread’s status menu and choose **Close as fixed**.
-Select any other affected reports on the same task. Leave the message blank to close silently, or write a
-private update and check the player count before sending. Each player gets one message.
+Use **Close** or **Reopen** in a thread, or **Select → Move** for several. Neither sends a message.
+To update several players about shared work, choose **Message related players** on an open thread.
+Select the other reports, write an update and check the recipient count. Each player gets one private message.
+
+On desktop, Enter sends a reply and Shift+Enter adds a line. The thread stays selected even if
+it leaves the current list. The URL remembers the filter, task and selected thread.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.

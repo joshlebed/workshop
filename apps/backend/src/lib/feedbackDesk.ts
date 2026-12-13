@@ -18,9 +18,9 @@ import { pushFixNotices, storeFixNotices } from "./playerMessages.js";
 import { type DbClient, executeRows } from "./sql.js";
 
 export const deskQuery = z.object({
-  filter: z.enum(["open", "waiting", "closed", "all"]).default("open"),
+  filter: z.enum(["open", "player-last", "closed", "all", "waiting"]).default("open"),
   q: z.string().trim().max(160).default(""),
-  task: z.union([taskId, z.literal("unlinked")]).optional(),
+  task: z.union([taskId, z.enum(["linked", "unlinked"])]).optional(),
   after: z
     .string()
     .regex(/^-?\d{1,15}:[a-f0-9-]{36}$/)
@@ -29,7 +29,7 @@ export const deskQuery = z.object({
 type Query = z.infer<typeof deskQuery>;
 const PAGE_SIZE = 40;
 const reportColumns = sql`f.id, f.body,f.created_at "createdAt", f.inbox_state state, f.inbox_revision revision, f.screen, f.platform, f.app_version "appVersion",
- coalesce(f.waiting_since,f.created_at) "waitingSince",(f.inbox_state='closed' and f.status='done') fixed,
+ coalesce(f.waiting_since,f.created_at) "waitingSince",
  json_build_object('id',u.id,'displayName',u.display_name,'email',u.email) "user",
  cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", greatest(last.created_at,f.updated_at,f.created_at) activity,
  links.title "taskLabel", links.n "taskCount"`;
@@ -55,45 +55,61 @@ export async function listInbox(
   db: DbClient,
   { filter, after, q, task }: Query,
 ): Promise<QueuePage> {
+  // The initial submission is from the player. Only an admin message takes
+  // an open thread out of Player last. Keep legacy filter URLs readable.
   const where =
-    filter === "all" ? sql`true` : sql`f.inbox_state=${filter === "waiting" ? "player" : filter}`;
+    filter === "all"
+      ? sql`true`
+      : filter === "player-last"
+        ? sql`f.inbox_state='open' and last.from_admin is not true`
+        : filter === "waiting"
+          ? sql`f.inbox_state='open' and last.from_admin`
+          : sql`f.inbox_state=${filter}`;
   const [stamp, id] = after?.split(":") ?? [];
   const group =
     task === "unlinked"
       ? sql`and links.n=0`
-      : task
-        ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
-        : sql.empty();
+      : task === "linked"
+        ? sql`and links.n>0`
+        : task
+          ? sql`and exists(select 1 from feedback_tasks t where t.feedback_id=f.id and t.task_id=${task})`
+          : sql.empty();
   const search = q
     ? sql`and (f.admin_note ilike ${pattern(q)} or f.body ilike ${pattern(q)} or u.display_name ilike ${pattern(q)} or u.email ilike ${pattern(q)} or f.screen ilike ${pattern(q)} or f.app_version ilike ${pattern(q)}
   or exists(select 1 from games g where g.id=f.game_id and g.title ilike ${pattern(q)})
   or exists(select 1 from player_messages m where m.feedback_id=f.id and m.body ilike ${pattern(q)})
   or exists(select 1 from feedback_tasks t where t.feedback_id=f.id and (t.label ilike ${pattern(q)} or t.task_id ilike ${pattern(q)})))`
     : sql.empty();
-  const time =
-    filter === "open"
-      ? sql`coalesce(f.waiting_since,f.created_at)`
-      : sql`greatest(last.created_at,f.updated_at,f.created_at)`;
-  const [rows, [counts]] = await Promise.all([
+  const time = sql`greatest(last.created_at,f.updated_at,f.created_at)`;
+  const [rows, [counts], [taskName]] = await Promise.all([
     executeRows<Report & { stamp: string }>(
       db,
       sql`
       select * from (select ${reportColumns},
-      floor(extract(epoch from ${time})*1000)::bigint * ${filter === "open" ? 1 : -1}::integer stamp
+      floor(extract(epoch from ${time})*1000)::bigint * -1 stamp
       ${reportFrom} where ${where} ${group} ${search}) queue
       ${id ? sql`where (stamp,id) > (${stamp}::bigint,${id}::uuid)` : sql.empty()}
       order by stamp,id limit ${PAGE_SIZE + 1}`,
     ),
     executeRows<QueuePage["counts"]>(
       db,
-      sql`select count(*)::int inbox from feedback where inbox_state='open'`,
+      sql`select count(*)::int inbox,
+      (count(*) filter (where (select from_admin from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) is not true))::int "playerLast"
+      from feedback f where inbox_state='open'`,
     ),
+    task?.startsWith("task_")
+      ? executeRows<{ label: string }>(
+          db,
+          sql`select label from feedback_tasks where task_id=${task} and label is not null order by created_at desc,feedback_id limit 1`,
+        )
+      : [],
   ]);
   const end = rows[PAGE_SIZE - 1];
   return {
     items: rows.slice(0, PAGE_SIZE).map(({ stamp, ...r }) => report(r)),
     next: end && rows.length > PAGE_SIZE ? `${end.stamp}:${end.id}` : null,
-    counts: counts ?? { inbox: 0 },
+    counts: counts ?? { inbox: 0, playerLast: 0 },
+    taskLabel: taskName?.label ?? null,
   };
 }
 
@@ -200,7 +216,11 @@ export class DeskConflict extends Error {}
 const conflict = () =>
   new DeskConflict("A thread changed. Go back and review it before continuing.");
 
-async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>, actor: string) {
+async function updateRelated(
+  db: DbClient,
+  a: Extract<DeskAction, { kind: "fixed" | "notifyRelated" }>,
+  actor: string,
+) {
   const ids = a.reports.map((r) => r.id);
   const first = ids[0];
   if (!first) throw conflict();
@@ -234,8 +254,8 @@ async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>
     await tx
       .update(feedback)
       .set({
-        status: "done",
-        inboxState: "closed",
+        // Preserve the old work outcome only for clients explicitly marking a fix.
+        ...(a.kind === "fixed" ? { status: "done", inboxState: "closed" } : {}),
         inboxRevision: sql`inbox_revision+1`,
         updatedAt: new Date(),
       })
@@ -258,7 +278,7 @@ async function markFixed(db: DbClient, a: Extract<DeskAction, { kind: "fixed" }>
 }
 
 export async function performDeskAction(db: DbClient, a: DeskAction, actor: string) {
-  if (a.kind === "fixed") return markFixed(db, a, actor);
+  if ("body" in a) return updateRelated(db, a, actor);
   return db.transaction(async (tx) => {
     if (a.kind === "triage" || a.kind === "move") {
       const reports = a.kind === "move" ? a.reports : [a];
@@ -281,7 +301,6 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
         .update(feedback)
         .set({
           inboxState: a.state,
-          status: sql`case when inbox_state=${a.state} then status when ${a.state}='closed' then 'wont_do' when status in ('done','wont_do') then 'new' else status end`,
           ...(a.kind === "triage" ? { adminNote: a.adminNote || null } : {}),
           waitingSince: sql`case when inbox_state=${a.state} then waiting_since else now() end`,
           inboxRevision: sql`inbox_revision+1`,

@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ProfileName } from "../../components/ProfileName";
 import { Avatar, Button, bodyType, Card, Text, tokens } from "../../theme";
+import { useAdminRoute } from "../useAdminRoute";
 import {
   ACTIVITY_BAND_LABEL,
   activityBand,
@@ -60,6 +61,7 @@ export function UserDetailPanel({
   style,
 }: Props) {
   const router = useRouter();
+  const { go } = useAdminRoute();
   const nodesById = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
   const node: AdminGraphNode | undefined = selectedId ? nodesById.get(selectedId) : undefined;
   const friends = useMemo(
@@ -214,7 +216,7 @@ export function UserDetailPanel({
           <Button
             label="Message"
             variant="secondary"
-            onPress={() => router.setParams({ tab: "messages", user: node.id, view: undefined })}
+            onPress={() => go({ tab: "messages", user: node.id })}
             testID="admin-graph-message"
           />
           {onImpersonate && !node.isAdmin ? (

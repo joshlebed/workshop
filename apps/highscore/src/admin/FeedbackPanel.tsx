@@ -1,64 +1,69 @@
-// Keep the queue mounted when drilling in, including on a phone. Drafts
+// Keep the selected thread independent of the filtered list. Drafts
 // belong to FeedbackProvider so changing sections can't discard a reply.
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
-import { type InboxFilter, MAX_REPORTS, type Report } from "@workshop/shared/feedbackDesk";
+import {
+  type InboxFilter,
+  MAX_REPORTS,
+  type Report,
+  reportIds,
+  taskId,
+} from "@workshop/shared/feedbackDesk";
 import { formatRelative } from "@workshop/ui";
-import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, bodyType, Checkbox, PixelIcon, Text, tokens } from "../theme";
 import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
-import { type Navigate, type Place, useInbox, useSearch } from "./feedbackQuery";
+import { useInbox, useSearch } from "./feedbackQuery";
 import { useAdminContentWidth } from "./parts";
 import { TaskPage } from "./TaskPage";
 import { ThreadPage } from "./ThreadPage";
+import { useAdminRoute } from "./useAdminRoute";
 
 const filters: Record<InboxFilter, string> = {
-  open: "Inbox",
-  waiting: "Waiting",
+  open: "Open",
+  "player-last": "Player last",
   closed: "Closed",
-  all: "All",
 };
 
 export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => void }) {
-  const { feedbackId } = useLocalSearchParams<{ feedbackId?: string }>();
+  const { params, go, up } = useAdminRoute();
   const split = useAdminContentWidth() >= 840;
-  const [filter, setFilter] = useState<InboxFilter>("open");
-  const [beforeSearch, setBeforeSearch] = useState<InboxFilter>("open");
-  const [text, setText] = useState("");
-  const [stack, setStack] = useState<Place[]>(
-    feedbackId ? [{ kind: "thread", id: feedbackId }] : [],
-  );
+  const filter: InboxFilter =
+    params.filter === "closed" || params.filter === "player-last" ? params.filter : "open";
+  const [text, setText] = useState(params.q ?? "");
   const [selected, select] = useState<Report[] | null>(null);
   const [picker, setPicker] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [task, setTask] = useState<{ taskId: string; label: string | null } | null>(null);
+  const task =
+    params.task === "linked" || params.task === "unlinked"
+      ? params.task
+      : taskId.safeParse(params.task).data;
   const q = useSearch(text);
-  const query = useInbox(filter, q, true, task?.taskId);
-  const counts = query.data?.pages[0]?.counts;
+  const query = useInbox(filter, q, true, task);
+  const firstPage = query.data?.pages[0];
+  const counts = firstPage?.counts;
   const items = query.data?.pages.flatMap((page) => page.items);
-  const current = stack.at(-1);
-  const first = items?.[0];
+  const id = params.feedbackId;
+  const linking = params.panel === "tasks" || params.panel === "create" || params.panel === "link";
+  const ids = linking ? reportIds.safeParse(params.ids?.split(",") ?? [id]).data : undefined;
+  const current = !!(id || ids);
+  const firstId = items?.[0]?.id;
   useEffect(() => {
-    onReading(!split && !!current);
+    onReading(!split && current);
   }, [split, current, onReading]);
-  // Open the first result once per desktop queue. A later refresh must never
-  // switch the conversation while the operator is writing.
+  // Replace automatic choices. Never switch away when a reply removes a row from Player last.
   useEffect(() => {
-    if (!split || current || selected || !first || q !== text.trim()) return;
-    setStack((old) => (old.length ? old : [{ kind: "thread", id: first.id }]));
-  }, [first, split, current, selected, q, text]);
-  // A late reply callback must not pop a different thread.
-  const back = () => setStack((old) => (old.at(-1) === current ? old.slice(0, -1) : old));
-  const push: Navigate = (place) => setStack((old) => [...old, place]);
-  const open = (id: string) => setStack([{ kind: "thread", id }]);
-  const group = (value: typeof task) => {
+    if (!split || selected || current || !firstId || text.trim() !== q) return;
+    go({ feedbackId: firstId }, true);
+  }, [split, selected, current, firstId, q, text, go]);
+  const reset = { feedbackId: undefined, panel: undefined, ids: undefined };
+  const back = () =>
+    up({ panel: undefined, ids: undefined, feedbackId: params.panel ? id : undefined });
+  const group = (value: { taskId: string } | null) => {
     setPicker(false);
-    setTask(value);
-    setFilter("all");
-    setText("");
-    setStack([]);
+    select(null);
+    go({ ...reset, task: value?.taskId });
   };
   const empty = text
     ? "No matching conversations"
@@ -67,7 +72,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       : "No conversations here";
   return (
     <View style={[s.flex, styles.panes]}>
-      <View style={[s.flex, split && styles.sidebar, !split && !!current && styles.hidden]}>
+      <View style={[s.flex, split && styles.sidebar, !split && current && styles.hidden]}>
         <View style={styles.tabs}>
           {(Object.keys(filters) as InboxFilter[]).map((key) => (
             <Pressable
@@ -76,16 +81,18 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
               accessibilityState={{ selected: filter === key }}
               style={[styles.tab, filter === key && styles.active]}
               onPress={() => {
-                setFilter(key);
-                setStack([]);
+                if (key !== filter) {
+                  select(null);
+                  go({ ...reset, filter: key });
+                }
               }}
             >
               <Text variant="label" style={[styles.tabLabel, filter === key && styles.activeText]}>
                 {filters[key]}
               </Text>
-              {key === "open" && !task && !text && counts && (
+              {key !== "closed" && !task && !text && counts && (
                 <Text variant="caption" tone={filter === key ? "link" : "secondary"}>
-                  {counts.inbox}
+                  {key === "open" ? counts.inbox : counts.playerLast}
                 </Text>
               )}
             </Pressable>
@@ -101,7 +108,11 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
             >
               <PixelIcon name="link" size={16} />
               <Text style={s.flex} numberOfLines={1} variant="label">
-                {task.label || task.taskId}
+                {task === "linked"
+                  ? "Any linked task"
+                  : task === "unlinked"
+                    ? "No linked task"
+                    : firstPage?.taskLabel || task}
               </Text>
               <PixelIcon name="close" size={16} />
             </Pressable>
@@ -109,13 +120,8 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
           <Search
             value={text}
             set={(v) => {
-              if (!text.trim() && v.trim()) {
-                setBeforeSearch(filter);
-                setFilter("all");
-              }
-              if (text.trim() && !v.trim()) setFilter(beforeSearch);
               setText(v);
-              setStack([]);
+              go({ ...reset, q: v || undefined }, true);
             }}
             placeholder="Search players, messages, tasks…"
           />
@@ -127,14 +133,20 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                 <Action
                   label="Link task"
                   disabled={!selected.length}
-                  onPress={() => setStack([{ kind: "link", ids: selected.map((r) => r.id) }])}
+                  onPress={() =>
+                    go({
+                      panel: "tasks",
+                      ids: selected.map((r) => r.id).join(","),
+                      feedbackId: undefined,
+                    })
+                  }
                 />
                 <Action
                   quiet
                   label="Cancel"
                   onPress={() => {
                     select(null);
-                    setStack([]);
+                    go(reset, true);
                   }}
                 />
               </>
@@ -152,13 +164,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                   <PixelIcon name="chevron-down" size={16} />
                 </Pressable>
                 <Text variant="caption" tone="secondary" numberOfLines={1}>
-                  {filter === "open" ? "Oldest first" : "Latest activity"}
+                  Latest activity
                 </Text>
                 <Action
                   label="Select"
                   onPress={() => {
                     select([]);
-                    setStack([]);
+                    go(reset, true);
                   }}
                 />
               </>
@@ -168,7 +180,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
             <TaskPicker
               choose={group}
               close={() => setPicker(false)}
-              unlinked={() => group({ taskId: "unlinked", label: "No linked task" })}
+              filter={(kind) => group({ taskId: kind })}
             />
           )}
           {moving && selected && (
@@ -178,13 +190,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
               done={() => {
                 setMoving(false);
                 select(null);
-                setStack([]);
+                go(reset, true);
               }}
             />
           )}
         </View>
         <FlatList<Report>
-          key={JSON.stringify([filter, q, task?.taskId])}
+          key={JSON.stringify([filter, q, task])}
           data={items ?? []}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
@@ -193,8 +205,8 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
           renderItem={({ item }) => {
             const checked = selected?.some((r) => r.id === item.id);
             const tap = () => {
-              if (!selected) return open(item.id);
-              setStack([]);
+              if (!selected) return go({ feedbackId: item.id, panel: undefined, ids: undefined });
+              go(reset, true);
               select(checked ? selected.filter((r) => r.id !== item.id) : [...selected, item]);
             };
             const disabled = !!selected && !checked && selected.length >= MAX_REPORTS;
@@ -202,8 +214,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
               <View
                 style={[
                   styles.entry,
-                  (checked || (stack[0]?.kind === "thread" && stack[0].id === item.id)) &&
-                    styles.selected,
+                  (checked || id === item.id) && styles.selected,
                   disabled && s.faded,
                 ]}
               >
@@ -218,7 +229,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{
-                    selected: checked || !!(stack[0]?.kind === "thread" && stack[0].id === item.id),
+                    selected: checked || !!(id === item.id),
                     disabled,
                   }}
                   disabled={disabled}
@@ -227,9 +238,9 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                 >
                   <ReportRow
                     item={item}
-                    grouped={!!task}
+                    grouped={!!task && task !== "linked"}
                     selecting={!!selected}
-                    due={filter === "open"}
+                    due={filter !== "closed"}
                   />
                 </Pressable>
               </View>
@@ -261,20 +272,20 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       </View>
       {current ? (
         <View style={s.flex}>
-          {current.kind === "thread" ? (
-            <ThreadPage split={split} key={current.id} id={current.id} back={back} push={push} />
-          ) : (
+          {ids ? (
             <TaskPage
-              key={current.ids.join(",")}
-              ids={current.ids}
+              key={ids.join(",")}
+              ids={ids}
               browse={group}
               back={back}
               done={() => {
                 select(null);
-                back();
+                go({ panel: undefined, ids: undefined }, true);
               }}
             />
-          )}
+          ) : id ? (
+            <ThreadPage split={split} key={id} id={id} back={back} />
+          ) : null}
         </View>
       ) : split ? (
         <View style={[s.flex, styles.empty]}>
@@ -309,26 +320,23 @@ function ReportRow({
             {name}
           </Text>
           <Text variant="caption" tone="secondary">
-            {formatRelative(due ? r.waitingSince : r.activity)}
+            {formatRelative(r.activity)}
           </Text>
         </View>
         <Text numberOfLines={2}>
           {r.lastBody ? (r.fromAdmin ? "Team · " : "") + r.lastBody : r.body}
         </Text>
         <View style={s.row}>
-          <Text
-            tone={r.fixed ? "success" : r.state === "open" ? "primary" : "secondary"}
-            variant="caption"
-          >
+          <Text tone={r.state === "open" ? "primary" : "secondary"} variant="caption">
             {due
               ? r.fromAdmin
-                ? "Reopened"
+                ? "Team replied"
                 : r.lastBody
                   ? "Player replied"
-                  : "New"
-              : r.fixed
-                ? "Closed · Fixed"
-                : stateName[r.state]}
+                  : r.taskCount
+                    ? "No reply yet"
+                    : "New"
+              : stateName[r.state]}
           </Text>
           {r.taskLabel && !grouped && (
             <PixelIcon name="link" color={tokens.text.secondary} size={16} />
