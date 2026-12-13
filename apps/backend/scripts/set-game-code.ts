@@ -184,6 +184,7 @@ async function main() {
     if (!past) fail(`${game.title} has no version ${revert}`);
     candidate = past;
   }
+  let scoreUnit: "seconds" | undefined;
   const handwrittenExamples: CodeExample[] = [];
   if (flag("--handwritten")) {
     const refs = new Set([game.normalizedUrl, ...(game.gameKey ? [game.gameKey] : [])]);
@@ -192,9 +193,9 @@ async function main() {
     if (!parser && !formatter) fail(`${game.title}: no hand-written parser or formatter names it`);
     if (parser) {
       candidate = { ...candidate, parseCode: parser.parse };
-      handwrittenExamples.push(
-        ...parser.examples.map((e) => ({ raw: e.raw, expected: e.expected })),
-      );
+      scoreUnit = parser.scoreUnit;
+      // Paired scorecards share fixtures with their formatter, which includes both expectations.
+      if (parser.examples !== formatter?.examples) handwrittenExamples.push(...parser.examples);
     }
     if (formatter) {
       candidate = { ...candidate, formatCode: formatter.format };
@@ -212,11 +213,18 @@ async function main() {
   }
   const parseFile = arg("--parse");
   const formatFile = arg("--format");
-  if (parseFile) candidate = { ...candidate, parseCode: readFileSync(parseFile, "utf8") };
+  if (parseFile) {
+    candidate = { ...candidate, parseCode: readFileSync(parseFile, "utf8") };
+    scoreUnit = undefined;
+  }
+  if (scoreUnit && game.scoreUnit !== scoreUnit)
+    console.log(`Score unit will change to ${scoreUnit}`);
   if (formatFile) candidate = { ...candidate, formatCode: readFileSync(formatFile, "utf8") };
   if (flag("--no-format")) candidate = { ...candidate, formatCode: null };
   const unchanged =
-    candidate.parseCode === game.parseCode && candidate.formatCode === game.formatCode;
+    candidate.parseCode === game.parseCode &&
+    candidate.formatCode === game.formatCode &&
+    (!scoreUnit || game.scoreUnit === scoreUnit);
   if (flag("--review")) {
     if (!unchanged) fail("--review re-saves the current code: don't combine it with a change");
     if (game.parseCode === null) fail(`${game.title} has no parse code to review`);
@@ -284,6 +292,7 @@ async function main() {
   const { version } = await applyGameCodeChange(getDb(), {
     gameId: game.id,
     candidate,
+    scoreUnit,
     source: "operator",
     authoredBy: author.id,
     note:
