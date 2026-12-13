@@ -1279,8 +1279,8 @@ fix never ships unless you add the same config (which itself needs a Workshop ve
 Swift↔C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`, e.g. Nitro) compiles inline C++ through
 the SDK's libc++ with availability effectively ignored, so `std::make_exception_ptr` emits
 `__cxa_init_primary_exception` / `exception_ptr::__from_native_exception_pointer`. dyld then
-aborts every launch on iOS ≤17 ("DYLD 4 Symbol missing"). HighScore 1.3.0 shipped that way
-with Nitro 0.37.1; 1.3.1 is on Nitro 0.37.2, which carries the upstream fix (margelo/nitro#1824).
+aborts every launch on iOS ≤17 ("DYLD 4 Symbol missing"). HighScore 1.3.0 and 1.3.1 shipped that
+way with Nitro 0.37.1; 1.3.2 is on 0.37.2, which carries the upstream fix (margelo/nitro#1824).
 Keep Nitro ≥0.37.2. Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
 build: `nm -m -u` every Mach-O in the `.app`, keep non-weak imports from system libraries, and
 diff them against the oldest supported iOS SDK's `.tbd` exports (iPhoneOS17.5 `.tbd`s are on
