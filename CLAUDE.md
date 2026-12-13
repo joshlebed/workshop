@@ -1280,8 +1280,12 @@ Swift↔C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`, e.g. Nitro) compiles in
 the SDK's libc++ with availability effectively ignored, so `std::make_exception_ptr` emits
 `__cxa_init_primary_exception` / `exception_ptr::__from_native_exception_pointer`. dyld then
 aborts every launch on iOS ≤17 ("DYLD 4 Symbol missing"). HighScore 1.3.0 and 1.3.1 shipped that
-way with Nitro 0.35.9; 1.3.2 is on 0.37.2, which carries the upstream fix (margelo/nitro#1824).
-Keep Nitro ≥0.37.2. Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
+way with Nitro 0.35.9; 1.3.2 keeps 0.35.9 with `patches/react-native-nitro-modules.patch`, the
+backport of the upstream fix (margelo/nitro#1824, released in 0.37.2). **Nitro 0.37.2 itself
+does not link under Xcode 27.2:** Swift's C++ interop emits weak `std::in_place_index<0…6>` for
+`AnyValue`'s variant except `<2>` (the `double` alternative), so `ld` fails with an undefined
+`std::__1::in_place_index<2ul>` from `AnyMap.swift` (Dec 2026, not reported upstream yet).
+Before dropping the patch, a Release build of the newer Nitro must link. Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
 build: `nm -m -u` every Mach-O in the `.app`, keep non-weak imports from system libraries, and
 diff them against the oldest supported iOS SDK's `.tbd` exports (iPhoneOS17.5 `.tbd`s are on
 GitHub in `xybp888/iOS-SDKs`). Rented simulators only run iOS 26+, so this is the only pre-ship check.

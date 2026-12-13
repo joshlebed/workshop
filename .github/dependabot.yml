@@ -30,6 +30,8 @@ updates:
     #   TypeScript 7 does not ship. @types/node follows the Node 24 runtime.
     #   @babel/core 8 waits for babel-preset-expo. postgres 4 changes parameter
     #   typing and the tests run on PGlite, so it is a hand-verified upgrade.
+    # - react-native-nitro-modules: 0.35.9 + patches/ (0.37.2 does not link under
+    #   Xcode 27.2; root CLAUDE.md). Move it by hand with a Release build.
     # Re-check this list when the Expo SDK is bumped.
     ignore:
       - dependency-name: "react-native"
@@ -92,6 +94,9 @@ updates:
       - dependency-name: "@babel/core"
         update-types:
           ["version-update:semver-major"]
+      - dependency-name: "react-native-nitro-modules"
+        update-types:
+          ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "postgres"
         update-types:
           ["version-update:semver-major"]
