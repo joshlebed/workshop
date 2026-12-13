@@ -443,14 +443,16 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the admin dashboard's Feedback tab (`/admin?tab=feedback`, `src/admin/FeedbackPanel.tsx`) over
   `/v1/admin/feedback-desk` (real-admin gate). The admin desk and daily digest use
   `feedback.inbox_state` (open or closed). Migration 0076 moves Waiting to Open and increments
-  the revision. Player last is an open-thread filter derived from the latest message, including
-  new submissions. Today and the sidebar badge use it. The daily digest counts all open threads.
-  Admin replies leave status alone and bump `inbox_revision` in the message transaction.
-  A player response reopens a closed thread. Linking a Niteshift task in `feedback_tasks`
-  leaves status alone. Close and Reopen are silent. Message related players checks revisions
-  and shared task membership, then stores at most one message per player in the same transaction.
-  Push happens after commit. Only the operator may send updates.
-  The sender never sees a status or the
+  the revision. Today and the badge use `filter=players`, the first section of `filter=inbox`.
+  It excludes the current admin's submissions and sorts by the first unanswered player message.
+  Legacy `player-last` includes those submissions. The daily digest still counts all open threads.
+  Filter and search order use public activity, so a private edit cannot reorder the list.
+  Admin replies preserve status and bump `inbox_revision` in the message transaction.
+  A player response reopens a closed thread. Close and Reopen are silent. Private topics
+  (`feedback_topics`, migration 0077) are independent of `feedback_tasks`. Never derive a message
+  audience from a topic or the union of a thread's tasks. `taskUpdate` checks one exact task,
+  open threads, revisions and one chosen destination per other player in the write transaction.
+  Push happens after commit. Only the operator may send updates. The sender never sees a status or the
   note. Replies are in-app threads (next bullet). Screenshots are optional. The app never prompts for feedback. Rows are deleted with the account (cascade). `feedback` is in `actionRows` and the
   digest's `actions` CTE, and the digest counts what arrived and what remains open.
   Shared constants and types: `@workshop/shared/feedback`.

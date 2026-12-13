@@ -1,26 +1,40 @@
 # Feedback build runbook (admin dashboard → Niteshift task)
 
-The admin dashboard's Feedback tab (`/admin?tab=feedback`) can start a Niteshift task from
-one report or several. Open the conversation and tap **Link task**, or use **Select** in
-the inbox to link several reports. Check existing work first. Paste a task link or ID for
-work that already started, or choose **Browse linked tasks** to reuse an existing link. Use **Create new task** to request an investigation or a change for
-up to ten selected reports. Read the reports, optionally add instructions and tap
-**Send to Niteshift**. This starts the task immediately. If you leave instructions blank,
-the app supplies instructions based on **Investigate** (default) or **Request change**. The
-backend posts the instruction and the selected feedback to a Niteshift automation webhook, and
-a change request can open a pull request. Investigations request findings only. Check progress and PRs in Niteshift.
+## Triage feedback
 
-Use **By task → Any linked task** to review conversations with work attached.
-**Open** includes every active thread. **Player last** narrows that list to new submissions
-and conversations where the player wrote most recently. **Closed** shows the rest of the history.
-Linking a task and replying both leave status unchanged. An incoming player reply reopens a closed thread.
+Open **Admin → Feedback** (`/admin?tab=feedback`). **Player last** lists other players waiting
+for a response, oldest unanswered first. **You replied** and **Your reports** complete the
+open list. **Show only** narrows the list to one section. Search covers open and closed
+threads, including past messages, private notes, topics and task names. **Details** shows
+the private note and a link to the player's other feedback.
 
-Use **Close** or **Reopen** in a thread, or **Select → Move** for several. Neither sends a message.
-To update several players about shared work, choose **Message related players** on an open thread.
-Select the other reports, write an update and check the recipient count. Each player gets one private message.
+On desktop, J and K move between threads when you are outside a text field. Enter sends
+a reply and Shift+Enter adds a line. A reply leaves the thread selected and its status unchanged.
+**Next** moves on when you are ready. A player response reopens a closed thread.
 
-On desktop, Enter sends a reply and Shift+Enter adds a line. The thread stays selected even if
-it leaves the current list. The URL remembers the filter, task and selected thread.
+Use **Select** for up to 50 threads. **Group** adds a private topic without merging conversations.
+**Close** and **Reopen** change status silently. You can undo grouping and status changes.
+Use the filter icon to find topics, linked tasks or reports without a task.
+
+## Link work and update players
+
+Choose **Link task** or the linked task name on a thread. You can also **Select** several
+reports and link them together. Paste a task URL or ID, or **Browse linked tasks** to reuse
+one. **Rename** updates the name across links in the inbox. **View threads** includes closed
+reports. Linking work leaves status unchanged.
+
+For a shared fix, choose **Update players** on the relevant task. Pick one open thread per
+player. Picking a second thread from the same player replaces the first. Review the names,
+threads and message before sending. Each player gets a separate private reply.
+
+## Start a task
+
+Check existing work first. From **Link task** or **Link another task**, choose **Create new task**
+for up to ten reports. Review the original reports and attachments. Replies and private notes stay
+in HighScore. Optionally add instructions. **Investigate** requests findings only. **Request
+change** can open a pull request. If the instructions are blank, HighScore supplies instructions
+for the selected option. **Send to Niteshift** starts the task immediately through the automation
+webhook. Check progress and pull requests in Niteshift.
 
 **Only the operator starts a build, by hand, in the dashboard.** Agents, scripts, jobs and
 workflows never call `POST /v1/admin/feedback/builds`, even if another task asks.
