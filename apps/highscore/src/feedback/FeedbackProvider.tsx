@@ -69,6 +69,27 @@ const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) |
 // scoped to the current account, separate from the new-feedback sheet.
 const ReplyDraftContext = createContext<Map<string, string> | null>(null);
 
+// URL pushes remount the focused admin screen on web. Restore the list for
+// the same account and search, without persisting private queries to disk.
+const InboxOffsets = createContext<Map<string, number> | null>(null);
+export function useInboxScroll(key: string) {
+  const offsets = useContext(InboxOffsets);
+  return useMemo(
+    () => ({
+      key,
+      restore: true,
+      get y() {
+        return offsets?.get(key) ?? 0;
+      },
+      set y(n: number) {
+        if (!offsets) return;
+        if (offsets.size >= 50) offsets.delete(offsets.keys().next().value ?? "");
+        offsets.set(key, n);
+      },
+    }),
+    [key, offsets],
+  );
+}
 export function useReplyDraft(id: string) {
   const drafts = useContext(ReplyDraftContext);
   if (!drafts) throw new Error("useReplyDraft must be used within FeedbackProvider");
@@ -106,6 +127,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const userId = user?.id ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
   const drafts = useMemo(() => new Map<string, string>(), [userId]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scoped to signed-in account
+  const offsets = useMemo(() => new Map<string, number>(), [userId]);
   // A draft belongs to the account that typed it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on account change only
   useEffect(() => {
@@ -228,7 +251,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   return (
     <OpenFeedbackContext.Provider value={openFeedback}>
-      <ReplyDraftContext.Provider value={drafts}>{children}</ReplyDraftContext.Provider>
+      <InboxOffsets.Provider value={offsets}>
+        <ReplyDraftContext.Provider value={drafts}>{children}</ReplyDraftContext.Provider>
+      </InboxOffsets.Provider>
       <Sheet
         visible={open !== null && Boolean(token)}
         onRequestClose={close}

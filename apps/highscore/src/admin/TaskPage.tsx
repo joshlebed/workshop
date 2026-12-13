@@ -26,6 +26,8 @@ export function TaskPage(props: Props) {
 function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection }) {
   const { tasks, reports, pendingBuilds } = data;
   const { showToast } = useToast();
+  const [rename, setRename] = useState("");
+  const [name, setName] = useState("");
   const [input, setInput] = useState("");
   const [label, setLabel] = useState("");
   const [picker, setPicker] = useState(false);
@@ -64,6 +66,15 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.pad}
       >
+        {!only && !create && (
+          <View style={s.tight}>
+            {reports.map((r) => (
+              <Text key={r.id} numberOfLines={1} variant="label">
+                {sender(r)} / {r.body}
+              </Text>
+            ))}
+          </View>
+        )}
         {tasks.map((task) => (
           <View key={task.taskId} style={s.line}>
             {!only && (
@@ -79,14 +90,48 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 {task.taskId}
               </Text>
             )}
-            <View style={s.apart}>
+            {rename === task.taskId && (
+              <>
+                <Field label="Name for all linked threads" value={name} set={setName} limit={60} />
+                <View style={s.apart}>
+                  <Action label="Cancel" quiet onPress={() => setRename("")} />
+                  <Action
+                    label="Save name"
+                    disabled={!name.trim() || action.isPending}
+                    onPress={() =>
+                      action.mutate(
+                        { kind: "renameTask", taskId: task.taskId, label: name.trim() },
+                        { onSuccess: () => setRename("") },
+                      )
+                    }
+                  />
+                </View>
+              </>
+            )}
+            <View style={s.wrap}>
               <Action
                 label="Niteshift ↗"
                 onPress={() =>
                   openExternalUrl(`https://niteshift.dev/t/${encodeURIComponent(task.taskId)}`)
                 }
               />
-              {!create && only && <Action label="View threads" onPress={() => browse(task)} />}
+              {!create && only && !adding && (
+                <>
+                  <Action label="View threads" onPress={() => browse(task)} />
+                  <Action
+                    label="Update players"
+                    onPress={() => go({ panel: "related", work: task.taskId })}
+                  />
+                  <Action
+                    label="Rename"
+                    quiet
+                    onPress={() => {
+                      setRename(task.taskId);
+                      setName(task.label?.slice(0, 60) ?? "");
+                    }}
+                  />
+                </>
+              )}
               {only && !create ? (
                 <Action
                   quiet
@@ -108,6 +153,12 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
           />
         ) : create ? (
           <View style={s.body}>
+            {buildIds.length > 0 && (
+              <Text variant="label" tone="secondary">
+                Only the original reports and attachments below go to Niteshift. Replies and private
+                notes stay here.
+              </Text>
+            )}
             {buildIds.length > 0 && (
               <>
                 <Choices
@@ -150,9 +201,9 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 />
               </View>
             )}
-            {!pending && (!only || !tasks.length) && (
+            {!pending && only && !tasks.length && (
               <Text tone="secondary" numberOfLines={3}>
-                {only ? only.body : reports.map(sender).join(", ")}
+                {only.body}
               </Text>
             )}
             {!pending && <Action label="Browse linked tasks" onPress={() => setPicker(true)} />}

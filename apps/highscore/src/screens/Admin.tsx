@@ -85,7 +85,7 @@ function AdminDashboard() {
     });
 
   // Conversations due for review feed the badge even when Feedback shows all activity.
-  const newFeedback = useInbox("player-last", "", isAdmin);
+  const newFeedback = useInbox("players", "", isAdmin);
   const newCount = newFeedback.data?.pages[0]?.counts.playerLast ?? 0;
   const badges: AdminNavBadges = { feedback: newCount };
 
@@ -109,7 +109,7 @@ function AdminDashboard() {
         return (
           <TodayPanel
             onNavigate={navigate}
-            onNewFeedback={(id) => go({ tab: "feedback", filter: "player-last", feedbackId: id })}
+            onNewFeedback={(id) => go({ tab: "feedback", filter: "players", feedbackId: id })}
             showMenu={!sidebar}
             badges={badges}
           />

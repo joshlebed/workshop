@@ -16,6 +16,9 @@ type Params = Partial<
     | "feedbackId"
     | "filter"
     | "task"
+    | "topic"
+    | "work"
+    | "match"
     | "panel"
     | "ids"
     | "q",

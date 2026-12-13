@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { DeskThread } from "@workshop/shared/feedbackDesk";
+import type { DeskThread, Report } from "@workshop/shared/feedbackDesk";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -11,6 +11,7 @@ import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
 import { Button, PixelIcon, Text, tokens, useToast } from "../theme";
+import { MoveDialog, useMove } from "./DeskDialogs";
 import {
   Action,
   Bar,
@@ -24,10 +25,16 @@ import {
   stateName,
 } from "./deskParts";
 import { useAction, useThread } from "./feedbackQuery";
-import { RelatedMessagePage } from "./RelatedMessagePage";
 import { useAdminRoute } from "./useAdminRoute";
 
-type Props = { split: boolean; id: string; back: () => void };
+type Props = {
+  outside: boolean;
+  blocked: boolean;
+  next?: (() => void) | undefined;
+  split: boolean;
+  id: string;
+  back: () => void;
+};
 export function ThreadPage(props: Props) {
   const query = useThread(props.id);
   if (!query.data)
@@ -43,6 +50,9 @@ export function ThreadPage(props: Props) {
 function Thread({
   id,
   split,
+  outside,
+  next,
+  blocked,
   back,
   data,
   refresh,
@@ -52,12 +62,19 @@ function Thread({
   const { showToast } = useToast();
   const client = useQueryClient();
   const { params, go } = useAdminRoute();
-  const move = useAction();
+  const { action, move } = useMove();
+  const [confirm, setConfirm] = useState<Report | null>(null);
   const [draft, setDraft] = useReplyDraft(`admin:${id}`);
+  const [version, setVersion] = useReplyDraft(`version:${id}`);
+  const stale = !!draft && !!version && version !== String(r.revision);
+  const edit = (text: string) => {
+    if (!text || !draft) setVersion(text ? String(r.revision) : "");
+    setDraft(text);
+  };
   const send = useMutation({
     mutationFn: () => replyToFeedback(token, id, { body: draft.trim(), revision: r.revision }),
     onSuccess: async ({ delivery }) => {
-      setDraft("");
+      edit("");
       showToast({
         message: delivery.pushed
           ? "Reply sent and pushed"
@@ -69,31 +86,47 @@ function Thread({
       await client.invalidateQueries({ queryKey: adminFeedbackQueryKey });
     },
   });
-  if (params.panel === "related" && r.state === "open" && data.related.length)
-    return <RelatedMessagePage data={data} back={back} />;
-  if (params.panel === "details") return <Manage data={data} back={back} refresh={refresh} />;
   return (
     <Conversation
       admin
+      matchId={params.match}
       original={item}
       messages={item.messages ?? []}
       player={item.user}
       canReply
       draft={draft}
-      onDraft={setDraft}
+      onDraft={edit}
       sending={send.isPending}
-      sendError={send.error ? replyErrorMessage(send.error) : null}
+      disabled={stale || action.isPending || blocked}
+      recipient={sender(r)}
+      sendError={
+        stale
+          ? "This thread changed. Review the latest messages before sending."
+          : send.error
+            ? replyErrorMessage(send.error)
+            : null
+      }
       onSend={() => send.mutate()}
       header={
         <View>
           <Bar
             back={split ? undefined : back}
             action={
-              <Action
-                label={item.adminNote ? "View note" : "Details"}
-                quiet
-                onPress={() => go({ panel: "details" })}
-              />
+              <View style={s.row}>
+                <Text variant="label" tone={r.state === "open" ? "primary" : "secondary"}>
+                  {stateName[r.state]}
+                </Text>
+                <Action
+                  label={
+                    action.isPending ? "Saving…" : r.state === "open" ? "Close thread" : "Reopen"
+                  }
+                  disabled={blocked || send.isPending || action.isPending}
+                  onPress={() => {
+                    if (r.state === "open" && r.fromAdmin === null) setConfirm(r);
+                    else move([r], r.state === "closed" ? "open" : "closed");
+                  }}
+                />
+              </View>
             }
           >
             <ProfileName userId={r.user.id} variant="heading" tone="primary">
@@ -106,64 +139,29 @@ function Thread({
                   : item.game?.title,
                 platform(r),
                 r.appVersion,
-                quantity(1 + (item.messages?.length ?? 0), "message"),
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" / ")}
             </Text>
           </Bar>
+          {confirm && (
+            <MoveDialog
+              reports={[confirm]}
+              close={() => setConfirm(null)}
+              done={() => setConfirm(null)}
+            />
+          )}
           <View
             style={[
               s.row,
-              {
-                paddingHorizontal: 16,
-                paddingVertical: 6,
-                borderBottomWidth: 1,
-                borderColor: tokens.border.subtle,
-              },
+              { paddingHorizontal: 16, borderBottomWidth: 1, borderColor: tokens.border.subtle },
             ]}
           >
-            <View
-              style={[
-                s.row,
-                {
-                  backgroundColor: tokens.bg.elevated,
-                  borderRadius: tokens.radius.sm,
-                  paddingVertical: 5,
-                  paddingHorizontal: 10,
-                },
-              ]}
-            >
-              <View
-                style={{
-                  height: 7,
-                  width: 7,
-                  borderRadius: 4,
-                  backgroundColor: r.state === "open" ? tokens.status.success : tokens.text.muted,
-                }}
-              />
-              <Text variant="label">{stateName[r.state]}</Text>
-            </View>
-            <Action
-              label={move.isPending ? "Saving…" : r.state === "open" ? "Close" : "Reopen"}
-              disabled={move.isPending || send.isPending}
-              onPress={() =>
-                move.mutate({
-                  kind: "move",
-                  reports: [{ id, revision: r.revision }],
-                  state: r.state === "closed" ? "open" : "closed",
-                })
-              }
-            />
             <Pressable
               accessibilityRole="button"
+              disabled={blocked}
               onPress={() => go({ panel: "tasks" })}
-              style={({ pressed }) => [
-                s.row,
-                s.flex,
-                { minHeight: 44, justifyContent: "flex-end" },
-                pressed && s.faded,
-              ]}
+              style={({ pressed }) => [s.row, s.flex, { minHeight: 44 }, pressed && s.faded]}
             >
               <PixelIcon name="link" color={tokens.neon.pinkTint} size={16} />
               <Text variant="label" numberOfLines={1} tone="link" style={{ flexShrink: 1 }}>
@@ -174,34 +172,64 @@ function Thread({
                   +{r.taskCount - 1}
                 </Text>
               )}
-              <PixelIcon name="chevron-right" size={16} />
             </Pressable>
+            <Action
+              label={
+                r.topics?.length
+                  ? r.topics.length === 1
+                    ? (r.topics[0] ?? "Topics")
+                    : quantity(r.topics.length, "topic")
+                  : "Group"
+              }
+              quiet
+              onPress={() => go({ panel: "topics" })}
+              disabled={blocked}
+            />
+            <Action
+              label={item.adminNote ? "Details •" : "Details"}
+              quiet
+              onPress={() => go({ panel: "details" })}
+              disabled={blocked}
+            />
           </View>
-          {move.error && (
+          {action.error && (
             <Failure
-              error={move.error}
+              error={action.error}
               reload={() => {
-                move.reset();
+                action.reset();
                 refresh();
               }}
             />
           )}
-          {r.state === "open" && data.related.length > 0 && (
-            <Action label="Message related players" onPress={() => go({ panel: "related" })} />
+          {outside && !blocked && (
+            <View style={[s.apart, s.inset]}>
+              <Text variant="label" style={s.flex}>
+                Outside the current list
+              </Text>
+              {next && <Action label="Next thread" onPress={next} />}
+            </View>
           )}
         </View>
       }
       sendErrorAction={
         <Action
-          label="Refresh conversation"
+          label={stale ? "I reviewed the thread" : "Refresh conversation"}
           onPress={() => {
-            refresh();
+            if (stale) setVersion(String(r.revision));
+            else refresh();
             send.reset();
           }}
         />
       }
     />
   );
+}
+
+export function Details({ id, back }: { id: string; back: () => void }) {
+  const query = useThread(id);
+  if (!query.data)
+    return <Loading error={query.error} back={back} reload={() => void query.refetch()} />;
+  return <Manage data={query.data} back={back} refresh={() => void query.refetch()} />;
 }
 
 function Manage({
@@ -215,7 +243,9 @@ function Manage({
 }) {
   const { report: r, item } = data;
   const [{ revision, state }] = useState(r);
-  const [note, setNote] = useState(item.adminNote ?? "");
+  const { go } = useAdminRoute();
+  const [noteDraft, setNoteDraft] = useReplyDraft(`note:${r.id}`);
+  const note = noteDraft ? noteDraft.slice(1) : (item.adminNote ?? "");
   const action = useAction();
   const email = item.user.email;
   const place = item.screen
@@ -250,10 +280,18 @@ function Manage({
             onPress={() => openExternalUrl(`mailto:${email}?subject=Your%20HighScore%20feedback`)}
           />
         )}
+        <Action
+          label="All feedback from this player"
+          onPress={() => go({ tab: "feedback", filter: "all", player: r.user.id })}
+        />
+        <Action
+          label={r.topics?.length ? `Topics / ${r.topics.join(", ")}` : "Add to a topic"}
+          onPress={() => go({ panel: "topics" })}
+        />
         <Field
-          label="Private note · admins only"
+          label="Private note / admins only"
           value={note}
-          set={setNote}
+          set={(value) => setNoteDraft(`:${value}`)}
           multi
           limit={2000}
           placeholder="What should the team know?"
@@ -277,7 +315,12 @@ function Manage({
                 state,
                 adminNote: note,
               },
-              { onSuccess: back },
+              {
+                onSuccess: () => {
+                  setNoteDraft("");
+                  back();
+                },
+              },
             )
           }
         />

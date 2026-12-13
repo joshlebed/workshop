@@ -5,7 +5,22 @@ import { z } from "zod";
 
 export const inboxStates = ["open", "closed"] as const;
 export type InboxState = (typeof inboxStates)[number];
-export type InboxFilter = "open" | "player-last" | "closed";
+// "open", "player-last" and "waiting" keep old clients and bookmarks working.
+export const inboxFilter = z.enum([
+  "inbox",
+  "players",
+  "mine",
+  "replied",
+  "closed",
+  "all",
+  "open",
+  "player-last",
+  "waiting",
+]);
+export type InboxFilter = z.infer<typeof inboxFilter>;
+export type TopicGroup = { topic: string; count: number; players: number };
+export type Match = { source: string; text: string; messageId?: string };
+
 export type Report = {
   id: string;
   user: { id: string; displayName: string | null; email: string | null };
@@ -23,6 +38,9 @@ export type Report = {
   taskLabel: string | null;
   taskCount: number;
   imageCount: number;
+  topics: string[];
+  match?: Match | null;
+  section?: "players" | "replied" | "mine";
 };
 export type DeskThread = {
   item: AdminFeedbackItem;
@@ -40,7 +58,7 @@ export type TaskGroup = { taskId: string; label: string | null; count: number; o
 export type QueuePage = {
   items: Report[];
   next: string | null;
-  counts: { inbox: number; playerLast: number };
+  counts: { inbox: number; playerLast: number; mine?: number };
   taskLabel?: string | null;
 };
 
@@ -66,6 +84,14 @@ export function parseTaskId(value: string) {
   return taskId.safeParse(match?.[1] ?? raw).data;
 }
 
+export const topicName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(48)
+  .regex(/^[^\p{Cc}]+$/u)
+  .transform((s) => s.replace(/\s+/g, " ").toLowerCase())
+  .pipe(z.string().max(48));
 const reportVersions = z
   .array(z.object({ id, revision }))
   .min(1)
@@ -89,6 +115,14 @@ export const deskActionSchema = z.discriminatedUnion("kind", [
     buildId: id.optional(),
   }),
   z.object({ kind: z.literal("unlink"), id, taskId }),
+  z.object({ kind: z.literal("topic"), ids: reportIds, topic: topicName, remove: z.boolean() }),
+  z.object({ kind: z.literal("renameTask"), taskId, label: clean(60).min(1) }),
+  z.object({
+    kind: z.literal("taskUpdate"),
+    taskId,
+    reports: reportVersions,
+    body: clean(PLAYER_MESSAGE_MAX_LENGTH).min(1),
+  }),
   z.object({ kind: z.literal("confirmAbsent"), buildId: id }),
   z.object({
     kind: z.literal("notifyRelated"),

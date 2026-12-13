@@ -56,6 +56,9 @@ interface ConversationProps {
   messages: readonly PlayerMessage[];
   player: { id: string; displayName: string | null };
   admin?: boolean;
+  disabled?: boolean;
+  recipient?: string;
+  matchId?: string | undefined;
   canReply: boolean;
   sending: boolean;
   sendError: string | null;
@@ -71,6 +74,9 @@ export function Conversation({
   messages,
   player,
   admin = false,
+  disabled,
+  recipient,
+  matchId,
   sendError,
   canReply,
   sending,
@@ -80,7 +86,8 @@ export function Conversation({
 }: ConversationProps) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
-  const followLatest = useRef(messages.length > 0);
+  const followLatest = useRef(messages.length > 0 && !matchId);
+  const jumped = useRef<string | undefined>(undefined);
   const showLatest = () => {
     if (followLatest.current) scroll.current?.scrollToEnd({ animated: false });
   };
@@ -133,7 +140,22 @@ export function Conversation({
       >
         {original && post(original, false, `${prefix}-original`)}
         {messages.map((message) => (
-          <View key={message.id}>
+          <View
+            key={message.id}
+            style={message.id === matchId ? { backgroundColor: tokens.bg.raised } : undefined}
+            onLayout={
+              message.id === matchId
+                ? (e) => {
+                    if (jumped.current === matchId) return;
+                    jumped.current = matchId;
+                    scroll.current?.scrollTo({
+                      y: Math.max(0, e.nativeEvent.layout.y - 12),
+                      animated: false,
+                    });
+                  }
+                : undefined
+            }
+          >
             {post(
               message,
               message.fromAdmin,
@@ -148,7 +170,7 @@ export function Conversation({
           <>
             {admin && (
               <Text variant="caption" tone="secondary">
-                Sends to this player’s inbox and push if enabled.
+                Private reply to {recipient ?? playerName}. Inbox and push if enabled.
               </Text>
             )}
             {sendError && (
@@ -161,6 +183,7 @@ export function Conversation({
             )}
             <Composer
               admin={admin}
+              disabled={disabled}
               prefix={prefix}
               draft={draft}
               sending={sending}
@@ -183,16 +206,17 @@ export function Conversation({
 
 function Composer({
   admin,
+  disabled,
   prefix,
   draft,
   sending,
   onDraft,
   onSend,
-}: Pick<ConversationProps, "admin" | "draft" | "sending" | "onDraft" | "onSend"> & {
+}: Pick<ConversationProps, "admin" | "disabled" | "draft" | "sending" | "onDraft" | "onSend"> & {
   prefix: string;
 }) {
   const [focused, setFocused] = useState(false);
-  const ready = canSendReply(draft) && !sending;
+  const ready = canSendReply(draft) && !sending && !disabled;
   const { ref, onKeyPress, desktop } = useAdminComposer(!!admin, sending, () => {
     if (ready) onSend();
   });

@@ -476,6 +476,7 @@ export async function notifyUserBlocked(blockerId: string, blockedId: string): P
 export async function notifyFeedback(
   userId: string,
   feedback: {
+    id: string;
     body: string;
     screen: string | null;
     gameTitle: string | null;
@@ -486,7 +487,7 @@ export async function notifyFeedback(
   await safeNotify(async () =>
     buildFeedbackNotification(await loadUserLabel(userId), {
       ...feedback,
-      adminUrl: `${getConfig().isLocal ? "http://localhost:8082" : "https://highscore.live"}/admin?tab=feedback`,
+      adminUrl: `${getConfig().isLocal ? "http://localhost:8082" : "https://highscore.live"}/admin?tab=feedback&feedbackId=${feedback.id}`,
     }),
   );
 }
@@ -497,7 +498,7 @@ export async function notifyPlayerReply(
 ): Promise<void> {
   const origin = getConfig().isLocal ? "http://localhost:8082" : "https://highscore.live";
   const adminUrl = reply.feedbackId
-    ? `${origin}/admin?tab=feedback`
+    ? `${origin}/admin?tab=feedback&feedbackId=${reply.feedbackId}`
     : `${origin}/admin?tab=messages&user=${userId}`;
   await safeNotify(async () =>
     buildPlayerReplyNotification(await loadUserLabel(userId), {
