@@ -965,10 +965,15 @@ Lambda env refresh — not a code or Terraform change.
 
 - `src/lambda.ts` is the handler — bundled by `scripts/bundle.mjs` (esbuild) into a
   single file.
-- AWS SDK v3 is marked `external` (provided by the Lambda runtime) to shrink the zip.
+- AWS SDK v3 stays external. The esbuild plugin exposes the installed packages' named
+  exports as getters, so only the first use loads the runtime SDK. Use named imports and
+  avoid creating clients at module scope. Keep SDK packages in devDependencies for the
+  build. A new SDK symbol must also exist in Lambda's Node 24 runtime.
 - `postgres` (the pg driver) is bundled because there's no built-in.
 - A second entry, `dist/gameCodeWorker.cjs`, is the game-code sandbox's worker thread (see
-  "Game code sandbox" above). It is loaded lazily on first use, so it adds nothing to init.
+  "Game code sandbox" above). Lambda starts warming it
+  on the first API Gateway v2 `/v1/games` request when parsing is enabled. Starting it at
+  module load makes the worker compete with S3 on cold image reads.
 - A third file, `dist/resvg.wasm`, is the icon rasterizer's binary (`lib/iconRaster.ts`, root
   CLAUDE.md → game icons): copied from `@resvg/resvg-wasm`, located through an esbuild `define`
   like the worker, read on first use. `initWasm` may be called once per process, so nothing
@@ -981,7 +986,8 @@ Lambda env refresh — not a code or Terraform change.
   `rasterizeSvg` in `lib/iconRaster.ts`, which owns the one resvg instance.
 - The build shells out to `zip`; the Niteshift sandbox image doesn't ship it
   (`apt-get install -y zip`). `--out-dir=<dir> --no-zip` builds without it.
-- Cold start ~300–500ms for a bundled Node.js 20 Hono handler.
+- Measure both module load and the first invocation. Moving work into a request can lower
+  Init Duration while increasing latency for the caller.
 
 ## Discord operator notifications: instant for action, a digest for everything else
 

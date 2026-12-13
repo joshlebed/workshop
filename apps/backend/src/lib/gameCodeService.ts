@@ -268,9 +268,9 @@ export function scoreCodeFields(row: {
 
 /**
  * Start the sandbox worker ahead of the first score post when code parsing is
- * on for everyone, so a cold container pays for it during init (full CPU)
- * instead of inside a request (a fraction of a vCPU). With the flag off this
- * does nothing — beta accounts then start it lazily on their first post.
+ * on for everyone. Lambda calls this on the first games request to overlap
+ * startup with auth and database work. With the flag off this does nothing —
+ * beta accounts then start it lazily on their first post.
  */
 export function warmGameCodeSandboxIfEnabled(): void {
   try {

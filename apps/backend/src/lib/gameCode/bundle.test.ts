@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SandboxRequest, SandboxResponse } from "./types.js";
@@ -39,6 +39,56 @@ describe("Lambda bundle", () => {
     expect(readdirSync(outDir).filter((f) => f.endsWith(".wasm"))).toEqual(["resvg.wasm"]);
     expect(worker).not.toMatch(/require\(["']quickjs-emscripten-core["']\)/);
     expect(worker).not.toMatch(/require\(["']@jitl\//);
+  });
+
+  it("loads S3 for an image and starts the worker only when games traffic arrives", () => {
+    // Run the shipped CJS in a clean process. Resolve real SDK packages only
+    // after init, and send the read to a loopback S3 endpoint.
+    const probe = `
+      const assert = require("node:assert/strict");
+      const http = require("node:http");
+      const sdkLoaded = () => Object.keys(require.cache).some(p => p.includes("@aws-sdk"));
+      const workers = [];
+      process.on("worker", worker => workers.push(worker));
+      const server = http.createServer((req, res) => res.end("image"));
+      server.listen(0, "127.0.0.1", async () => {
+        try {
+          process.env.IMAGE_S3_ENDPOINT = "http://127.0.0.1:" + server.address().port;
+          const { handler } = require("./lambda.js");
+          assert.equal(sdkLoaded(), false);
+          const get = path => handler({
+            version: "2.0", rawPath: path, rawQueryString: "", headers: { host: "localhost" },
+            requestContext: { http: { method: "GET", path, sourceIp: "127.0.0.1" } },
+          }, {});
+          const result = await get("/v1/images/list-covers/11111111-1111-4111-8111-111111111111/aaaaaaaaaaaaaaaa.jpg");
+          assert.equal(result.statusCode, 200);
+          assert.equal(result.body, Buffer.from("image").toString("base64"));
+          assert.equal(sdkLoaded(), true);
+          assert.equal(workers.length, 0);
+          // No credentials or database needed to reach the Lambda dispatcher.
+          await get("/v1/games");
+          await new Promise(resolve => setImmediate(resolve));
+          assert.equal(workers.length, 1);
+          await workers[0].terminate();
+        } finally {
+          server.close();
+        }
+      });
+    `;
+    execFileSync(process.execPath, ["-e", probe], {
+      cwd: outDir,
+      env: {
+        NODE_PATH: require.resolve.paths("@aws-sdk/client-s3")?.join(delimiter),
+        GAME_CODE_PARSING: "on",
+        SESSION_SECRET: "a".repeat(32),
+        DATABASE_URL: "postgres://localhost/unused",
+        AWS_REGION: "us-east-1",
+        AWS_ACCESS_KEY_ID: "local",
+        AWS_SECRET_ACCESS_KEY: "local",
+        IMAGE_BUCKET: "test-bucket",
+      },
+      timeout: 10_000,
+    });
   });
 
   it("points the handler at the worker file it ships with", () => {

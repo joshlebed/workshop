@@ -35,6 +35,29 @@ const flags = new Map(
   }),
 );
 
+// Static SDK imports otherwise become eager require() calls even on routes
+// that never touch AWS. Expose the installed SDK's named exports as getters.
+// Only names go into the zip. Node loads and caches the runtime SDK on first
+// access. Dynamic imports (SSM) and the getters' own requires stay external.
+const lazyAwsSdk = {
+  name: "lazy-aws-sdk",
+  setup(builder) {
+    builder.onResolve({ filter: /^@aws-sdk\// }, ({ kind, path }) => {
+      if (kind === "import-statement") return { path, namespace: "aws-sdk" };
+    });
+    builder.onLoad({ filter: /.*/, namespace: "aws-sdk" }, ({ path }) => {
+      const names = Object.keys(createRequire(import.meta.url)(path));
+      return {
+        contents: `for (const name of ${JSON.stringify(names)}) {
+          Object.defineProperty(exports, name, {
+            enumerable: true, get: () => require(${JSON.stringify(path)})[name]
+          });
+        }`,
+      };
+    });
+  },
+};
+
 async function run() {
   const outDir = resolve(projectRoot, flags.get("out-dir") || "dist");
   await rm(outDir, { recursive: true, force: true });
@@ -50,6 +73,7 @@ async function run() {
     sourcemap: true,
     minify: false,
     treeShaking: true,
+    plugins: [lazyAwsSdk],
     external: [
       // Provided by Lambda runtime
       "@aws-sdk/*",
