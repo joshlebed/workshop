@@ -66,9 +66,12 @@ function Thread({
   const [confirm, setConfirm] = useState<Report | null>(null);
   const [draft, setDraft] = useReplyDraft(`admin:${id}`);
   const [version, setVersion] = useReplyDraft(`version:${id}`);
-  const stale = !!draft && !!version && version !== String(r.revision);
+  // Saving a private note and closing a thread also bump the write revision.
+  // Ask for a review only if the conversation itself changed under this draft.
+  const latest = item.messages?.at(-1)?.id ?? id;
+  const stale = !!draft && !!version && version !== latest;
   const edit = (text: string) => {
-    if (!text || !draft) setVersion(text ? String(r.revision) : "");
+    if (!text || !draft) setVersion(text ? latest : "");
     setDraft(text);
   };
   const send = useMutation({
@@ -97,7 +100,8 @@ function Thread({
       draft={draft}
       onDraft={edit}
       sending={send.isPending}
-      disabled={stale || action.isPending || blocked}
+      disabled={stale || action.isPending || blocked || !!send.error}
+      readOnly={blocked}
       recipient={sender(r)}
       sendError={
         stale
@@ -112,10 +116,7 @@ function Thread({
           <Bar
             back={split ? undefined : back}
             action={
-              <View style={s.row}>
-                <Text variant="label" tone={r.state === "open" ? "primary" : "secondary"}>
-                  {stateName[r.state]}
-                </Text>
+              <View style={s.apart}>
                 <Action
                   label={
                     action.isPending ? "Saving…" : r.state === "open" ? "Close thread" : "Reopen"
@@ -126,6 +127,19 @@ function Thread({
                     else move([r], r.state === "closed" ? "open" : "closed");
                   }}
                 />
+                {!outside && next && (
+                  <Pressable
+                    accessibilityLabel="Next thread"
+                    accessibilityRole="button"
+                    onPress={next}
+                    style={s.row}
+                  >
+                    <Text variant="label" tone="secondary">
+                      Next
+                    </Text>
+                    <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
+                  </Pressable>
+                )}
               </View>
             }
           >
@@ -134,6 +148,7 @@ function Thread({
             </ProfileName>
             <Text tone="secondary" variant="caption" numberOfLines={1}>
               {[
+                stateName[r.state],
                 item.screen
                   ? (feedbackScreenLabel(item.screen, item.game?.title) ?? item.screen)
                   : item.game?.title,
@@ -141,7 +156,7 @@ function Thread({
                 r.appVersion,
               ]
                 .filter(Boolean)
-                .join(" / ")}
+                .join(" · ")}
             </Text>
           </Bar>
           {confirm && (
@@ -154,7 +169,12 @@ function Thread({
           <View
             style={[
               s.row,
-              { paddingHorizontal: 16, borderBottomWidth: 1, borderColor: tokens.border.subtle },
+              {
+                paddingHorizontal: 16,
+                gap: 16,
+                borderBottomWidth: 1,
+                borderColor: tokens.border.subtle,
+              },
             ]}
           >
             <Pressable
@@ -173,21 +193,26 @@ function Thread({
                 </Text>
               )}
             </Pressable>
-            <Action
-              label={
-                r.topics?.length
-                  ? r.topics.length === 1
-                    ? (r.topics[0] ?? "Topics")
-                    : quantity(r.topics.length, "topic")
-                  : "Group"
-              }
-              quiet
-              onPress={() => go({ panel: "topics" })}
+            <Pressable
+              accessibilityRole="button"
               disabled={blocked}
-            />
+              onPress={() => go({ panel: "topics" })}
+              style={({ pressed }) => [
+                s.action,
+                { maxWidth: "34%" },
+                (pressed || blocked) && s.faded,
+              ]}
+            >
+              <Text variant="label" tone="link" numberOfLines={1}>
+                {r.topics?.length
+                  ? r.topics.length === 1
+                    ? `# ${r.topics[0]}`
+                    : quantity(r.topics.length, "topic")
+                  : "Group"}
+              </Text>
+            </Pressable>
             <Action
               label={item.adminNote ? "Details •" : "Details"}
-              quiet
               onPress={() => go({ panel: "details" })}
               disabled={blocked}
             />
@@ -202,7 +227,12 @@ function Thread({
             />
           )}
           {outside && !blocked && (
-            <View style={[s.apart, s.inset]}>
+            <View
+              style={[
+                s.apart,
+                { paddingHorizontal: 16, minHeight: 40, backgroundColor: tokens.bg.surface },
+              ]}
+            >
               <Text variant="label" style={s.flex}>
                 Outside the current list
               </Text>
@@ -215,7 +245,7 @@ function Thread({
         <Action
           label={stale ? "I reviewed the thread" : "Refresh conversation"}
           onPress={() => {
-            if (stale) setVersion(String(r.revision));
+            if (stale) setVersion(latest);
             else refresh();
             send.reset();
           }}

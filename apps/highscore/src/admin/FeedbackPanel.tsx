@@ -18,7 +18,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useInboxScroll } from "../feedback/FeedbackProvider";
+import { useInboxMemory } from "../feedback/FeedbackProvider";
 import { Button, bodyType, Checkbox, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
@@ -47,7 +47,6 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const id = params.feedbackId;
   const [text, setText] = useState(params.q ?? "");
   const q = useSearch(text);
-  const [selected, select] = useState<Report[] | null>(null);
   const [picker, setPicker] = useState(false);
   const [moving, setMoving] = useState<InboxState>();
   const searching = !!text.trim();
@@ -59,6 +58,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const topic = searching ? undefined : topicName.safeParse(params.topic).data;
   const player = searching ? undefined : params.player;
   const filter = searching ? "all" : (inboxFilter.safeParse(params.filter).data ?? "inbox");
+  const position = useInboxMemory(JSON.stringify([filter, q, task, topic, player]));
+  const [selected, select] = useState<Report[] | null>(() =>
+    params.panel ? null : position.batch,
+  );
+  useEffect(() => {
+    if (!params.panel) position.batch = null;
+  }, [position, params.panel]);
   const query = useInbox(filter, q, true, task, topic, player);
   const first = query.data?.pages[0];
   const counts = first?.counts;
@@ -68,11 +74,13 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const ids = reportIds.safeParse(params.ids?.split(",") ?? [id]).data;
   const back = () => up(noTool);
   const done = () => {
+    position.batch = null;
     select(null);
     go(noTool, true);
   };
   const scope = (value: InboxFilter, topic?: string, task?: string) => {
     setPicker(false);
+    position.batch = null;
     select(null);
     setText("");
     go({ ...reset, filter: value, topic, task });
@@ -96,11 +104,39 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
     if (split && !selected && !current && firstId && !searching && !pending)
       go({ feedbackId: firstId }, true);
   }, [split, selected, current, firstId, searching, pending, go]);
-  const open = (r: Report) => go({ ...noTool, feedbackId: r.id, match: r.match?.messageId });
-  const next = adjacent(items, id);
+  const open = (r: Report, replace = false) =>
+    go({ ...noTool, feedbackId: r.id, match: r.match?.messageId ?? undefined }, replace);
+  // If the current row leaves this view, Next should continue where it was.
+  const following = useRef<string | undefined>(undefined);
+  const currentIndex = items.findIndex((r) => r.id === id);
+  const adjacentRow = adjacent(items, id);
+  useEffect(() => {
+    if (currentIndex >= 0) following.current = adjacentRow?.id;
+  }, [currentIndex, adjacentRow?.id]);
+  const next =
+    currentIndex < 0 ? (items.find((r) => r.id === following.current) ?? adjacentRow) : adjacentRow;
+  useEffect(() => {
+    if (
+      currentIndex === items.length - 1 &&
+      currentIndex >= 0 &&
+      query.hasNextPage &&
+      !query.isFetching &&
+      !query.isError
+    ) {
+      void query.fetchNextPage();
+    }
+  }, [
+    currentIndex,
+    items.length,
+    query.hasNextPage,
+    query.isFetching,
+    query.isError,
+    query.fetchNextPage,
+  ]);
   const scroll = useRef<ScrollViewInstance>(null);
-  const position = useInboxScroll(JSON.stringify([filter, q, task, topic, player]));
-  const active = items.find((r) => r.id === id);
+
+  // Keyboard navigation and links can open a row beyond the visible list.
+  const height = useRef(0);
   useEffect(() => {
     if (Platform.OS !== "web" || !split || selected || picker || tool || moving || pending) return;
     const keydown = (e: KeyboardEvent) => {
@@ -120,7 +156,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       )
         return;
       if (e.key === "j" || e.key === "k") {
-        const r = adjacent(items, id, e.key === "j" ? 1 : -1);
+        const r = e.key === "j" ? next : adjacent(items, id, -1);
         if (r) {
           e.preventDefault();
           open(r);
@@ -146,7 +182,10 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
         : task
           ? first?.taskLabel || task
           : (topic ?? (player ? (items[0] ? sender(items[0]) : "Player") : views[filter]));
-  const batch = (panel: string) => go({ panel, ids: selected?.map((r) => r.id).join(",") });
+  const batch = (panel: string) => {
+    position.batch = selected;
+    go({ panel, ids: selected?.map((r) => r.id).join(",") });
+  };
   const cancel = () => {
     select(null);
     setMoving(undefined);
@@ -247,6 +286,9 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       <ScrollView
         key={position.key}
         ref={scroll}
+        onLayout={(e) => {
+          height.current = e.nativeEvent.layout.height;
+        }}
         style={s.flex}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => {
@@ -273,7 +315,21 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                 : open(r);
             const on = selected ? checked : id === r.id;
             return (
-              <View key={r.id}>
+              <View
+                key={r.id}
+                onLayout={
+                  on && split && !selected
+                    ? (event) => {
+                        const { y, height: row } = event.nativeEvent.layout;
+                        if (!height.current) return;
+                        if (y < position.y || y + row > position.y + height.current) {
+                          position.y = Math.max(0, y - (height.current - row) / 2);
+                          scroll.current?.scrollTo({ y: position.y, animated: false });
+                        }
+                      }
+                    : undefined
+                }
+              >
                 {filter === "inbox" && section && section !== items[i - 1]?.section && (
                   <View style={styles.section}>
                     <View style={s.row}>
@@ -291,6 +347,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                   </View>
                 )}
                 <View style={[styles.entry, on && styles.selected, disabled && s.faded]}>
+                  {on && <View style={styles.indicator} />}
                   {selected && (
                     <Checkbox
                       style={{ marginLeft: 12 }}
@@ -387,8 +444,8 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
               id={id}
               split={split}
               back={() => up({ ...noTool, feedbackId: undefined, match: undefined })}
-              outside={!pending && !active && !query.hasNextPage && !query.isError}
-              next={next && !tool && !selected ? () => open(next) : undefined}
+              outside={!pending && currentIndex < 0 && !query.hasNextPage && !query.isError}
+              next={next && !pending && !tool && !selected ? () => open(next, !split) : undefined}
               blocked={!!tool || !!selected}
             />
           ) : (
@@ -435,6 +492,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderTopWidth: 1,
     borderColor: tokens.border.subtle,
+  },
+  indicator: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3,
+    backgroundColor: tokens.neon.pinkTint,
   },
   inside: { paddingVertical: 12, paddingHorizontal: 16, gap: 3 },
   subject: { ...bodyType("semibold") },

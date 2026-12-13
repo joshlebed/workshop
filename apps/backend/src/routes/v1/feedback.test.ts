@@ -603,6 +603,23 @@ describe("admin triage", () => {
     expect(reports[0]?.warnings).toContain("Markup characters were replaced");
   });
 
+  it("keeps the inbox name across pastes, including after a rename", async () => {
+    const a = await seed("East", playerId, "2026-01-01");
+    const b = await seed("West", otherId, "2026-01-02");
+    const c = await seed("North", playerId, "2026-01-03");
+    const d = await seed("South", otherId, "2026-01-04");
+    const taskId = "task_localday";
+    const link = (id: string, label = "") => write({ kind: "link", taskId, ids: [id], label });
+    await link(a);
+    await link(b, "Midnight");
+    expect((await read<QueuePage>("?q=midnight")).items).toHaveLength(2);
+    await write({ kind: "renameTask", taskId, label: "Rollover" });
+    await link(c);
+    await link(d, "Old title");
+    expect((await read<QueuePage>("?q=rollover")).items).toHaveLength(4);
+    expect((await read<DeskThread>(`/thread/${d}`)).report.taskLabel).toBe("Rollover");
+  });
+
   it("links and finds reports by task without marking them answered", async () => {
     const a = await seed("Board", playerId, "2026-01-01");
     const b = await seed("Stale", otherId, "2026-01-02");

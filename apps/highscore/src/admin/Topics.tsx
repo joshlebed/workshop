@@ -41,18 +41,17 @@ export function Topics({
         onSuccess: ({ changed }) => {
           showToast({
             message: changed?.length
-              ? (remove ? "Removed from " : "Added to ") + topic
+              ? (remove ? "Removed from " : "Added to ") +
+                (topic.length > 18 ? `${topic.slice(0, 17)}…` : topic)
               : "No changes",
             actionLabel: changed?.length ? "Undo" : undefined,
             onAction: () => {
               if (changed?.length)
-                action.mutate(
-                  { kind: "topic", ids: changed, topic, remove: !remove },
-                  {
-                    onError: () =>
-                      showToast({ message: "Couldn’t undo. Refresh the list.", tone: "danger" }),
-                  },
-                );
+                void action
+                  .mutateAsync({ kind: "topic", ids: changed, topic, remove: !remove })
+                  .catch(() =>
+                    showToast({ message: "Couldn’t undo. Refresh the list.", tone: "danger" }),
+                  );
             },
           });
           done();
@@ -105,7 +104,7 @@ export function Topics({
             return (
               <View style={[s.line, s.apart]} key={t.topic}>
                 <View style={s.flex}>
-                  <Text>{t.topic}</Text>
+                  <Text numberOfLines={2}>{t.topic}</Text>
                   <Text variant="caption" tone="secondary">
                     {quantity(t.count, "thread")} / {quantity(t.players, "reporter")}
                   </Text>

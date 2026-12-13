@@ -19,7 +19,7 @@ export const inboxFilter = z.enum([
 ]);
 export type InboxFilter = z.infer<typeof inboxFilter>;
 export type TopicGroup = { topic: string; count: number; players: number };
-export type Match = { source: string; text: string; messageId?: string };
+export type Match = { source: string; text: string; messageId: string | null };
 
 export type Report = {
   id: string;

@@ -53,6 +53,7 @@ export function useThread(id: string) {
   const { token } = useAuth();
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "thread", id],
+    refetchOnMount: "always",
     refetchInterval: 60_000,
     queryFn: () =>
       apiRequest<DeskThread>({
@@ -89,10 +90,11 @@ export function useAction() {
   });
 }
 
-export function useTaskGroups(q: string) {
+export function useTaskGroups(q: string, enabled = true) {
   const { token } = useAuth();
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "tasks", q],
+    enabled,
     queryFn: () =>
       apiRequest<TaskGroup[]>({
         token,

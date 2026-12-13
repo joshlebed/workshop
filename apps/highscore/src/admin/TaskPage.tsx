@@ -7,7 +7,7 @@ import { Button, Text, useToast } from "../theme";
 import { TaskPicker } from "./DeskDialogs";
 import { Action, Bar, Choices, Failure, Field, Loading, quantity, s, sender } from "./deskParts";
 import { FeedbackBuildCard } from "./FeedbackBuildCard";
-import { useAction, useSelection } from "./feedbackQuery";
+import { useAction, useSelection, useTaskGroups } from "./feedbackQuery";
 import { useAdminRoute } from "./useAdminRoute";
 
 type Props = {
@@ -41,6 +41,8 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
   const [check, setCheck] = useState(false);
   const action = useAction();
   const taskId = parseTaskId(input);
+  const matching = useTaskGroups(taskId ?? "", !!taskId);
+  const savedName = matching.data?.find((t) => t.taskId === taskId)?.label;
   const pending = pendingBuilds[0];
   const targets = pending?.ids ?? ids;
   const only = reports.length === 1 ? reports[0] : null;
@@ -58,7 +60,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 : "Link task"}
         </Text>
         <Text tone="secondary" variant="caption" numberOfLines={1}>
-          {only ? sender(only) : quantity(ids.length, "reports")}
+          {only ? sender(only) : quantity(ids.length, "report")}
         </Text>
       </Bar>
       <ScrollView
@@ -230,14 +232,18 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
             {!!input.trim() && !taskId && (
               <Text tone="danger">Use a niteshift.dev task link or a task ID.</Text>
             )}
-            {(taskId || label) && (
-              <Field
-                label="Task name (optional)"
-                value={label}
-                set={setLabel}
-                placeholder="Short name for the inbox"
-                limit={100}
-              />
+            {savedName ? (
+              <Text variant="label">{savedName}</Text>
+            ) : (
+              (taskId || label) && (
+                <Field
+                  label="Task name (optional)"
+                  value={label}
+                  set={setLabel}
+                  placeholder="Short name for the inbox"
+                  limit={100}
+                />
+              )
             )}
             {(input.trim() || pending) && (
               <Button
@@ -253,7 +259,13 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 onPress={() =>
                   taskId &&
                   action.mutate(
-                    { kind: "link", ids: targets, taskId, label, buildId: pending?.id },
+                    {
+                      kind: "link",
+                      ids: targets,
+                      taskId,
+                      label: savedName ?? label,
+                      buildId: pending?.id,
+                    },
                     {
                       onSuccess: () => {
                         showToast({ message: "Task linked", tone: "success" });

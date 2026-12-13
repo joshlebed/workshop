@@ -58,6 +58,7 @@ interface ConversationProps {
   admin?: boolean;
   disabled?: boolean;
   recipient?: string;
+  readOnly?: boolean;
   matchId?: string | undefined;
   canReply: boolean;
   sending: boolean;
@@ -76,6 +77,7 @@ export function Conversation({
   admin = false,
   disabled,
   recipient,
+  readOnly,
   matchId,
   sendError,
   canReply,
@@ -165,41 +167,43 @@ export function Conversation({
         ))}
       </ScrollView>
       {admin && <ToastOverlay />}
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, tokens.space.md) }]}>
-        {canReply ? (
-          <>
-            {admin && (
-              <Text variant="caption" tone="secondary">
-                Private reply to {recipient ?? playerName}. Inbox and push if enabled.
-              </Text>
-            )}
-            {sendError && (
-              <>
-                <Text variant="label" tone="danger" accessibilityRole="alert">
-                  {sendError}
+      {!readOnly && (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, tokens.space.md) }]}>
+          {canReply ? (
+            <>
+              {admin && (
+                <Text variant="caption" tone="secondary">
+                  Private reply to {recipient ?? playerName}. Inbox and push if enabled.
                 </Text>
-                {sendErrorAction}
-              </>
-            )}
-            <Composer
-              admin={admin}
-              disabled={disabled}
-              prefix={prefix}
-              draft={draft}
-              sending={sending}
-              onDraft={onDraft}
-              onSend={() => {
-                followLatest.current = true;
-                onSend();
-              }}
-            />
-          </>
-        ) : (
-          <Text tone="secondary" style={styles.waiting}>
-            You can reply once HighScore responds.
-          </Text>
-        )}
-      </View>
+              )}
+              {sendError && (
+                <>
+                  <Text variant="label" tone="danger" accessibilityRole="alert">
+                    {sendError}
+                  </Text>
+                  {sendErrorAction}
+                </>
+              )}
+              <Composer
+                admin={admin}
+                disabled={disabled}
+                prefix={prefix}
+                draft={draft}
+                sending={sending}
+                onDraft={onDraft}
+                onSend={() => {
+                  followLatest.current = true;
+                  onSend();
+                }}
+              />
+            </>
+          ) : (
+            <Text tone="secondary" style={styles.waiting}>
+              You can reply once HighScore responds.
+            </Text>
+          )}
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

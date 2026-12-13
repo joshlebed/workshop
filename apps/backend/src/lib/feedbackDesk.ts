@@ -94,6 +94,14 @@ const firstUnanswered = sql`coalesce((
   order by m.created_at,m.id limit 1
 ),f.created_at)`;
 
+function taskNameRows(db: DbClient, task: string) {
+  return executeRows<{ label: string }>(
+    db,
+    sql`select label from feedback_tasks
+    where task_id=${task} and label is not null order by created_at desc,feedback_id limit 1`,
+  );
+}
+
 export async function listInbox(
   db: DbClient,
   { filter, after, q, task, topic, player }: Query,
@@ -151,12 +159,7 @@ export async function listInbox(
       ${modern ? sql`, (count(*) filter (where ${own}))::int mine` : sql.empty()}
       from feedback f where inbox_state='open'`,
     ),
-    task?.startsWith("task_")
-      ? executeRows<{ label: string }>(
-          db,
-          sql`select label from feedback_tasks where task_id=${task} and label is not null order by created_at desc,feedback_id limit 1`,
-        )
-      : [],
+    task?.startsWith("task_") ? taskNameRows(db, task) : [],
   ]);
   const end = rows[PAGE_SIZE - 1];
   const sections = ["players", "replied", "mine"] as const;
@@ -418,6 +421,10 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
             .returning();
       return { id: a.ids[0], changed: changed.map((x) => x.feedbackId) };
     }
+    if (a.kind === "renameTask" || a.kind === "link") {
+      // Task labels are shared across links, including a concurrently pasted ID.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${a.taskId},0))`);
+    }
     if (a.kind === "renameTask") {
       const rows = await tx
         .update(feedbackTasks)
@@ -476,9 +483,14 @@ export async function performDeskAction(db: DbClient, a: DeskAction, actor: stri
       .orderBy(feedback.id)
       .for("update");
     if (rows.length !== a.ids.length) throw conflict();
+    const [existing] = await taskNameRows(tx, a.taskId);
+    const label = existing?.label || a.label || null;
+    if (label && !existing) {
+      await tx.update(feedbackTasks).set({ label }).where(eq(feedbackTasks.taskId, a.taskId));
+    }
     await tx
       .insert(feedbackTasks)
-      .values(a.ids.map((feedbackId) => ({ feedbackId, taskId: a.taskId, label: a.label || null })))
+      .values(a.ids.map((feedbackId) => ({ feedbackId, taskId: a.taskId, label })))
       .onConflictDoNothing();
     return { id: a.taskId };
   });

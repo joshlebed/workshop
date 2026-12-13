@@ -186,20 +186,18 @@ export function useMove() {
             actionLabel: "Undo",
             durationMs: 6000,
             onAction: () => {
-              action.mutate(
-                {
+              void action
+                .mutateAsync({
                   kind: "move",
                   reports: changes.map((r) => ({ ...r, revision: r.revision + 1 })),
                   state: state === "open" ? "closed" : "open",
-                },
-                {
-                  onError: () =>
-                    showToast({
-                      message: "Thread changed. Refresh before undoing.",
-                      tone: "danger",
-                    }),
-                },
-              );
+                })
+                .catch(() =>
+                  showToast({
+                    message: "Thread changed. Refresh before undoing.",
+                    tone: "danger",
+                  }),
+                );
             },
           });
           done?.();

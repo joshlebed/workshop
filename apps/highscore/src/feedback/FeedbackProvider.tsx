@@ -12,6 +12,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
+import type { Report } from "@workshop/shared/feedbackDesk";
 import { useSegments } from "expo-router";
 import {
   createContext,
@@ -71,23 +72,37 @@ const ReplyDraftContext = createContext<Map<string, string> | null>(null);
 
 // URL pushes remount the focused admin screen on web. Restore the list for
 // the same account and search, without persisting private queries to disk.
-const InboxOffsets = createContext<Map<string, number> | null>(null);
-export function useInboxScroll(key: string) {
-  const offsets = useContext(InboxOffsets);
+function inboxMemory() {
+  return {
+    offsets: new Map<string, number>(),
+    batch: null as { key: string; rows: Report[] } | null,
+  };
+}
+const InboxMemory = createContext<ReturnType<typeof inboxMemory> | null>(null);
+export function useInboxMemory(key: string) {
+  const memory = useContext(InboxMemory);
+  if (!memory) throw new Error("Missing FeedbackProvider");
+  const { offsets } = memory;
   return useMemo(
     () => ({
       key,
       restore: true,
+      // Keep the original revisions when returning from a bulk tool.
+      get batch() {
+        return memory.batch?.key === key ? memory.batch.rows : null;
+      },
+      set batch(rows: Report[] | null) {
+        memory.batch = rows ? { key, rows } : null;
+      },
       get y() {
-        return offsets?.get(key) ?? 0;
+        return offsets.get(key) ?? 0;
       },
       set y(n: number) {
-        if (!offsets) return;
         if (offsets.size >= 50) offsets.delete(offsets.keys().next().value ?? "");
         offsets.set(key, n);
       },
     }),
-    [key, offsets],
+    [key, memory, offsets],
   );
 }
 export function useReplyDraft(id: string) {
@@ -128,7 +143,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
   const drafts = useMemo(() => new Map<string, string>(), [userId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scoped to signed-in account
-  const offsets = useMemo(() => new Map<string, number>(), [userId]);
+  const memory = useMemo(inboxMemory, [userId]);
   // A draft belongs to the account that typed it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on account change only
   useEffect(() => {
@@ -251,9 +266,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   return (
     <OpenFeedbackContext.Provider value={openFeedback}>
-      <InboxOffsets.Provider value={offsets}>
+      <InboxMemory.Provider value={memory}>
         <ReplyDraftContext.Provider value={drafts}>{children}</ReplyDraftContext.Provider>
-      </InboxOffsets.Provider>
+      </InboxMemory.Provider>
       <Sheet
         visible={open !== null && Boolean(token)}
         onRequestClose={close}
