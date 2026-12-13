@@ -71,7 +71,11 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   sends no blobs. Runtime-version policy is `appVersion` (see iOS deploy pipeline).
 - **Tooling**: Biome (lint+format), Vitest, Zod (boundary validation), `@total-typescript/ts-reset`,
   knip, lefthook, actionlint, gitleaks. Dependabot monthly (the 1st), aggressively grouped; GitHub pauses it after 90 days of
-  untouched Dependabot PRs (it did, Aug–Dec 2026), so merge or close them.
+  untouched Dependabot PRs (it did, Aug–Dec 2026). `dependabot-auto-merge.yml` merges the `tooling`,
+  `aws-sdk` and `actions` groups (minor/patch; majors come as their own PRs) once the runtime version
+  guard passes, then dispatches the backend + HighScore OTA deploys (a GITHUB_TOKEN merge fires no
+  `push` workflows). The `expo` group, majors and `terraform` stay manual: the expo group is tested
+  on simulators by the "Dependabot Expo group" Niteshift automation and merged by the operator.
   `.mise.toml` pins node/pnpm/terraform/actionlint/gitleaks — `mise install` gets CI's versions.
 
 ## AWS
