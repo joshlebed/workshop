@@ -12,36 +12,16 @@ green deploy. Work through it top to bottom — each step depends on the ones ab
 - [ ] Enable **AWS Budgets** via console if it isn't already. (Terraform `aws_budgets_budget`
       doesn't auto-enable the service.)
 
-## 2. HCP Terraform (state backend)
+## 2. Terraform state
 
-- [ ] Sign up at <https://app.terraform.io> (GitHub login is fine).
-- [ ] Create organization **`joshlebed`** (matches `infra/versions.tf`). If you use a different
-      org name, update `versions.tf` accordingly.
-- [ ] Inside the org, create workspace **`workshop-prod`**, "CLI-driven" workflow.
-- [ ] In the workspace's Variables tab, add these as **Terraform variables** (not env):
-  - `ses_verified_email` — the email that SES will verify as sender (e.g. `joshlebed@gmail.com`)
-  - `budget_email_recipient` — usually the same
-- [ ] Add as **Environment variables**, marked sensitive:
-  - `AWS_ACCESS_KEY_ID`
-  - `AWS_SECRET_ACCESS_KEY`
-  - (Create an IAM user "terraform-cloud" with PowerUserAccess for this)
-- [ ] On your laptop: `terraform login` — browser opens, paste the token.
+Use [the production S3 initializer](../infra/README.md) with AWS SSO. The production
+bucket and signing secret must already exist. The recovery inventory belongs only to
+the existing Workshop account.
 
-## 3. First `terraform apply`
+## 3. Inspect the existing stack
 
-```bash
-cd infra
-terraform init      # connects to HCP
-terraform apply
-```
-
-After the first apply:
-
-- [ ] **Check your email for an AWS SES verification link** (sender: no-reply-aws@amazon.com)
-      and click it. Until this is done, the Lambda can't send magic codes.
-- [ ] **Check your email for a budget subscription confirmation** and click it.
-- [ ] Copy the outputs: `api_url`, `github_actions_role_arn`, `lambda_function_name`. You'll need
-      these in step 5.
+After initialization use `terraform -chdir=infra output` for the API and role ARNs.
+Infrastructure applies run on main with AWS OIDC.
 
 ## 4. SES sandbox → production access (optional for MVP)
 
@@ -147,8 +127,8 @@ In SES sandbox mode, you can only send mail to _verified_ addresses. So for solo
       you).
 - [ ] In repo settings → **Secrets and variables → Actions**, add:
   - `AWS_ROLE_ARN` — value from the `github_actions_role_arn` Terraform output
-  - `TF_API_TOKEN` — an HCP Terraform user API token
-    (<https://app.terraform.io/app/settings/tokens>)
+  - `AWS_ROLE_ARN_TF_APPLY` — main-only apply role ARN
+  - `NITESHIFT_EXTERNAL_ID` — existing AWS integration external ID
   - `EXPO_TOKEN` — the Expo access token from step 5
   - `EXPO_PUBLIC_API_URL` — value from the `api_url` Terraform output (e.g.
     `https://abc123.execute-api.us-east-1.amazonaws.com`)

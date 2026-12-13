@@ -333,7 +333,6 @@ root without --no-sandbox is not supported`. The dev server still serves fine â€
 ### CI
 
 - **Leaked-secret rotation is in progress (2026-10-08).** The `Deploy Backend` logs that
-  printed the Lambda env (199 runs, before #453) are deleted, and `SESSION_SECRET` is rotated
-  by `keepers` on `random_password.session_secret`. Still to rotate by the operator, each in its
+  printed the Lambda env (199 runs, before #453) are deleted, and the session key was rotated in October. Its current value lives in SSM. Still to rotate by the operator, each in its
   own console then `aws ssm put-parameter --overwrite` + a Lambda env refresh: OpenAI, TypeSafe,
   Spotify (id + secret), TMDB, Google Books, Discord webhook.

@@ -185,14 +185,12 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh
 # psql> select * from drizzle.__drizzle_migrations order by created_at;
 ```
 
-### Symptom: HCP Terraform apply hangs or fails with "Error acquiring the state lock"
+### Symptom: Terraform reports "Error acquiring the state lock"
 
-**Cause**: A previous `terraform apply` was killed (Ctrl-C, CI cancel, runner crash); the
-state lock didn't auto-release.
-
-**Fix**: Open <https://app.terraform.io/app/josh-personal-org/workspaces/workshop-prod>,
-click **Unlock** (top right), retry. Prefer this over `-lock=false` — the flag bypasses
-safety; UI unlock clears cleanly.
+Check the Terraform workflow and local operators for active writers. Wait for them.
+If a terminated run left a stale lock, initialize with `bash scripts/terraform-init.sh`
+and run `terraform -chdir=infra force-unlock <lock-id>` with the ID from the error.
+Do not disable locking. For missing state, stop writers and follow [the S3 recovery procedure](../infra/README.md).
 
 ---
 

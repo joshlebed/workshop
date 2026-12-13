@@ -77,15 +77,11 @@ flip `publicly_accessible = false`, put Lambda in the VPC, add SSM VPC endpoint.
 **Why**: Schema-in-TypeScript with auto-generated migrations. No codegen step. Light runtime.
 Matches the team's existing muscle memory from Niteshift.
 
-## 2026-04 — HCP Terraform for state
+## 2026-12 — S3 replaces HCP Terraform for state
 
-**Decision**: HCP Terraform free tier, not self-hosted S3+DynamoDB.
-
-**Why**: No bootstrap script (chicken-and-egg for the state bucket). Web UI for state inspection.
-One fewer AWS resource to babysit. Free for up to 5 users.
-
-**Migration**: `terraform state push` to an S3 backend config is a documented one-shot if we ever
-outgrow HCP free tier.
+The HCP outage blocked infrastructure changes. GitHub runners already execute Terraform.
+A dedicated private S3 bucket stores encrypted, versioned state and the native lock file.
+The bucket lives outside the managed stack. See [the migration procedure](../infra/README.md).
 
 ## 2026-04 — Email magic codes (superseded)
 

@@ -198,7 +198,7 @@ jobs:
           TF_PLUGIN_CACHE_DIR: ~/.terraform.d/plugin-cache
         run: |
           mkdir -p ~/.terraform.d/plugin-cache
-          # Skip HCP backend for validation so PRs from forks can run.
+          # Skip S3 backend for validation so PRs from forks can run.
           terraform init -backend=false
           terraform validate
 

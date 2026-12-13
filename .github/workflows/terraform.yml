@@ -5,7 +5,7 @@ name: Terraform
 #   pull_request (every PR — no paths filter)
 #     → `terraform plan -detailed-exitcode -refresh=false`
 #     → sticky-comment the plan output on the PR
-#     → REQUIRED status check; exit 1 (plan error) blocks merge. Exit 2
+#     → Advisory check. Exit 2
 #       ("changes detected") is success — that's the expected state for
 #       any PR that touches infra. State-matches-code PRs exit 0.
 #
@@ -20,9 +20,8 @@ name: Terraform
 # detected drift). The trust model, var-sourcing pattern, and recovery
 # are documented in CLAUDE.md under "Terraform deploy pipeline".
 #
-# Vars sourcing (workspace execution-mode is Local — HCP doesn't inject vars):
-#   - database_url            ← SSM /workshop-prod/db/url via OIDC (mirrors
-#                               deploy-backend.yml + the prior terraform-status)
+# Variables:
+#   - database_url, session_secret ← SSM via AWS OIDC
 #   - niteshift_external_id   ← GH repo secret NITESHIFT_EXTERNAL_ID
 #   - everything else         ← variable defaults (empty string). The SSM
 #                               params backing them have lifecycle
@@ -35,11 +34,7 @@ name: Terraform
 # main-only sub claim) so it can write the full graph.
 
 on:
-  # Plan runs on every PR (no paths filter) because it's a required status
-  # check — restricting the trigger would deadlock non-infra PRs the way
-  # docs-only PRs used to deadlock before `quality` was gated on a filter. The plan job exits 0
-  # for PRs with no infra changes (state matches code), so the CI cost is
-  # ~25s on the AWS API per PR. Apply still only fires on infra changes.
+  # Run plans on all PRs so state drift is visible between infra changes.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -75,6 +70,8 @@ jobs:
       exit_code: ${{ steps.plan.outputs.exit_code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -86,25 +83,40 @@ jobs:
       - name: Mask prod secrets
         run: node scripts/ci-prod-secrets.mjs mask
 
-      - name: Fetch database_url from SSM
+      - name: Read database URL and session key from SSM
         id: ssm
         run: |
           DBURL=$(aws ssm get-parameter --name /workshop-prod/db/url \
             --with-decryption --query 'Parameter.Value' --output text)
           echo "::add-mask::$DBURL"
           echo "dburl=$DBURL" >> "$GITHUB_OUTPUT"
+          SESSION=$(aws ssm get-parameter --name /workshop-prod/session_secret \
+            --with-decryption --query 'Parameter.Value' --output text)
+          echo "::add-mask::$SESSION"
+          echo "TF_VAR_session_secret=$SESSION" >> "$GITHUB_ENV"
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
-          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+          terraform_wrapper: false
 
-      - name: terraform init
-        working-directory: infra
-        run: terraform init -input=false
+      - name: Initialize production state
+        id: init
+        run: |
+          # The migration PR has no S3 state to read yet. Never plan against
+          # empty state. Only main can read IAM and Budgets for recovery.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git grep -q '  cloud {' HEAD^ -- infra/versions.tf; then
+            echo "::notice::State cutover PR. Offline validation only until main imports production."
+            terraform -chdir=infra init -backend=false -lockfile=readonly
+            terraform -chdir=infra validate
+            echo "cutover=true" >> "$GITHUB_OUTPUT"
+          else
+            bash scripts/terraform-init.sh
+          fi
 
       - name: terraform plan
         id: plan
+        if: steps.init.outputs.cutover != 'true'
         working-directory: infra
         env:
           TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
@@ -119,7 +131,7 @@ jobs:
         # console); apply's plan (admin role) catches that downstream.
         run: |
           set +e
-          terraform plan -refresh=false -no-color -detailed-exitcode > plan_raw.txt 2>&1
+          terraform plan -lock-timeout=3m -refresh=false -no-color -detailed-exitcode > plan_raw.txt 2>&1
           ec=$?
           set -e
           echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
@@ -136,7 +148,7 @@ jobs:
           fi
 
       - name: Upload plan artifact
-        if: always()
+        if: always() && steps.init.outputs.cutover != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terraform-plan
@@ -144,12 +156,12 @@ jobs:
           retention-days: 14
 
       # Skip the sticky comment when there's nothing to say. Plan runs on
-      # every PR (it's a required check), so a "no changes" comment on every
+      # every PR, so a "no changes" comment on every
       # non-infra PR would be noise. Only post for exit 2 (changes pending)
       # and exit 1 (plan error — surface the failure inline so the author
       # doesn't have to dig through the workflow log to see why CI is red).
       - name: Comment plan on PR
-        if: github.event_name == 'pull_request' && steps.plan.outputs.exit_code != '0'
+        if: github.event_name == 'pull_request' && steps.plan.outputs.exit_code && steps.plan.outputs.exit_code != '0'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           EXIT_CODE: ${{ steps.plan.outputs.exit_code }}
@@ -233,6 +245,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -244,36 +258,52 @@ jobs:
       - name: Mask prod secrets
         run: node scripts/ci-prod-secrets.mjs mask
 
-      - name: Fetch database_url from SSM
+      - name: Read database URL and session key from SSM
         id: ssm
         run: |
           DBURL=$(aws ssm get-parameter --name /workshop-prod/db/url \
             --with-decryption --query 'Parameter.Value' --output text)
           echo "::add-mask::$DBURL"
           echo "dburl=$DBURL" >> "$GITHUB_OUTPUT"
+          SESSION=$(aws ssm get-parameter --name /workshop-prod/session_secret \
+            --with-decryption --query 'Parameter.Value' --output text)
+          echo "::add-mask::$SESSION"
+          echo "TF_VAR_session_secret=$SESSION" >> "$GITHUB_ENV"
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
-          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+          terraform_wrapper: false
 
-      - name: terraform init
-        working-directory: infra
-        run: terraform init -input=false
+      - name: Recover state only on the commit replacing the cloud backend
+        id: init
+        env:
+          TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
+          TF_VAR_niteshift_external_id: ${{ secrets.NITESHIFT_EXTERNAL_ID }}
+        run: |
+          git cat-file -e HEAD^:infra/versions.tf
+          if git grep -q '  cloud {' HEAD^ -- infra/versions.tf; then
+            bash scripts/state-recovery/recover.sh --publish
+            echo "cutover=true" >> "$GITHUB_OUTPUT"
+          fi
+          bash scripts/terraform-init.sh
 
       - name: terraform apply
         id: apply
         working-directory: infra
         env:
+          CUTOVER: ${{ steps.init.outputs.cutover }}
           TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
           TF_VAR_niteshift_external_id: ${{ secrets.NITESHIFT_EXTERNAL_ID }}
         # Re-plan-at-apply (no saved-plan-from-PR handoff). If state moved
         # between PR-time plan and merge, the applied plan will differ from
-        # the reviewed plan. With HCP's workspace lock and branch protection
+        # the reviewed plan. With the S3 state lock and branch protection
         # gating merges, this race is low risk for a solo repo. Documented
         # tradeoff; revisit when a second contributor lands.
         run: |
-          terraform apply -auto-approve -no-color
+          if [[ "$CUTOVER" != true ]]; then
+            terraform apply -lock-timeout=3m -auto-approve -no-color
+          fi
           API_URL=$(terraform output -raw api_url)
           echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
 
