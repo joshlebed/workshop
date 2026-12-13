@@ -9,7 +9,7 @@ vi.mock("../../db/client.js", () => ({
   getDb: () => testDb,
 }));
 
-import { storeImage } from "../../lib/images.js";
+import { storeImageBytes } from "../../lib/images.js";
 import { publicUserRoutes } from "./users.js";
 
 const userWithAvatar = "00000000-0000-4000-8000-000000000021";
@@ -37,7 +37,7 @@ describe("GET /v1/users/:id/avatar", () => {
       [
         userWithAvatar,
         userWithoutAvatar,
-        await storeImage("avatars", userWithAvatar, "data:image/png;base64,AQID"),
+        await storeImageBytes("avatars", userWithAvatar, Buffer.from([1, 2, 3]), "png"),
       ],
     );
   });
@@ -85,7 +85,7 @@ describe("GET /v1/users/:id/avatar", () => {
     await rows(
       `INSERT INTO users (id, email, display_name, avatar_key) VALUES
        ($1, 'changing@example.com', 'Changing', $2)`,
-      [other, await storeImage("avatars", other, "data:image/png;base64,AQID")],
+      [other, await storeImageBytes("avatars", other, Buffer.from([1, 2, 3]), "png")],
     );
     const first = await publicUserRoutes.request(`/${other}/avatar`);
     const etag = first.headers.get("etag") ?? "";
@@ -100,7 +100,7 @@ describe("GET /v1/users/:id/avatar", () => {
 
     await rows(`UPDATE users SET avatar_key = $2 WHERE id = $1`, [
       other,
-      await storeImage("avatars", other, "data:image/jpeg;base64,BAUG"),
+      await storeImageBytes("avatars", other, Buffer.from([4, 5, 6]), "jpg"),
     ]);
     const changed = await publicUserRoutes.request(`/${other}/avatar`, {
       headers: { "If-None-Match": etag },

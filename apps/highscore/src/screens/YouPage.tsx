@@ -378,8 +378,14 @@ function ProfileEditor({ onDone }: { onDone: () => void }) {
   const canSave = dirty && nameValid && !busy;
 
   async function onPickPhoto() {
-    const picked = await pickProfilePhoto();
-    if (picked) setAvatarUrl(picked.dataUrl);
+    try {
+      const picked = await pickProfilePhoto();
+      if (!picked) return;
+      setSaveError(null);
+      setAvatarUrl(picked.dataUrl);
+    } catch {
+      setSaveError("Couldn’t open that photo. Try a different photo or a screenshot.");
+    }
   }
 
   async function onSave() {

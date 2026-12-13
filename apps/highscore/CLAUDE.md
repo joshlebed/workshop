@@ -269,7 +269,7 @@ bump `version`, add it to the list, keep the older entries until a PR actually i
 module, then drop them in that PR. Never remove the current `version` from the list.
 
 **Shipping a JS fix to pre-1.3.0 binaries** (1.0.1 / 1.1.0 / 1.2.0, SDK 55): `main` is SDK 58 and
-publishes only to 1.3.0, so those runtimes are served from the maintenance branch
+publishes only to SDK 58 binaries, so those runtimes are served from the maintenance branch
 `joshlebed/hs-1.2-practice-in-safari` (branched from the last SDK 55 commit, with its own
 three-entry `supported-runtimes.json`). Commit the fix there, then
 `gh workflow run deploy-mobile-highscore.yml --ref joshlebed/hs-1.2-practice-in-safari` — the
@@ -394,6 +394,16 @@ so it is `1.0.0` for the initial Store release — an OTA only reaches builds th
 device family would make App Store Connect require a second screenshot set. Flipping it back is a
 native change: bump `version` in the same PR, and expect a fresh TestFlight build plus iPad
 screenshots before the next submission.
+
+## Photo uploads
+
+Expo's web picker ignores `allowsEditing` and `quality`. Keep the canvas resize in
+`src/lib/uploadImage.web.ts`. Native `uploadImage.ts` checks for `ExpoImageManipulator`
+**before** requiring it. The module ships in 1.3.1+, while 1.3.0 uses picker compression and
+the same size checks. UIKit can return a rectangle even after confirming a square crop, so
+check the rendered dimensions. Both platforms use `uploadPolicy.ts` for limits and retries.
+Run `HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-profile`
+from the repository root with the local API and HighScore running.
 
 ## Photo-library purpose string
 
@@ -683,12 +693,10 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   `feedbackButtonInset(insets.bottom)` so the last row scrolls clear, and the pill registers a
   toast inset so toasts land above it.
 - **Images:** "Add image" (up to `FEEDBACK_MAX_IMAGES`) opens the photo library through
-  `src/lib/feedbackImagePicker.ts` / `.web.ts`. Each pick shows as a thumbnail at once and
+  `src/lib/feedbackImagePicker.ts`. Each pick shows as a thumbnail at once and
   uploads on its own; Send waits for uploads, and a failed one is taken out with a short reason.
   **Do not call `requestMediaLibraryPermissionsAsync` there:** the system picker needs no
-  permission, and asking would show the purpose string that describes profile pictures. Native
-  cannot resize (no `expo-image-manipulator` in the binary), so it re-encodes at JPEG quality 0.4
-  and refuses what is still over 3 MB; web resizes on a canvas.
+  permission, and asking would show the purpose string that describes profile pictures. See "Photo uploads" for resizing and compatibility.
 - **Adding it to another screen** is `<FeedbackButton />` as the last child of `Screen` plus that
   scroll padding. It renders nothing when signed out. Don't open the sheet from inside another
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and

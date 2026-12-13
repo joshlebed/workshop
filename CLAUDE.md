@@ -479,11 +479,10 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   `actions` CTE. **Sending is the operator's alone, by hand** — it pushes to a real phone, so
   agents never call either admin send route (`docs/push-runbook.md`).
 
-- **Feedback can carry up to three images, and they are checked harder than a profile picture:
-  `apps/backend/src/lib/feedbackImages.ts`.** The sheet's "Add image" picks from the photo library
-  (`src/lib/feedbackImagePicker.ts`, with a `.web.ts` twin that resizes on a canvas; native asks
-  for no permission and cannot resize, so it re-encodes at low quality and refuses anything over
-  the cap). Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
+- **Feedback can carry up to three images.** The sheet's "Add image" uses
+  `src/lib/feedbackImagePicker.ts`. HighScore web and iOS 1.3.1+ share the resize and retry
+  policy in `src/lib/uploadPolicy.ts`. Both avatar and feedback uploads go through
+  `apps/backend/src/lib/cleanImage.ts` before storage. Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
   30 a day) and the message then names the keys (`imageKeys`); the row keeps them in
   `feedback.image_keys`. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
   most 3 MB and 12,000 pixels a side, and is stored **without its metadata**: EXIF, XMP, IPTC and

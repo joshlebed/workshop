@@ -1,4 +1,4 @@
-import { USER_FLAG_KEYS } from "@workshop/shared/constants";
+import { AVATAR_MAX_CHARS, USER_FLAG_KEYS } from "@workshop/shared/constants";
 import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -53,7 +53,6 @@ userRoutes.use("*", requireAuth);
 // Clients upload a profile picture as a base64 `data:` URL; where it is kept
 // is `lib/images.ts`. The picker crops to a square and downscales, so the
 // payload stays well under this cap in practice.
-const AVATAR_MAX_CHARS = 1_500_000;
 export const avatarUrlSchema = z
   .string()
   .max(AVATAR_MAX_CHARS, "profile picture too large")
@@ -195,7 +194,7 @@ userRoutes.patch("/me", async (c) => {
     if (!write.ok) {
       return write.reason === "unavailable"
         ? err(c, "INTERNAL", "profile pictures are unavailable right now", undefined, 503)
-        : err(c, "VALIDATION", "profile picture must be a base64 data URL");
+        : err(c, "VALIDATION", "Choose a valid JPEG or PNG profile picture.");
     }
     if (write.changed) {
       if (current.key !== write.key) previousKey = current.key;
