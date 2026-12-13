@@ -112,9 +112,12 @@ updates:
           - "react-native-*"
       # Backend SDK family — gets bumped every release of the AWS SDK, easy
       # to verify in one diff.
+      # minor/patch only: majors arrive as their own PRs, so
+      # dependabot-auto-merge.yml can merge the group on green CI.
       aws-sdk:
         patterns:
           - "@aws-sdk/*"
+        update-types: ["minor", "patch"]
       # Catch-all for everything that isn't native or AWS SDK. Includes
       # vitest, knip, biome, prettier, hono, zod, drizzle-*, @types/*,
       # tanstack, etc. — combining them avoids the per-dep PR fan-out that
@@ -122,6 +125,7 @@ updates:
       tooling:
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
         exclude-patterns:
           - "expo"
           - "expo-*"
@@ -146,6 +150,7 @@ updates:
       actions:
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: terraform
     directory: /infra

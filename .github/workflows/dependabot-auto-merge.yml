@@ -1,0 +1,114 @@
+name: Dependabot auto-merge
+
+# Merges the low-risk Dependabot groups on green CI so updates never pile up.
+# GitHub pauses Dependabot after ~90 days without anyone acting on its PRs
+# (it did, Aug–Dec 2026), so someone has to keep merging them.
+#
+# Auto-merged: the `tooling` and `aws-sdk` npm groups and the `actions` group,
+# minor/patch only (dependabot.yml splits majors into their own PRs). Never
+# auto-merged: the `expo` group (native, needs a version bump + TestFlight +
+# App Review; a Niteshift automation tests it on simulators and the operator
+# merges), majors, and `terraform` (merge = apply).
+#
+# Two safety nets beyond the required checks:
+#   1. Waits for "Runtime version bump on native change" to succeed. It is not
+#      a required check, and a tooling bump can still move a native fingerprint
+#      (an unexpected native package, a lockfile re-dedupe of Expo's prebuild
+#      toolchain). If it fails, the PR stays open for a human.
+#   2. A merge made with GITHUB_TOKEN fires no `push` workflows, so after the
+#      merge lands this job dispatches the deploys an npm change would have
+#      triggered (backend + HighScore OTA). workflow_dispatch is the one event
+#      GITHUB_TOKEN may start.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Auto-merge safe Dependabot groups
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      checks: read
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: decide
+        env:
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+        run: |
+          echo "group=${GROUP:-<none>} update-type=${UPDATE_TYPE:-<none>} ecosystem=${ECOSYSTEM}"
+          case "$GROUP" in
+            tooling|aws-sdk|actions) ;;
+            *) echo "Not an auto-merge group; leaving for a human."; echo "merge=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          if [ "$UPDATE_TYPE" = "version-update:semver-major" ]; then
+            echo "Contains a major; leaving for a human."; echo "merge=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "merge=true" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the runtime version guard
+        if: steps.decide.outputs.merge == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          check="Runtime version bump on native change"
+          for _ in $(seq 1 90); do
+            result=$(gh api "repos/$REPO/commits/$SHA/check-runs" -f check_name="$check" -X GET \
+              --jq '.check_runs | sort_by(.started_at) | last | "\(.status) \(.conclusion)"')
+            echo "guard: ${result:-not started}"
+            case "$result" in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::Runtime version guard did not pass; a human needs to look."; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::Runtime version guard never finished."; exit 1
+
+      - name: Enable auto-merge
+        if: steps.decide.outputs.merge == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --squash --delete-branch
+
+      - name: Wait for the merge, then dispatch deploys
+        if: steps.decide.outputs.merge == 'true' && steps.meta.outputs.package-ecosystem == 'npm_and_yarn'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          for _ in $(seq 1 150); do
+            state=$(gh pr view "$PR_URL" --json state --jq .state)
+            case "$state" in
+              MERGED)
+                for wf in deploy-backend.yml deploy-mobile-highscore.yml; do
+                  gh workflow run "$wf" --repo "$REPO" --ref main
+                  echo "Dispatched $wf"
+                done
+                exit 0 ;;
+              CLOSED) echo "PR closed without merging."; exit 0 ;;
+            esac
+            sleep 20
+          done
+          echo "::warning::PR not merged within 50 minutes; deploys not dispatched. The next push to main deploys it."
