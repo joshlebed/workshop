@@ -70,7 +70,8 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   permission") — the Actions token can't hold that scope. Creating a ref to an existing SHA
   sends no blobs. Runtime-version policy is `appVersion` (see iOS deploy pipeline).
 - **Tooling**: Biome (lint+format), Vitest, Zod (boundary validation), `@total-typescript/ts-reset`,
-  knip, lefthook, actionlint, gitleaks. Dependabot monthly (first Monday), aggressively grouped.
+  knip, lefthook, actionlint, gitleaks. Dependabot monthly (the 1st), aggressively grouped; GitHub pauses it after 90 days of
+  untouched Dependabot PRs (it did, Aug–Dec 2026), so merge or close them.
   `.mise.toml` pins node/pnpm/terraform/actionlint/gitleaks — `mise install` gets CI's versions.
 
 ## AWS
@@ -1279,8 +1280,8 @@ Swift↔C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`, e.g. Nitro) compiles in
 the SDK's libc++ with availability effectively ignored, so `std::make_exception_ptr` emits
 `__cxa_init_primary_exception` / `exception_ptr::__from_native_exception_pointer`. dyld then
 aborts every launch on iOS ≤17 ("DYLD 4 Symbol missing"). HighScore 1.3.0 shipped that way
-(`patches/react-native-nitro-modules.patch` is the backport of margelo/nitro#1824; drop it once
-Nitro is ≥0.37.2). Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
+with Nitro 0.37.1; 1.3.1 is on Nitro 0.37.2, which carries the upstream fix (margelo/nitro#1824).
+Keep Nitro ≥0.37.2. Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
 build: `nm -m -u` every Mach-O in the `.app`, keep non-weak imports from system libraries, and
 diff them against the oldest supported iOS SDK's `.tbd` exports (iPhoneOS17.5 `.tbd`s are on
 GitHub in `xybp888/iOS-SDKs`). Rented simulators only run iOS 26+, so this is the only pre-ship check.
