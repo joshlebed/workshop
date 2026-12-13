@@ -37,13 +37,7 @@ import { addGame } from "../api/games";
 import { FriendList } from "../components/FriendList";
 import { GameIcon } from "../components/GameIcon";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
-import {
-  friendsSinceLabel,
-  headToHeadPanelShown,
-  mutualFriendsLabel,
-  shortName,
-  totals,
-} from "../lib/headToHead";
+import { friendsSinceLabel, mutualFriendsLabel, profileRecord, shortName } from "../lib/headToHead";
 import { goBack } from "../lib/navigation";
 import { useGamesRuntime } from "../runtime";
 import { useToday } from "../state/viewDay";
@@ -246,9 +240,7 @@ export default function FriendProfileScreen() {
     queryFn: () => fetchHeadToHead(userId, "30", todayKey, token),
     enabled: !!token && !!userId && isFriend,
   });
-  const versus = versusQuery.data ? totals(versusQuery.data.games) : null;
-  // Hidden until the read is in, and when there is nothing to compare in any range.
-  const versusShown = headToHeadPanelShown(versusQuery.data);
+  const versus = profileRecord(versusQuery.data?.games);
   const isSelf = profile?.relationship === "self" || (!!user?.id && user.id === userId);
   const scoresVisible = isSelf || profile?.relationship === "friends";
 
@@ -366,7 +358,7 @@ export default function FriendProfileScreen() {
             ) : null}
 
             {/* Friends: the 30-day record, and the way into head to head. */}
-            {isFriend && versusShown ? (
+            {isFriend && versus ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`See how you and ${firstName} stack up`}
@@ -381,29 +373,21 @@ export default function FriendProfileScreen() {
                   <Text style={styles.sectionLabel}>Head to head</Text>
                   <Text style={styles.sectionLabel}>Last 30 days</Text>
                 </View>
-                {versus && versus.sharedDays === 0 ? (
-                  <Text tone="secondary" testID="friend-profile-versus-empty">
-                    No games in common
+                <View style={styles.versusScore} testID="friend-profile-versus-score">
+                  <Text style={[styles.versusNumber, { color: RECORD_COLOR.win }]}>
+                    {versus.wins}
                   </Text>
-                ) : (
-                  <>
-                    <View style={styles.versusScore} testID="friend-profile-versus-score">
-                      <Text style={[styles.versusNumber, versus && { color: RECORD_COLOR.win }]}>
-                        {versus ? versus.wins : "–"}
-                      </Text>
-                      <Text style={styles.versusDash}>–</Text>
-                      <Text style={[styles.versusNumber, versus && { color: RECORD_COLOR.loss }]}>
-                        {versus ? versus.losses : "–"}
-                      </Text>
-                    </View>
-                    <RecordBar
-                      wins={versus?.wins ?? 0}
-                      ties={versus?.ties ?? 0}
-                      losses={versus?.losses ?? 0}
-                      height={8}
-                    />
-                  </>
-                )}
+                  <Text style={styles.versusDash}>–</Text>
+                  <Text style={[styles.versusNumber, { color: RECORD_COLOR.loss }]}>
+                    {versus.losses}
+                  </Text>
+                </View>
+                <RecordBar
+                  wins={versus.wins}
+                  ties={versus.ties}
+                  losses={versus.losses}
+                  height={8}
+                />
                 <View style={styles.versusCta}>
                   <Text style={styles.versusCtaLabel} testID="friend-profile-versus-cta">
                     See how you and {firstName} stack up

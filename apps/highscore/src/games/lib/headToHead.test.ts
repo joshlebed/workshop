@@ -4,8 +4,8 @@ import {
   currentStreak,
   emptyHeading,
   friendsSinceLabel,
-  headToHeadPanelShown,
   mutualFriendsLabel,
+  profileRecord,
   recentForm,
   shortDate,
   shortName,
@@ -162,16 +162,19 @@ describe("shortDate", () => {
   });
 });
 
-describe("headToHeadPanelShown", () => {
-  it("waits for the read, then shows only when some range has a game", () => {
-    expect(headToHeadPanelShown(undefined)).toBe(false);
-    expect(headToHeadPanelShown(null)).toBe(false);
-    expect(headToHeadPanelShown({ games: [{}], anyShared: true })).toBe(true);
-    // 30 days empty, an older shared game: shown.
-    expect(headToHeadPanelShown({ games: [], anyShared: true })).toBe(true);
-    // Nothing in any range: hidden.
-    expect(headToHeadPanelShown({ games: [], anyShared: false })).toBe(false);
-    // An older server that does not say: as before.
-    expect(headToHeadPanelShown({ games: [] })).toBe(true);
+describe("profileRecord", () => {
+  it("hides the panel while loading or when the last 30 days are empty", () => {
+    expect(profileRecord(undefined)).toBeNull();
+    expect(profileRecord([])).toBeNull();
+  });
+
+  it("hides games played on different days and days with no result to compare", () => {
+    expect(profileRecord([game("a", [], 2)])).toBeNull();
+    expect(profileRecord([game("b", [day("2026-06-01", "none")])])).toBeNull();
+  });
+
+  it.each(["win", "loss", "tie"] as const)("shows a single %s", (outcome) => {
+    const games = [game("a", [], 2), game("b", [day("2026-06-01", outcome)])];
+    expect(profileRecord(games)).toEqual(totals(games));
   });
 });
