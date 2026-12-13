@@ -172,6 +172,8 @@ export async function applyGameCodeChange(
   input: {
     gameId: string;
     candidate: CandidateCode;
+    /** Omitted for changes that leave the unit alone. */
+    scoreUnit?: "seconds" | undefined;
     source: GameCodeSource;
     authoredBy: string | null;
     note: string;
@@ -182,6 +184,7 @@ export async function applyGameCodeChange(
     const [row] = await tx
       .update(games)
       .set({
+        scoreUnit: input.scoreUnit,
         parseCode: input.candidate.parseCode,
         formatCode: input.candidate.formatCode,
         codeVersion: sql`${games.codeVersion} + 1`,

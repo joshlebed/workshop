@@ -23,6 +23,15 @@ describe("hand-written formatters", () => {
     expect(new Set(refs).size).toBe(refs.length);
   });
 
+  it.each([
+    ["orbitdailygame.com", "I scored 140/1,000 on ORBIT practice!", "Practice"],
+    ["termo.pt", "joguei term.ooo #1804 1/6\n🟩🟩🟩🟩🟩", "🟩🟩🟩🟩🟩"],
+  ])("%s keeps the recap for a manual pick outside the daily parser", async (ref, raw, text) => {
+    const formatter = HANDWRITTEN_FORMATTERS.find((f) => f.ref === ref);
+    if (!formatter) throw new Error(ref);
+    expect(await runFormat(formatter.format, raw)).toEqual({ kind: "summary", text });
+  });
+
   for (const formatter of HANDWRITTEN_FORMATTERS) {
     it(`${formatter.title}: renders every example as reviewed`, async () => {
       const report = await validateCode(

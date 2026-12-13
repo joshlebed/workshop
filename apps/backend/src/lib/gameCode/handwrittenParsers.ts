@@ -1,11 +1,13 @@
 // Hand-written `parse` code for games whose taught parser went wrong. Each
 // block satisfies the stored-code contract in README.md and is installed with
-// `admin:game-code --parse=<file>` (write the block to a file first; the
-// script validates it against the game's stored scores and records a
+// `admin:game-code --handwritten` (the script validates it together with
+// any matching formatter against the game's stored scores and records a
 // `game_code_revisions` row). The database is what executes; this file is the
 // reviewed source, pinned by handwrittenParsers.test.ts.
 
 // biome-ignore-all lint/complexity/noUselessStringRaw: every block is String.raw so a regex added later keeps its backslashes
+
+import { SCORECARDS } from "./scorecards.js";
 
 interface HandwrittenParser {
   /** `game_key` for a registry game, `normalized_url` for a taught one. */
@@ -13,6 +15,7 @@ interface HandwrittenParser {
   title: string;
   /** The stored `parse_code`. */
   parse: string;
+  scoreUnit?: "seconds" | undefined;
   /** Shares in the shapes prod holds, with the value each must read to (null = no result). */
   examples: ReadonlyArray<{ raw: string; expected: number | null }>;
   /** Texts that are not this game's score: each must throw (stored as `failed`). */
@@ -23,6 +26,7 @@ const NNBSP = " ";
 const LINK = "https://jetish.com/c/ABC123";
 
 export const HANDWRITTEN_PARSERS: readonly HandwrittenParser[] = [
+  ...SCORECARDS,
   {
     // Plain (renamed Jetish in Dec 2026; playplain.app now redirects to
     // jetish.com). The score is the distance flown, in metres, higher is better.

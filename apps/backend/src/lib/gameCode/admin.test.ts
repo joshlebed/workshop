@@ -353,6 +353,30 @@ describe("decideGameCodeChange", () => {
 });
 
 describe("applyGameCodeChange", () => {
+  it("installs the time unit with a parser and retains it on formatter edits", async () => {
+    const [timer] = await rows<{ id: string }>(
+      "INSERT INTO games (normalized_url,url,title) VALUES ('timer.test','https://timer.test','Timer') RETURNING id",
+    );
+    if (!timer) throw new Error("timer not inserted");
+    const id = timer.id;
+    const input = {
+      gameId: id,
+      source: "operator" as const,
+      authoredBy: operatorId,
+      examples: [],
+      note: "Timer",
+      candidate: { parseCode: "function parse(raw){ return 60; }", formatCode: null },
+    };
+    await applyGameCodeChange(db, { ...input, scoreUnit: "seconds" });
+    await applyGameCodeChange(db, {
+      ...input,
+      candidate: { ...input.candidate, formatCode: "function format(raw){ return null; }" },
+    });
+    expect(await rows("SELECT score_unit FROM games WHERE id = $1", [id])).toEqual([
+      { score_unit: "seconds" },
+    ]);
+  });
+
   it("writes the code as the next version with a revision, and leaves stored scores alone", async () => {
     const krillion = await gameId("krillion.io");
     const before = await rows(

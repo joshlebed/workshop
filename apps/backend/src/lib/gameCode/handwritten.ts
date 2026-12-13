@@ -15,6 +15,8 @@
 
 // biome-ignore-all lint/complexity/noUselessStringRaw: every block is String.raw so a regex added later keeps its backslashes
 
+import { SCORECARDS } from "./scorecards.js";
+
 interface HandwrittenFormatter {
   /** `game_key` for a registry game, `normalized_url` for a taught one. */
   ref: string;
@@ -62,6 +64,7 @@ function format(raw) {
 );
 
 export const HANDWRITTEN_FORMATTERS: ReadonlyArray<HandwrittenFormatter> = [
+  ...SCORECARDS,
   {
     ref: "wordle",
     title: "Wordle",

@@ -1,0 +1,632 @@
+// A share's score and recap often depend on the same match. Compile that match
+// into both standalone QuickJS scripts so they cannot disagree on the variant.
+// A missing match is unreadable. Only an explicit result(null, ...) is a loss.
+type Example = { raw: string; expected: number | null; expectedSummary: string | null };
+
+function example(raw: string, expected: number | null, expectedSummary: string | null): Example {
+  return { raw, expected, expectedSummary };
+}
+
+function card(
+  ref: string,
+  title: string,
+  body: string,
+  examples: Example[],
+  rejects: string[],
+  scoreUnit?: "seconds",
+) {
+  const read = String.raw`function read(raw) {
+  const s = raw.trim().replace(/\r\n?/g, "\n");
+  const get = re => s.match(re)?.[1];
+  const lines = re => s.split("\n").map(line => line.trim()).filter(line => re.test(line)).join("\n");
+  const result = (value, ...parts) => ({
+    value, summary: parts.filter(Boolean).join("\n") || null
+  });
+  ${body.trim()}
+}
+`;
+  return {
+    ref,
+    title,
+    examples,
+    rejects,
+    scoreUnit,
+    parse:
+      read +
+      `function parse(raw) {
+  const reading = read(raw);
+  if (reading?.value === undefined) throw new Error("unrecognized result");
+  return reading.value;
+}\n`,
+    format: `${read}function format(raw) { return read(raw)?.summary ?? null; }\n`,
+  };
+}
+
+function clock(title: string, sample: Example) {
+  return card(
+    `lnkd.in/${title.toLowerCase().replaceAll(" ", "")}`,
+    title,
+    String.raw`
+  const time = get(/^${title} #\d+(?: *\| *|\n)(\d+:[0-5]\d)\b/i);
+  if (!time) return;
+  const [minutes, seconds] = time.split(":").map(Number);
+  const flags = Array.from(s.matchAll(/\b(?:flawless|(?:no|\d+) (?:hints?|mistakes?|redraws?|backtracks?))\b/gi), m => m[0]);
+  const moves = lines(/^(?:Fill order: [1-5️⃣ ⬆⬇🪜️]+|First 👑s: [ 🟩🟨🟥🟦🟪🟫⬜🟧⬛]+|(?:🟨|[1-5]️⃣){6})$/u);
+  const extras = flags.join(", ");
+  return result(minutes*60 + seconds, extras || (!moves && time), moves);`,
+    [sample, example(`${title} #15 | 1:07`, 67, "1:07")],
+    [`${title} #1 | 1:60`, "Something else #20 | 0:33", "0:31"],
+    "seconds",
+  );
+}
+
+export const SCORECARDS = [
+  clock(
+    "Crossclimb",
+    example(
+      "Crossclimb #950 | 0:40 with no mistakes\nFill order: 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ ⬆️ ⬇️ 🪜",
+      40,
+      "no mistakes\nFill order: 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ ⬆️ ⬇️ 🪜",
+    ),
+  ),
+  clock("Mini Sudoku", example("Mini Sudoku #483 | 0:52 with no hints ✏️", 52, "no hints")),
+  clock(
+    "Patches",
+    example("Patches #270 | 0:15 🧶\nWith no hints & 1 redraw", 15, "no hints, 1 redraw"),
+  ),
+  clock(
+    "Queens",
+    example(
+      "Queens #951 | 0:20 with no mistakes & no hints\nFirst 👑s: 🟥 🟪 🟧",
+      20,
+      "no mistakes, no hints\nFirst 👑s: 🟥 🟪 🟧",
+    ),
+  ),
+  clock("Sumbreak", example("Sumbreak #19 | 0:13 🔢\nWith no backtracks", 13, "no backtracks")),
+  clock("Tango", example("Tango #793 | 0:33 🌓", 33, "0:33")),
+  clock(
+    "Wend",
+    example("Wend #179 | 0:15 🌀\nWith no hints & 1 backtrack", 15, "no hints, 1 backtrack"),
+  ),
+  clock("Zip", example("Zip #612\n1:09 🏁\nWith 2 backtracks 🛑", 69, "2 backtracks")),
+  card(
+    "lnkd.in/pinpoint",
+    "Pinpoint",
+    String.raw`
+  if (!/^Pinpoint #\d+\b/i.test(s)) return;
+  const n = get(/^Pinpoint #\d+ *\| *([1-5]) (?:guess(?:es)?\b|📌)/iu);
+  const trail = Array.from(s.matchAll(/^([1-5])️⃣ *\| *(100|\d{1,2})% match/gmu));
+  if (!n && (trail.length !== 5 || trail.some((m,i) => Number(m[1]) !== i+1 || m[2] === "100"))) return;
+  return result(n ? Number(n) : null, n ? n+(n==="1"?" guess":" guesses") : "Unsolved", trail.map(m=>m[2]+"%").join(" → "));`,
+    [
+      example("Pinpoint #954 | 1 guess with no mistakes\n1️⃣  | 100% match 📌", 1, "1 guess\n100%"),
+      example("Pinpoint #946 | 3 📌", 3, "3 guesses"),
+      example(
+        "Pinpoint #936\n1️⃣  | 77% match\n2️⃣  | 38% match\n3️⃣  | 36% match\n4️⃣  | 4% match\n5️⃣  | 1% match",
+        null,
+        "Unsolved\n77% → 38% → 36% → 4% → 1%",
+      ),
+    ],
+    ["Pinpoint #936\n1️⃣ | 77% match", "None"],
+  ),
+  card(
+    "howsurequiz.com",
+    "How Sure?",
+    String.raw`
+  if (!/^How Sure\? #\d+\n/i.test(s)) return;
+  const marks = get(/^([✅❌🐔💎💀]{5})$/mu);
+  if (marks) return result((marks.match(/[✅💎]/gu) || []).length, marks, get(/🪙 *([\d.,KM]+ → [\d.,KM]+)/u));`,
+    [
+      example("How Sure? #64\n💎✅💎❌❌\n🪙 100 → 400 · 🔥 1", 3, "💎✅💎❌❌\n100 → 400"),
+      example("How Sure? #65\n❌❌❌❌❌", 0, "❌❌❌❌❌"),
+      example("How Sure? #63\n💀✅💎🐔❌", 2, "💀✅💎🐔❌"),
+    ],
+    ["How Sure? #64\n✅", "🪙 100 → 400"],
+  ),
+  card(
+    "spotle.movie",
+    "Spotle Movies",
+    String.raw`
+  if (/^Lost$/i.test(s)) return result(null,"Lost");
+  const grid = get(/^Spotle Movies #\d+\s+((?:⬜|ℹ️?){0,12}🟩?)(?=\s|$)/iu);
+  if (!grid) return;
+  const guesses = (grid.match(/[⬜🟩]/gu) || []).length;
+  if (guesses > 10 || (!grid.endsWith("🟩") && guesses !== 10)) return;
+  return result(grid.endsWith("🟩") ? guesses : null, grid);`,
+    [
+      example("Spotle Movies #253\n⬜⬜⬜⬜⬜ℹ️🟩", 6, "⬜⬜⬜⬜⬜ℹ️🟩"),
+      example("Lost", null, "Lost"),
+      example("Spotle Movies #1\n⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜", null, "⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜"),
+    ],
+    ["Spotle #42\n⬜🟩", "Spotle Movies #10\n⬜⬜"],
+  ),
+  card(
+    "dartle.net",
+    "Dartle",
+    String.raw`
+  if (/^\d{1,3}$/.test(s) && +s <= 100) return result(+s,s);
+  if (!/^Dartle #\d+\s/.test(s)) return;
+  const grid = lines(/^[⚪🟥🟨🟩💥❌🎯]{3}$/u);
+  const bust = get(/bust on dart ([1-3])(?:, redemption missed)? *$/im);
+  if (bust) return result(0,"Bust on dart "+bust,grid);
+  const stood = get(/^Dartle #\d+\s+(\d{1,3}), stood with [12] left\b/i);
+  if (stood && +stood <= 100) return result(+stood,"Stood",grid);
+  const hit = s.match(/^Dartle #\d+\s+(?:🎯 )?(\d{1,3}) in ([1-3] darts?)\b/iu);
+  if (hit && +hit[1] <= 100) return result(+hit[1],hit[2],grid);`,
+    [
+      example(
+        "Dartle #55 💥 bust on dart 2, redemption missed\n🟥💥❌",
+        0,
+        "Bust on dart 2\n🟥💥❌",
+      ),
+      example("Dartle #52 85 in 3 darts\n🟥🟨🟨", 85, "3 darts\n🟥🟨🟨"),
+      example("Dartle #72 💥 bust on dart 2\n🟨💥⚪", 0, "Bust on dart 2\n🟨💥⚪"),
+      example("42", 42, "42"),
+      example("Dartle #73 🎯 100 in 3 darts (redeemed!)", 100, "3 darts"),
+      example("Dartle #74 87, stood with 1 left", 87, "Stood"),
+    ],
+    ["Dartle #72", "101"],
+  ),
+  card(
+    "cliffle.net",
+    "Cliffle",
+    String.raw`
+  const m = get(/^Cliffle #\d+ *· *([+−-]?\d+) *m\b/i);
+  if (m) return result(Number(m.replace("−","-")), lines(/^(?:\d{1,2}°?|✗)(?: · (?:\d{1,2}°?|✗)){6}$/u));`,
+    [
+      example(
+        "Cliffle #22 · -7 m · 🔥 13\n4 · ✗ · ✗ · 1 · ✗ · ✗ · ✗",
+        -7,
+        "4 · ✗ · ✗ · 1 · ✗ · ✗ · ✗",
+      ),
+      example(
+        "Cliffle #35 · 30 m · 🔥 11\n✗ · 10 · 3 · 6° · 5 · ✗ · 10",
+        30,
+        "✗ · 10 · 3 · 6° · 5 · ✗ · 10",
+      ),
+    ],
+    ["Cliffle #12 · 🔥 1", "-7 m"],
+  ),
+  card(
+    "geodle.me/daily",
+    "Daily Geodle",
+    String.raw`
+  const n = get(/^geodle\.me \d+ ([1-7])\/7\s/i);
+  const grid = lines(/^[🟩🟥🔼🔽]{6}$/u);
+  if (!n || !grid || grid.split("\n").length !== +n) return;
+  if (grid.endsWith("🟩".repeat(6))) return result(+n,grid);
+  if (n === "7") return result(null,"Unsolved",grid);`,
+    [
+      example("geodle.me 1674 2/7\n🟥🔽🟥🟩🟩🔽\n🟩🟩🟩🟩🟩🟩", 2, "🟥🔽🟥🟩🟩🔽\n🟩🟩🟩🟩🟩🟩"),
+      example(
+        `geodle.me 42 7/7\n${"🟥🔽🟥🟩🟩🔽\n".repeat(7)}`,
+        null,
+        `Unsolved\n${"🟥🔽🟥🟩🟩🔽\n".repeat(7).trim()}`,
+      ),
+      example(
+        `geodle.me 42 7/7\n${"🟥🔽🟥🟩🟩🔽\n".repeat(6)}🟩🟩🟩🟩🟩🟩`,
+        7,
+        `${"🟥🔽🟥🟩🟩🔽\n".repeat(6)}🟩🟩🟩🟩🟩🟩`,
+      ),
+    ],
+    ["geodle.me 42 7/7", "geodle.me 42 2/7\n🟩🟩🟩🟩🟩🟩"],
+  ),
+  card(
+    "crowdict.com",
+    "Crowdict",
+    String.raw`
+  const d = get(/^Crowdict #\d+ *[·•] *(\d+(?:,\d{3})*(?:\.\d+)? *k?m) *$/im) ||
+    get(/^Beat my (\d+(?:\.\d+)? km) on Crowdict:/i);
+  if (!d) return;
+  const metres = Number(d.replace(/,/g,"").replace(/ *k?m$/i,"")) * (/km$/i.test(d)?1000:1);
+  return result(Math.round(metres),lines(/^[🟡⚪🔵🟣🟠⚫🔴🟢]{10}$/u),d);`,
+    [
+      example("Beat my 11.2 km on Crowdict: https://crowdict.com/c/ABC123", 11200, "11.2 km"),
+      example(
+        "Crowdict #55 · 9,875m\nCruising Altitude\n🟡🟡⚪🟡🟡🔵🟡🟣🟡🟡",
+        9875,
+        "🟡🟡⚪🟡🟡🔵🟡🟣🟡🟡\n9,875m",
+      ),
+      example("Crowdict #54 · 10.3 km", 10300, "10.3 km"),
+    ],
+    ["Crowdict #54", "Beat my 10 km on ORBIT:"],
+  ),
+  card(
+    "dailysortie.com",
+    "Sortie!",
+    String.raw`
+  const n = get(/^(?:DailySortie\.com\s+Sortie! [^\n]+\s+Score )?(\d+(?:\.\d)?)$/i);
+  if (n) return result(+n,n+" mi");`,
+    [
+      example("400", 400, "400 mi"),
+      example("DailySortie.com\nSortie! Dec 12\nScore 305.5", 305.5, "305.5 mi"),
+    ],
+    ["Idk", "DailySortie.com\nSportie! Dec 12\nScore 105"],
+  ),
+  card(
+    "anythinggrid.com",
+    "Anything Grid",
+    String.raw`
+  if (/^\d+$/.test(s)) return result(+s,s+" points");`,
+    [example("229", 229, "229 points")],
+    ["Grid #123", "229/900"],
+  ),
+  card(
+    "qbdimes.io",
+    "Dimes",
+    String.raw`
+  const rating = s.match(/^(\d+(?:\.\d+)?) passer rating, (\d+ dimes?)\b/im);
+  if (rating && +rating[1] <= 158.3) return result(+rating[1],lines(/^[⚪🟢🪙🔴🟡]{5}$/u),rating[0]);`,
+    [
+      example(
+        "Dimes No. 3\n⚪⚪🟢🟢⚪\n68.4 passer rating, 0 dimes. Backup QB.",
+        68.4,
+        "⚪⚪🟢🟢⚪\n68.4 passer rating, 0 dimes",
+      ),
+      example("110.5 passer rating, 1 dime.", 110.5, "110.5 passer rating, 1 dime"),
+    ],
+    ["Dimes No. 3", "999 passer rating, 2 dimes"],
+  ),
+  card(
+    "goatle.io",
+    "Goatle",
+    String.raw`
+  const n = get(/^Goatle [^\n]*?\b(\d+)\/300\b/i);
+  if (n && +n <= 300) return result(+n, lines(/^Round [1-3]: [🟩⬛]{5} 💡\d$/u).replace(/^Round \d: /gm,""));`,
+    [
+      example(
+        "Goatle 30 Nov · 280/300\nRound 1: 🟩🟩🟩🟩🟩 💡2\nRound 2: 🟩🟩🟩🟩🟩 💡0\nRound 3: 🟩🟩🟩🟩⬛ 💡3",
+        280,
+        "🟩🟩🟩🟩🟩 💡2\n🟩🟩🟩🟩🟩 💡0\n🟩🟩🟩🟩⬛ 💡3",
+      ),
+    ],
+    ["Goatle 12 Dec", "Goatle 301/300"],
+  ),
+  card(
+    "kabloom.io/play/daily",
+    "Kabloom",
+    String.raw`
+  const n = get(/^Kabloom #\d+ · (?:Golden Summit · )?([0-7]) of 7\b/i) || get(/^([0-7])$/);
+  if (n) return result(+n,n+"/7"+(/Golden Summit/i.test(s)?"  Golden Summit":""));`,
+    [
+      example("Kabloom #44 · Golden Summit · 7 of 7 · kabloom.io", 7, "7/7  Golden Summit"),
+      example("Kabloom #28 · 0 of 7 · kabloom.io", 0, "0/7"),
+      example("4", 4, "4/7"),
+    ],
+    ["Kabloom #44", "8"],
+  ),
+  card(
+    "orbitdailygame.com",
+    "ORBIT",
+    String.raw`
+  if (/^I scored [\d,]+\/1,?000 on ORBIT practice!/i.test(s)) return result(undefined, "Practice");
+  const n = get(/^I scored (\d{1,3}|1,?000)\/1,?000 on ORBIT #\d+!/i);
+  if (n) return result(Number(n.replace(",","")),get(/([\d,]+ km traveled — \d+(?:\.\d+)?%)/));`,
+    [
+      example(
+        "I scored 90/1,000 on ORBIT #1! 🌍\n3,600 km traveled — 9% around the world.",
+        90,
+        "3,600 km traveled — 9%",
+      ),
+    ],
+    ["I scored 140/1,000 on ORBIT practice!", "ORBIT #4"],
+  ),
+  card(
+    "perceptle.com",
+    "Perceptle",
+    String.raw`
+  const m = s.match(/^Perceptle #\d+ (?:🃏 )?- ([A-F][+-]?) \((\d+)\)/u);
+  if (m && +m[2] <= 100) return result(+m[2],m[1],get(/(🔢 *\d+ +🎯 *\d+ +📐 *\d+ +🥁 *\d+ +✂️ *\d+)/u));`,
+    [
+      example(
+        "Perceptle #140 🃏 - C (55) · Perceptle.io\n🔢 42  🎯 83  📐 100  🥁 0  ✂️ 52\nCan you beat 55/100?",
+        55,
+        "C\n🔢 42  🎯 83  📐 100  🥁 0  ✂️ 52",
+      ),
+      example("Perceptle #139 - B (75)", 75, "B"),
+    ],
+    ["Perceptle #55", "Can you beat 55/100?"],
+  ),
+  card(
+    "redactle.net/fr",
+    "Redactle FR",
+    String.raw`
+  const n = get(/^J['’]ai résolu Redactle #[\d,]+ en (\d+) essais?\b/i);
+  if (n || /^J['’]ai abandonné Redactle #\d+/i.test(s))
+    return result(n ? +n : null,get(/(Indices : (?:aucun|\d+))/i),get(/⏱️? *([\dhms ]+)/u));`,
+    [
+      example(
+        "J'ai résolu Redactle #1685 en 23 essais !\n🎲 23 | 🔥 2 | Moy. 77.25 | Indices : aucun | ⏱️ 6m9s",
+        23,
+        "Indices : aucun\n6m9s",
+      ),
+      example("J’ai abandonné Redactle #22", null, null),
+    ],
+    ["Redactle #12", "I solved Redactle #22 in 5 guesses"],
+  ),
+  card(
+    "cosmillion.com",
+    "Cosmillion",
+    String.raw`
+  const n = get(/^(\d+)$/) || get(/^Cosmillion(?: DE)? #\d+ 🚀\s+(\d+) (?:pts|Punkte)\b/iu);
+  if (n && +n <= 700) return result(+n,n+"/700",lines(/^\p{Extended_Pictographic}{7}$/u));`,
+    [
+      example("235", 235, "235/700"),
+      example("COSMILLION #12 🚀\n530 pts · Mars\nCan you beat 530?", 530, "530/700"),
+    ],
+    ["701", "COSMILLION #1 practice 🚀\n20 pts"],
+  ),
+  card(
+    "playseldom.com",
+    "Seldom",
+    String.raw`
+  const n = get(/^(\d+)$/) || (/^Seldom #\d+/i.test(s) &&
+    get(/^(?:Score )?(\d+)(?: \([\d +]+hint tax\))?(?: · [^\n]+)?(?:\nBetter than [^\n]+)?\nplayseldom\.com$/im));
+  if (n) return result(+n,n+" points",get(/(\d+ hint tax)/i),get(/(Better than [\d.]+%)/i));`,
+    [
+      example("158", 158, "158 points"),
+      example(
+        "Seldom #29 - NICE\nScore 105 (100 + 5 hint tax) · Nice\nBetter than 75% of players\nplayseldom.com",
+        105,
+        "105 points\n5 hint tax\nBetter than 75%",
+      ),
+      example("Seldom #3\n0\nplayseldom.com", 0, "0 points"),
+    ],
+    ["Seldom #3", "Round 3"],
+  ),
+  card(
+    "hookeddailygame.com",
+    "Hooked",
+    String.raw`
+  const n = get(/^(\d+(?:\.\d+)?)$/) || get(/^🎣 Hooked · (?!Practice|Archive)[^\n]+\n(\d+(?:\.\d+)?) lb\b/iu);
+  if (n) return result(+n,n+" lb",get(/(better than [\d.]+%)/i));`,
+    [
+      example("65.7", 65.7, "65.7 lb"),
+      example(
+        "🎣 Hooked · Dec 12\n105.3 lb · better than 80% of players\nBiggest catch: 23 lb",
+        105.3,
+        "105.3 lb\nbetter than 80%",
+      ),
+    ],
+    ["🎣 Hooked · Practice\n1 lb", "Biggest catch: 23 lb"],
+  ),
+  card(
+    "wordgrid.clevergoat.com",
+    "Word Grid",
+    String.raw`
+  if (/\breverse\b/i.test(s)) return;
+  const score = get(/^Score: *(\d+(?:\.\d+)?) *$/im);
+  const rarity = get(/^(?:Rarity:?\s+)?(\d+(?:\.\d+)?)\s+Top [\d.]+%/im);
+  if (rarity) return result(Number(score || rarity),get(/(Top [\d.]+%)/i),score && "Rarity "+rarity);`,
+    [
+      example("Rarity\n17.42\nTop 90.62%\nScore: 17.48", 17.48, "Top 90.62%\nRarity 17.42"),
+      example("3.09\nTop 51.59%", 3.09, "Top 51.59%"),
+      example("Rarity: 6.60\nTop 71.51%", 6.6, "Top 71.51%"),
+    ],
+    ["Top 33%", "Reverse\nRarity: 2.1\nTop 15%"],
+  ),
+  card(
+    "playzebra.io",
+    "Zebra",
+    String.raw`
+  const n = get(/(?:^|\s)(\d+) 🥕/u);
+  if (n) return result(+n,n+" 🥕",get(/([🟩⬜🟧🟨🟥🟪🟦]{7})/u));`,
+    [
+      example("165 🥕\n⬜⬜🟧⬜🟨🟧⬜", 165, "165 🥕\n⬜⬜🟧⬜🟨🟧⬜"),
+      example("🟨🟨🟥🟨🟨⬜🟨 210 🥕", 210, "210 🥕\n🟨🟨🟥🟨🟨⬜🟨"),
+      example("I got 220 🥕", 220, "220 🥕"),
+    ],
+    ["😅", "only 1%"],
+  ),
+  card(
+    "britannica.com/games/loop",
+    "The Loop",
+    String.raw`
+  if (/^(?:I lost\b|Lost$|Didn['’]?t finish$)/i.test(s)) return result(null,"Unsolved");
+  if (/^[0-5]\/5$/.test(s)) return result(Number(s[0]),s);
+  const grid = get(/^([🟢🔴⚪]{5})$/mu);
+  if (grid && /\bThe Loop\b/i.test(s)) return result((grid.match(/🟢/gu)||[]).length || null,grid);`,
+    [
+      example("2/5", 2, "2/5"),
+      example("Lost", null, "Unsolved"),
+      example("The Loop #20\n🔴🔴🟢🟢🟢", 3, "🔴🔴🟢🟢🟢"),
+    ],
+    ["6/5", "The Loop #20"],
+  ),
+  card(
+    "gamefinity.io/game/uncommet",
+    "Uncommet",
+    String.raw`
+  const n = get(/^(\d{1,3})\/800$/);
+  if (n && +n <= 800) return result(+n,s);`,
+    [example("206/800", 206, "206/800"), example("0/800", 0, "0/800")],
+    ["265/100", "801/800"],
+  ),
+  card(
+    "blamenick.com/crease",
+    "Crease",
+    String.raw`
+  const n = get(/^(\d|1[0-2])\/12$/);
+  if (n) return result(+n,s+" stars");`,
+    [example("10/12", 10, "10/12 stars")],
+    ["13/12", "10 folds"],
+  ),
+  card(
+    "spotle.io/unshuffle",
+    "Spotle Unshuffle",
+    String.raw`
+  const time = s.match(/^(\d+):([0-5]\d)$/);
+  if (time) return result(+time[1]*60 + Number(time[2]),s);`,
+    [example("4:57", 297, "4:57"), example("0:39", 39, "0:39")],
+    ["0:60", "297"],
+    "seconds",
+  ),
+  card(
+    "bandle.app",
+    "Bandle",
+    String.raw`
+  const n = get(/^Bandle #[\d,]+ ([1-6X])\/6\b/i);
+  if (n) return result(+n || null,lines(/^[🟩⬛⬜🟨🟥]{6}$/u));`,
+    [
+      example("Bandle #1559 2/6\n⬛🟩⬜⬜⬜⬜\nFound: 1/1 (100%)", 2, "⬛🟩⬜⬜⬜⬜"),
+      example("Bandle #12 X/6\n⬛⬛⬛⬛⬛⬛", null, "⬛⬛⬛⬛⬛⬛"),
+    ],
+    ["Bandle #14", "Wordle 22 2/6"],
+  ),
+  card(
+    "flagle.io",
+    "Flagle",
+    String.raw`
+  if (/^[1-6]$/.test(s)) return result(+s,s+"/6");
+  const n = get(/^#Flagle #?\d+(?: \([^\n)]+\))? ([1-6X])\/6\b/i);
+  if (n) return result(+n || null,lines(/^[🟥🟩]{3}$/u));`,
+    [
+      example("#Flagle #1732 (19.11.2026) X/6\n🟥🟥🟥\n🟥🟥🟥", null, "🟥🟥🟥\n🟥🟥🟥"),
+      example("1", 1, "1/6"),
+    ],
+    ["#Flagle #1", "N"],
+  ),
+  card(
+    "angledle.com",
+    "Today’s Angle",
+    String.raw`
+  const bare = get(/^([1-6X])(?:\/6)?$/i);
+  if (bare) return result(+bare || null,bare+"/6");
+  const n = get(/^Guess ([1-6X])\/6\b/im);
+  if (n) return result(+n || null,lines(/^(?:Guess|Draw It|Higher or Lower) [\dX]+\/\d+(?: [🟡🟢🟩🟥🔴⬜⬛🟨]+)?$/u));`,
+    [
+      example("6/6", 6, "6/6"),
+      example("4", 4, "4/6"),
+      example(
+        "Angledle #1787\nGuess 6/6 🟡🟢🟢🟢🟢🟢\nDraw It 84/100 🟩🟩🟩",
+        6,
+        "Guess 6/6 🟡🟢🟢🟢🟢🟢\nDraw It 84/100 🟩🟩🟩",
+      ),
+    ],
+    ["No", "Draw It 84/100", "7/6"],
+  ),
+  card(
+    "polygonle.com",
+    "Polygonle",
+    String.raw`
+  const n = get(/^(?:#Polygonle \d+ )?([1-6X🎯😔])\/6(?:[⬢■◆︎]*)(?=\s|$)/iu);
+  if (n) return result(n === "🎯" ? 1 : +n || null,lines(/^[🟨🟩⬛⬜🟪🟧🟦]{3,12}$/u) || n+"/6");`,
+    [
+      example("4/6", 4, "4/6"),
+      example("#Polygonle 42 🎯/6\n🟩🟩🟩🟩🟩", 1, "🟩🟩🟩🟩🟩"),
+      example("#Polygonle 43 😔/6", null, "😔/6"),
+    ],
+    ["#Polygonle Custom 4/6", "#PolygonleMini 2 4/6"],
+  ),
+  card(
+    "termo.pt",
+    "TERMO Portugal",
+    String.raw`
+  // Old Brazilian picks on this board still need a recap, never a Portuguese score.
+  if (/^joguei term\.ooo #\d+ \*?[1-6X]\/6\b/i.test(s)) return result(undefined, lines(/^[⬛🟨🟩]{5}$/u));
+  const n = get(/^termo\.pt \d+ ([1-6X])\/6\b/i);
+  if (n) return result(+n || null,lines(/^[🟥🟨🟩]{5}$/u));`,
+    [
+      example(
+        "termo.pt 1793 3/6\n🟨🟥🟨🟥🟨\n🟥🟥🟩🟥🟨\n🟩🟩🟩🟩🟩",
+        3,
+        "🟨🟥🟨🟥🟨\n🟥🟥🟩🟥🟨\n🟩🟩🟩🟩🟩",
+      ),
+    ],
+    ["joguei term.ooo #1804 3/6", "termo.pt 12"],
+  ),
+  card(
+    "term.ooo",
+    "Termo Brazil",
+    String.raw`
+  const n = get(/^(?:joguei )?term\.ooo #[\d,]+ \*?([1-6X])\/6\b/i);
+  if (n) return result(+n || null,lines(/^[⬛🟨🟩]{5}$/u));`,
+    [
+      example(
+        "joguei term.ooo #1789 *3/6 🔥 6\n⬛⬛⬛⬛⬛\n🟩🟨⬛🟨🟩\n🟩🟩🟩🟩🟩",
+        3,
+        "⬛⬛⬛⬛⬛\n🟩🟨⬛🟨🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example("joguei term.ooo #1796 X/6", null, null),
+    ],
+    ["termo.pt 1793 3/6", "term.ooo #12"],
+  ),
+  card(
+    "wafflegame.net/numberwaffle",
+    "Number Waffle",
+    String.raw`
+  const n = get(/^#numble\d+ ([0-5X])\/5\b/i);
+  if (n) return result(n.toUpperCase()==="X"?null:+n,lines(/^[🟩⬜⭐🟨⬛]{7}$/u));`,
+    [
+      example("#numble273 5/5\n🟩⭐🟩⬜🟩⭐🟩", 5, "🟩⭐🟩⬜🟩⭐🟩"),
+      example("#numble274 0/5", 0, null),
+      example("#numble275 X/5", null, null),
+    ],
+    ["#waffle123 2/5", "5/5"],
+  ),
+  card(
+    "chainle.io",
+    "Chainle",
+    String.raw`
+  const n = get(/^Chainle #\d+ · (\d+(?:,\d{3})*) 🔗/iu);
+  if (n) return result(Number(n.replace(/,/g,"")),lines(/^[🟨🟩🟧🟥⬜🟦🟪]{5}$/u),get(/(Beat [\d.]+%)/i));`,
+    [
+      example(
+        "Chainle #105 · 4,024 🔗\nBeat 77% of players\n🟨🟩🟩🟨🟧",
+        4024,
+        "🟨🟩🟩🟨🟧\nBeat 77%",
+      ),
+    ],
+    ["Chainle #105", "4,024/5,000"],
+  ),
+  card(
+    "cppdle.com",
+    "Cppdle",
+    String.raw`
+  const n = get(/^Cppdle #\d+ ([1-8X])\/8\b/i);
+  if (n) return result(+n || null,lines(/^[🟩⬛⬜🟨🟥]{5}$/u));`,
+    [example("Cppdle #72 1/8\n🟩🟩🟩🟩🟩", 1, "🟩🟩🟩🟩🟩"), example("Cppdle #73 X/8", null, null)],
+    ["Cppdle #72", "1/8"],
+  ),
+  card(
+    "geozee.earth/usa",
+    "Geozee USA",
+    String.raw`
+  const m = s.match(/^(?:Geozee USA #\d+ [—–-] )?((\d+(?:,\d{3})*)\/[\d,]+ · top \d+%)/i);
+  if (m) return result(Number(m[2].replace(/,/g,"")),m[1],lines(/^[🟩🟨🟥]{3}$/u));`,
+    [
+      example("705/812 · top 31% 🇺🇸\n🟩🟩🟩", 705, "705/812 · top 31%\n🟩🟩🟩"),
+      example(
+        "Geozee USA #48 — 639/712 · top 20% 🇺🇸\nNC LA CT\n🟩🟩🟨",
+        639,
+        "639/712 · top 20%\n🟩🟩🟨",
+      ),
+    ],
+    ["Geozee #48 — 639/712 · top 20%", "top 31%"],
+  ),
+  card(
+    "t30.teuteuf.fr",
+    "Thursday Thirty",
+    String.raw`
+  const n = get(/^🧠 *(\d+)\/30\b/mu);
+  if (n && +n <= 30) return result(+n,lines(/^[🟩🟥]{10}$/u) || n+"/30");`,
+    [
+      example("🧠 19/30 (63%)", 19, "19/30"),
+      example(
+        "I just completed Thursday Thirty Week 46!\n🧠 20/30 (67%)\n🟩🟩🟩🟩🟩🟩🟩🟥🟩🟩",
+        20,
+        "🟩🟩🟩🟩🟩🟩🟩🟥🟩🟩",
+      ),
+    ],
+    ["Week 46", "🧠 31/30"],
+  ),
+  card(
+    "catfishing.net",
+    "Catfishing",
+    String.raw`
+  const n = get(/^#\d+ - (\d|10)\/10\b/m);
+  if (n) return result(+n,lines(/^[🐈🐟]{5}$/u));`,
+    [example("catfishing.net\n#901 - 6/10\n🐈🐈🐈🐈🐟\n🐟🐈🐟🐈🐟", 6, "🐈🐈🐈🐈🐟\n🐟🐈🐟🐈🐟")],
+    ["catfishing.net #901", "6/10"],
+  ),
+];

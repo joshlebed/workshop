@@ -317,12 +317,14 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   read them (`admin:reread-scores` does that). A new parser does clear `parse_conflict_at` and
   re-derive `pick_adjusted`, like a teach or a rollback. Reviewed replacement parsers live in
   `lib/gameCode/handwrittenParsers.ts` (examples + texts that must fail, run in the sandbox by
-  its test); write the block to a file and pass it as `--parse`.
+  its test). Use `admin:game-code --game=<ref> --handwritten --dry` to check the matching parser
+  and formatter together. For games in `lib/gameCode/scorecards.ts`, both scripts come from
+  the same reader and examples. A time reader sets `score_unit` in the same transaction.
+  Code revisions only track scripts, so a code revert leaves the unit alone.
 - **Hand-written formatters live in `lib/gameCode/handwritten.ts`**, one `format` block per
   game keyed by `game_key` or `normalized_url`, each with the shares it must render and the
-  reviewed `expectedSummary` (`handwritten.test.ts` runs them in the real sandbox). Parsers are
-  not in this file: a game with no parse code is skipped, and gets one through `admin:game-code
---parse` (or teach) first. Install
+  reviewed `expectedSummary` (`handwritten.test.ts` runs them in the real sandbox). For a
+  formatter-only change on a game that already has a parser, install
   with `admin:handwritten-formatters` (`scripts/apply-handwritten-formatters.ts`): dry run by
   default, the same `planGameCodeChange` gate as `admin:game-code` per game, a skip when the
   stored block already matches, `--apply --by --note` to write. Edit the block there, re-run,

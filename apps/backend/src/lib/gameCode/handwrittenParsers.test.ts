@@ -16,6 +16,11 @@ afterAll(async () => {
 });
 
 describe("hand-written parsers", () => {
+  it("names each game once", () => {
+    const refs = HANDWRITTEN_PARSERS.map((p) => p.ref);
+    expect(new Set(refs).size).toBe(refs.length);
+  });
+
   for (const parser of HANDWRITTEN_PARSERS) {
     it(`${parser.title}: reads every example as reviewed`, async () => {
       const report = await validateCode(
