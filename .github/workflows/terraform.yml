@@ -60,6 +60,9 @@ env:
   TF_VERSION: "1.17.1"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
+  # Only the commit replacing #721's failed import guard can retry recovery.
+  # All subsequent commits must initialize against existing S3 state.
+  OLD_IMPORT_GUARD: "75348f126807770d9ce93f04c4b7cd3c1c044ec8"
 
 jobs:
   plan:
@@ -105,7 +108,7 @@ jobs:
         run: |
           # The migration PR has no S3 state to read yet. Never plan against
           # empty state. Only main can read IAM and Budgets for recovery.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git grep -q '  cloud {' HEAD^ -- infra/versions.tf; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$(git rev-parse HEAD^:scripts/state-recovery/check.jq)" == "$OLD_IMPORT_GUARD" ]]; then
             echo "::notice::State cutover PR. Offline validation only until main imports production."
             terraform -chdir=infra init -backend=false -lockfile=readonly
             terraform -chdir=infra validate
@@ -275,14 +278,14 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: Recover state only on the commit replacing the cloud backend
+      - name: Recover state only on the commit replacing the original import guard
         id: init
         env:
           TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
           TF_VAR_niteshift_external_id: ${{ secrets.NITESHIFT_EXTERNAL_ID }}
         run: |
-          git cat-file -e HEAD^:infra/versions.tf
-          if git grep -q '  cloud {' HEAD^ -- infra/versions.tf; then
+          previous_guard=$(git rev-parse HEAD^:scripts/state-recovery/check.jq)
+          if [[ "$previous_guard" == "$OLD_IMPORT_GUARD" ]]; then
             bash scripts/state-recovery/recover.sh --publish
             echo "cutover=true" >> "$GITHUB_OUTPUT"
           fi

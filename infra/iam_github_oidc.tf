@@ -38,6 +38,13 @@ resource "aws_iam_role" "github_actions" {
   assume_role_policy = data.aws_iam_policy_document.github_assume.json
 }
 
+# A direct resource reference defers the entire document when only the
+# Lambda environment's sensitivity changes on import. Keep the same ARN
+# dependency but let Terraform calculate the policy as soon as the ARN is known.
+locals {
+  deploy_lambda_arn = aws_lambda_function.api.arn
+}
+
 data "aws_iam_policy_document" "github_permissions" {
   statement {
     sid    = "LambdaDeploy"
@@ -49,7 +56,7 @@ data "aws_iam_policy_document" "github_permissions" {
       "lambda:GetFunctionConfiguration",
       "lambda:PublishVersion",
     ]
-    resources = [aws_lambda_function.api.arn]
+    resources = [local.deploy_lambda_arn]
   }
 
   # Read access for all /workshop-prod/* params. Two callers share this:

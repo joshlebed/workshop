@@ -38,8 +38,10 @@ listed 74 AWS resources and a local password generator. The inventory in
 `scripts/state-recovery/resources.txt` uses the provider import IDs for those resources.
 The signing key already exists in SSM and must stay unchanged.
 
-1. Freeze infrastructure merges while the cutover runs. Only the push replacing the
-   cloud block imports the inventory on the main runner. A private temporary directory
+1. Freeze infrastructure merges while the cutover runs. The first import stopped before
+   publication because the Lambda sensitivity flag deferred the deploy policy calculation.
+   Only the push replacing that import guard retries the inventory on the main runner.
+   Every IAM resource must plan as unchanged. A private temporary directory
    holds local state. No resource plan is applied. Unexpected changes stop publication.
 2. The runner creates a dedicated bucket, blocks public access, requires HTTPS and enables
    encryption and versioning. It writes the snapshot conditionally, verifies the readback,
