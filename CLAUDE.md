@@ -1438,7 +1438,7 @@ plaintext to the public Actions log until the next green apply. Fix the apply in
 
 **Backend code deploys run independently of Terraform.** Keep the constants in
 `deploy-backend.yml` in sync with infrastructure renames. Production state recovery
-and the one-time import procedure are in `infra/README.md`.
+and the original import inventory are in `infra/README.md`.
 
 ## Safe changes vs careful changes
 

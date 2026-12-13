@@ -81,7 +81,7 @@ Matches the team's existing muscle memory from Niteshift.
 
 The HCP outage blocked infrastructure changes. GitHub runners already execute Terraform.
 A dedicated private S3 bucket stores encrypted, versioned state and the native lock file.
-The bucket lives outside the managed stack. See [the migration procedure](../infra/README.md).
+The bucket lives outside the managed stack. See [state recovery and migration history](../infra/README.md).
 
 ## 2026-04 — Email magic codes (superseded)
 

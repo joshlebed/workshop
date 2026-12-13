@@ -60,9 +60,6 @@ env:
   TF_VERSION: "1.17.1"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
-  # Only the commit replacing #721's failed import guard can retry recovery.
-  # All subsequent commits must initialize against existing S3 state.
-  OLD_IMPORT_GUARD: "75348f126807770d9ce93f04c4b7cd3c1c044ec8"
 
 jobs:
   plan:
@@ -73,8 +70,6 @@ jobs:
       exit_code: ${{ steps.plan.outputs.exit_code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -104,22 +99,10 @@ jobs:
           terraform_wrapper: false
 
       - name: Initialize production state
-        id: init
-        run: |
-          # The migration PR has no S3 state to read yet. Never plan against
-          # empty state. Only main can read IAM and Budgets for recovery.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$(git rev-parse HEAD^:scripts/state-recovery/check.jq)" == "$OLD_IMPORT_GUARD" ]]; then
-            echo "::notice::State cutover PR. Offline validation only until main imports production."
-            terraform -chdir=infra init -backend=false -lockfile=readonly
-            terraform -chdir=infra validate
-            echo "cutover=true" >> "$GITHUB_OUTPUT"
-          else
-            bash scripts/terraform-init.sh
-          fi
+        run: bash scripts/terraform-init.sh
 
       - name: terraform plan
         id: plan
-        if: steps.init.outputs.cutover != 'true'
         working-directory: infra
         env:
           TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
@@ -137,13 +120,14 @@ jobs:
           terraform plan -lock-timeout=3m -refresh=false -no-color -detailed-exitcode > plan_raw.txt 2>&1
           ec=$?
           set -e
-          echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
           # Strip the saved-plan footer (we don't share it across steps).
           sed -e '/^Saved the plan to:/,$d' -e '/^To perform exactly these actions/,$d' plan_raw.txt > plan.txt
           rm plan_raw.txt
           # plan.txt becomes an artifact, a PR comment and a drift issue,
           # which log masking doesn't cover.
           node ../scripts/ci-prod-secrets.mjs redact plan.txt
+          # Publish the result only once the file is safe to share.
+          echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
           echo "---- terraform plan (exit ${ec}) ----"
           cat plan.txt
           if [ "$ec" = "1" ]; then
@@ -151,7 +135,7 @@ jobs:
           fi
 
       - name: Upload plan artifact
-        if: always() && steps.init.outputs.cutover != 'true'
+        if: always() && steps.plan.outputs.exit_code != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terraform-plan
@@ -224,11 +208,13 @@ jobs:
               labels: 'infra-drift',
               state: 'open',
             });
-            if (existing.length > 0) {
+            // TestFlight canaries also use the infra-drift label.
+            const drift = existing.find(i => !i.pull_request && i.title.startsWith('Terraform drift detected ('));
+            if (drift) {
               await github.rest.issues.update({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: existing[0].number,
+                issue_number: drift.number,
                 title,
                 body: out,
               });
@@ -248,8 +234,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -278,24 +262,13 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: Recover state only on the commit replacing the original import guard
-        id: init
-        env:
-          TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
-          TF_VAR_niteshift_external_id: ${{ secrets.NITESHIFT_EXTERNAL_ID }}
-        run: |
-          previous_guard=$(git rev-parse HEAD^:scripts/state-recovery/check.jq)
-          if [[ "$previous_guard" == "$OLD_IMPORT_GUARD" ]]; then
-            bash scripts/state-recovery/recover.sh --publish
-            echo "cutover=true" >> "$GITHUB_OUTPUT"
-          fi
-          bash scripts/terraform-init.sh
+      - name: Initialize production state
+        run: bash scripts/terraform-init.sh
 
       - name: terraform apply
         id: apply
         working-directory: infra
         env:
-          CUTOVER: ${{ steps.init.outputs.cutover }}
           TF_VAR_database_url: ${{ steps.ssm.outputs.dburl }}
           TF_VAR_niteshift_external_id: ${{ secrets.NITESHIFT_EXTERNAL_ID }}
         # Re-plan-at-apply (no saved-plan-from-PR handoff). If state moved
@@ -304,9 +277,7 @@ jobs:
         # gating merges, this race is low risk for a solo repo. Documented
         # tradeoff; revisit when a second contributor lands.
         run: |
-          if [[ "$CUTOVER" != true ]]; then
-            terraform apply -lock-timeout=3m -auto-approve -no-color
-          fi
+          terraform apply -lock-timeout=3m -auto-approve -no-color
           API_URL=$(terraform output -raw api_url)
           echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
 

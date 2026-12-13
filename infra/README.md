@@ -31,28 +31,23 @@ unset TF_VAR_session_secret TF_VAR_database_url TF_VAR_niteshift_external_id
 State and plans contain production secrets. Never post them in logs, artifacts or tickets.
 CI applies infrastructure changes on merge. See [recovery](../docs/recovery-runbook.md) for stale locks.
 
-## One-time transition from HCP
+## State recovery
 
-HCP suspended service before state could be exported. The [last successful apply](https://github.com/joshlebed/workshop/actions/runs/48181579855)
-listed 74 AWS resources and a local password generator. The inventory in
-`scripts/state-recovery/resources.txt` uses the provider import IDs for those resources.
-The signing key already exists in SSM and must stay unchanged.
+The [December 2026 import](https://github.com/joshlebed/workshop/actions/runs/49053964717)
+reconstructed all 74 AWS resources and preserved the signing key in SSM. The
+[original inventory and bootstrap](https://github.com/joshlebed/workshop/tree/28a92d584c0bcf860a7560e3d62d454ce4445955/scripts/state-recovery)
+are historical records. They do not track changes since the migration.
 
-1. Freeze infrastructure merges while the cutover runs. The first import stopped before
-   publication because the Lambda sensitivity flag deferred the deploy policy calculation.
-   Only the push replacing that import guard retries the inventory on the main runner.
-   Every IAM resource must plan as unchanged. A private temporary directory
-   holds local state. No resource plan is applied. Unexpected changes stop publication.
-2. The runner creates a dedicated bucket, blocks public access, requires HTTPS and enables
-   encryption and versioning. It writes the snapshot conditionally, verifies the readback,
-   initializes S3 and checks the API. The plan role can list the bucket, read state and
-   manage the lock. The main apply role can write state.
-3. Check the run and dispatch the Terraform plan on main. Verify the inventory and
-   review drift before resuming merges. Remove the recovery path after verification.
-   Retire the old token and archive the old workspace once accessible.
+The bucket blocks public access, requires HTTPS and uses server-side encryption and
+versioning. Its policy allows the plan role to list the bucket, read state and manage
+the adjacent lock. Only the main apply role writes state in CI.
 
-On failure, stop further infrastructure changes. If no bucket was created, fix the cause
-and retry the original main run. If the bucket exists, inspect its versions before any
-recovery. The bootstrap refuses to reuse a bucket. Restore a verified previous version
-as a new current version only with writers stopped and operator approval. Never initialize
-a blank replacement stack.
+If initialization fails, stop infrastructure merges and check AWS identity and S3
+permissions before assuming state is missing. Inspect the object's version history
+and compare the last successful apply with the candidate snapshot in a private
+directory. With writers stopped and operator approval, restore a verified version
+as a new current version. Never initialize a blank replacement stack.
+
+Run the initializer, verify the resource inventory and API outputs, and dispatch the
+Terraform workflow on main for a plan before resuming merges. Review the plan for
+unexpected additions, replacements and deletions.
