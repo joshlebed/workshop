@@ -130,6 +130,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState("");
   // Images picked for this draft. `key` is null while one is still uploading.
   const [images, setImages] = useState<DraftImage[]>([]);
+  const [picking, setPicking] = useState(false);
   const nextImageId = useRef(0);
   // Whether the caret was moved to the end of a restored draft for this open.
   const caretPlaced = useRef(false);
@@ -208,14 +209,18 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   // out with a reason; the rest carry on.
   const addImages = async () => {
     const room = FEEDBACK_MAX_IMAGES - images.length;
-    if (room <= 0) return;
+    if (room <= 0 || picking) return;
+    setPicking(true);
     let picked: Awaited<ReturnType<typeof pickFeedbackImages>>;
     try {
       picked = await pickFeedbackImages(room);
     } catch {
       showToast({ message: "Couldn't open your photos", tone: "danger" });
       return;
+    } finally {
+      setPicking(false);
     }
+    if (picked.unreadable > 0) showToast({ message: "Couldn’t open an image", tone: "danger" });
     if (picked.tooLarge > 0) {
       showToast({ message: FEEDBACK_IMAGE_TOO_LARGE_MESSAGE, tone: "danger" });
     }
@@ -242,7 +247,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const close = () => {
     if (!pending) setOpen(null);
   };
-  const canSend = canSendFeedback(draft, pending, uploading) && Boolean(token);
+  const canSend = canSendFeedback(draft, pending, picking || uploading) && Boolean(token);
   const submit = () => {
     if (!snapshot || !canSend) return;
     mutation.mutate({
@@ -352,7 +357,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 <Pressable
                   accessibilityRole="button"
                   onPress={addImages}
-                  disabled={pending}
+                  disabled={pending || picking}
                   hitSlop={8}
                   style={styles.addImage}
                   testID="feedback-add-image"

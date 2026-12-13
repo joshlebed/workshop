@@ -77,8 +77,31 @@ type UserBody = { user: { avatarUrl: string | null } };
 type ListBody = { list: { id: string; coverPhotoUrl: string | null } };
 
 describe("profile pictures", () => {
+  const pixels = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const avatarPng = `data:image/png;base64,${pixels.toString("base64")}`;
+  // 16px JPEG with a Lavc comment, labelled as PNG like some older clients.
+  const avatarJpeg =
+    "data:image/png;base64,/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABLAAEBAAAAAAAAAAAAAAAAAAAACAEBAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIABAAEAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AJ/AB//Z";
+
+  it("rejects bogus or oversized pixels and keeps the current picture", async () => {
+    const before = await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: avatarPng });
+    const huge = Buffer.from(pixels);
+    huge.writeUInt32BE(12001, 16);
+    for (const avatarUrl of [PNG, JPEG, `data:image/png;base64,${huge.toString("base64")}`]) {
+      expect((await call("PATCH", "/v1/users/me", { avatarUrl })).status).toBe(400);
+    }
+    expect(await rows("SELECT avatar_key FROM users WHERE id = $1", [userId])).toEqual([
+      { avatar_key: keyOf(before.body.user.avatarUrl) },
+    ]);
+  });
+
   it("stores an upload outside the database and serves it by an immutable URL", async () => {
-    const { status, body } = await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: PNG });
+    const { status, body } = await call<UserBody>("PATCH", "/v1/users/me", {
+      avatarUrl: avatarPng,
+    });
     expect(status).toBe(200);
     const url = body.user.avatarUrl;
     expect(url).toMatch(new RegExp(`^${API}/v1/images/avatars/${userId}/[0-9a-f]{16}\\.png$`));
@@ -89,24 +112,25 @@ describe("profile pictures", () => {
       status: 200,
       type: "image/png",
       cache: "public, max-age=31536000, immutable",
-      bytes: [1, 2, 3],
+      bytes: [...pixels],
     });
     // The per-user route other screens use serves the same picture.
     const byUser = await fetchImage(`${API}/v1/users/${userId}/avatar`);
-    expect(byUser).toMatchObject({ status: 200, type: "image/png", bytes: [1, 2, 3] });
+    expect(byUser).toMatchObject({ status: 200, type: "image/png", bytes: [...pixels] });
   });
 
   it("treats its own URL as unchanged, replaces on a new upload, and clears on null", async () => {
-    const before = (await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: PNG })).body.user
-      .avatarUrl;
+    const before = (await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: avatarPng })).body
+      .user.avatarUrl;
     const same = await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: before });
     expect(same.status).toBe(200);
     expect(same.body.user.avatarUrl).toBe(before);
     expect(onDisk(keyOf(before))).toBe(true);
 
-    const next = (await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: JPEG })).body.user
-      .avatarUrl;
+    const next = (await call<UserBody>("PATCH", "/v1/users/me", { avatarUrl: avatarJpeg })).body
+      .user.avatarUrl;
     expect(next).toMatch(/\.jpg$/);
+    expect(Buffer.from((await fetchImage(next)).bytes).toString("latin1")).not.toContain("Lavc");
     expect(onDisk(keyOf(before))).toBe(false);
     expect(onDisk(keyOf(next))).toBe(true);
 
@@ -125,7 +149,7 @@ describe("profile pictures", () => {
     const { body } = await call<UserBody>(
       "PATCH",
       "/v1/users/me",
-      { avatarUrl: PNG },
+      { avatarUrl: avatarPng },
       { "X-Workshop-Public-Base": "https://preview.example/api" },
     );
     expect(body.user.avatarUrl).toMatch(/^https:\/\/preview\.example\/api\/v1\/images\/avatars\//);

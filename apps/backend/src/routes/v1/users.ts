@@ -194,7 +194,7 @@ userRoutes.patch("/me", async (c) => {
     if (!write.ok) {
       return write.reason === "unavailable"
         ? err(c, "INTERNAL", "profile pictures are unavailable right now", undefined, 503)
-        : err(c, "VALIDATION", "profile picture must be a base64 data URL");
+        : err(c, "VALIDATION", "Choose a valid JPEG or PNG profile picture.");
     }
     if (write.changed) {
       if (current.key !== write.key) previousKey = current.key;

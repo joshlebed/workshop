@@ -2,7 +2,8 @@
 // that metadata (where and when a photo was taken) is gone before storing.
 
 import { describe, expect, it } from "vitest";
-import { cleanJpeg, cleanPng, isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
+import { cleanJpeg, cleanPng } from "./cleanImage.js";
+import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
 
 // --- builders ----------------------------------------------------------------
 
@@ -108,6 +109,14 @@ describe("cleanJpeg", () => {
     }
     // Byte for byte: start marker, JFIF, colour profile, frame header, scan.
     expect(cleaned).toEqual(Buffer.concat([SOI, JFIF, ICC, sof(1206, 2622), SCAN]));
+  });
+
+  it("drops metadata between scans and trailing bytes, and rejects a missing end marker", () => {
+    const first = jpeg([sof(20, 20)]).subarray(0, -2);
+    const extra = segment(0xfe, Buffer.from("private"));
+    const input = Buffer.concat([first, extra, SCAN, extra]);
+    expect(cleanJpeg(input)).toEqual(Buffer.concat([first, SCAN]));
+    expect(cleanJpeg(first)).toBeNull();
   });
 
   it("keeps a photo's rotation and nothing else from its EXIF", () => {

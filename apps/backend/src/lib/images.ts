@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { users } from "../db/schema.js";
+import { cleanImage } from "./cleanImage.js";
 import { getConfig } from "./config.js";
 import {
   deleteImageObject,
@@ -48,15 +49,16 @@ function contentTypeOfExt(ext: string): string {
 }
 
 /** A `data:` URL's picture, or null when it is not one we accept. */
-function decodeImageDataUrl(dataUrl: string): (Image & { ext: string }) | null {
+function decodeImageDataUrl(
+  kind: ImageKind,
+  dataUrl: string,
+): { body: Buffer; ext: string } | null {
   const match = dataUrl.match(DATA_URL_RE);
   if (!match) return null;
-  const kind = match[1] ?? "png";
-  return {
-    contentType: contentTypeOfExt(kind),
-    body: Buffer.from(match[2] ?? "", "base64"),
-    ext: kind === "jpeg" ? "jpg" : kind,
-  };
+  const body = Buffer.from(match[2] ?? "", "base64");
+  if (kind !== "list-covers") return cleanImage(body);
+  const ext = match[1] ?? "png";
+  return { body, ext: ext === "jpeg" ? "jpg" : ext };
 }
 
 /** Writes an uploaded picture to storage and returns its key; null = not a picture. */
@@ -65,7 +67,7 @@ export async function storeImage(
   ownerId: string,
   dataUrl: string,
 ): Promise<string | null> {
-  const image = decodeImageDataUrl(dataUrl);
+  const image = decodeImageDataUrl(kind, dataUrl);
   if (!image) return null;
   return storeImageBytes(kind, ownerId, image.body, image.ext);
 }
@@ -200,10 +202,10 @@ export async function resolveImageWrite(
   if (currentKey && value.endsWith(`/v1/images/${currentKey}`)) {
     return { ok: true, changed: false, key: currentKey };
   }
-  if (!decodeImageDataUrl(value)) return { ok: false, reason: "invalid" };
+  const image = decodeImageDataUrl(kind, value);
+  if (!image) return { ok: false, reason: "invalid" };
   if (!imageStorageAvailable()) return { ok: false, reason: "unavailable" };
-  const key = await storeImage(kind, ownerId, value);
-  if (!key) return { ok: false, reason: "invalid" };
+  const key = await storeImageBytes(kind, ownerId, image.body, image.ext);
   return { ok: true, changed: true, key };
 }
 
