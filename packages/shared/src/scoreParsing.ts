@@ -85,12 +85,7 @@ export interface WordMapRule {
 }
 
 export type ScoreRule =
-  | CaptureRule
-  | CountRule
-  | CountLinesRule
-  | DurationRule
-  | TokenPositionRule
-  | WordMapRule;
+  CaptureRule | CountRule | CountLinesRule | DurationRule | TokenPositionRule | WordMapRule;
 
 /** First rule that yields a value wins. */
 export interface ScoreSpec {

@@ -68,9 +68,7 @@ export function scorePreviewQueryOptions(input: {
  * - `ready`: the answer for exactly the text on screen.
  */
 export type ServerScorePreview =
-  | { state: "unavailable" }
-  | { state: "pending" }
-  | { state: "ready"; preview: GameScorePreview };
+  { state: "unavailable" } | { state: "pending" } | { state: "ready"; preview: GameScorePreview };
 
 const UNAVAILABLE: ServerScorePreview = { state: "unavailable" };
 const PENDING: ServerScorePreview = { state: "pending" };

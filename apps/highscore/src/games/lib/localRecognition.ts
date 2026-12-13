@@ -127,8 +127,7 @@ export type LocalGameMatch = RecognizedGameMatch & {
  * the moment it arrives, and is the only one ever stored.
  */
 export type LocalScoreRead =
-  | { kind: "score"; value: number; unit: GameScoreUnit | null }
-  | { kind: "no_result" };
+  { kind: "score"; value: number; unit: GameScoreUnit | null } | { kind: "no_result" };
 
 /**
  * A sandbox result as a reading to show, or null when the code could not

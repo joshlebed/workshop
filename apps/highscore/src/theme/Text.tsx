@@ -5,24 +5,9 @@ import { pixelType, tokens } from "./tokens";
 import { bodyType, scoreType, uiType } from "./type";
 
 type Variant =
-  | "display"
-  | "game"
-  | "score"
-  | "title"
-  | "heading"
-  | "overline"
-  | "body"
-  | "caption"
-  | "label";
+  "display" | "game" | "score" | "title" | "heading" | "overline" | "body" | "caption" | "label";
 type Tone =
-  | "primary"
-  | "secondary"
-  | "muted"
-  | "onAccent"
-  | "danger"
-  | "link"
-  | "success"
-  | "spotlight";
+  "primary" | "secondary" | "muted" | "onAccent" | "danger" | "link" | "success" | "spotlight";
 
 // `display` (the wordmark), `game` (game names) and `score` (numerals) are
 // the only pixel-face variants (DESIGN.md). Everything else is Space Grotesk:

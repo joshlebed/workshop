@@ -21,13 +21,7 @@
 import type { GameScoreDirection } from "./games.js";
 
 export type ScoreFeatureKind =
-  | "number"
-  | "fraction"
-  | "plus"
-  | "duration"
-  | "symbolCount"
-  | "rowCount"
-  | "position";
+  "number" | "fraction" | "plus" | "duration" | "symbolCount" | "rowCount" | "position";
 
 export interface ScoreFeature {
   /**

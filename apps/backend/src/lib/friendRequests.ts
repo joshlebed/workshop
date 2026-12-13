@@ -74,8 +74,7 @@ export async function formFriendshipFromRequest(
 }
 
 export type DirectedRequestResult =
-  | { status: "accepted"; friendsSince: Date }
-  | { status: "pending"; requestedAt: Date };
+  { status: "accepted"; friendsSince: Date } | { status: "pending"; requestedAt: Date };
 
 /**
  * Send a directed request from `senderId` to `targetId`, the ordinary way.

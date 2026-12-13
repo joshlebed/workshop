@@ -11,8 +11,7 @@ const DATA_URL_RE = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/]+={0,2})$/;
 export const FEEDBACK_IMAGE_DATA_URL_MAX_CHARS = Math.ceil((FEEDBACK_IMAGE_MAX_BYTES * 4) / 3) + 64;
 
 export type StoreFeedbackImageResult =
-  | { ok: true; key: string }
-  | { ok: false; reason: "invalid" | "too_large" | "unavailable" };
+  { ok: true; key: string } | { ok: false; reason: "invalid" | "too_large" | "unavailable" };
 
 /** Check, clean and store one uploaded image for `ownerId`. */
 export async function storeFeedbackImage(

@@ -65,11 +65,7 @@ const AUTO_DEV_OPT_OUT_KEY = "highscore.disable-auto-dev";
 const DEV_USER = { email: "joshlebed@gmail.com", displayName: "Josh" } as const;
 
 export type AuthStatus =
-  | "loading"
-  | "unavailable"
-  | "signed-out"
-  | "needs-display-name"
-  | "signed-in";
+  "loading" | "unavailable" | "signed-out" | "needs-display-name" | "signed-in";
 
 interface AuthState {
   status: AuthStatus;

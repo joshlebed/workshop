@@ -25,5 +25,4 @@ export interface SandboxRequest {
  * slow sandbox start is visible in prod).
  */
 export type SandboxResponse =
-  | { type: "ready"; warmUpMs: number }
-  | { type: "result"; id: number; result: SandboxJobResult };
+  { type: "ready"; warmUpMs: number } | { type: "result"; id: number; result: SandboxJobResult };

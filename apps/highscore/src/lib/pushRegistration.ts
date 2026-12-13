@@ -112,8 +112,7 @@ async function requestAndReport(authToken: string, trigger: PushPromptTrigger) {
 }
 
 export type EnableReminderResult =
-  | { ok: true; prefs: NotificationPrefs }
-  | { ok: false; status: PushPermissionStatus };
+  { ok: true; prefs: NotificationPrefs } | { ok: false; status: PushPermissionStatus };
 
 /**
  * The user asked for reminders: OS permission (shows the system dialog when
@@ -149,12 +148,7 @@ export async function enablePlayReminder(
  *   or posted.
  */
 export type PushReadiness =
-  | "ready"
-  | "denied"
-  | "dismissed"
-  | "unsupported"
-  | "failed"
-  | "impersonating";
+  "ready" | "denied" | "dismissed" | "unsupported" | "failed" | "impersonating";
 
 /**
  * Make sure this device is registered for push, asking the OS if it hasn't

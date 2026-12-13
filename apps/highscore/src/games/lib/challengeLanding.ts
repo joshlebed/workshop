@@ -154,8 +154,7 @@ export function challengeHeadline(
  * - `add` without: the tap sends a request ("Send friend request").
  */
 export type ChallengeAddAction =
-  | { kind: "sent"; label: string }
-  | { kind: "add"; instant: boolean; label: string };
+  { kind: "sent"; label: string } | { kind: "add"; instant: boolean; label: string };
 
 export function challengeAddAction(
   preview: Pick<ChallengePreviewLike, "challenger" | "instant" | "viewer">,

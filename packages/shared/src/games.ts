@@ -460,10 +460,7 @@ export interface InboxTeamMessageItem extends InboxItemBase {
 }
 
 export type InboxItem =
-  | InboxNudgeItem
-  | InboxFriendAcceptedItem
-  | InboxLinkJoinedItem
-  | InboxTeamMessageItem;
+  InboxNudgeItem | InboxFriendAcceptedItem | InboxLinkJoinedItem | InboxTeamMessageItem;
 
 /** `GET /v1/inbox`: received items from the last `INBOX_DAYS`, newest first. */
 export interface InboxResponse {
