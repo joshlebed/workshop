@@ -30,8 +30,6 @@ export async function pickProfilePhoto(): Promise<PickedProfilePhoto | null> {
   const asset = result.assets[0];
   if (!asset) return null;
 
-  // Prefer the base64 payload (iOS/Android). On web, expo-image-picker
-  // returns a `data:` URL in `uri` and `base64` may be empty — handle both.
   if (asset.base64) {
     const mime = mimeFromUri(asset.uri) ?? "image/jpeg";
     return { dataUrl: `data:${mime};base64,${asset.base64}` };

@@ -15,6 +15,9 @@ export const SHARED_TYPES_VERSION = "6";
 export const WORKSHOP_CLIENTS = ["workshop", "highscore"] as const;
 export type WorkshopClient = (typeof WORKSHOP_CLIENTS)[number];
 
+// Includes the data URL prefix and base64 payload sent to PATCH /v1/users/me.
+export const AVATAR_MAX_CHARS = 1_500_000;
+
 // Chart windows the admin analytics dashboard (`GET /v1/admin/analytics`)
 // accepts, in days. Runtime constant so both apps render the same range picker.
 // Windows above WEEKLY_BUCKET_ABOVE days are served as weekly buckets.

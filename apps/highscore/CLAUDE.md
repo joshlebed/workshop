@@ -395,6 +395,14 @@ device family would make App Store Connect require a second screenshot set. Flip
 native change: bump `version` in the same PR, and expect a fresh TestFlight build plus iPad
 screenshots before the next submission.
 
+## Web profile photos
+
+Expo’s web picker ignores `allowsEditing` and `quality`. Requesting `base64` sends the original
+file through unchanged, which can trigger “invalid request” on save. Keep the canvas resize in
+`src/lib/profilePhoto.web.ts` and check the entire data URL against `AVATAR_MAX_CHARS`.
+Run `HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-profile`
+from the repository root with the local API and HighScore running.
+
 ## Photo-library purpose string
 
 `expo-image-picker` is an Expo auto-plugin, so leaving it out of `app.json` `plugins` still
