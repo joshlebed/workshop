@@ -1268,6 +1268,22 @@ native module or changes a config plugin.** Enforced by the `Runtime version gua
 (`.github/workflows/runtime-version-guard.yml`): it fails a PR whose iOS `@expo/fingerprint`
 has no prior `ios-fp-<hash>` tag (native dep / `patches/` change) or whose app.json iOS native
 fields changed, unless `apps/workshop/app.json` `version` is bumped. When in doubt, bump.
+**`@expo/fingerprint` reads only `<app>/patches`, never the repo-root pnpm `patches/`, and
+`version` is not a fingerprint input either.** HighScore's `apps/highscore/fingerprint.config.js`
+adds the root directory, so a patch moves its hash (merge cuts a build). Workshop has no such
+config: a native-only patch for Workshop moves nothing, the TestFlight workflow skips, and the
+fix never ships unless you add the same config (which itself needs a Workshop version bump).
+
+**Xcode 27 builds can reference iOS 18-only libc++ symbols even at a 16.4 deployment target.**
+Swift↔C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`, e.g. Nitro) compiles inline C++ through
+the SDK's libc++ with availability effectively ignored, so `std::make_exception_ptr` emits
+`__cxa_init_primary_exception` / `exception_ptr::__from_native_exception_pointer`. dyld then
+aborts every launch on iOS ≤17 ("DYLD 4 Symbol missing"). HighScore 1.3.0 shipped that way
+(`patches/react-native-nitro-modules.patch` is the backport of margelo/nitro#1824; drop it once
+Nitro is ≥0.37.2). Clang-compiled C++ is fine; Swift files that call C++ are not. To audit a
+build: `nm -m -u` every Mach-O in the `.app`, keep non-weak imports from system libraries, and
+diff them against the oldest supported iOS SDK's `.tbd` exports (iPhoneOS17.5 `.tbd`s are on
+GitHub in `xybp888/iOS-SDKs`). Rented simulators only run iOS 26+, so this is the only pre-ship check.
 
 Why this matters: if you add `react-native-foo` (native) at `version: 0.1.0` without bumping,
 the new OTA targets `0.1.0`, which the already-installed pre-PR `0.1.0` TestFlight binary

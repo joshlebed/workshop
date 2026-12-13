@@ -4,4 +4,5 @@ packages:
 
 patchedDependencies:
   expo-share-intent: patches/expo-share-intent.patch
+  react-native-nitro-modules: patches/react-native-nitro-modules.patch
   react-native-reorderable-list: patches/react-native-reorderable-list.patch

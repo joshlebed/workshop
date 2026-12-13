@@ -268,6 +268,11 @@ publishes to (see root CLAUDE.md → "Runtime-version policy"). Adding a native 
 bump `version`, add it to the list, keep the older entries until a PR actually imports the new
 module, then drop them in that PR. Never remove the current `version` from the list.
 
+**1.3.0 (build 40) crashes at launch on iOS ≤17** (dyld: `__from_native_exception_pointer` missing
+from libc++; root CLAUDE.md → "Xcode 27 builds can reference iOS 18-only libc++ symbols"). 1.3.1
+carries the Nitro patch that fixes it. 1.3.0 stays in the list: its iOS 18+ users run it fine,
+and the JS is identical.
+
 **Shipping a JS fix to pre-1.3.0 binaries** (1.0.1 / 1.1.0 / 1.2.0, SDK 55): `main` is SDK 58 and
 publishes only to SDK 58 binaries, so those runtimes are served from the maintenance branch
 `joshlebed/hs-1.2-practice-in-safari` (branched from the last SDK 55 commit, with its own
