@@ -12,7 +12,7 @@ name: CI
 #     .github/actions/detect-changes composite after checkout and gates its
 #     own steps on the outputs. The old `needs: changes` hop was ~17s of
 #     serial latency on every PR.
-#   - `lint` (biome, knip, prettier-md, redesign-plan), `typecheck` (tsgo)
+#   - `lint` (biome, knip, prettier-md), `typecheck` (tsgo)
 #     and `infra-lint` (actionlint + terraform fmt/validate, path-gated to
 #     `.github/**` / `infra/**`) are separate jobs so none is longer than a
 #     test shard.
@@ -57,7 +57,7 @@ permissions:
 
 jobs:
   lint:
-    name: Lint (biome, knip, prettier, redesign-plan)
+    name: Lint (biome, knip, prettier)
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
@@ -99,10 +99,6 @@ jobs:
       - name: Prettier (markdown)
         if: steps.changes.outputs.code == 'true'
         run: pnpm run format:md:check
-
-      - name: Redesign-plan status consistency
-        if: steps.changes.outputs.code == 'true'
-        run: node scripts/check-redesign-plan-status.mjs
 
       - name: Dev environment parity (Niteshift vs Amp)
         if: steps.changes.outputs.code == 'true'

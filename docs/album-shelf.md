@@ -4,7 +4,7 @@
 > inbox ("New from Spotify", below the list). No numerals, no demote menu item; see
 > [list-types.md → Order](list-types.md#order). The spec below is the original design.
 
-Status: proposed · Date: 2026-04-27 · Owner: @joshlebed · Picks up after Phase 5 of [`redesign-plan.md`](./redesign-plan.md)
+Status: proposed · Date: 2026-04-27 · Owner: @joshlebed
 
 This doc covers a single post-redesign feature: a 6th list type, **Album
 Shelf**, that builds a curated album collection from a public Spotify
@@ -18,8 +18,7 @@ this work runs in parallel with redesign Phases 4 or 5 — both chunks below
 are post-Phase-5.
 
 See [`redesign-spec.md`](./redesign-spec.md) for the product framing this
-extends, and [`redesign-plan.md`](./redesign-plan.md) for the chunk-level
-plan-doc convention.
+extends.
 
 ---
 
@@ -529,8 +528,7 @@ Adds to the `activityEventTypeEnum` in `db/schema.ts`:
 - `album_demoted` — payload `{ albumTitle: string }`
 
 The standard `item_added` (on insert from refresh) and `item_deleted` (on
-manual delete) also fire, per the existing convention ([`redesign-plan.md`
-§3.20](./redesign-plan.md#320-what-3a-2-actually-shipped--start-here-for-3b-1--3b-2)).
+manual delete) also fire.
 
 Reorder _within_ the ordered section is high-frequency (drag = many small
 updates). It does **not** fire an event per drag — only the

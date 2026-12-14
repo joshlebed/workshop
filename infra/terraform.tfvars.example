@@ -10,7 +10,7 @@ database_url = "postgresql://..."
 
 # OAuth verification audiences. Leave empty until Apple/Google portals are
 # configured — the backend treats empty values as "unconfigured" and rejects
-# sign-in attempts. See docs/plans/HANDOFF.md for the portal + SSM paste steps.
+# sign-in attempts. See docs/manual-setup.md section 10.1 for OAuth rotation.
 apple_bundle_id      = ""
 apple_services_id    = ""
 google_ios_client_id = ""

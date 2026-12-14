@@ -97,7 +97,7 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 See [`docs/manual-setup.md`](./docs/manual-setup.md) for the ordered checklist of
 external accounts (AWS, Expo, Apple Dev) and one-time configuration.
 
-If `docs/plans/HANDOFF.md` exists, setup isn't finished — read that first.
+See [Manual setup](docs/manual-setup.md) for account provisioning and credential rotation.
 
 ## Decisions
 

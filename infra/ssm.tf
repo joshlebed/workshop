@@ -31,7 +31,7 @@ resource "aws_ssm_parameter" "db_url" {
 # OAuth verification audiences. Values default to empty so `terraform apply`
 # succeeds before Apple/Google portals are configured; after portal setup,
 # paste the real IDs via `aws ssm put-parameter --overwrite` (see
-# docs/plans/HANDOFF.md) and Lambda picks them up on next deploy.
+# docs/manual-setup.md section 10.1), then refresh the Lambda environment.
 #
 # ignore_changes on `value` lets ops rotate the secret via the CLI/Console
 # without Terraform reverting it back to the tfvars default.
