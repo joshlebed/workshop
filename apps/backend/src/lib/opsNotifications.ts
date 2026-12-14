@@ -199,7 +199,7 @@ export function buildFeedbackNotification(
     ...(images ? [images] : []),
   ].join(" · ");
   return {
-    content: `💬 feedback — ${quoteUserText(user, 80)}${where ? ` (${where})` : ""}\n> ${quoteUserText(opts.body, 600)}\n<${opts.adminUrl}>`,
+    content: `💬 feedback — ${quoteUserText(user, 80)}${where ? ` (${where})` : ""}${opts.body ? `\n> ${quoteUserText(opts.body, 600)}` : ""}\n<${opts.adminUrl}>`,
     kind: "feedback",
   };
 }

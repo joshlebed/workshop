@@ -118,9 +118,13 @@ export function Conversation({
             {formatRelative(message.createdAt)}
           </Text>
         </View>
-        <Text selectable style={styles.prose}>
-          {message.body}
-        </Text>
+        {message.body ? (
+          <Text selectable style={styles.prose}>
+            {message.body}
+          </Text>
+        ) : !message.images?.length ? (
+          <Text tone="secondary">Image unavailable</Text>
+        ) : null}
         <Attachments images={message.images} />
       </View>
     </View>
@@ -233,7 +237,11 @@ function Composer({
   prefix: string;
 }) {
   const [focused, setFocused] = useState(false);
-  const ready = canSendReply(draft) && !attachments?.busy && !sending && !disabled;
+  const ready =
+    canSendReply(draft, attachments?.imageKeys.length) &&
+    !attachments?.busy &&
+    !sending &&
+    !disabled;
   const { ref, onKeyPress, desktop } = useAdminComposer(!!admin, sending, () => {
     if (ready) onSend();
   });

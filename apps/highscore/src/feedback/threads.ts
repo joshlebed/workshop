@@ -5,7 +5,7 @@
 import { ApiError } from "@workshop/api-client/apiError";
 import { TEAM_DISPLAY_NAME } from "@workshop/shared/constants";
 import type { MyFeedbackThread } from "@workshop/shared/feedback";
-import { PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import { IMAGE_ONLY_PREVIEW, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import type { Href } from "expo-router";
 
 /** The feedback page, opened at one thread (inbox rows, pushes). */
@@ -36,10 +36,12 @@ export function threadPreview(thread: MyFeedbackThread) {
   const last = thread.messages.at(-1);
   const fromTeam = last?.fromAdmin === true;
   return {
-    subject: thread.feedback?.body.replace(/\s+/g, " ") ?? "Messages from HighScore",
+    subject: thread.feedback
+      ? thread.feedback.body.replace(/\s+/g, " ") || IMAGE_ONLY_PREVIEW
+      : "Messages from HighScore",
     author: last ? (fromTeam ? teamAuthorName(last.adminName) : "You") : "Sent",
     fromTeam,
-    reply: last?.body.replace(/\s+/g, " "),
+    reply: last ? last.body.replace(/\s+/g, " ") || IMAGE_ONLY_PREVIEW : undefined,
   };
 }
 
@@ -68,10 +70,10 @@ export function feedbackRowAction(
   return threads !== undefined && threads.length === 0 ? "compose" : "page";
 }
 
-/** Send is on for 1 to `PLAYER_MESSAGE_MAX_LENGTH` characters after trimming. */
-export function canSendReply(text: string): boolean {
+/** Count completed uploads only. */
+export function canSendReply(text: string, imageCount = 0): boolean {
   const trimmed = text.trim();
-  return trimmed.length > 0 && trimmed.length <= PLAYER_MESSAGE_MAX_LENGTH;
+  return (trimmed.length > 0 || imageCount > 0) && trimmed.length <= PLAYER_MESSAGE_MAX_LENGTH;
 }
 
 /** Keep actionable server responses, including moderation and impersonation errors. */

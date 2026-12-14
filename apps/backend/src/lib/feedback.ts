@@ -27,11 +27,7 @@ import { z } from "zod";
 import { feedback, games, playerMessages, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
-import {
-  feedbackImageKeysSchema,
-  isFeedbackImageKey,
-  ownFeedbackImageKeys,
-} from "./feedbackImages.js";
+import { feedbackContentFields, hasFeedbackContent, isFeedbackImageKey } from "./feedbackImages.js";
 import { loadFeedbackThreads } from "./playerMessages.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
@@ -44,25 +40,22 @@ function withoutNul(value: string): string {
   return value.replaceAll("\u0000", "");
 }
 
-export const createFeedbackSchema = z.object({
-  body: z
-    .string()
-    .transform((s) => withoutNul(s).trim())
-    .pipe(z.string().min(1, "feedback is empty").max(FEEDBACK_MAX_LENGTH, "feedback is too long")),
-  // Context never fails the request: anything unusable becomes "unknown".
-  screen: z
-    .string()
-    .transform((s) => withoutNul(s).trim().slice(0, SCREEN_MAX_LENGTH) || undefined)
-    .optional()
-    .catch(undefined),
-  gameId: z.string().uuid().optional().catch(undefined),
-  periodKey: periodKeySchema.optional().catch(undefined),
-  // Keys from `POST /v1/feedback/images`. Checked against the writer in
-  // `createFeedback`; a malformed list is dropped like other context.
-  imageKeys: feedbackImageKeysSchema,
-});
+export const createFeedbackSchema = (authorId: string) =>
+  z
+    .object({
+      ...feedbackContentFields(authorId, FEEDBACK_MAX_LENGTH),
+      // Context never fails the request: anything unusable becomes "unknown".
+      screen: z
+        .string()
+        .transform((s) => withoutNul(s).trim().slice(0, SCREEN_MAX_LENGTH) || undefined)
+        .optional()
+        .catch(undefined),
+      gameId: z.string().uuid().optional().catch(undefined),
+      periodKey: periodKeySchema.optional().catch(undefined),
+    })
+    .refine(hasFeedbackContent, "feedback is empty");
 
-export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
+export type CreateFeedbackInput = z.infer<ReturnType<typeof createFeedbackSchema>>;
 
 export interface CreatedFeedback {
   id: string;
@@ -90,7 +83,7 @@ export async function createFeedback(
       .limit(1);
     game = row ?? null;
   }
-  const imageKeys = ownFeedbackImageKeys(input.imageKeys ?? [], authorId);
+  const { imageKeys } = input;
   const [created] = await db
     .insert(feedback)
     .values({

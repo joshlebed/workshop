@@ -1,3 +1,4 @@
+import { IMAGE_ONLY_PREVIEW } from "@workshop/shared/feedback";
 import {
   type DeskAction,
   type DeskThread,
@@ -56,6 +57,8 @@ const reportFrom = sql`from feedback f join users on users.id=f.user_id
 function report(r: Report): Report {
   return {
     ...r,
+    body: r.body || IMAGE_ONLY_PREVIEW,
+    lastBody: r.lastBody === "" ? IMAGE_ONLY_PREVIEW : r.lastBody,
     createdAt: toIsoString(r.createdAt),
     activity: toIsoString(r.activity),
     waitingSince: toIsoString(r.waitingSince),
@@ -280,7 +283,12 @@ export async function getTaskSelection(
     reports: reports.map((row) => {
       const { item } = describeBuildRow(row, imageUrl);
       const { imageKeys, gameTitle, periodKey, ...rest } = row;
-      return { ...report(rest), body: item.text, images: item.images, warnings: item.warnings };
+      return {
+        ...report(rest),
+        body: item.text || IMAGE_ONLY_PREVIEW,
+        images: item.images,
+        warnings: item.warnings,
+      };
     }),
     tasks,
     pendingBuilds: pending.map((b) => ({ ...b, createdAt: toIsoString(b.createdAt) })),

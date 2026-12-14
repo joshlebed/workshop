@@ -34,10 +34,12 @@ describe("feedbackScreenLabel", () => {
 });
 
 describe("canSendFeedback", () => {
-  it("needs text and no send in flight", () => {
+  it("accepts text or uploaded images when nothing is in flight", () => {
     expect(canSendFeedback("hi", false)).toBe(true);
     expect(canSendFeedback("  \n ", false)).toBe(false);
     expect(canSendFeedback("", false)).toBe(false);
+    expect(canSendFeedback("", false, false, 1)).toBe(true);
+    expect(canSendFeedback("", false, true, 1)).toBe(false);
     expect(canSendFeedback("hi", true)).toBe(false);
   });
 

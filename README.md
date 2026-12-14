@@ -41,8 +41,9 @@ agent-browser can drive the real UI. The web app auto-signs in as a seeded dev u
 Niteshift starts the local push recorder automatically. See the [push runbook](docs/push-runbook.md#local--sandbox-testing) for shell inspection and how to start it in a regular checkout.
 
 In HighScore, open **Profile → Help → Feedback** to send feedback or revisit a conversation.
-Once the team replies, you can answer in the same thread. Both sides can use the image button
-to add up to three pictures per reply. Add text and wait for the uploads to finish before sending.
+You can follow up immediately, even before the team replies. New reports and replies from
+either side can include text, up to three images, or both. Send becomes available when all
+uploads finish.
 **New** starts a separate conversation.
 In **Admin → Feedback**, **Open** puts player follow-ups and new reports first, followed by
 threads the team answered and your own reports. Search includes closed conversations. Use

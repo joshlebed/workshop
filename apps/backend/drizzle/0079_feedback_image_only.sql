@@ -1,0 +1,4 @@
+ALTER TABLE "feedback" DROP CONSTRAINT "feedback_body_check";--> statement-breakpoint
+ALTER TABLE "player_messages" DROP CONSTRAINT "player_messages_body_check";--> statement-breakpoint
+ALTER TABLE "feedback" ADD CONSTRAINT "feedback_content_check" CHECK ((btrim("feedback"."body") <> '' OR (cardinality("feedback"."image_keys") > 0)) AND char_length("feedback"."body") <= 2000);--> statement-breakpoint
+ALTER TABLE "player_messages" ADD CONSTRAINT "player_messages_content_check" CHECK ((btrim("player_messages"."body") <> '' OR ("player_messages"."feedback_id" IS NOT NULL AND cardinality("player_messages"."image_keys") > 0)) AND char_length("player_messages"."body") <= 2000);

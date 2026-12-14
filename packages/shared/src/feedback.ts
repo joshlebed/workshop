@@ -33,7 +33,7 @@ export const FEEDBACK_PAGE_SIZE = 50;
 
 /** `POST /v1/feedback` */
 export interface CreateFeedbackRequest {
-  /** What the person wrote: 1 to `FEEDBACK_MAX_LENGTH` characters after trimming. */
+  /** What the person wrote: up to `FEEDBACK_MAX_LENGTH` characters, optional with images. */
   body: string;
   /** The app route the sheet was opened from, e.g. `/games/[id]`. */
   screen?: string;
@@ -232,9 +232,12 @@ export interface UploadFeedbackImageResponse {
 // The admin can answer a feedback row in the app, and write to any player
 // directly. Each feedback row is its own thread; a player's direct messages
 // are one more thread (`DIRECT_THREAD_ID`). The team's messages land in the
-// player's inbox and are pushed to their devices; the player answers in the
-// thread once the team has written there. Only the admin writes as the team.
+// player's inbox and are pushed to their devices. Players can follow up on
+// their own feedback immediately. Only the team can start a direct thread.
 // Rules: `apps/backend/src/lib/playerMessages.ts`.
+
+/** For text-only previews. Never stored as the author's message. */
+export const IMAGE_ONLY_PREVIEW = "Image attached";
 
 /** Longest message in a thread, either side, after trimming. */
 export const PLAYER_MESSAGE_MAX_LENGTH = 2000;
@@ -271,7 +274,7 @@ export interface MyFeedbackThread {
   feedback: { id: string; body: string; createdAt: string; images: string[] } | null;
   /** Oldest first. */
   messages: PlayerMessage[];
-  /** The player may answer once the team has written in the thread. */
+  /** Always true for feedback. Direct threads require a prior team message. */
   canReply: boolean;
   /** The newest thing in the thread (ISO): the last message, else the feedback. */
   updatedAt: string;

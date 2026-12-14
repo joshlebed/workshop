@@ -365,6 +365,29 @@ describe("feedback images", () => {
     expect(page.items.find((item) => item.body === "no images after all")?.images).toEqual([]);
   });
 
+  it("accepts an image-only report and immediate image-only follow-up", async () => {
+    const { key } = z
+      .object({ key: z.string() })
+      .parse(await (await upload(dataUrl(png("capture")))).json());
+    expect((await send({ imageKeys: ["bad"] })).status).toBe(400);
+    const report = await send({ imageKeys: [key] });
+    expect(report.status).toBe(201);
+    const { feedbackId } = z.object({ feedbackId: z.string() }).parse(await report.json());
+    const reply = await app.request("/v1/feedback/replies", {
+      method: "POST",
+      headers: headers(signSession(playerId)),
+      body: JSON.stringify({ threadId: feedbackId, body: "  ", imageKeys: [key] }),
+    });
+    expect(reply.status).toBe(201);
+    expect(await reply.json()).toMatchObject({
+      thread: {
+        canReply: true,
+        feedback: { body: "", images: [expect.any(String)] },
+        messages: [{ body: "", images: [expect.any(String)] }],
+      },
+    });
+  });
+
   it("keeps three distinct player uploads in order on the reply alone and serves them to both sides", async () => {
     const [report] = await rows<{ id: string }>(
       "insert into feedback (user_id,body) values ($1,'report') returning id",

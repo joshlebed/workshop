@@ -6,11 +6,26 @@ import { cleanImage } from "./cleanImage.js";
 import { imageStorageAvailable } from "./imageStorage.js";
 import { isImageKey, isImageKeyOf, storeImageBytes } from "./images.js";
 
-export const feedbackImageKeysSchema = z
-  .array(z.string().max(200))
-  .max(20)
-  .optional()
-  .catch(undefined);
+const feedbackImageKeysSchema = z.array(z.string().max(200)).max(20).optional().catch(undefined);
+
+// Filter before testing for an empty message. A malformed or foreign key
+// must never count as the only content of a report or reply.
+export function feedbackContentFields(ownerId: string, limit: number) {
+  return {
+    body: z
+      .string()
+      .default("")
+      .transform((s) => s.replaceAll("\u0000", "").trim())
+      .pipe(z.string().max(limit)),
+    imageKeys: feedbackImageKeysSchema.transform((keys) =>
+      ownFeedbackImageKeys(keys ?? [], ownerId),
+    ),
+  };
+}
+
+export function hasFeedbackContent(input: { body: string; imageKeys: string[] }) {
+  return input.body.length > 0 || input.imageKeys.length > 0;
+}
 
 const DATA_URL_RE = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/]+={0,2})$/;
 

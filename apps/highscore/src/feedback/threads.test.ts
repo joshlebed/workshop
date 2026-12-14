@@ -28,7 +28,7 @@ function thread(id: string, messages: PlayerMessage[] = []): MyFeedbackThread {
         ? null
         : { id, body: "the board is slow", createdAt: "2026-12-09T10:00:00.000Z", images: [] },
     messages,
-    canReply: messages.some((m) => m.fromAdmin),
+    canReply: id !== "direct" || messages.some((m) => m.fromAdmin),
     updatedAt: "2026-12-10T10:00:00.000Z",
   };
 }
@@ -46,6 +46,12 @@ describe("feedback threads", () => {
       thread("a"),
       thread("direct"),
     ]);
+  });
+
+  it("labels an image-only report and reply in the list", () => {
+    const t = thread("a", [{ ...message(true, ""), images: ["example.jpg"] }]);
+    if (t.feedback) t.feedback.body = "";
+    expect(threadPreview(t)).toMatchObject({ subject: "Image attached", reply: "Image attached" });
   });
 
   it("keeps the original subject and previews only the last reply", () => {
@@ -105,8 +111,10 @@ describe("feedback threads", () => {
     );
   });
 
-  it("sends 1 to 2,000 characters", () => {
+  it("allows images alone and caps text at 2,000 characters", () => {
     expect(canSendReply("   ")).toBe(false);
+    expect(canSendReply("   ", 1)).toBe(true);
+    expect(canSendReply("x".repeat(2001), 1)).toBe(false);
     expect(canSendReply(" ok ")).toBe(true);
     expect(canSendReply("x".repeat(2001))).toBe(false);
   });

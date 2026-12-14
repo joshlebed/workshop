@@ -1443,8 +1443,8 @@ export const feedback = pgTable(
       sql`${t.status} IN ('new', 'planned', 'done', 'wont_do')`,
     ),
     bodyCheck: check(
-      "feedback_body_check",
-      sql`btrim(${t.body}) <> '' AND char_length(${t.body}) <= 2000`,
+      "feedback_content_check",
+      sql`(btrim(${t.body}) <> '' OR (cardinality(${t.imageKeys}) > 0)) AND char_length(${t.body}) <= 2000`,
     ),
   }),
 );
@@ -1555,8 +1555,8 @@ export const playerMessages = pgTable(
     userCreatedIdx: index("player_messages_user_created_idx").on(t.userId, t.createdAt),
     feedbackCreatedIdx: index("player_messages_feedback_created_idx").on(t.feedbackId, t.createdAt),
     bodyCheck: check(
-      "player_messages_body_check",
-      sql`btrim(${t.body}) <> '' AND char_length(${t.body}) <= 2000`,
+      "player_messages_content_check",
+      sql`(btrim(${t.body}) <> '' OR (${t.feedbackId} IS NOT NULL AND cardinality(${t.imageKeys}) > 0)) AND char_length(${t.body}) <= 2000`,
     ),
   }),
 );

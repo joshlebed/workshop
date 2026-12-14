@@ -9,12 +9,12 @@
 //
 // Rules, all here:
 // - Only the admin writes as the team (the routes gate on the real admin).
-// - A player answers only in a thread the team has written in, and only in
-//   their own; never while an admin is impersonating them (the route refuses).
+// - Players can follow up on their own feedback immediately. Direct threads
+//   require a team message. The route refuses impersonated replies.
 // - A team message is a row the player's inbox reads (`lib/inbox.ts`) and a
 //   push to every device they registered; the push is best effort and never
 //   fails the write. `pushed` records whether Expo took one.
-// - Text is stored trimmed, 1–2,000 characters. The player's text is theirs
+// - Text is optional with feedback images. The player's text is theirs
 //   to the operator, like feedback, so it is not content-filtered; the
 //   admin's goes through the content filter in the route, like an operator push.
 
@@ -27,7 +27,11 @@ import type {
   PlayerMessage,
   TeamMessageDelivery,
 } from "@workshop/shared/feedback";
-import { DIRECT_THREAD_ID, PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
+import {
+  DIRECT_THREAD_ID,
+  IMAGE_ONLY_PREVIEW,
+  PLAYER_MESSAGE_MAX_LENGTH,
+} from "@workshop/shared/feedback";
 import { MAX_REPORTS } from "@workshop/shared/feedbackDesk";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -35,11 +39,7 @@ import { z } from "zod";
 import { feedback, playerMessages, pushTokens, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { sendExpoPushMessages } from "./expoPush.js";
-import {
-  feedbackImageKeysSchema,
-  isFeedbackImageKey,
-  ownFeedbackImageKeys,
-} from "./feedbackImages.js";
+import { feedbackContentFields, hasFeedbackContent, isFeedbackImageKey } from "./feedbackImages.js";
 import { logger } from "./logger.js";
 import { type DbClient, executeRows } from "./sql.js";
 
@@ -64,17 +64,24 @@ const messageBodySchema = z
     z.string().min(1, "message is empty").max(PLAYER_MESSAGE_MAX_LENGTH, "message is too long"),
   );
 
-export const playerReplySchema = z.object({
-  imageKeys: feedbackImageKeysSchema,
-  threadId: z.union([z.literal(DIRECT_THREAD_ID), z.string().uuid()]),
-  body: messageBodySchema,
-});
+export const playerReplySchema = (userId: string) =>
+  z
+    .object({
+      ...feedbackContentFields(userId, PLAYER_MESSAGE_MAX_LENGTH),
+      threadId: z.union([z.literal(DIRECT_THREAD_ID), z.string().uuid()]),
+    })
+    .refine(
+      (input) => (input.threadId === DIRECT_THREAD_ID ? !!input.body : hasFeedbackContent(input)),
+      "message is empty",
+    );
 
-export const adminFeedbackReplySchema = z.object({
-  imageKeys: feedbackImageKeysSchema,
-  body: messageBodySchema,
-  revision: z.number().int().nonnegative().optional(),
-});
+export const adminFeedbackReplySchema = (adminId: string) =>
+  z
+    .object({
+      ...feedbackContentFields(adminId, PLAYER_MESSAGE_MAX_LENGTH),
+      revision: z.number().int().nonnegative().optional(),
+    })
+    .refine(hasFeedbackContent, "message is empty");
 
 export const adminSendMessageSchema = z.object({
   userId: z.string().uuid(),
@@ -214,7 +221,7 @@ export async function loadMyThreads(
         images: (row.imageKeys ?? []).filter(isFeedbackImageKey).map(imageUrl),
       },
       messages,
-      canReply: messages.some((m) => m.fromAdmin),
+      canReply: true,
       updatedAt: messages.at(-1)?.createdAt ?? createdAt,
     };
   });
@@ -236,16 +243,16 @@ export async function loadMyThreads(
 
 export type PlayerReplyResult =
   | { ok: true; thread: MyFeedbackThread; feedbackId: string | null }
-  | { ok: false; reason: "not_found" | "not_open" };
+  | { ok: false; reason: "not_found" };
 
 /**
  * The player answers in one of their threads. A feedback thread must be their
- * own feedback; either kind must already hold a team message.
+ * own feedback. Only a direct conversation requires a prior team message.
  */
 export async function replyAsPlayer(
   db: DbClient,
   userId: string,
-  input: z.infer<typeof playerReplySchema>,
+  input: z.infer<ReturnType<typeof playerReplySchema>>,
   imageUrl: ImageUrlFor,
 ): Promise<PlayerReplyResult> {
   const feedbackId = input.threadId === DIRECT_THREAD_ID ? null : input.threadId;
@@ -256,19 +263,20 @@ export async function replyAsPlayer(
       .where(and(eq(feedback.id, feedbackId), eq(feedback.userId, userId)))
       .limit(1);
     if (!own) return { ok: false, reason: "not_found" };
+  } else {
+    const [teamMessage] = await db
+      .select({ id: playerMessages.id })
+      .from(playerMessages)
+      .where(
+        and(
+          eq(playerMessages.userId, userId),
+          eq(playerMessages.fromAdmin, true),
+          isNull(playerMessages.feedbackId),
+        ),
+      )
+      .limit(1);
+    if (!teamMessage) return { ok: false, reason: "not_found" };
   }
-  const [teamMessage] = await db
-    .select({ id: playerMessages.id })
-    .from(playerMessages)
-    .where(
-      and(
-        eq(playerMessages.userId, userId),
-        eq(playerMessages.fromAdmin, true),
-        feedbackId ? eq(playerMessages.feedbackId, feedbackId) : isNull(playerMessages.feedbackId),
-      ),
-    )
-    .limit(1);
-  if (!teamMessage) return { ok: false, reason: feedbackId ? "not_open" : "not_found" };
 
   await db.transaction(async (tx) => {
     // Further messages in an unanswered thread must not reset its clock.
@@ -286,7 +294,7 @@ export async function replyAsPlayer(
       feedbackId,
       authorId: userId,
       fromAdmin: false,
-      imageKeys: feedbackId ? ownFeedbackImageKeys(input.imageKeys ?? [], userId) : [],
+      imageKeys: feedbackId ? input.imageKeys : [],
       body: input.body,
     });
   });
@@ -312,7 +320,7 @@ function teamPush(userId: string, feedbackId: string | null, body: string, to: s
     recipientId: userId,
     to,
     title: feedbackId ? `${TEAM_DISPLAY_NAME} replied to your feedback` : TEAM_DISPLAY_NAME,
-    body: pushBody(body),
+    body: pushBody(body || IMAGE_ONLY_PREVIEW),
     data: { kind: "team_message", feedbackId, url: `highscore://${threadPath(feedbackId)}` },
     sound: "default" as const,
   };
@@ -330,7 +338,7 @@ export async function sendTeamMessage(
     userId: string;
     feedbackId: string | null;
     body: string;
-    imageKeys?: string[] | undefined;
+    imageKeys?: string[];
   },
   opts: {
     imageUrl?: ImageUrlFor;
@@ -348,9 +356,7 @@ export async function sendTeamMessage(
         userId: input.userId,
         feedbackId: input.feedbackId,
         authorId: input.adminId,
-        imageKeys: input.feedbackId
-          ? ownFeedbackImageKeys(input.imageKeys ?? [], input.adminId)
-          : [],
+        imageKeys: input.feedbackId ? (input.imageKeys ?? []) : [],
         fromAdmin: true,
         body: input.body,
       })

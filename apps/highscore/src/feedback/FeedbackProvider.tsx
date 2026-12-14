@@ -207,7 +207,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const close = () => {
     if (!pending) setOpen(null);
   };
-  const canSend = canSendFeedback(draft, pending, busy) && Boolean(token);
+  const canSend = canSendFeedback(draft, pending, busy, imageKeys.length) && Boolean(token);
   const submit = () => {
     if (!snapshot || !canSend) return;
     mutation.mutate({
