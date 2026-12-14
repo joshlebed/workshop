@@ -677,6 +677,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "canucklegame.ca", title: "Canuckle", category: "words" },
   { normalizedUrl: "city2city.goldfishwatercooler.com", title: "City2City", category: "geography" },
   { normalizedUrl: "cliffle.net", title: "Cliffle", category: "trivia" },
+  { normalizedUrl: "cosmillion.com", title: "Cosmillion", category: "trivia" },
   { normalizedUrl: "costcodle.com", title: "COSTCODLE", category: "trivia" },
   { normalizedUrl: "geodle.me/daily", title: "Daily Geodle", category: "geography" },
   { normalizedUrl: "dartle.net", title: "Dartle", category: "trivia" },
@@ -691,18 +692,26 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "goatle.io", title: "Goatle", category: "trivia" },
   { normalizedUrl: "headcountgame.com", title: "Headcount", category: "trivia" },
   { normalizedUrl: "howsurequiz.com", title: "How Sure?", category: "trivia" },
+  { normalizedUrl: "kabloom.io/play/daily", title: "Kabloom", category: "trivia" },
   { normalizedUrl: "krillion.io", title: "Krillion", category: "trivia" },
   { normalizedUrl: "wordle.louan.me", title: "Le Mot", category: "words" },
   { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "sports" },
   { normalizedUrl: "minutecryptic.com", title: "Minute Cryptic", category: "words" },
   { normalizedUrl: "moonshotdailygame.com", title: "moonshotdailygame.com", category: "trivia" },
+  { normalizedUrl: "newyorkcillion.com", title: "Newyorkcillion", category: "trivia" },
   { normalizedUrl: "playdaily.org/noillirk", title: "Noillirk", category: "trivia" },
+  { normalizedUrl: "orbitdailygame.com", title: "ORBIT", category: "geography" },
+  { normalizedUrl: "perceptle.com", title: "Perceptle", category: "puzzles" },
   { normalizedUrl: "playplain.app", title: "Plain", category: "trivia" },
+  { normalizedUrl: "polygonle.com", title: "Polygonle", category: "words" },
+  { normalizedUrl: "redactle.net/fr", title: "Redactle (French)", category: "words" },
+  { normalizedUrl: "playseldom.com", title: "Seldom", category: "trivia" },
   { normalizedUrl: "magnitudle.com/size-it-up", title: "Size It Up", category: "puzzles" },
   { normalizedUrl: "dailysortie.com", title: "Sortie!", category: "trivia" },
   { normalizedUrl: "spotle.io", title: "Spotle", category: "music-movies" },
   { normalizedUrl: "spotle.movie", title: "Spotle Movies", category: "music-movies" },
   { normalizedUrl: "timeguessr.com", title: "TimeGuessr", category: "geography" },
+  { normalizedUrl: "angledle.com", title: "Today's Angle", category: "puzzles" },
 ];
 
 /**
@@ -719,20 +728,17 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "alldle.net/game/dartle": "trivia", // Dartle: name answers that sum to 100
   "alldle.net/game/krillion-but-endless": "trivia",
   "amountle.dev": "puzzles", // visual count estimation
-  "angledle.com": "puzzles", // Today's Angle: guess an angle
   "bandle.app/menu": "music-movies",
   "blamenick.com/crease": "puzzles", // Crease: origami folding
   "catfishing.net": "trivia", // guess the Wikipedia article from its categories
   "chainle.io": "words", // Chainle: find the word that links the clues
   "chainle.org": "words", // word association
-  "cosmillion.com": "trivia", // rarest-answer prompts, like Krillion
   "cppdle.com": "trivia", // guess the C++ feature from its attributes
   "crowdict.com": "trivia", // Crowdict (formerly Noillirk): most common answer
   "gamefinity.io/game/uncommet": "trivia", // rare-answer prompts
   "geoslice.net": "geography",
   "geozee.earth/usa": "geography",
   "hookeddailygame.com": "trivia", // every answer is a fish
-  "kabloom.io/play/daily": "trivia",
   "linxicon.com": "words", // link two words by meaning
   "lnkd.in/crossclimb": "words",
   "lnkd.in/minisudoku": "puzzles",
@@ -743,16 +749,11 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "lnkd.in/tango": "puzzles",
   "lnkd.in/wend": "words", // word search
   "lnkd.in/zip": "puzzles",
-  "orbitdailygame.com": "geography", // rare answers, around the world
   "originle.io": "geography", // guess a person's country
   "peakle.net": "trivia",
-  "perceptle.com": "puzzles", // five quick perception tests
-  "playseldom.com": "trivia", // rarest answer wins
   "playzebra.io": "trivia", // medical Krillion: rarer answers score more
-  "polygonle.com": "words", // word puzzle with a shape clue
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
   "redactle.net": "words", // uncover a redacted Wikipedia article
-  "redactle.net/fr": "words",
   "semantle.com": "words", // guess the word by meaning
   "spotle.io/unshuffle": "music-movies",
   "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
@@ -776,6 +777,12 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
  * Remove an entry to have the audit look at the game again. Keep sorted by URL.
  */
 export const DECLINED_CATALOG_GAMES: Readonly<Record<string, string>> = {
+  "alldle.net/game/krillion-but-endless":
+    "an unlimited-play copy of Krillion on an aggregator, not a daily game; no score ever posted (Dec 2026)",
+  "dailymail.com/games/game/index.html":
+    "Daily Mail's shared game page: the address names no game, so one board would mix every Daily Mail puzzle (Dec 2026)",
+  "play.intobridge.com/daily-tournament/6b0268e442175f2e1da91b32":
+    "a link to one bridge tournament, not a daily game's address; pastes are bare +25 / +30 (Dec 2026)",
   "wonderhop.io/en": "shares an image, not text: no score to read (Dec 2026)",
 };
 

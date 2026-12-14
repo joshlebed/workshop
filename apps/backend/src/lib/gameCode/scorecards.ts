@@ -357,6 +357,30 @@ export const SCORECARDS = [
     ["701", "COSMILLION #1 practice 🚀\n20 pts"],
   ),
   card(
+    // Krillion for New York: seven prompts, rarer answers drop you deeper.
+    // The score is the points line, higher wins; the emoji row is one per prompt.
+    "newyorkcillion.com",
+    "Newyorkcillion",
+    String.raw`
+  const n = get(/^Newyorkcillion #\d+\n(\d+) pts\b/i);
+  if (n && +n <= 100000)
+    return result(+n,get(/^\d+ pts · (top \d+% · niche \d+\/100)$/im),lines(/^[^\p{L}\p{N}\s]{3,}$/u));`,
+    [
+      example(
+        "Newyorkcillion #12\n295 pts · top 7% · niche 80/100\n📸🚇🗽⭐📸🚇🚇",
+        295,
+        "top 7% · niche 80/100\n📸🚇🗽⭐📸🚇🚇",
+      ),
+      example(
+        "Newyorkcillion #13\n165 pts · top 52% · niche 52/100\n📸⭐📦🧳📸🚇🧳\nhttps://www.newyorkcillion.com/r/13",
+        165,
+        "top 52% · niche 52/100\n📸⭐📦🧳📸🚇🧳",
+      ),
+      example("Newyorkcillion #14\n0 pts", 0, null),
+    ],
+    ["Newyorkcillion #12", "295 pts", "Krillion #12\n295 pts"],
+  ),
+  card(
     "playseldom.com",
     "Seldom",
     String.raw`
