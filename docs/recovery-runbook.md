@@ -165,6 +165,38 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh
 # psql> select * from drizzle.__drizzle_migrations order by created_at;
 ```
 
+### Symptom: Clients discard requests or reject responses
+
+**Signal**: `POST /v1/client/diagnostics` logs one `client diagnostics` line per
+coalesced report. `stale_request` counts bearer requests discarded after an account
+change or session expiry. Check for a spike around sign-out or impersonation.
+`invalid_response` counts 2xx bodies that
+the client schema rejected, so look for a contract mismatch between the server
+and that app version. Lines carry only counters, `client`, `platform` and a
+validated `app_version`. Each run sends at most three reports and stops after a
+failed send. These public reports are best effort. A client can send false counts or
+close before it reports. Use the ordinary API request log to check actual HTTP failures.
+
+In CloudWatch Logs Insights, select the production backend Lambda log group:
+
+```sql
+filter msg = "client diagnostics"
+| stats sum(stale_request) as discarded_requests, sum(invalid_response) as schema_rejections,
+    count(*) as reports by bin(1h), client, platform, app_version
+| sort discarded_requests desc, schema_rejections desc
+```
+
+For server errors by runtime, run a separate query.
+
+```sql
+filter kind = "request" and status >= 500
+| stats count(*) as failures by bin(1h), client, platform, app_version
+| sort failures desc
+```
+
+Rejected reports appear as `request` lines with `path = "/v1/client/diagnostics"`
+and status 400 or 429.
+
 ### Symptom: Terraform reports "Error acquiring the state lock"
 
 Check the Terraform workflow and local operators for active writers. Wait for them.

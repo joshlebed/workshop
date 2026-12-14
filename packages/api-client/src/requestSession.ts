@@ -47,9 +47,14 @@ export class RequestSession {
 }
 
 export function sessionChanged() {
-  const error = new Error("Your account changed. Please try again.");
-  error.name = "AbortError";
-  return error;
+  return new SessionChangedError();
+}
+
+export class SessionChangedError extends Error {
+  constructor() {
+    super("Your account changed. Please try again.");
+    this.name = "AbortError";
+  }
 }
 
 let active: RequestSession | null = null;
