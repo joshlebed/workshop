@@ -3,7 +3,6 @@ import type {
   CreateSavedViewRequest,
   SavedViewResponse,
   SavedViewsResponse,
-  UpdateSavedViewRequest,
 } from "@workshop/shared";
 
 /**
@@ -28,20 +27,6 @@ export function createSavedView(
   return apiRequest<SavedViewResponse>({
     method: "POST",
     path: `/v1/lists/${listId}/views`,
-    body,
-    token,
-  });
-}
-
-export function updateSavedView(
-  listId: string,
-  viewId: string,
-  body: UpdateSavedViewRequest,
-  token: string | null,
-): Promise<SavedViewResponse> {
-  return apiRequest<SavedViewResponse>({
-    method: "PATCH",
-    path: `/v1/lists/${listId}/views/${viewId}`,
     body,
     token,
   });

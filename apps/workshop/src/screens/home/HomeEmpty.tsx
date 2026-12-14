@@ -15,7 +15,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
  * The starters on an empty home (4.2), most common first. Each makes a
  * ready list in one tap; "Blank list" is the blank template.
  */
-export const HOME_STARTER_IDS = ["movie_watchlist", "date_ideas", "shared_todo"] as const;
+const HOME_STARTER_IDS = ["movie_watchlist", "date_ideas", "shared_todo"] as const;
 
 const STARTER_SUBTITLE: Record<string, string> = {
   movie_watchlist: "Films you mean to see, checked off as you go",

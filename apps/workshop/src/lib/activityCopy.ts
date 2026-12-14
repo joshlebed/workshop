@@ -8,7 +8,7 @@ import type { ActivityEvent, ItemKind } from "@workshop/shared";
 import { listKind } from "@workshop/shared/listKinds";
 
 /** Plain names for list features (the `modules` column), as list settings shows them. */
-export const FEATURE_LABELS: Record<string, string> = {
+const FEATURE_LABELS: Record<string, string> = {
   todo: "to-do",
   // Retired (one order per list); old events still name it.
   ranking: "numbering",

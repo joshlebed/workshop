@@ -22,7 +22,7 @@ import { notificationTapUrl } from "./notificationTap";
 type NotificationsModule = typeof import("expo-notifications");
 
 /** First binary that contains the `expo-notifications` native module. */
-export const PUSH_MIN_RUNTIME = "1.2.0";
+const PUSH_MIN_RUNTIME = "1.2.0";
 
 export type PushPermissionStatus = "unsupported" | "granted" | "denied" | "undetermined";
 

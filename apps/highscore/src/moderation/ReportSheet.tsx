@@ -29,7 +29,7 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-export const REPORT_RECEIVED_MESSAGE = "Thanks — we'll review this within 24 hours.";
+const REPORT_RECEIVED_MESSAGE = "Thanks — we'll review this within 24 hours.";
 
 interface ReportSheetProps {
   target: ReportTarget | null;

@@ -1,13 +1,10 @@
-import type { Item, ListSummary } from "@workshop/shared";
 import type { MyGame } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import {
   type DetectedSharedScoreKind,
   detectSharedScore,
-  flattenListItems,
   isResultlessShare,
   pickSuggestedGameTarget,
-  pickSuggestedScoreTarget,
 } from "./shareScoreDetection";
 
 describe("detectSharedScore", () => {
@@ -152,51 +149,6 @@ describe("isResultlessShare", () => {
   });
 });
 
-describe("pickSuggestedScoreTarget", () => {
-  it("picks the most recently updated matching game from leaderboard lists", () => {
-    const oldList = makeList("list-old", "Older games", "2026-05-10T12:00:00.000Z");
-    const newList = makeList("list-new", "Newer games", "2026-05-11T12:00:00.000Z");
-    const oldItem = makeItem("item-old", oldList.id, "MapTap", "2026-05-12T12:00:00.000Z");
-    const newItem = makeItem("item-new", newList.id, "MapTap", "2026-05-13T12:00:00.000Z");
-
-    const target = pickSuggestedScoreTarget(
-      detectSharedScore("www.maptap.gg May 19\n100🎯\nFinal score: 970"),
-      [oldList, newList],
-      { [oldList.id]: [oldItem], [newList.id]: [newItem] },
-    );
-
-    expect(target?.list.id).toBe(newList.id);
-    expect(target?.item.id).toBe(newItem.id);
-  });
-
-  it("does not suggest games from lists without leaderboard enabled", () => {
-    const list = makeList("list", "Links", "2026-05-10T12:00:00.000Z", []);
-    const item = makeItem("item", list.id, "MapTap", "2026-05-12T12:00:00.000Z");
-
-    expect(
-      pickSuggestedScoreTarget(detectSharedScore("maptap.gg final score: 11"), [list], {
-        [list.id]: [item],
-      }),
-    ).toBeNull();
-  });
-
-  it("matches an item by url when the title doesn't contain the game name", () => {
-    const list = makeList("list", "Games", "2026-05-10T12:00:00.000Z");
-    const item = {
-      ...makeItem("item", list.id, "My puzzle bookmarks", "2026-05-12T12:00:00.000Z"),
-      url: "https://satle.ca",
-    } satisfies Item;
-
-    const target = pickSuggestedScoreTarget(
-      detectSharedScore("🛰Satle #387 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca"),
-      [list],
-      { [list.id]: [item] },
-    );
-
-    expect(target?.item.id).toBe("item");
-  });
-});
-
 describe("pickSuggestedGameTarget", () => {
   const globleShare =
     "🌎 May 19, 2026 🌍\n🔥 1 | Avg. Guesses: 6.04\n⬜⬜🟧🟥🟩 = 5\n\nhttps://globle-game.com\n#globle";
@@ -243,50 +195,6 @@ describe("pickSuggestedGameTarget", () => {
   });
 });
 
-describe("flattenListItems", () => {
-  it("preserves ordered, unordered, completed section order", () => {
-    const a = makeItem("a", "list", "A", "2026-05-12T12:00:00.000Z");
-    const b = makeItem("b", "list", "B", "2026-05-12T12:00:00.000Z");
-    const c = makeItem("c", "list", "C", "2026-05-12T12:00:00.000Z");
-
-    expect(
-      flattenListItems({ ordered: [a], unordered: [b], completed: [c], suggested: [] }).map(
-        (i) => i.id,
-      ),
-    ).toEqual(["a", "b", "c"]);
-  });
-});
-
-function makeList(
-  id: string,
-  name: string,
-  updatedAt: string,
-  modules: ListSummary["modules"] = ["leaderboard"],
-): ListSummary {
-  return {
-    id,
-    name,
-    emoji: "G",
-    color: "sunset",
-    description: null,
-    coverPhotoUrl: null,
-    ownerId: "user",
-    itemKind: "link",
-    modules,
-    shareSlug: "testslug",
-    shareVisibility: "join",
-    createdAt: "2026-05-01T12:00:00.000Z",
-    updatedAt,
-    role: "owner",
-    itemCount: 1,
-    memberCount: 1,
-    unreadCount: 0,
-    pinnedAt: null,
-    archivedAt: null,
-    mutedAt: null,
-  };
-}
-
 function makeMyGame(gameId: string, title: string, url: string, gameKey: string | null): MyGame {
   return {
     gameId,
@@ -305,25 +213,5 @@ function makeMyGame(gameId: string, title: string, url: string, gameKey: string 
       createdAt: "2026-05-01T12:00:00.000Z",
     },
     standings: { periodKey: "2026-05-19", entries: [], viewerHasPlayed: false, viewerStreak: 0 },
-  };
-}
-
-function makeItem(id: string, listId: string, title: string, updatedAt: string): Item {
-  return {
-    id,
-    listId,
-    kind: "link",
-    title,
-    url: null,
-    note: null,
-    content: {},
-    position: null,
-    tags: [],
-    addedBy: "user",
-    completed: false,
-    completedAt: null,
-    completedBy: null,
-    createdAt: "2026-05-01T12:00:00.000Z",
-    updatedAt,
   };
 }

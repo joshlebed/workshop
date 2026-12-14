@@ -56,7 +56,7 @@ import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { shareOrCopyLink } from "../lib/share";
 import { useGamesRuntime } from "../runtime";
 
-export interface PokeTarget {
+interface PokeTarget {
   gameId: string;
   periodKey: string;
   userId: string;
@@ -65,7 +65,7 @@ export interface PokeTarget {
 }
 
 /** What the surface that was tapped knows about the viewer's allowance. */
-export interface PokeAllowance {
+interface PokeAllowance {
   remaining: number | null;
   canSend: boolean;
 }

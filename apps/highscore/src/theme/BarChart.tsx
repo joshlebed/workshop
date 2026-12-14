@@ -13,13 +13,13 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { tokens as theme } from "./tokens";
 
-export interface BarChartPoint {
+interface BarChartPoint {
   /** `YYYY-MM-DD` (UTC). */
   day: string;
   value: number;
 }
 
-export interface BarChartSegment {
+interface BarChartSegment {
   key: string;
   label: string;
   color: string;

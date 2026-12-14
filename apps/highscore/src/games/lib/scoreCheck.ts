@@ -48,7 +48,7 @@ export function scoreReadCopy(
   return derivation ? `Score: ${shown} (${derivation})` : `Score: ${shown}`;
 }
 
-export function wrongGameCopy(otherTitle: string): string {
+function wrongGameCopy(otherTitle: string): string {
   return `This looks like a ${otherTitle} score.`;
 }
 

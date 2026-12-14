@@ -15,7 +15,7 @@ export interface InboxCopyRun {
 }
 
 /** A person's name as the inbox says it. Names fall back to "A friend" (spec, push copy). */
-export function inboxName(person: Pick<PokesPerson, "displayName">): string {
+function inboxName(person: Pick<PokesPerson, "displayName">): string {
   return person.displayName?.trim() || "A friend";
 }
 

@@ -325,10 +325,6 @@ export interface ItemFilter {
   tags: readonly string[];
 }
 
-export function filterActive(f: ItemFilter): boolean {
-  return f.text.trim().length > 0 || f.tags.length > 0;
-}
-
 function matchesText(item: Item, needle: string): boolean {
   if (!needle) return true;
   const c = item.content as { artist?: string; authors?: string[]; siteName?: string };

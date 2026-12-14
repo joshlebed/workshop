@@ -54,7 +54,7 @@ import { useGamesRuntime } from "../runtime";
  */
 
 /** "1 mutual friend · Alice" / "2 mutual friends · Alice & Bob" / "+N". */
-export function mutualLine(m: MutualSummary): string {
+function mutualLine(m: MutualSummary): string {
   const names = m.mutualFriends.map((f) => f.displayName?.trim() || "Someone");
   const count = m.mutualCount === 1 ? "1 mutual friend" : `${m.mutualCount} mutual friends`;
   if (names.length === 0) return count;

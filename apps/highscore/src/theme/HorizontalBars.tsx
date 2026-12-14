@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { tokens as theme } from "./tokens";
 
-export interface HorizontalBarRow {
+interface HorizontalBarRow {
   label: string;
   value: number;
   color: string;

@@ -25,7 +25,7 @@ export const SECONDARY_FONT = {
 } as const;
 
 /** DESIGN.md palette, verbatim. */
-export const palette = {
+const palette = {
   bg: "#121216",
   surface1: "#1C1528",
   surface2: "#251B36",
@@ -106,8 +106,6 @@ export const tokens = {
   // Snappy and stepped, never bouncy.
   motion: { fast: 100, base: 150 },
 } as const;
-
-export type Tokens = typeof tokens;
 
 /**
  * Neon glow shadow. Reserved for: primary buttons, focused inputs, the active

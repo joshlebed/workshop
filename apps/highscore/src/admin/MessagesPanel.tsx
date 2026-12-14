@@ -36,18 +36,18 @@ import { useAdminContentWidth } from "./parts";
 const SEARCH_DEBOUNCE_MS = 250;
 const WIDE_BREAKPOINT = 900;
 
-export function messageUserName(user: Pick<AdminMessageUser, "displayName" | "email" | "id">) {
+function messageUserName(user: Pick<AdminMessageUser, "displayName" | "email" | "id">) {
   return user.displayName?.trim() || user.email || user.id.slice(0, 8);
 }
 
 /** The line under a player's name: how a message reaches them. */
-export function devicesLabel(devices: number): string {
+function devicesLabel(devices: number): string {
   if (devices === 0) return "No device: inbox only";
   return devices === 1 ? "1 device: inbox + push" : `${devices} devices: inbox + push`;
 }
 
 /** The toast after a send: it is in their inbox either way. */
-export function messageDeliveryLabel(delivery: TeamMessageDelivery): string {
+function messageDeliveryLabel(delivery: TeamMessageDelivery): string {
   if (delivery.pushed) return "Sent and pushed";
   if (delivery.devices === 0) return "Sent to their inbox (no device for push)";
   return "Sent to their inbox (the push didn't go through)";

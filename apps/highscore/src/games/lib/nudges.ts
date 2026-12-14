@@ -352,7 +352,7 @@ export function pushForPokesCopy(permission: "denied" | "undetermined"): {
 }
 
 /** The home allowance after a send, from the server's numbers. */
-export function withAllowanceSpent<T extends { remaining: number | null; limit: number | null }>(
+function withAllowanceSpent<T extends { remaining: number | null; limit: number | null }>(
   allowance: T,
   server: { limit: number | null; remaining: number | null },
 ): T {

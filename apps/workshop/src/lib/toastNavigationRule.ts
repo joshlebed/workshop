@@ -4,7 +4,7 @@
 // toasts raised before it; going back to a screen that was there keeps them.
 // Unit-tested in toastNavigationRule.test.ts; wired in `ToastNavigationRule`.
 
-export interface KeyedNavState {
+interface KeyedNavState {
   index?: number;
   routes: { key: string; state?: KeyedNavState | object }[];
 }

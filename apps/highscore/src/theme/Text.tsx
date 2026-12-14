@@ -1,6 +1,4 @@
-import type { ComponentProps } from "react";
 import { Text as RNText, type TextProps, type TextStyle } from "react-native";
-import Animated from "react-native-reanimated";
 import { pixelType, tokens } from "./tokens";
 import { bodyType, scoreType, uiType } from "./type";
 
@@ -60,26 +58,4 @@ export interface HSTextProps extends TextProps {
 
 export function Text({ variant = "body", tone = "primary", style, ...rest }: HSTextProps) {
   return <RNText {...rest} style={[variantStyle(variant), { color: toneColor[tone] }, style]} />;
-}
-
-// Reanimated-aware sibling: drop-in for `<Text>` when `style` needs to be an
-// animated value. Raw `<Animated.Text>` would strip `variant` / `tone`.
-const AnimatedRNText = Animated.createAnimatedComponent(RNText);
-
-type AnimatedRNTextProps = ComponentProps<typeof AnimatedRNText>;
-
-export interface HSAnimatedTextProps extends AnimatedRNTextProps {
-  variant?: Variant;
-  tone?: Tone;
-}
-
-export function AnimatedText({
-  variant = "body",
-  tone = "primary",
-  style,
-  ...rest
-}: HSAnimatedTextProps) {
-  return (
-    <AnimatedRNText {...rest} style={[variantStyle(variant), { color: toneColor[tone] }, style]} />
-  );
 }

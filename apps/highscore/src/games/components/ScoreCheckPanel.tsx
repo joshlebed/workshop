@@ -217,7 +217,7 @@ function CheckingNote({ visible, testID }: { visible: boolean; testID: string })
 }
 
 /** "Lower is better" / "Higher is better" — confirmed by the user on a first teach. */
-export function DirectionChips({
+function DirectionChips({
   direction,
   onChange,
   testID,

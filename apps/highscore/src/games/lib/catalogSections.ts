@@ -240,7 +240,7 @@ export function catalogNoMatch(query: string): string {
 }
 
 /** "Sam" / "Sam & Alex" / "Sam, Alex +2"; null for nobody. */
-export function friendNamesLine(friends: { displayName: string | null }[]): string | null {
+function friendNamesLine(friends: { displayName: string | null }[]): string | null {
   const names = friends.map((f) => f.displayName?.trim() || "Someone");
   if (names.length === 0) return null;
   if (names.length === 1) return names[0] ?? null;
