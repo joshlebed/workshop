@@ -55,32 +55,9 @@ EAS sees no valid profile, regenerates with the current capabilities. Build proc
 **Cause**: EAS free-tier submission worker pool is congested. Apple-side (App Store Connect)
 might also be flaky.
 
-**Fix path A — retry only the submit job** (preferred — no rebuild):
-
-```bash
-gh run rerun --failed <run-id>
-```
-
-This re-runs _only_ the failed `submit` job against the existing IPA. The `testflight.yml`
-split (since 2026-04-27) makes this work. Internal retry loop in the submit job gives 3×
-attempts with 60s backoff before giving up.
-
-**Fix path B — bypass EAS submit entirely via `xcrun altool`** (if EAS queue is just stuck
-indefinitely):
-
-```bash
-# 1. Download the IPA from the EAS build details page
-#    https://expo.dev/accounts/joshlebed/projects/workshop/builds → click latest finished build → Download
-
-# 2. Generate an app-specific password at https://appleid.apple.com → Sign-In and Security → App-Specific Passwords
-
-# 3. Upload via altool (ships with Xcode)
-read -s "ASP?Paste app-specific password: " && echo "" && \
-  xcrun altool --upload-app --type ios -f ~/Downloads/workshop.ipa \
-    -u joshlebed@gmail.com -p "$ASP" && unset ASP
-```
-
-Upload takes ~2 min; appears in App Store Connect → TestFlight → iOS Builds within ~10 min.
+Both TestFlight workflows use auto-submit. There is no separate GitHub submit
+job to retry. Check the EAS submission and App Store Connect before rebuilding.
+For a finished IPA, see [submission recovery](ios-deploy-pipeline.md#asc-submit-queue-stuck-ipa-fine-downstream-broken).
 
 ### Symptom: Build fails with "ASC API key required in non-interactive mode"
 
@@ -163,11 +140,11 @@ cd infra && AWS_PROFILE=workshop-prod terraform apply
 Terraform reads the live SSM values and re-applies the Lambda function configuration with
 them. Brief sub-second blip on in-flight requests; existing connections are killed.
 
-Verify with:
+Verify the update status without printing credentials:
 
 ```bash
 AWS_PROFILE=workshop-prod aws lambda get-function-configuration \
-  --function-name workshop-prod-api --query 'Environment.Variables'
+  --function-name workshop-prod-api --query 'LastUpdateStatus'
 ```
 
 ### Symptom: Lambda /health returns 503 or 5xx after deploy
@@ -199,11 +176,10 @@ Do not disable locking. For missing state, stop writers and follow [the S3 recov
 
 ## CI / GitHub Actions
 
-### Symptom: `dorny/paths-filter` job fails with "Resource not accessible by integration"
+### Symptom: Change detection fails with "Resource not accessible by integration"
 
 **Cause**: The `permissions:` block on the workflow doesn't grant `pull-requests: read`.
-By default workflows only have `contents: read` on PR events; `paths-filter` needs to
-enumerate PR commits.
+By default workflows only have `contents: read` on PR events; the composite action enumerates changed files.
 
 **Fix**: Add to the relevant job:
 
@@ -277,7 +253,7 @@ mismatched origins.
 
 **Fix**: This is handled by `packages/api-client/src/config.ts` — it derives the API URL from
 `window.location` on web so the origin matches. If you've broken that derivation, restore
-the `ns-<port>-<id>` rewrite logic. See `CLAUDE.md` "Known sandbox gotcha".
+same-origin `/api` routing and verify the Metro proxy points at the backend.
 
 ---
 

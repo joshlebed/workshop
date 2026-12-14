@@ -291,7 +291,7 @@ jobs:
 
       # Pattern-match the eas-cli stderr against known failure modes so
       # the Discord ping can name the specific recovery instead of dumping
-      # the generic "check CLAUDE.md → iOS deploy pipeline" hint. Each
+      # the generic "check docs/ios-deploy-pipeline.md → iOS deploy pipeline" hint. Each
       # branch sets `reason` (one-line summary) and `fix` (concrete next
       # action). Catch-all leaves them empty; notify falls back to the
       # generic hint.
@@ -311,25 +311,25 @@ jobs:
           # The order matters: more specific patterns first, broadest last.
           if echo "$LOG" | grep -q "doesn't include the .* capability\|doesn't include the .* entitlement"; then
             REASON="Provisioning profile missing a capability declared in app.json"
-            FIX="Delete the PP via \`eas credentials --platform ios\` (production → Build Credentials → Provisioning Profile → Delete one), then re-fire \`testflight-highscore.yml --field force=true\`. See CLAUDE.md → \"Provisioning profile out of sync after a capability toggle\"."
+            FIX="Delete the PP via \`eas credentials --platform ios\` (production → Build Credentials → Provisioning Profile → Delete one), then re-fire \`testflight-highscore.yml --field force=true\`. See docs/ios-deploy-pipeline.md → \"Provisioning profile out of sync after a capability toggle\"."
           elif ! git ls-remote --exit-code --tags origin "hs-ios-fp-*" > /dev/null 2>&1 && echo "$LOG" | grep -q "Distribution Certificate is not validated for non-interactive builds"; then
             REASON="First-build credentials are not assigned to the HighScore EAS project"
             FIX="Run \`cd apps/highscore && npx eas-cli@28.3.1 credentials --platform ios\` locally, then production → Build Credentials → All. Reuse the valid team certificate and create profiles for HighScore + HighScoreShare; do NOT delete/revoke Workshop's certificate. Then re-fire \`testflight-highscore.yml --field force=true\`."
           elif echo "$LOG" | grep -q "Distribution Certificate is not validated for non-interactive builds"; then
             REASON="Distribution Certificate in EAS can't be validated non-interactively"
-            FIX="Stale or pre-API-key cert. Run \`eas credentials --platform ios\` locally, delete + revoke the cert, then \"Build Credentials → All\" to regenerate. NOT a \`pnpm setup:asc-key\` issue. See CLAUDE.md → \"Distribution Certificate out of sync\"."
+            FIX="Stale or pre-API-key cert. Run \`eas credentials --platform ios\` locally, delete + revoke the cert, then \"Build Credentials → All\" to regenerate. NOT a \`pnpm setup:asc-key\` issue. See docs/ios-deploy-pipeline.md → \"Distribution Certificate out of sync\"."
           elif echo "$LOG" | grep -q "ASC_API_KEY_CONTENT secret is not set"; then
             REASON="ASC_API_KEY_CONTENT secret is missing"
-            FIX="Run \`pnpm setup:asc-key\` locally (interactive, ~3 min). See CLAUDE.md → \"ASC API key secret missing or revoked\"."
+            FIX="Run \`pnpm setup:asc-key\` locally (interactive, ~3 min). See docs/ios-deploy-pipeline.md → \"ASC API key missing or revoked\"."
           elif echo "$LOG" | grep -q "Configure expo-updates.*runtime version\|fingerprint.*mismatch"; then
             REASON="Runtime-version / fingerprint mismatch between pre-submit and prebuild"
-            FIX="Should not happen under \`appVersion\` policy. If you switched policies recently, switch back. See CLAUDE.md → \"Runtime-version policy\"."
+            FIX="Should not happen under \`appVersion\` policy. If you switched policies recently, switch back. See docs/ios-deploy-pipeline.md → \"Runtime-version policy\"."
           elif echo "$LOG" | grep -q "EAS_BUILD_TIMEOUT\|timed out waiting for build"; then
             REASON="EAS queue / build timed out"
             FIX="EAS infra issue, not ours. Wait, then re-fire. Check status.expo.dev."
           else
             REASON="unrecognised eas-cli failure"
-            FIX="Tail of eas-cli output is in the GH job log. Recovery patterns in CLAUDE.md → iOS deploy pipeline."
+            FIX="Tail of eas-cli output is in the GH job log. Recovery patterns in docs/ios-deploy-pipeline.md → iOS deploy pipeline."
           fi
           # Pass through to notify job. Multi-line strings need delimiters.
           {
@@ -479,7 +479,7 @@ jobs:
           elif [ "$FAILED_JOB" = "fingerprint" ]; then
             DESC="The fingerprint job failed before any EAS work happened — usually a flaky pnpm install or @expo/fingerprint hang. Re-run the workflow; if it fails twice in a row, check Expo registry status."
           else
-            DESC="Check the run for \`::error::\` annotations.\n\n• If \`Write ASC API key\` failed → secret is missing or stale. Run \`pnpm setup:asc-key\` locally (interactive, ~3 min) to rotate.\n• If \`Build + auto-submit\` failed → check the EAS build log. Recovery patterns in \`CLAUDE.md\` → iOS deploy pipeline."
+            DESC="Check the run for \`::error::\` annotations.\n\n• If \`Write ASC API key\` failed → secret is missing or stale. Run \`pnpm setup:asc-key\` locally (interactive, ~3 min) to rotate.\n• If \`Build + auto-submit\` failed → check the EAS build log. Recovery patterns in \`docs/ios-deploy-pipeline.md\` → iOS deploy pipeline."
           fi
 
           PAYLOAD=$(jq -n \
@@ -519,7 +519,7 @@ jobs:
         with:
           script: |
             const reason = process.env.FAILURE_REASON || 'unknown (see workflow log)';
-            const fix = process.env.FAILURE_FIX || 'Check CLAUDE.md → iOS deploy pipeline.';
+            const fix = process.env.FAILURE_FIX || 'Check docs/ios-deploy-pipeline.md → iOS deploy pipeline.';
             const today = new Date().toISOString().slice(0, 10);
             const title = `HighScore TestFlight canary failed (${today})`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

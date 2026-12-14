@@ -13,8 +13,7 @@ TestFlight path.
 handles TestFlight with zero native config. TypeScript is first-class. Alternatives (Flutter,
 SwiftUI, React Native bare) were either not TypeScript or required more native tooling.
 
-**Known tradeoffs**: Native module additions require an EAS Build (burns free-tier quota). We
-keep native changes behind a manual `workflow_dispatch` trigger, not auto-on-merge.
+**Known tradeoffs**: Native module additions require an EAS Build (burns free-tier quota). Fingerprint changes on main trigger builds.
 
 ## 2026-04 — Hono on AWS Lambda for the API
 
@@ -184,35 +183,11 @@ The trust policy is scoped to specific branches (`main`, PRs from this repo only
 **Why**: Cost and complexity. For this scale, feature branches + manual testing on PR preview is
 enough. We'll add staging if/when prod outages happen during deploys.
 
-## 2026-04 — TestFlight build and submit are separate jobs
+## TestFlight uses EAS auto-submit
 
-**Context**: EAS Build (compile + sign + produce .ipa) and EAS Submit (upload to App Store
-Connect → TestFlight) are two distinct pipelines on Apple/EAS infrastructure. They fail in
-different ways: build failures are usually code/signing/capability issues we caused; submit
-failures are usually Apple/EAS infrastructure transients (App Store Connect 5xx, EAS
-free-tier submission worker pool exhaustion, network).
-
-The original `testflight.yml` ran them as a single `eas build --auto-submit --wait` step
-inside one job. When submit failed, the IPA was already built but the workflow looked like
-a single "TestFlight failure," and **the only retry path was rebuilding** — burning another
-~15-min EAS build minute on a build we already had.
-
-**Decision**: Split into independent jobs (`fingerprint` → `build` → `submit` → tag-on-success).
-The `submit` job has an internal 3× retry with 60s backoff for one-shot transients. If the
-internal retries exhaust, `gh run rerun --failed <run-id>` re-runs _only_ `submit` against the
-existing IPA — no rebuild.
-
-**Why**: We hit this exact failure on 2026-04-27 — an EAS submission worker timed out after
-10 minutes ("Failed to create worker instance"), and the only "fix" with the old workflow
-was a rebuild. The split costs ~10s of cold-start overhead per workflow run (the submit job
-duplicates checkout + node setup) but eliminates the rebuild-on-submit-failure cost. With
-EAS free tier capped at 30 build minutes/month, that's worth a lot.
-
-**Tradeoffs**: The retry loop will burn ~3 minutes on a _real_ Apple rejection (it can't
-distinguish transient from real from exit code alone). Rare; cost acceptable.
-
-**Out of scope** (deferred): splitting into two _workflows_ (rather than two jobs) for
-cleaner per-workflow run history. The job split gets ~80% of the value.
+The April split between build and submission jobs is superseded. Each app’s
+workflow waits for its build and requests auto-submit. Check submission separately
+before rebuilding an IPA. See [iOS recovery](ios-deploy-pipeline.md).
 
 ## 2026-04 — Stay on EAS free tier; manual recovery for queue contention
 

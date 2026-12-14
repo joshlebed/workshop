@@ -2,8 +2,7 @@ name: CI
 
 # Target: a PR is green in under ~30s wall-clock. This repo is public, so
 # Actions minutes are free and concurrency is 20 jobs — fan-out is the cheap
-# dimension, serial time is the expensive one. Shape, and why (measurements
-# in CLAUDE.md "CI speed"):
+# dimension, serial time is the expensive one. Shape, and why:
 #   - Every PR job pays ~13s before its first real step: runner pick-up ~2s,
 #     tarball checkout ~2s, path filter ~1s, Node 24 from the runner's
 #     toolcache ~1s, pnpm binary ~1s, node_modules cache restore ~6s. So each
@@ -33,8 +32,8 @@ name: CI
 #     lefthook is the PR-time guard; CI is the safety net).
 #   - PRs own full validation; push-to-main only re-checks the canonical-branch
 #     concerns (gitleaks always, migrate-smoke on migration changes).
-#   - Docs-only PRs: every job still starts (~13s each) but every real step
-#     is skipped by the `code` filter and the job succeeds. This replaced the
+#   - Docs-only PRs: every job still starts (~13s each) but only the lightweight guide check runs.
+#     Expensive steps are skipped by the `code` filter and the job succeeds. This replaced the
 #     ci-docs.yml shim, which posted a second, instantly-green `Quality` on
 #     any PR that touched code *and* a `.md`, and auto-merge took it (#476).
 #   - Draft PRs skip every job. Agents push 2–10 commits to a draft before
@@ -84,6 +83,9 @@ jobs:
 
       - uses: ./.github/actions/detect-changes
         id: changes
+
+      - name: Check guide links (including docs-only changes)
+        run: node scripts/check-guide.mjs
 
       - uses: ./.github/actions/setup-pnpm
         if: steps.changes.outputs.code == 'true'
