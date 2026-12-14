@@ -29,6 +29,12 @@ trail.
 
 ### Dev / sandbox environment
 
+- **Headless Chromium can cancel Expo's image picker before `agent-browser upload`.**
+  Expo removes the temporary file input on cancel, so a separate upload command can miss it.
+  For upload checks, intercept the file input's `cancel` event in capture phase before clicking
+  and let `upload` fire the real change event. Reload before checking cancellation. A CLI
+  command that arms the file chooser and clicks in one operation would remove the race.
+
 - **`react-native-mmkv` is preloaded in the HighScore 1.3.0 binary but cannot initialize.**
   Loading it throws `Failed to install Nitro: installJSIBindingsWithRuntime: was not called`
   (react-native-nitro-modules 0.35.9 on RN 0.88.1, Release simulator build, 2026-11-15), which

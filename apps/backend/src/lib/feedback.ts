@@ -27,7 +27,11 @@ import { z } from "zod";
 import { feedback, games, playerMessages, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
-import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
+import {
+  feedbackImageKeysSchema,
+  isFeedbackImageKey,
+  ownFeedbackImageKeys,
+} from "./feedbackImages.js";
 import { loadFeedbackThreads } from "./playerMessages.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
@@ -55,7 +59,7 @@ export const createFeedbackSchema = z.object({
   periodKey: periodKeySchema.optional().catch(undefined),
   // Keys from `POST /v1/feedback/images`. Checked against the writer in
   // `createFeedback`; a malformed list is dropped like other context.
-  imageKeys: z.array(z.string().max(200)).max(20).optional().catch(undefined),
+  imageKeys: feedbackImageKeysSchema,
 });
 
 export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
@@ -262,7 +266,7 @@ export async function listAdminFeedback(
   const ids = items.map((item) => item.id);
   const [builds, threads] = await Promise.all([
     loadBuildRefs(db, ids),
-    loadFeedbackThreads(db, ids),
+    loadFeedbackThreads(db, ids, imageUrl),
   ]);
   return {
     buildAvailable: (await getFeedbackBuildConfig()) !== null,
@@ -308,7 +312,7 @@ export async function loadAdminFeedbackItem(
   if (!row) return null;
   const [builds, threads] = await Promise.all([
     loadBuildRefs(db, [id]),
-    loadFeedbackThreads(db, [id]),
+    loadFeedbackThreads(db, [id], imageUrl),
   ]);
   return {
     ...toItem(row, imageUrl),

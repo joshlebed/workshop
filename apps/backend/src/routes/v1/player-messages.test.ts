@@ -114,7 +114,9 @@ beforeEach(async () => {
 describe("admin reply to feedback", () => {
   it("stores the reply in the thread, pushes it, and shows it to the sender", async () => {
     const feedbackId = await feedbackFrom(playerId);
+    const key = `feedback/${adminId}/0123456789abcdef.jpg`;
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, admin(), {
+      imageKeys: [key, key, `feedback/${playerId}/0123456789abcdef.jpg`],
       body: "  Thanks! Fixed in the next update.  ",
       close: true, // A stale client cannot close a conversation by replying.
     });
@@ -128,7 +130,15 @@ describe("admin reply to feedback", () => {
       { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
     ]);
 
+    const [adminReply] = reply.item.messages ?? [];
+    expect(adminReply?.images).toEqual([
+      expect.stringContaining(`/v1/images/replies/${adminReply?.id}/0`),
+    ]);
+    expect((await mine()).threads[0]?.messages).toEqual(reply.item.messages);
+    expect(JSON.stringify(reply.item.messages)).not.toContain(adminId);
+    expect(await rows("select image_keys from player_messages")).toEqual([{ image_keys: [key] }]);
     const pushed = sendExpoPushMessages.mock.calls[0]?.[0] as unknown as Pushed[];
+    expect(JSON.stringify(pushed)).not.toContain("images");
     expect(pushed).toHaveLength(1);
     expect(pushed[0]).toMatchObject({
       to: "ExponentPushToken[player]",

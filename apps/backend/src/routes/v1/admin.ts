@@ -411,9 +411,11 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
       adminId: adminUserId,
       userId: senderId,
       feedbackId: id,
+      imageKeys: parsed.data.imageKeys,
       body: parsed.data.body,
     },
     {
+      imageUrl: imageUrlMaker(c),
       beforeInsert: async (tx) => {
         const { revision } = parsed.data;
         const [row] = await tx

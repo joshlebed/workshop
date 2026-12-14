@@ -1,9 +1,16 @@
 // Feedback and avatars share the same container and privacy checks.
 
 import { FEEDBACK_IMAGE_MAX_BYTES, FEEDBACK_MAX_IMAGES } from "@workshop/shared/feedback";
+import { z } from "zod";
 import { cleanImage } from "./cleanImage.js";
 import { imageStorageAvailable } from "./imageStorage.js";
 import { isImageKey, isImageKeyOf, storeImageBytes } from "./images.js";
+
+export const feedbackImageKeysSchema = z
+  .array(z.string().max(200))
+  .max(20)
+  .optional()
+  .catch(undefined);
 
 const DATA_URL_RE = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/]+={0,2})$/;
 

@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { adminFeedbackQueryKey, replyToFeedback } from "../api/feedback";
 import { ProfileName } from "../components/ProfileName";
 import { Conversation } from "../feedback/Conversation";
-import { useReplyDraft } from "../feedback/FeedbackProvider";
+import { useReplyDraft, useReplyImages } from "../feedback/FeedbackProvider";
 import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
@@ -65,19 +65,28 @@ function Thread({
   const { action, move } = useMove();
   const [confirm, setConfirm] = useState<Report | null>(null);
   const [draft, setDraft] = useReplyDraft(`admin:${id}`);
+  const attachments = useReplyImages(`admin:${id}`);
   const [version, setVersion] = useReplyDraft(`version:${id}`);
   // Saving a private note and closing a thread also bump the write revision.
   // Ask for a review only if the conversation itself changed under this draft.
   const latest = item.messages?.at(-1)?.id ?? id;
-  const stale = !!draft && !!version && version !== latest;
+  const hasImages = attachments.picking || attachments.images.length > 0;
+  const stale = (!!draft || hasImages) && !!version && version !== latest;
   const edit = (text: string) => {
-    if (!text || !draft) setVersion(text ? latest : "");
+    if (!hasImages && (!text || !draft)) setVersion(text ? latest : "");
     setDraft(text);
   };
   const send = useMutation({
-    mutationFn: () => replyToFeedback(token, id, { body: draft.trim(), revision: r.revision }),
+    mutationFn: () =>
+      replyToFeedback(token, id, {
+        body: draft.trim(),
+        revision: r.revision,
+        ...(attachments.imageKeys.length ? { imageKeys: attachments.imageKeys } : {}),
+      }),
     onSuccess: async ({ delivery }) => {
-      edit("");
+      setDraft("");
+      setVersion("");
+      attachments.clear();
       showToast({
         message: delivery.pushed
           ? "Reply sent and pushed"
@@ -97,6 +106,13 @@ function Thread({
       messages={item.messages ?? []}
       player={item.user}
       canReply
+      attachments={{
+        ...attachments,
+        addImages: async () => {
+          if (!draft && !hasImages) setVersion(latest);
+          await attachments.addImages();
+        },
+      }}
       draft={draft}
       onDraft={edit}
       sending={send.isPending}

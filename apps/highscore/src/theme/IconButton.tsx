@@ -20,6 +20,7 @@ export function IconButton({
   return (
     <Pressable
       {...rest}
+      disabled={disabled}
       onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

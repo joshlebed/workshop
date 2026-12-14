@@ -8,6 +8,7 @@ import {
   feedback,
   letterboxdWatchlistFilms,
   lists,
+  playerMessages,
   userFlags,
   users,
 } from "../../db/schema.js";
@@ -392,13 +393,19 @@ userRoutes.delete("/me", async (c) => {
     .select({ keys: feedback.imageKeys })
     .from(feedback)
     .where(eq(feedback.userId, userId));
+  // A team image belongs to its author and can be reused across players.
+  const replyImages = await db
+    .select({ keys: playerMessages.imageKeys })
+    .from(playerMessages)
+    .where(eq(playerMessages.authorId, userId));
   const counts = await deleteUserAccount(userId);
   if (counts.users === 0) return err(c, "NOT_FOUND", "user not found");
 
   logger.warn("account deleted", { userId, ...counts });
   await discardImage(user.avatarKey);
   for (const { key } of ownedCovers) await discardImage(key);
-  for (const { keys } of feedbackImages) for (const key of keys) await discardImage(key);
+  for (const key of new Set([...feedbackImages, ...replyImages].flatMap((row) => row.keys)))
+    await discardImage(key);
   clearRefreshCredential(c);
 
   const providerRevocations: ProviderRevocationResult[] = await revokeProviderTokens(identities, {

@@ -489,7 +489,11 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   policy in `src/lib/uploadPolicy.ts`. Both avatar and feedback uploads go through
   `apps/backend/src/lib/cleanImage.ts` before storage. Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
   30 a day) and the message then names the keys (`imageKeys`); the row keeps them in
-  `feedback.image_keys`. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
+  `feedback.image_keys` or, for a feedback reply by either side, `player_messages.image_keys`
+  (migration 0078). Use the writer's `author_id` for reply ownership and cleanup. The row's
+  `user_id` is always the player. Reply links resolve through `/v1/images/replies/:id/:index`
+  to keep the admin account ID out of player-facing URLs. Direct messages, push notifications
+  and batch notices stay text only. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
   most 3 MB and 12,000 pixels a side, and is stored **without its metadata**: EXIF, XMP, IPTC and
   PNG text chunks are dropped, because a photo's EXIF says where it was taken (a JPEG's
   orientation alone is written back). Keys are `feedback/<writer id>/<hash>.<ext>`; a key that is

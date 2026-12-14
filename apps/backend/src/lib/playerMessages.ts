@@ -35,7 +35,11 @@ import { z } from "zod";
 import { feedback, playerMessages, pushTokens, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { sendExpoPushMessages } from "./expoPush.js";
-import { isFeedbackImageKey } from "./feedbackImages.js";
+import {
+  feedbackImageKeysSchema,
+  isFeedbackImageKey,
+  ownFeedbackImageKeys,
+} from "./feedbackImages.js";
 import { logger } from "./logger.js";
 import { type DbClient, executeRows } from "./sql.js";
 
@@ -61,11 +65,13 @@ const messageBodySchema = z
   );
 
 export const playerReplySchema = z.object({
+  imageKeys: feedbackImageKeysSchema,
   threadId: z.union([z.literal(DIRECT_THREAD_ID), z.string().uuid()]),
   body: messageBodySchema,
 });
 
 export const adminFeedbackReplySchema = z.object({
+  imageKeys: feedbackImageKeysSchema,
   body: messageBodySchema,
   revision: z.number().int().nonnegative().optional(),
 });
@@ -87,6 +93,8 @@ const insertedColumns = {
   feedbackId: playerMessages.feedbackId,
   fromAdmin: playerMessages.fromAdmin,
   body: playerMessages.body,
+  imageKeys: playerMessages.imageKeys,
+  authorId: playerMessages.authorId,
   createdAt: playerMessages.createdAt,
 };
 
@@ -94,6 +102,8 @@ const insertedColumns = {
 const messageColumns = { ...insertedColumns, authorName: author.displayName };
 
 type MessageRow = {
+  imageKeys?: string[];
+  authorId?: string | null;
   id: string;
   feedbackId: string | null;
   fromAdmin: boolean;
@@ -108,11 +118,18 @@ type MessageRow = {
  * it by their current display name only (never an id or email); a player's
  * own message carries no `adminName`.
  */
-function toMessage(row: MessageRow): PlayerMessage {
+function toMessage(row: MessageRow, imageUrl?: ImageUrlFor): PlayerMessage {
+  // A storage key includes the writer's UUID. Use the opaque message id in
+  // reply URLs so the player's thread never discloses an admin account id.
+  const images =
+    imageUrl && row.authorId
+      ? row.imageKeys?.map((_, i) => imageUrl(`replies/${row.id}/${i}`))
+      : undefined;
   return {
     id: row.id,
     fromAdmin: row.fromAdmin,
     body: row.body,
+    ...(images?.length ? { images } : {}),
     createdAt: toIsoString(row.createdAt),
     ...(row.fromAdmin ? { adminName: row.authorName?.trim() || null } : {}),
   };
@@ -181,7 +198,7 @@ export async function loadMyThreads(
   for (const row of [...messageRows].reverse()) {
     const key = row.feedbackId ?? DIRECT_THREAD_ID;
     const list = byThread.get(key) ?? [];
-    list.push(toMessage(row));
+    list.push(toMessage(row, imageUrl));
     byThread.set(key, list);
   }
 
@@ -269,6 +286,7 @@ export async function replyAsPlayer(
       feedbackId,
       authorId: userId,
       fromAdmin: false,
+      imageKeys: feedbackId ? ownFeedbackImageKeys(input.imageKeys ?? [], userId) : [],
       body: input.body,
     });
   });
@@ -307,8 +325,18 @@ function teamPush(userId: string, feedbackId: string | null, body: string, to: s
  */
 export async function sendTeamMessage(
   db: DbClient,
-  input: { adminId: string; userId: string; feedbackId: string | null; body: string },
-  opts: { fetchFn?: typeof fetch; beforeInsert?: (tx: DbClient) => Promise<void> } = {},
+  input: {
+    adminId: string;
+    userId: string;
+    feedbackId: string | null;
+    body: string;
+    imageKeys?: string[] | undefined;
+  },
+  opts: {
+    imageUrl?: ImageUrlFor;
+    fetchFn?: typeof fetch;
+    beforeInsert?: (tx: DbClient) => Promise<void>;
+  } = {},
 ): Promise<{ message: PlayerMessage; delivery: TeamMessageDelivery }> {
   // Keep the inbox transition, release receipt and actual message atomic.
   // Push runs after commit, never while holding a lock.
@@ -320,6 +348,9 @@ export async function sendTeamMessage(
         userId: input.userId,
         feedbackId: input.feedbackId,
         authorId: input.adminId,
+        imageKeys: input.feedbackId
+          ? ownFeedbackImageKeys(input.imageKeys ?? [], input.adminId)
+          : [],
         fromAdmin: true,
         body: input.body,
       })
@@ -331,7 +362,7 @@ export async function sendTeamMessage(
     .from(users)
     .where(eq(users.id, input.adminId))
     .limit(1);
-  const message = toMessage({ ...row, authorName: admin?.displayName ?? null });
+  const message = toMessage({ ...row, authorName: admin?.displayName ?? null }, opts.imageUrl);
 
   const tokens = await db
     .select({ token: pushTokens.expoPushToken })
@@ -478,6 +509,7 @@ export async function pushFixNotices(
 export async function loadFeedbackThreads(
   db: DbClient,
   feedbackIds: string[],
+  imageUrl: ImageUrlFor,
 ): Promise<Map<string, PlayerMessage[]>> {
   const out = new Map<string, PlayerMessage[]>();
   if (feedbackIds.length === 0) return out;
@@ -490,7 +522,7 @@ export async function loadFeedbackThreads(
   for (const row of rows) {
     if (!row.feedbackId) continue;
     const list = out.get(row.feedbackId) ?? [];
-    list.push(toMessage(row));
+    list.push(toMessage(row, imageUrl));
     out.set(row.feedbackId, list);
   }
   return out;
@@ -603,5 +635,5 @@ export async function loadAdminConversation(
     .where(and(eq(playerMessages.userId, userId), isNull(playerMessages.feedbackId)))
     .orderBy(desc(playerMessages.createdAt), desc(playerMessages.id))
     .limit(MESSAGES_LIMIT);
-  return { user: toUser(userRow), messages: rows.reverse().map(toMessage) };
+  return { user: toUser(userRow), messages: rows.reverse().map((row) => toMessage(row)) };
 }

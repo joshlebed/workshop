@@ -1546,6 +1546,7 @@ export const playerMessages = pgTable(
     feedbackId: uuid("feedback_id").references(() => feedback.id, { onDelete: "cascade" }),
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
     fromAdmin: boolean("from_admin").notNull(),
+    imageKeys: text("image_keys").array().notNull().default(sql`'{}'::text[]`),
     body: text("body").notNull(),
     pushed: boolean("pushed").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),

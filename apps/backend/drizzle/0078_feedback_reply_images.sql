@@ -1,0 +1,1 @@
+ALTER TABLE "player_messages" ADD COLUMN "image_keys" text[] DEFAULT '{}'::text[] NOT NULL;

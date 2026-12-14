@@ -733,7 +733,9 @@ replace the URL. Keep drafts out of route params. The selected `feedbackId` can 
 filter after a reply or move, so keep displaying it even when its queue row disappears.
 By task filters by exact ID. Search also matches private notes. A stale batch fails as a unit.
 Message related players requires a message and each additional report is opt-in.
-`useReplyDraft` keeps text in memory across navigation and filter changes. An admin can
+`useReplyDraft` keeps text and `useReplyImages` keeps the uploads in memory across navigation and
+filter changes. Both use the same draft key. The sheet and replies share `FeedbackImages.tsx`
+so a pending upload blocks both the send button and the desktop shortcut. An admin can
 also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
 The admin writes direct messages from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).

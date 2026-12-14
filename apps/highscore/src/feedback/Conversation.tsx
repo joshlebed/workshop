@@ -1,7 +1,11 @@
 // One reading surface for both sides of a feedback thread. Only the original
 // feedback and public replies belong here. Triage and notes stay in the queue.
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
-import { PLAYER_MESSAGE_MAX_LENGTH, type PlayerMessage } from "@workshop/shared/feedback";
+import {
+  FEEDBACK_MAX_IMAGES,
+  PLAYER_MESSAGE_MAX_LENGTH,
+  type PlayerMessage,
+} from "@workshop/shared/feedback";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -20,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandIcon } from "../components/BrandIcon";
 import { Avatar, bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { ToastOverlay } from "../theme/Toast";
+import { DraftThumbnails, type FeedbackImages } from "./FeedbackImages";
 import { canSendReply, teamAuthorName } from "./threads";
 import { useAdminComposer } from "./useAdminComposer";
 
@@ -63,6 +68,7 @@ interface ConversationProps {
   canReply: boolean;
   sending: boolean;
   sendError: string | null;
+  attachments?: FeedbackImages | undefined;
   draft: string;
   onDraft: (text: string) => void;
   onSend: () => void;
@@ -82,6 +88,7 @@ export function Conversation({
   sendError,
   canReply,
   sending,
+  attachments,
   draft,
   onDraft,
   onSend,
@@ -184,7 +191,9 @@ export function Conversation({
                   {sendErrorAction}
                 </>
               )}
+              {attachments && <DraftThumbnails attachments={attachments} disabled={sending} />}
               <Composer
+                attachments={attachments}
                 admin={admin}
                 disabled={disabled}
                 prefix={prefix}
@@ -212,15 +221,19 @@ function Composer({
   admin,
   disabled,
   prefix,
+  attachments,
   draft,
   sending,
   onDraft,
   onSend,
-}: Pick<ConversationProps, "admin" | "disabled" | "draft" | "sending" | "onDraft" | "onSend"> & {
+}: Pick<
+  ConversationProps,
+  "attachments" | "admin" | "disabled" | "draft" | "sending" | "onDraft" | "onSend"
+> & {
   prefix: string;
 }) {
   const [focused, setFocused] = useState(false);
-  const ready = canSendReply(draft) && !sending && !disabled;
+  const ready = canSendReply(draft) && !attachments?.busy && !sending && !disabled;
   const { ref, onKeyPress, desktop } = useAdminComposer(!!admin, sending, () => {
     if (ready) onSend();
   });
@@ -230,6 +243,23 @@ function Composer({
     // The focus glow adds a shadow. Keep the native parent stable or Fabric
     // can reparent the input and dismiss the iOS keyboard on the first tap.
     <View collapsable={false} style={[styles.composer, focused && styles.focus]}>
+      {attachments && (
+        <IconButton
+          accessibilityLabel="Add image"
+          onPress={attachments.addImages}
+          disabled={
+            sending || attachments.picking || attachments.images.length >= FEEDBACK_MAX_IMAGES
+          }
+          style={styles.icon}
+          testID={`${prefix}-reply-add-image`}
+        >
+          {attachments.picking ? (
+            <ActivityIndicator color={tokens.neon.pink} />
+          ) : (
+            <PixelIcon name="image" color={tokens.text.secondary} />
+          )}
+        </IconButton>
+      )}
       <TextInput
         ref={ref}
         onKeyPress={onKeyPress}
@@ -247,7 +277,7 @@ function Composer({
         numberOfLines={Platform.OS === "web" ? 1 : undefined}
         maxLength={PLAYER_MESSAGE_MAX_LENGTH}
         editable={!sending}
-        style={styles.input}
+        style={[styles.input, attachments && { paddingLeft: 0 }]}
         testID={`${prefix}-reply-input`}
       />
       {remaining <= 100 && (
@@ -264,7 +294,7 @@ function Composer({
         accessibilityLabel="Send reply"
         onPress={onSend}
         disabled={!ready}
-        style={styles.send}
+        style={styles.icon}
         testID={`${prefix}-reply-send`}
       >
         {sending ? (
@@ -342,7 +372,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ outlineStyle: "none", fieldSizing: "content" } as object) : {}),
   },
   counter: { marginBottom: tokens.space.md },
-  send: { width: 44, height: 44 },
+  icon: { width: 44, height: 44 },
   arrow: {
     width: 32,
     height: 32,

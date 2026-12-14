@@ -17,6 +17,7 @@ import type { DeskThread, QueuePage, TaskSelection } from "@workshop/shared/feed
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
 
@@ -364,6 +365,63 @@ describe("feedback images", () => {
     expect(page.items.find((item) => item.body === "no images after all")?.images).toEqual([]);
   });
 
+  it("keeps three distinct player uploads in order on the reply alone and serves them to both sides", async () => {
+    const [report] = await rows<{ id: string }>(
+      "insert into feedback (user_id,body) values ($1,'report') returning id",
+      [playerId],
+    );
+    const threadId = report?.id;
+    await rows(
+      "insert into player_messages (user_id,feedback_id,author_id,from_admin,body) values ($1,$2,$3,true,'Which screen?')",
+      [playerId, threadId, adminId],
+    );
+    const keys = await Promise.all(
+      ["a", "b", "c", "d"].map(async (seed) => {
+        const response = await upload(dataUrl(png(seed)));
+        return z.object({ key: z.string() }).parse(await response.json()).key;
+      }),
+    );
+    const res = await app.request("/v1/feedback/replies", {
+      method: "POST",
+      headers: headers(signSession(playerId)),
+      body: JSON.stringify({
+        threadId,
+        body: "Screenshots",
+        imageKeys: [
+          keys[0],
+          "bad",
+          keys[0],
+          `feedback/${otherId}/0123456789abcdef.jpg`,
+          ...keys.slice(1),
+        ],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const { thread } = z
+      .object({
+        thread: z.object({
+          messages: z.array(z.object({ images: z.array(z.string()).optional() })),
+        }),
+      })
+      .parse(await res.json());
+    const images = thread.messages[1]?.images ?? [];
+    expect(images).toHaveLength(3);
+    const item = (await list()).items[0];
+    expect(item?.images).toEqual([]);
+    expect(item?.messages?.[0]?.images).toBeUndefined();
+    expect(item?.messages?.[1]?.images).toEqual(images);
+    for (const [index, url] of images.entries()) {
+      const served = await app.request(new URL(url).pathname);
+      expect(served.status).toBe(200);
+      expect(Buffer.from(await served.arrayBuffer())).toEqual(
+        readFileSync(onDisk(keys[index] ?? "")),
+      );
+    }
+    expect((await app.request(new URL(images[0] ?? "").pathname.replace(/0$/, "3"))).status).toBe(
+      404,
+    );
+  });
+
   it("deletes the image files with the account", async () => {
     const [temp] = await rows<{ id: string }>(
       `INSERT INTO users (email, display_name) VALUES ('img@example.com', 'Img') RETURNING id`,
@@ -373,11 +431,20 @@ describe("feedback images", () => {
       key: string;
     };
     expect((await send({ body: "with image", imageKeys: [key] }, token)).status).toBe(201);
+    const { key: replyKey } = z
+      .object({ key: z.string() })
+      .parse(await (await upload(dataUrl(png("reply")), token)).json());
+    await rows(
+      "insert into player_messages(user_id,author_id,feedback_id,from_admin,body,image_keys) select user_id,user_id,id,false,'reply',array[$1::text] from feedback where user_id=$2",
+      [replyKey, temp?.id],
+    );
+    expect(existsSync(onDisk(replyKey))).toBe(true);
     expect(existsSync(onDisk(key))).toBe(true);
 
     const gone = await app.request("/v1/users/me", { method: "DELETE", headers: headers(token) });
     expect(gone.status).toBe(200);
     expect(existsSync(onDisk(key))).toBe(false);
+    expect(existsSync(onDisk(replyKey))).toBe(false);
     expect(await rows(`SELECT 1 FROM feedback WHERE user_id = $1`, [temp?.id])).toHaveLength(0);
   });
 });

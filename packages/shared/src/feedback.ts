@@ -223,7 +223,7 @@ export interface UploadFeedbackImageRequest {
 }
 
 export interface UploadFeedbackImageResponse {
-  /** Pass back in `CreateFeedbackRequest.imageKeys`. */
+  /** Pass back in `imageKeys` on a report or feedback reply. */
   key: string;
   url: string;
 }
@@ -247,6 +247,8 @@ export const DIRECT_THREAD_ID = "direct";
 
 /** One message in a thread. */
 export interface PlayerMessage {
+  /** Images on this reply, in attachment order. */
+  images?: string[];
   id: string;
   /** True when the team wrote it; false when the player did. */
   fromAdmin: boolean;
@@ -282,6 +284,8 @@ export interface MyFeedbackResponse {
 
 /** `POST /v1/feedback/replies` */
 export interface PlayerReplyRequest {
+  /** Up to FEEDBACK_MAX_IMAGES uploads by the writer, feedback threads only. */
+  imageKeys?: string[];
   /** A feedback id, or `DIRECT_THREAD_ID`. */
   threadId: string;
   body: string;
@@ -301,6 +305,8 @@ export interface TeamMessageDelivery {
 
 /** `POST /v1/admin/feedback/:id/replies` */
 export interface AdminFeedbackReplyRequest {
+  /** Up to FEEDBACK_MAX_IMAGES uploads by the writer, feedback threads only. */
+  imageKeys?: string[];
   body: string;
   revision: number;
 }
