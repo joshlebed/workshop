@@ -27,10 +27,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useAnimatedRef } from "react-native-reanimated";
 import { Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import { usePendingNudges } from "../hooks/usePendingNudges";
@@ -47,6 +50,13 @@ import { withPendingNudgesOnMenu } from "../lib/pendingNudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
 import { FriendRow } from "./FriendRow";
 import { SearchField } from "./SearchField";
+
+// NativeViewGestureHandler forces touch-action: auto on web, which consumes
+// downward pulls at the top of a scrollable list. Let CSS own web scrolling.
+const ListGesture =
+  Platform.OS === "web"
+    ? ({ children }: { children: React.ReactNode }) => children
+    : GestureDetector;
 
 export interface ChallengeMenuTarget {
   gameId: string;
@@ -80,6 +90,9 @@ export function ChallengeMenuSheet({
   onRequestClose,
   onClosed,
 }: ChallengeMenuSheetProps) {
+  const listRef = useAnimatedRef<ScrollViewInstance>();
+  const [listGesture] = useState(() => Gesture.Native());
+  const [listAtTop, setListAtTop] = useState(true);
   const { height } = useWindowDimensions();
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -105,6 +118,7 @@ export function ChallengeMenuSheet({
   useEffect(() => {
     if (!visible) return;
     setShowAll(false);
+    setListAtTop(true);
     setSearch("");
   }, [visible, target?.gameId, target?.periodKey]);
 
@@ -135,6 +149,7 @@ export function ChallengeMenuSheet({
       onRequestClose={onRequestClose}
       onClosed={onClosed}
       testID="challenge-menu"
+      swipeToDismiss={{ listRef, listGesture }}
     >
       <View style={styles.header}>
         <Text variant="title" accessibilityRole="header" testID="challenge-menu-title">
@@ -144,7 +159,6 @@ export function ChallengeMenuSheet({
           {subtitle}
         </Text>
       </View>
-
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Send a challenge link for ${target?.gameTitle ?? "this game"}`}
@@ -201,45 +215,56 @@ export function ChallengeMenuSheet({
               testID="challenge-menu-search"
             />
           ) : null}
-          <ScrollView
-            style={[
-              styles.scroll,
-              { maxHeight: listMaxHeight },
-              matches ? { minHeight: Math.min(restingListHeight, listMaxHeight) } : null,
-            ]}
-            onLayout={(e) => {
-              if (!matches) setRestingListHeight(e.nativeEvent.layout.height);
-            }}
-            contentContainerStyle={styles.list}
-            // A hand tapped while the keyboard is up sends on the first tap.
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            testID="challenge-menu-list"
-          >
-            {list.rows.map(row)}
-            {matches && matches.length === 0 ? (
-              <Text
-                tone="secondary"
-                numberOfLines={2}
-                style={styles.empty}
-                testID="challenge-menu-no-match"
-              >
-                {challengeMenuNoMatch(search)}
-              </Text>
-            ) : null}
-            {list.hidden > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowAll(true)}
-                style={styles.showAll}
-                testID="challenge-menu-show-all"
-              >
-                <Text variant="label" tone="link">
-                  Show {list.hidden} more
+          <ListGesture gesture={listGesture}>
+            <ScrollView
+              ref={listRef}
+              bounces={false}
+              onScroll={
+                Platform.OS === "web"
+                  ? (e) => setListAtTop(e.nativeEvent.contentOffset.y <= 0)
+                  : undefined
+              }
+              scrollEventThrottle={16}
+              style={[
+                styles.scroll,
+                Platform.OS === "web" ? { touchAction: listAtTop ? "pan-down" : "pan-y" } : null,
+                { maxHeight: listMaxHeight },
+                matches ? { minHeight: Math.min(restingListHeight, listMaxHeight) } : null,
+              ]}
+              onLayout={(e) => {
+                if (!matches) setRestingListHeight(e.nativeEvent.layout.height);
+              }}
+              contentContainerStyle={styles.list}
+              // A hand tapped while the keyboard is up sends on the first tap.
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              testID="challenge-menu-list"
+            >
+              {list.rows.map(row)}
+              {matches && matches.length === 0 ? (
+                <Text
+                  tone="secondary"
+                  numberOfLines={2}
+                  style={styles.empty}
+                  testID="challenge-menu-no-match"
+                >
+                  {challengeMenuNoMatch(search)}
                 </Text>
-              </Pressable>
-            ) : null}
-          </ScrollView>
+              ) : null}
+              {list.hidden > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setShowAll(true)}
+                  style={styles.showAll}
+                  testID="challenge-menu-show-all"
+                >
+                  <Text variant="label" tone="link">
+                    Show {list.hidden} more
+                  </Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          </ListGesture>
         </View>
       )}
 
