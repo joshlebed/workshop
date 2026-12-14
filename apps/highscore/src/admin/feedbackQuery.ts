@@ -9,6 +9,7 @@ import type {
   TaskSelection,
   TopicGroup,
 } from "@workshop/shared/feedbackDesk";
+import { useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
 import { adminFeedbackQueryKey } from "../api/feedback";
 import { useAuth } from "../hooks/useAuth";
@@ -33,6 +34,7 @@ export function useInbox(
   player?: string,
 ) {
   const { token } = useAuth();
+  const focused = useIsFocused();
   return useInfiniteQuery({
     queryKey: [...adminFeedbackQueryKey, "desk", filter, q, task, topic, player],
     queryFn: ({ pageParam }) => {
@@ -45,15 +47,17 @@ export function useInbox(
     },
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
-    enabled: !!token && enabled,
+    enabled: !!token && enabled && focused,
     refetchInterval: 60_000,
   });
 }
 export function useThread(id: string) {
+  const focused = useIsFocused();
   const { token } = useAuth();
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "thread", id],
     refetchOnMount: "always",
+    enabled: focused,
     refetchInterval: 8000,
     queryFn: () =>
       apiRequest<DeskThread>({

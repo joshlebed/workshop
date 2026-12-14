@@ -1643,7 +1643,9 @@ The build command takes the builder's default Xcode (27.1 as of 2026-11): SDK 58
 ≥ 26.4, so don't pin an older one. The builder's toolchain is the
 root `mise.limrun.toml` (node + pnpm only), which Limrun reads instead of `.mise.toml`; keep
 its versions in step. After a build: `rent_simulator` (bundleId `live.highscore.app`),
-`ns mobile login highscore`, then `lim ios tap-element --ax-label-contains …` to navigate.
+then `lim ios launch-app live.highscore.app --detach`. If the sign-in screen appears, use
+`lim ios tap-element --ax-unique-id sign-in-dev`. This target has no `auth.url` for
+`ns mobile login`.
 
 Committed config that Niteshift replays on every task. **The work itself lives in
 `scripts/devenv/`, shared with Amp orbs** (next section): `.niteshift/setup` just execs
