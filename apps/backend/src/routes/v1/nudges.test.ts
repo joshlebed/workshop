@@ -1,12 +1,11 @@
 // Integration tests for nudges (`POST /v1/games/:id/nudges` + the `nudges`
-// block on the leaderboard), on PGlite with the real migrations: the rules
-// are DB behaviours (friendship, both played, once per friend per game per
-// day, the daily allowance, admins unlimited). These are the v1 rules, which
-// every non-admin keeps until `POKES_V2_PUBLIC`; the admin here is a v2
-// sender. v2 is covered in `pokesV2.test.ts`.
+// block on the leaderboard), on PGlite with the real migrations: the shared
+// basics (a current day, friends only, blocks, once per friend per game per
+// day, the sender's own device, admins unlimited). Challenges, the inbox and
+// the daily allowance in full are in `pokesV2.test.ts`.
 
 import { PGlite } from "@electric-sql/pglite";
-import { NUDGE_DAILY_LIMIT } from "@workshop/shared/games";
+import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,15 +28,6 @@ const { sendExpoPushMessages } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
-// These tests cover the rules from before pokes v2 went public (`POKES_V2_PUBLIC`
-// false): pokes only, both players have posted, both have push, 5 a day. That code is still in the tree until the
-// cleanup that removes the gate; the rules in force are covered by
-// `pokesV2.test.ts` and `challengeLinks.test.ts`.
-vi.mock("@workshop/shared/constants", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workshop/shared/constants")>()),
-  POKES_V2_PUBLIC: false,
-}));
-
 import { isNudgeablePeriod } from "../../lib/nudges.js";
 import { gameRoutes } from "./games.js";
 
@@ -48,7 +38,7 @@ const stranger = uid(3);
 const noPush = uid(4);
 const notPlayed = uid(5);
 const blocked = uid(6);
-/** Seven reachable friends who have played: more than the daily allowance. */
+/** Seven friends who have played. */
 const friends = [10, 11, 12, 13, 14, 15, 16].map(uid);
 const PERIOD = new Date().toISOString().slice(0, 10);
 
@@ -139,8 +129,8 @@ beforeAll(async () => {
       await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [low, high]);
     }
   }
-  // Everyone but `noPush` has a device; `noPush` has played, so can be seen
-  // on the board, but can neither be poked nor poke.
+  // Everyone but `noPush` has a device; `noPush` has played, so is on the
+  // board and can be poked (inbox only), but cannot poke.
   for (const id of [me, admin, stranger, notPlayed, blocked, ...friends]) {
     await rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
@@ -178,12 +168,14 @@ describe("nudges", () => {
     await postScore(gameId, me);
     await postScore(otherGameId, me);
     const state = (await board(me)).nudges;
-    expect(state?.limit).toBe(NUDGE_DAILY_LIMIT);
-    expect(state?.remaining).toBe(NUDGE_DAILY_LIMIT);
+    expect(state?.limit).toBe(POKES_V2_DAILY_LIMIT);
+    expect(state?.remaining).toBe(POKES_V2_DAILY_LIMIT);
     expect(state?.nudgedUserIds).toEqual([]);
     expect(state?.canSend).toBe(true);
-    // Friends with a device; `noPush` played but has none; the stranger is not on the board.
-    expect([...(state?.reachableUserIds ?? [])].sort()).toEqual([blocked, ...friends].sort());
+    // Every friend on the board, device or not; the stranger is not on it.
+    expect([...(state?.reachableUserIds ?? [])].sort()).toEqual(
+      [noPush, blocked, ...friends].sort(),
+    );
   });
 
   it("omits the block on a past day", async () => {
@@ -193,20 +185,12 @@ describe("nudges", () => {
     expect(res.status).toBe(400);
   });
 
-  it("refuses self, strangers, blocked friends, and friends who can't get one", async () => {
+  it("refuses self, strangers and blocked friends", async () => {
     expect((await nudge(me, me)).status).toBe(400);
     expect((await nudge(me, stranger)).status).toBe(404);
 
     await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [blocked, me]);
     expect((await nudge(me, blocked)).status).toBe(404);
-
-    const unplayed = await nudge(me, notPlayed);
-    expect(unplayed.status).toBe(409);
-    expect(await reason(unplayed)).toBe("friend_not_played");
-
-    const unreachable = await nudge(me, noPush);
-    expect(unreachable.status).toBe(409);
-    expect(await reason(unreachable)).toBe("unreachable");
     expect(await rows(`SELECT 1 FROM game_nudges`)).toHaveLength(0);
   });
 
@@ -228,7 +212,7 @@ describe("nudges", () => {
         [me, target],
       ),
     ).toEqual([{ kind: "poke", pushed: true }]);
-    expect(body.nudges.remaining).toBe(NUDGE_DAILY_LIMIT - 1);
+    expect(body.nudges.remaining).toBe(POKES_V2_DAILY_LIMIT - 1);
     expect(body.nudges.nudgedUserIds).toEqual([target]);
     expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
     const [{ title: gameTitle } = { title: "" }] = await rows<{ title: string }>(
@@ -261,23 +245,7 @@ describe("nudges", () => {
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
 
     expect((await nudge(me, friends[0] as string, otherGameId)).status).toBe(201);
-    expect((await board(me)).nudges?.remaining).toBe(NUDGE_DAILY_LIMIT - 2);
-  });
-
-  it("stops at the daily allowance across games", async () => {
-    for (const target of friends.slice(1, 4)) {
-      expect((await nudge(me, target)).status).toBe(201);
-    }
-    expect((await board(me)).nudges?.remaining).toBe(0);
-
-    sendExpoPushMessages.mockClear();
-    const over = await nudge(me, friends[4] as string);
-    expect(over.status).toBe(429);
-    expect(await reason(over)).toBe("daily_limit");
-    expect(sendExpoPushMessages).not.toHaveBeenCalled();
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [me])).toHaveLength(
-      NUDGE_DAILY_LIMIT,
-    );
+    expect((await board(me)).nudges?.remaining).toBe(POKES_V2_DAILY_LIMIT - 2);
   });
 
   it("gives an admin unlimited nudges", async () => {
@@ -288,7 +256,6 @@ describe("nudges", () => {
     for (const target of friends) {
       expect((await nudge(admin, target)).status).toBe(201);
     }
-    expect(friends.length).toBeGreaterThan(NUDGE_DAILY_LIMIT);
     const after = (await board(admin)).nudges;
     expect(after?.remaining).toBeNull();
     expect([...(after?.nudgedUserIds ?? [])].sort()).toEqual([...friends].sort());
@@ -303,27 +270,5 @@ describe("nudges", () => {
     expect(await reason(res)).toBe("sender_unreachable");
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
     expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [noPush])).toHaveLength(0);
-  });
-
-  it("takes the nudge back when Expo does not accept the push", async () => {
-    // A non-admin (v1) sender: a friend of `me`, both played the other game.
-    const sender = friends[5] as string;
-    sendExpoPushMessages.mockResolvedValueOnce({
-      sent: 0,
-      failed: 1,
-      prunedTokens: [],
-      outcomes: [],
-    });
-    const failed = await nudge(sender, me, otherGameId);
-    expect(failed.status).toBe(500);
-    expect(await reason(failed)).toBe("push_failed");
-    expect(
-      await rows(
-        `SELECT 1 FROM game_nudges WHERE sender_id = $1 AND game_id = $2 AND recipient_id = $3`,
-        [sender, otherGameId, me],
-      ),
-    ).toHaveLength(0);
-    // Nothing was spent, so the same poke goes through once Expo answers.
-    expect((await nudge(sender, me, otherGameId)).status).toBe(201);
   });
 });

@@ -1,9 +1,8 @@
-// Pokes v2 (docs/highscore-pokes-v2.md) on PGlite with the real migrations:
-// the v2 nudge rules (kind chosen by the server, challenges, recipients with
-// no device or pushes off, the 15-a-day allowance), the board and home state,
-// challenge candidates, the inbox, the game read and the poke-push pref.
-// The gate is mocked so a non-admin can be a v2 sender; `POKES_V2_PUBLIC`
-// itself stays false. The v1 rules are covered in `nudges.test.ts`.
+// Pokes and challenges on PGlite with the real migrations: the nudge rules
+// (kind chosen by the server, challenges, recipients with no device or pushes
+// off, the 15-a-day allowance), the board and home state, challenge
+// candidates, the inbox, the game read and the poke-push pref. The shared
+// basics (periods, blocks, repeats, admins) are in `nudges.test.ts`.
 
 import { PGlite } from "@electric-sql/pglite";
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
@@ -20,8 +19,10 @@ vi.mock("../../db/client.js", () => ({
 }));
 
 // The launch time the inbox badge counts from for an account that never opened
-// its inbox: null (not launched) unless a test sets it.
-const launch = vi.hoisted(() => ({ at: null as string | null }));
+// its inbox: long before any row here, so the whole window counts, unless a
+// test sets it.
+const LONG_AGO = "2000-01-01T00:00:00Z";
+const launch = vi.hoisted(() => ({ at: "2000-01-01T00:00:00Z" }));
 vi.mock("@workshop/shared/constants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
   return {
@@ -31,11 +32,6 @@ vi.mock("@workshop/shared/constants", async (importOriginal) => {
     },
   };
 });
-
-// v2 for every `@v2.test` address (the real gate is admins only until the switch).
-vi.mock("../../lib/pokesV2.js", () => ({
-  pokesV2Enabled: (user: { email: string | null }) => !!user.email?.endsWith("@v2.test"),
-}));
 
 const { sendExpoPushMessages } = vi.hoisted(() => ({
   sendExpoPushMessages: vi.fn(async (messages: { to: string }[]) => ({
@@ -75,12 +71,12 @@ async function rows<T = Record<string, unknown>>(query: string, params: unknown[
 
 async function makeUser(
   name: string,
-  opts: { v2?: boolean; device?: boolean; pokesEnabled?: boolean } = {},
+  opts: { device?: boolean; pokesEnabled?: boolean } = {},
 ): Promise<string> {
   const id = nextId();
   await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
     id,
-    `${name.toLowerCase()}${opts.v2 ? "@v2.test" : "@example.test"}`,
+    `${name.toLowerCase()}@example.test`,
     name,
   ]);
   if (opts.device !== false) {
@@ -164,9 +160,9 @@ function lastPush(): PushCall | undefined {
   return sendExpoPushMessages.mock.calls.at(-1)?.[0] as PushCall | undefined;
 }
 
-// Cast: Alice is a v2 sender. Bob played; Carol has the game, not played;
-// Dave has no game and no device; Erin turned poke pushes off; Ivy played
-// with no device; Gus is blocked. Leo is a v1 friend of Alice.
+// Cast: Alice sends. Bob played; Carol has the game, not played; Dave has no
+// game and no device; Erin turned poke pushes off; Ivy played with no device;
+// Gus is blocked; Leo played; Hank has no device.
 let alice: string;
 let bob: string;
 let carol: string;
@@ -189,7 +185,7 @@ beforeAll(async () => {
   testDb = drizzle(pglite);
   await migrate(testDb, { migrationsFolder: "./drizzle" });
 
-  alice = await makeUser("Alice", { v2: true });
+  alice = await makeUser("Alice");
   bob = await makeUser("Bob");
   carol = await makeUser("Carol");
   dave = await makeUser("Dave", { device: false });
@@ -197,7 +193,7 @@ beforeAll(async () => {
   ivy = await makeUser("Ivy", { device: false });
   gus = await makeUser("Gus");
   leo = await makeUser("Leo");
-  hank = await makeUser("Hank", { v2: true, device: false });
+  hank = await makeUser("Hank", { device: false });
   for (const f of [bob, carol, dave, erin, ivy, gus, leo, hank]) await befriend(alice, f);
   await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [gus, alice]);
 
@@ -209,7 +205,7 @@ beforeAll(async () => {
   await score(alice, timeGame, TODAY, 125);
 }, 60_000);
 
-describe("v2 sending", () => {
+describe("sending", () => {
   it("pokes a friend who played, with the poke copy and data", async () => {
     sendExpoPushMessages.mockClear();
     const body = await json<SendBody>(nudge(alice, bob, gameA), 201);
@@ -281,7 +277,7 @@ describe("v2 sending", () => {
   });
 
   it("tells the sender nothing about whether the friend has notifications", async () => {
-    const sol = await makeUser("Sol", { v2: true });
+    const sol = await makeUser("Sol");
     const tia = await makeUser("Tia");
     const una = await makeUser("Una", { device: false });
     const vix = await makeUser("Vix", { pokesEnabled: false });
@@ -350,7 +346,7 @@ describe("v2 sending", () => {
   });
 
   it("challenges before the sender has posted, with the no-score copy", async () => {
-    const uma = await makeUser("Uma", { v2: true });
+    const uma = await makeUser("Uma");
     const wes = await makeUser("Wes");
     await befriend(uma, wes);
     const fresh = await createGame("Fresh");
@@ -387,26 +383,18 @@ describe("v2 sending", () => {
     });
   });
 
-  it("keeps a poke and a v1 send behind the sender's own score", async () => {
-    const uli = await makeUser("Uli", { v2: true });
+  it("keeps a poke behind the sender's own score", async () => {
+    const uli = await makeUser("Uli");
     const pol = await makeUser("Quill");
-    const v1 = await makeUser("Vee");
-    for (const f of [pol, v1]) await befriend(uli, f);
-    await befriend(v1, pol);
+    await befriend(uli, pol);
     const g = await createGame("Gated");
-    for (const u of [uli, pol, v1]) await own(u, g);
+    for (const u of [uli, pol]) await own(u, g);
     await score(pol, g);
     // Quill posted, so it would be a poke: Uli needs a score first.
     const poke = await nudge(uli, pol, g);
     expect(poke.status).toBe(409);
     expect(await reason(poke)).toBe("not_played");
-    // A v1 sender is unchanged: no score, no send of either kind.
-    const v1Send = await nudge(v1, uli, g);
-    expect(v1Send.status).toBe(409);
-    expect(await reason(v1Send)).toBe("not_played");
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id IN ($1, $2)`, [uli, v1])).toEqual(
-      [],
-    );
+    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [uli])).toEqual([]);
   });
 
   it("still refuses: unposted poke, sender without a device, repeats, blocks, strangers", async () => {
@@ -431,9 +419,9 @@ describe("v2 sending", () => {
   });
 });
 
-describe("v2 allowance", () => {
+describe("allowance", () => {
   it(`stops at ${POKES_V2_DAILY_LIMIT} a day combined, also when two sends race`, async () => {
-    const sender = await makeUser("Sam", { v2: true });
+    const sender = await makeUser("Sam");
     const game = await createGame("Busy");
     await score(sender, game);
     const targets: string[] = [];
@@ -472,7 +460,7 @@ describe("v2 allowance", () => {
 });
 
 describe("board and home state", () => {
-  it("offers a v2 viewer every friend on the board, with the v2 limit", async () => {
+  it("offers every friend on the board, with the daily limit", async () => {
     const board = await json<{
       nudges: {
         limit: number;
@@ -492,17 +480,17 @@ describe("board and home state", () => {
     expect(board.nudges.challengedUserIds).toEqual([]);
   });
 
-  it("leaves a v1 viewer's board as it was", async () => {
+  it("gives every viewer the same rules once they posted", async () => {
     await score(carol, gameA);
     const board = await json<{ nudges: { limit: number; reachableUserIds: string[] } }>(
       gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(carol) }),
     );
-    expect(board.nudges.limit).toBe(5);
+    expect(board.nudges.limit).toBe(POKES_V2_DAILY_LIMIT);
     expect(board.nudges.reachableUserIds).toEqual([alice]);
   });
 
-  it("gives a v2 home the allowance, who was nudged per game, and the inbox badge", async () => {
-    // A v1 friend pokes Alice so her inbox has something in it.
+  it("gives the home the allowance, who was nudged per game, and the inbox badge", async () => {
+    // A friend pokes Alice so her inbox has something in it.
     await score(bob, timeGame);
     await own(bob, timeGame);
     expect((await nudge(bob, alice, gameA)).status).toBe(201);
@@ -535,13 +523,16 @@ describe("board and home state", () => {
     expect([...(t?.nudgedUserIds ?? [])].sort()).toEqual([carol, erin, leo].sort());
   });
 
-  it("adds nothing to a v1 home, and nothing on a past day", async () => {
-    const v1 = await json<Record<string, unknown>>(
+  it("gives every home the allowance on a current day, and nothing on a past day", async () => {
+    const bobHome = await json<Record<string, unknown>>(
       gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(bob) }),
     );
-    expect(v1.nudges).toBeUndefined();
-    expect(v1.inboxUnread).toBeUndefined();
-    expect((v1.games as Record<string, unknown>[])[0]?.nudgedUserIds).toBeUndefined();
+    expect(bobHome.nudges).toMatchObject({ limit: POKES_V2_DAILY_LIMIT });
+    expect(typeof bobHome.inboxUnread).toBe("number");
+    const bobA = (bobHome.games as { gameId: string; nudgedUserIds?: string[] }[]).find(
+      (g) => g.gameId === gameA,
+    );
+    expect(bobA?.nudgedUserIds).toEqual([alice]);
 
     const past = await json<Record<string, unknown>>(
       gameRoutes.request(`/?period=2020-01-01`, { headers: authHeaders(alice) }),
@@ -553,7 +544,7 @@ describe("board and home state", () => {
 
 describe("challenge candidates", () => {
   it("lists friends who have not posted, in two sections, in the menu's order", async () => {
-    const vic = await makeUser("Vic", { v2: true });
+    const vic = await makeUser("Vic");
     const game = await createGame("Cand");
     const elsewhere = await createGame("Elsewhere");
     await own(vic, game);
@@ -839,8 +830,8 @@ describe("notification prefs", () => {
 
 describe("pre-ship: the inbox badge at the switch", () => {
   it("B5: an account that never opened its inbox counts from the launch time, and the read writes nothing", async () => {
-    const sender = await makeUser("Bsender", { v2: true });
-    const fresh = await makeUser("Bfresh", { v2: true });
+    const sender = await makeUser("Bsender");
+    const fresh = await makeUser("Bfresh");
     const g = await createGame("Bgame");
     await befriend(sender, fresh);
     await own(fresh, g);
@@ -860,8 +851,8 @@ describe("pre-ship: the inbox badge at the switch", () => {
         )
       ).inboxUnread;
 
-    // Not launched yet (admins only): the whole window counts.
-    launch.at = null;
+    // A launch long before the poke: the whole window counts.
+    launch.at = LONG_AGO;
     expect(await unread()).toBe(1);
 
     launch.at = new Date(Date.now() - 86_400_000).toISOString();
@@ -887,13 +878,13 @@ describe("pre-ship: the inbox badge at the switch", () => {
       launch.at = "not a date";
       expect(await unread()).toBe(2);
     } finally {
-      launch.at = null;
+      launch.at = LONG_AGO;
     }
   });
 
   it("B6: the joins count only reads links young enough to have made an instant join", async () => {
-    const challenger = await makeUser("Bchal", { v2: true });
-    const joiner = await makeUser("Bjoin", { v2: true });
+    const challenger = await makeUser("Bchal");
+    const joiner = await makeUser("Bjoin");
     const g = await createGame("Bjoingame");
     await befriend(challenger, joiner);
     // Stamp the flag a week ago so the whole window counts.
@@ -917,7 +908,7 @@ describe("pre-ship: the inbox badge at the switch", () => {
       [young, joiner],
     );
     // Not a state an instant join can make (link 40 days old); it must not be read.
-    const other = await makeUser("Bother", { v2: true });
+    const other = await makeUser("Bother");
     await befriend(challenger, other);
     await rows(
       `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)

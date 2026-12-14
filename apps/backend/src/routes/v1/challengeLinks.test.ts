@@ -23,18 +23,6 @@ let testDb: ReturnType<typeof drizzle>;
 
 vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
 
-// `POKES_V2_PUBLIC` flips the gate and the old-link rule; tests drive both states.
-const flags = vi.hoisted(() => ({ public: false }));
-vi.mock("@workshop/shared/constants", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
-  return {
-    ...actual,
-    get POKES_V2_PUBLIC() {
-      return flags.public;
-    },
-  };
-});
-
 // Never reach Expo: every push goes through this recorder.
 type Pushed = { to: string; title: string; body: string; data?: Record<string, unknown> };
 const { sendExpoPushMessages } = vi.hoisted(() => ({
@@ -58,16 +46,11 @@ vi.mock("../../lib/gameIcons.js", () => ({
 
 import { buildApp } from "../../app.js";
 import { deleteUserAccount } from "../../lib/accountDeletion.js";
-import {
-  challengeLinkUrl,
-  oldLinksSendRequests,
-  resolveVouchOwner,
-} from "../../lib/challengeLinks.js";
+import { challengeLinkUrl, resolveVouchOwner } from "../../lib/challengeLinks.js";
 import { putImageObject } from "../../lib/imageStorage.js";
 import { readImageDimensions } from "../../lib/link-preview/image-validation.js";
 import { dbLinkOwnerLookup, resolveSignupAttribution } from "../../lib/signupAttribution.js";
 
-const ADMIN_EMAIL = "joshlebed@gmail.com"; // the one admin address (lib/admin.ts)
 let seq = 0;
 
 /** The response fields these tests read; everything else is compared whole. */
@@ -151,12 +134,9 @@ async function mint(gameId: string, asUser: string, periodKey = todayPeriodKey()
   return call("POST", `/v1/games/${gameId}/challenge-link`, asUser, { periodKey });
 }
 
-/** Mint as a v2 sender (public on for the call) and return the token. */
+/** Mint and return the token. */
 async function mintToken(gameId: string, asUser: string, periodKey = todayPeriodKey()) {
-  const before = flags.public;
-  flags.public = true;
   const res = await mint(gameId, asUser, periodKey);
-  flags.public = before;
   expect([200, 201]).toContain(res.status);
   return res.body.token as string;
 }
@@ -178,30 +158,22 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(() => {
-  flags.public = false;
   sendExpoPushMessages.mockClear();
 });
 
 describe("POST /v1/games/:id/challenge-link (mint)", () => {
-  it("is admin-only until the switch, then open to anyone", async () => {
+  it("is open to anyone signed in", async () => {
     const player = await user("Pat Player");
-    const admin = await user("Ada Admin", ADMIN_EMAIL);
     const g = await game("MapTap");
 
-    expect((await mint(g, player)).status).toBe(404);
-
-    const first = await mint(g, admin);
+    const first = await mint(g, player);
     expect(first.status).toBe(201);
     expect(first.body.token).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(first.body.url).toBe(`http://localhost:8082/c/${first.body.token}`);
     expect(challengeLinkUrl("abc", false)).toBe("https://highscore.live/c/abc");
-
-    flags.public = true;
-    expect((await mint(g, player)).status).toBe(201);
   });
 
   it("reuses one link per (challenger, game, day), needs no score, and stamps the origin", async () => {
-    flags.public = true;
     const me = await user("Mia Minter");
     const g = await game("Daily Tens");
     const a = await mint(g, me);
@@ -219,7 +191,6 @@ describe("POST /v1/games/:id/challenge-link (mint)", () => {
   });
 
   it("refuses a day that is not current, an unknown game, and a signed-out caller", async () => {
-    flags.public = true;
     const me = await user("Ned Nope");
     const g = await game("Old");
     expect((await mint(g, me, "2020-01-01")).status).toBe(400);
@@ -452,7 +423,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     expect(pushes()).toEqual([
       expect.objectContaining({
         title: "New friend request",
-        data: { kind: "friend_request", userId: joiner, url: "highscore:///friends" }, // v2 is off for this recipient
+        data: { kind: "friend_request", userId: joiner, url: "highscore:///profile" },
       }),
     ]);
   });
@@ -550,28 +521,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     expect(pushes().map((p) => p.data?.kind)).toEqual(["friend_accepted"]);
   });
 
-  it("before the switch: an invite link and a play link form the friendship at once", async () => {
-    const inviter = await user("Ivy Inviter");
-    const opener = await user("Oli Opener");
-    const invite = await call("POST", "/v1/friends/invite", inviter);
-    const accept = await call("POST", `/v1/friends/requests/${invite.body.token}/accept`, opener);
-    expect(accept.status).toBe(200);
-    expect(accept.body.status).toBe("accepted");
-    expect(await edge(inviter, opener)).toEqual({ requested_by: opener, source: "invite_link" });
-
-    const sharer = await user("Sam Sharer");
-    const holder = await user("Hal Holder");
-    const play = await findOrCreateGameShareLink(sharer, todayPeriodKey());
-    const sent = await call("POST", "/v1/friends/requests", holder, { userId: sharer, via: play });
-    expect(sent.body.status).toBe("accepted");
-    expect(await edge(sharer, holder)).toEqual({ requested_by: holder, source: "play_link" });
-  });
-
-  it("after the switch: an expired invite and a play link send ordinary requests", async () => {
-    expect(oldLinksSendRequests()).toBe(false);
-    flags.public = true;
-    expect(oldLinksSendRequests()).toBe(true);
-
+  it("an expired invite and a play link send ordinary requests", async () => {
     const inviter = await user("Ivo Inviter");
     const opener = await user("Ora Opener");
     const invite = await call("POST", "/v1/friends/invite", inviter);
@@ -579,7 +529,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
       "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
       [invite.body.token],
     );
-    // JS from before v2 sends no `pending=1` and reads any 2xx as "friends
+    // JS from before pokes v2 sends no `pending=1` and reads any 2xx as "friends
     // now": it gets a refusal it shows as-is, and the request is still sent.
     const legacy = await call("POST", `/v1/friends/requests/${invite.body.token}/accept`, opener);
     expect(legacy.status).toBe(409);
@@ -594,7 +544,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
       opener,
     );
     expect(accept.status).toBe(200);
-    // A v2 client: `friend` with a `friendsSince` (the request's time), plus `status`.
+    // A current client: `friend` with a `friendsSince` (the request's time), plus `status`.
     expect(accept.body).toEqual({
       friend: {
         userId: inviter,
@@ -668,7 +618,6 @@ describe("challenge tokens vouch for the challenger's profile", () => {
 
 describe("friend invites use the challenge-link limits", () => {
   it("adds immediately, clears pending requests, records milestones, and never adds games", async () => {
-    flags.public = true;
     const owner = await user("Invite Owner");
     const recipient = await user("Invite Recipient");
     const { body: invite } = await call("POST", "/v1/friends/invite", owner);
@@ -705,7 +654,6 @@ describe("friend invites use the challenge-link limits", () => {
   });
 
   it("admits only one of two recipients racing for the tenth use", async () => {
-    flags.public = true;
     const owner = await user("Invite Race Owner");
     const { body: invite } = await call("POST", "/v1/friends/invite", owner);
     const path = `/v1/friends/requests/${invite.token}/accept?pending=1`;
@@ -728,7 +676,6 @@ describe("friend invites use the challenge-link limits", () => {
   });
 
   it("expires at seven days, and a reset starts a new window without changing the stable row", async () => {
-    flags.public = true;
     const owner = await user("Invite Age Owner");
     const recipient = await user("Invite Age Recipient");
     const { body: invite } = await call("POST", "/v1/friends/invite", owner);
@@ -763,7 +710,6 @@ describe("friend invites use the challenge-link limits", () => {
   });
 
   it("removed recipients cannot re-add through the same, reset, or challenge link", async () => {
-    flags.public = true;
     const owner = await user("Invite Removal Owner");
     const recipient = await user("Invite Removal Recipient");
     const { body: invite } = await call("POST", "/v1/friends/invite", owner);
@@ -789,7 +735,6 @@ describe("friend invites use the challenge-link limits", () => {
   });
 
   it("a challenge-link removal cannot be bypassed with an invite; self and blocks remain refused", async () => {
-    flags.public = true;
     const owner = await user("Challenge Removal Owner");
     const recipient = await user("Challenge Removal Recipient");
     const challenge = await mintToken(await game("Removal Other Game"), owner);
@@ -926,9 +871,7 @@ describe("pre-ship fixes", () => {
   it("B1: cardVersion changes when the card's content changes, and the mint names the image URL", async () => {
     const challenger = await user("Card Challenger");
     const g = await game("Card Game");
-    flags.public = true;
     const minted = await mint(g, challenger);
-    flags.public = false;
     const token = minted.body.token as string;
     const v1 = (await resolve(token)).body.cardVersion as string;
     expect(v1).toMatch(/^[a-z0-9]+$/);

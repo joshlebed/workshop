@@ -1,7 +1,7 @@
 // Directed friend requests (`friend_requests` rows with `invitee_id` set):
 // the rules shared by `POST /v1/friends/requests`, accepting one, and the
-// paths that now fall back to "send an ordinary request" (a challenge link
-// past its limits; play and invite links once `POKES_V2_PUBLIC` is on).
+// paths that fall back to "send an ordinary request" (a challenge link or a
+// friend invite past its limits, a play link).
 //
 // A friendship formed from a request records `source = 'request'` and
 // `requested_by` = whoever asked first, and the person who asked gets the

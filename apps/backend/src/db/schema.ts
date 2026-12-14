@@ -1107,12 +1107,10 @@ export const gameScoreReactions = pgTable(
 );
 
 /**
- * Nudges: after posting a score, a player pokes a friend who has also played
- * that game that day (`POST /v1/games/:id/nudges`); the recipient gets a push.
- * One row per (sender, recipient, game, day) — the primary key is the "already
- * nudged" guard — and a sender's rows for one `period_key` are their daily
- * allowance (`NUDGE_DAILY_LIMIT`; admins are unlimited). Every FK cascades, so
- * account deletion needs no extra step.
+ * A poke or challenge always reaches the inbox, even without a push.
+ * One row per sender, recipient, game and day prevents duplicates.
+ * The sender's rows for a period share POKES_V2_DAILY_LIMIT across games.
+ * Admins are unlimited. All foreign keys cascade on deletion.
  */
 export const gameNudges = pgTable(
   "game_nudges",

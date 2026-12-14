@@ -40,7 +40,7 @@ import {
 import { isAdminUser } from "../../lib/admin.js";
 import { blockedEitherWay, blockedIdsFor } from "../../lib/blocks.js";
 import { CARD_CACHE_LONG } from "../../lib/cardAssets.js";
-import { oldLinksSendRequests, resolveVouchOwner } from "../../lib/challengeLinks.js";
+import { resolveVouchOwner } from "../../lib/challengeLinks.js";
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import { toIsoString } from "../../lib/dates.js";
@@ -51,7 +51,6 @@ import {
   sendDirectedRequest,
 } from "../../lib/friendRequests.js";
 import {
-  addFriendship,
   friendshipEdge,
   friendsOf,
   insertFriendshipEdge,
@@ -59,7 +58,6 @@ import {
 } from "../../lib/friends.js";
 import { scoreCodeFields } from "../../lib/gameCodeService.js";
 import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
-import { resolveGameShareLink } from "../../lib/gameShareLinks.js";
 import { anySharedGame, loadHeadToHead } from "../../lib/headToHead.js";
 import { avatarVersionSql } from "../../lib/images.js";
 import { recordFriendMilestones } from "../../lib/milestones.js";
@@ -82,9 +80,10 @@ function normalizeStatus(value: string): FriendRequestStatus {
 const sendRequestSchema = z.object({
   userId: z.string().uuid(),
   /**
-   * A play-link token (`/g/:token`) the target minted. Until pokes v2 goes
-   * public, holding one forms the friendship at once (`play_link`); after
-   * the switch (`oldLinksSendRequests`) the request stays pending like any other.
+   * A play-link token (`/g/:token`) the target minted. Sent by the profile a
+   * play link opens; it no longer forms the friendship at once (stored
+   * `play_link` friendships predate that), so the request stays pending like
+   * any other.
    */
   via: z.string().optional(),
 });
@@ -351,7 +350,7 @@ friendRoutes.get(
       inviter: { userId: row.inviterId, displayName: row.inviterName },
       status: normalizeStatus(row.status),
       viewerIsFriend,
-      instant: !oldLinksSendRequests() || (await inviteIsInstant({ ...row, token }, viewerId)),
+      instant: await inviteIsInstant({ ...row, token }, viewerId),
     };
     return ok(c, response);
   },
@@ -427,109 +426,80 @@ friendRoutes.post(
 
     // Same limits as challenge links. Lock and re-read the token so a reset
     // or two recipients racing for the last use cannot bypass the limits.
-    if (oldLinksSendRequests()) {
-      const formed = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(friendRequests)
-          .where(and(eq(friendRequests.id, request.id), eq(friendRequests.token, token)))
-          .for("update");
-        if (!locked?.token) return "missing" as const;
-        if (await friendshipEdge(userId, inviter.id, tx)) return "existing" as const;
-        if (!(await inviteIsInstant({ ...locked, token: locked.token }, userId, tx)))
-          return "request" as const;
-        const created = await insertFriendshipEdge(tx, userId, inviter.id, {
-          requestedBy: userId,
-          source: "invite_link",
-        });
-        if (!created) return "existing" as const;
-        await deletePendingBetween(userId, inviter.id, tx);
-        await tx.insert(friendInviteJoins).values({
-          token,
-          inviterId: inviter.id,
-          userId,
-          friendshipCreated: true,
-          ...requestOriginColumns(),
-        });
-        return "created" as const;
+    const formed = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(friendRequests)
+        .where(and(eq(friendRequests.id, request.id), eq(friendRequests.token, token)))
+        .for("update");
+      if (!locked?.token) return "missing" as const;
+      if (await friendshipEdge(userId, inviter.id, tx)) return "existing" as const;
+      if (!(await inviteIsInstant({ ...locked, token: locked.token }, userId, tx)))
+        return "request" as const;
+      const created = await insertFriendshipEdge(tx, userId, inviter.id, {
+        requestedBy: userId,
+        source: "invite_link",
       });
-      if (formed === "missing") return err(c, "NOT_FOUND", "invite not found");
-      if (formed === "created") await recordFriendMilestones(userId, inviter.id, userId);
-      if (formed === "created" || formed === "existing") {
-        const edge = await friendshipEdge(userId, inviter.id);
-        if (!edge) return err(c, "INTERNAL", "friendship lookup failed");
-        const response: AcceptFriendRequestResponse = {
-          friend: {
-            userId: inviter.id,
-            displayName: inviter.displayName,
-            avatarVersion: inviter.avatarVersion,
-            friendsSince: toIsoString(edge.createdAt),
-          },
-          status: "accepted",
-        };
-        return ok(c, response);
-      }
-      const result = await sendDirectedRequest(userId, inviter.id);
-      await db
-        .insert(friendInviteJoins)
-        .values({
-          token,
-          inviterId: inviter.id,
-          userId,
-          friendshipCreated: false,
-          ...requestOriginColumns(),
-        })
-        .onConflictDoNothing();
-      // JS shipped before pokes v2 reads any 2xx here as "you are friends now".
-      // Only a client that says it understands a pending answer (`?pending=1`,
-      // sent by `acceptFriendRequest` from v2 on) gets one; an older client
-      // gets a refusal whose message it shows as-is. The request is sent
-      // either way.
-      if (result.status === "pending" && c.req.query("pending") !== "1") {
-        const name = inviter.displayName?.trim() || "they";
-        return err(
-          c,
-          "CONFLICT",
-          `Friend request sent. You'll see each other's scores once ${name} accepts.`,
-        );
-      }
-      const since = result.status === "accepted" ? result.friendsSince : result.requestedAt;
+      if (!created) return "existing" as const;
+      await deletePendingBetween(userId, inviter.id, tx);
+      await tx.insert(friendInviteJoins).values({
+        token,
+        inviterId: inviter.id,
+        userId,
+        friendshipCreated: true,
+        ...requestOriginColumns(),
+      });
+      return "created" as const;
+    });
+    if (formed === "missing") return err(c, "NOT_FOUND", "invite not found");
+    if (formed === "created") await recordFriendMilestones(userId, inviter.id, userId);
+    if (formed === "created" || formed === "existing") {
+      const edge = await friendshipEdge(userId, inviter.id);
+      if (!edge) return err(c, "INTERNAL", "friendship lookup failed");
       const response: AcceptFriendRequestResponse = {
         friend: {
           userId: inviter.id,
           displayName: inviter.displayName,
           avatarVersion: inviter.avatarVersion,
-          friendsSince: toIsoString(since),
+          friendsSince: toIsoString(edge.createdAt),
         },
-        status: result.status,
+        status: "accepted",
       };
       return ok(c, response);
     }
-
-    // Reusable link: anyone who opens it can add the inviter, any number of
-    // times. The `friendships` edge is the source of truth and the insert is
-    // idempotent, so re-accepting (or a second person accepting) is a no-op
-    // beyond ensuring the edge exists. This row's legacy `status` /
-    // `responded_at` columns are left untouched (see schema comment), but any
-    // pending *directed* request between the pair is consumed — the link
-    // accept satisfied it.
-    await addFriendship(request.inviterId, userId, userId, {
-      requestedBy: userId,
-      source: "invite_link",
-    });
-    await deletePendingBetween(request.inviterId, userId);
-
-    const edge = await friendshipEdge(request.inviterId, userId);
-    if (!edge) return err(c, "INTERNAL", "inviter lookup failed");
-
+    const result = await sendDirectedRequest(userId, inviter.id);
+    await db
+      .insert(friendInviteJoins)
+      .values({
+        token,
+        inviterId: inviter.id,
+        userId,
+        friendshipCreated: false,
+        ...requestOriginColumns(),
+      })
+      .onConflictDoNothing();
+    // JS shipped before pokes v2 reads any 2xx here as "you are friends now".
+    // Only a client that says it understands a pending answer (`?pending=1`,
+    // sent by `acceptFriendRequest` from v2 on) gets one; an older client
+    // gets a refusal whose message it shows as-is. The request is sent
+    // either way.
+    if (result.status === "pending" && c.req.query("pending") !== "1") {
+      const name = inviter.displayName?.trim() || "they";
+      return err(
+        c,
+        "CONFLICT",
+        `Friend request sent. You'll see each other's scores once ${name} accepts.`,
+      );
+    }
+    const since = result.status === "accepted" ? result.friendsSince : result.requestedAt;
     const response: AcceptFriendRequestResponse = {
       friend: {
         userId: inviter.id,
         displayName: inviter.displayName,
         avatarVersion: inviter.avatarVersion,
-        friendsSince: toIsoString(edge.createdAt),
+        friendsSince: toIsoString(since),
       },
-      status: "accepted",
+      status: result.status,
     };
     return ok(c, response);
   },
@@ -627,28 +597,6 @@ friendRoutes.post(
         friend: friendShape(existingEdge.createdAt),
       };
       return ok(c, response);
-    }
-
-    // A play link the target minted vouches the sender in: they were handed
-    // it by the target (the same trust an invite link carries), so form the
-    // edge now rather than parking a pending request the target has to find.
-    // Pokes v2 retires this at the switch: from then on it is a request.
-    const via = parsed.data.via;
-    const vouched =
-      !oldLinksSendRequests() &&
-      via !== undefined &&
-      isValidShareSlug(via) &&
-      (await resolveGameShareLink(via))?.userId === targetId;
-    if (vouched) {
-      await addFriendship(userId, targetId, userId, { requestedBy: userId, source: "play_link" });
-      await deletePendingBetween(userId, targetId);
-      const edge = await friendshipEdge(userId, targetId);
-      if (!edge) return err(c, "INTERNAL", "friendship lookup failed");
-      const response: SendFriendRequestResponse = {
-        status: "accepted",
-        friend: friendShape(edge.createdAt),
-      };
-      return ok(c, response, 201);
     }
 
     const result = await sendDirectedRequest(userId, targetId);
@@ -902,7 +850,7 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
     // target vouches the viewer in: the sharer handed out the link, so showing
     // their minimal profile (so the recipient can add them) is exactly the
     // intended flow. Without this a stranger who opens a link would 404 here
-    // and couldn't add the sharer. Survives the pokes v2 switch and never expires.
+    // and couldn't add the sharer. Never expires.
     const vouched = (await resolveVouchOwner(c.req.query("via"))) === targetId;
     // The real admin (impersonating or not) can open anyone's profile: every
     // name on the admin dashboard links here. They still see only what a

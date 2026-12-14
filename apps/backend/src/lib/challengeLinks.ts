@@ -1,6 +1,5 @@
-// Challenge links (`/c/:token`, pokes v2): one per (challenger, game, day),
-// minted with or without a score. Spec: docs/highscore-pokes-v2.md →
-// "Challenge links". Routes: `routes/v1/challengeLinks.ts`.
+// Challenge links (`/c/:token`): one per (challenger, game, day), minted with
+// or without a score. Product rules: root CLAUDE.md → "Challenge links". Routes: `routes/v1/challengeLinks.ts`.
 //
 // - The score is never stored: a resolve reads the challenger's score for the
 //   link's day live, and shows it only while that day is current.
@@ -15,7 +14,6 @@ import { createHash } from "node:crypto";
 import {
   CHALLENGE_LINK_INSTANT_DAYS,
   CHALLENGE_LINK_INSTANT_USES,
-  POKES_V2_PUBLIC,
 } from "@workshop/shared/constants";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db/client.js";
@@ -31,14 +29,6 @@ import { generateShareSlug, isValidShareSlug } from "./shareSlug.js";
 import type { DbClient } from "./sql.js";
 
 const DAY_MS = 86_400_000;
-
-/**
- * The public switch makes play links request-only and applies the bounded
- * instant-join rule to friend invites. Kept for flag-off client compatibility.
- */
-export function oldLinksSendRequests(): boolean {
-  return POKES_V2_PUBLIC;
-}
 
 /** Where a challenge link lands: HighScore web (`:8082` locally). */
 function challengeLinkBase(isLocal: boolean): string {
@@ -217,8 +207,7 @@ export async function resolveVouchOwner(via: string | undefined): Promise<string
   if (play) return play.userId;
   const link = await resolveChallengeLink(via);
   if (link) return link.challengerId;
-  // A general friend invite (`/friends/accept/:token`): after the pokes v2
-  // switch that link opens the inviter's profile, so it vouches like the rest.
+  // A general friend invite (`/friends/accept/:token`) vouches like the rest.
   const [invite] = await db
     .select({ userId: friendRequests.inviterId })
     .from(friendRequests)

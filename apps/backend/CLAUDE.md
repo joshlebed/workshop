@@ -638,20 +638,17 @@ resolving). `GET /v1/game-share/:token` is **optional-auth** (`optionalAuth` in
 card; a bearer that is present but expired, invalid or revoked is a **401**, never silently
 anonymous, so the client's refresh-on-401 runs (a lapsed one-hour token once showed a signed-in
 user the signed-out `/c` preview); a signed-in request also gets `{ viewer: { isSelf, isFriend } }`, which the in-app `/g/:token`
-resolver uses to route (already-connected → Games home, else → the sharer's profile via the
-`?via=` vouch above). Opening a play link never forms an edge by itself, but the same token
-vouches a friend request: `POST /v1/friends/requests { userId, via }` with a play link the
-target minted forms the friendship immediately (`accepted`, `source = 'play_link'`) instead of
-leaving a `pending` row — holding someone's play link is the same social proof as holding
-their invite link. A `via` for anyone else is ignored and the request stays `pending`. **Until
-`POKES_V2_PUBLIC`:** from the switch (`oldLinksSendRequests()` in `lib/challengeLinks.ts`) the
-play-link `via` sends an ordinary pending request. Friend-invite acceptance instead uses the challenge link's seven-day, ten-instant-join rule (`lib/friendInvites.ts`, `friend_invite_joins`); resets retain prior-join history and removed instant joiners cannot bypass removal with either link kind. The profile
+resolver uses to route (your own link → Games home, anyone else → the sharer's profile via the
+`?via=` vouch above). A play link never forms an edge: `POST /v1/friends/requests` still accepts
+a `via` from old clients and ignores it, so the request stays `pending` (`source = 'play_link'`
+is only on rows from before). Nothing in the app mints play links any more; the mint stays for
+old binaries. Friend-invite acceptance instead uses the challenge link's seven-day, ten-instant-join rule (`lib/friendInvites.ts`, `friend_invite_joins`); resets retain prior-join history and removed instant joiners cannot bypass removal with either link kind. The profile
 `?via=` vouch stays (and also takes challenge and general invite tokens, `resolveVouchOwner`). Helpers: `lib/gameShareLinks.ts`
 (`findOrCreateGameShareLink` / `resolveGameShareLink`); same games flag gate; OG card +
 `/g/:token` Pages function live in `functions/`. Tests: `gameShare.test.ts` (PGlite).
 
 **Challenge links (`challenge_links`, `challenge_link_joins`; `routes/v1/challengeLinks.ts`)**
-are pokes v2's `/c/:token` (root CLAUDE.md has the product rules). The mint route
+are `/c/:token` (root CLAUDE.md has the product rules); anyone signed in can mint one. The mint route
 (`challengeLinkMintRoutes`) is mounted on `/v1/games` **after** `gameRoutes`, so it runs behind
 that router's `use("*")` flag gate, sunset and `requireAuth`; keep the order. Resolve and join
 live under their own `/v1/challenge-links` mount (the resolve is optional-auth for the OG card,
@@ -660,8 +657,7 @@ row, counts `friendship_created` joins, inserts the edge with `insertFriendshipE
 milestones: a failed statement would abort the transaction) and the join row; milestones and
 the push run after the commit. Never use `getDb()` inside that transaction (one connection per
 Lambda: it would wait on itself). `admin:merge-games` moves links and folds a same-day
-duplicate's joins into the main row's link. Tests: `challengeLinks.test.ts` (PGlite, gate and
-old-link rule driven by mocking `@workshop/shared/constants`).
+duplicate's joins into the main row's link. Tests: `challengeLinks.test.ts` (PGlite).
 
 **Emoji reactions on scores (G2c)** live in `game_score_reactions`
 (`(game_id, period_key, score_user_id, reactor_user_id)` PK — one reaction per reactor per
@@ -811,18 +807,20 @@ never fails the route, all logged under category `friend_request`; `data.kind` =
 board). Every push carries a `data.kind` so the client can clear delivered ones by kind (the play
 reminder's is `reminder`).
 
-## Nudges: two rule sets until `POKES_V2_PUBLIC`
+## Nudges: one rule set
 
-`lib/nudges.ts` reads the sender once (`senderRules`: admin, `pokesV2Enabled`, limit) and runs the
-v1 or v2 rules (root CLAUDE.md "Nudges" has both). The difference that matters here: a v1 row is
-inserted `pushed = true` and **deleted** if Expo refuses (refund); a v2 row is inserted
-`pushed = false`, **never deleted** after the limit re-check, and flipped to `true` only when Expo
-takes the push. A v2 sender with no score that day may still **challenge** (the push body is then
-"Play it today and compare scores."); a poke, and any v1 send, still needs the sender's score
-(`not_played`). Both re-count after the insert and take back the row that lost a race past the
-limit. Tests: `routes/v1/nudges.test.ts` (v1; the admin there is a v2 sender) and
-`routes/v1/pokesV2.test.ts` (mocks `lib/pokesV2.js` so a non-admin is v2 — never flip
-`POKES_V2_PUBLIC` in a test). `admin:merge-games` moves `game_nudges` rows with an in-place
+`lib/nudges.ts` reads the sender once (`senderRules`: display name, and the limit:
+`POKES_V2_DAILY_LIMIT`, none for an admin). The server picks the kind (the friend posted that
+game that day → `poke`, otherwise `challenge`). A row is inserted `pushed = false`, **never
+deleted** after the limit re-check (it is the recipient's inbox entry, so the allowance is spent
+whether or not a push went out), and flipped to `true` only when Expo takes the push; a device
+whose owner set `pokes_enabled = false` gets none. A sender with no score that day may still
+**challenge** (the push body is then "Play it today and compare scores."); a poke needs the
+sender's score (`not_played`), and every send needs the sender's own device
+(`sender_unreachable`). It re-counts after the insert and takes back the row that lost a race
+past the limit. The response carries `kind` only, never whether a push went out. Tests:
+`routes/v1/nudges.test.ts` (refusals, allowance, admin) and `routes/v1/pokesV2.test.ts` (kinds,
+inbox, challenge menu, the `POKES_V2_LAUNCHED_AT` badge cutoff). `admin:merge-games` moves `game_nudges` rows with an in-place
 `UPDATE`, so `kind` and `pushed` survive it.
 A sandbox DB can contain production device tokens. With `STAGE=local`, the sender strips device
 tokens and posts copy plus recipient ID to the loopback recorder. Only HTTP on `127.0.0.1` is

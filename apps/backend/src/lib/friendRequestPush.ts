@@ -13,19 +13,13 @@ import { getDb } from "../db/client.js";
 import { pushTokens, users } from "../db/schema.js";
 import { type ExpoPushMessage, sendExpoPushMessages } from "./expoPush.js";
 import { logger } from "./logger.js";
-import { pokesV2Enabled } from "./pokesV2.js";
 import type { DbClient } from "./sql.js";
 
 /** Upper bound on the Expo request so a slow push can't hold the response. */
 const FRIEND_PUSH_TIMEOUT_MS = 3000;
 
-/**
- * Where the friend-request push opens: the pending requests. For a recipient
- * pokes v2 is on for, that is the You page; everyone else still has them on
- * the old Friends screen.
- */
-const FRIEND_REQUESTS_URL_V2 = "highscore:///profile";
-const FRIEND_REQUESTS_URL_V1 = "highscore:///friends";
+/** Where the friend-request push opens: the pending requests, on the Profile page. */
+const FRIEND_REQUESTS_URL = "highscore:///profile";
 
 /** A HighScore profile deep link (`app/friends/[userId]`). */
 function profileDeepLink(userId: string): string {
@@ -33,7 +27,6 @@ function profileDeepLink(userId: string): string {
 }
 
 type PushUser = { id: string; displayName: string | null };
-type PushRecipient = { email: string | null };
 type PushCopy = Pick<ExpoPushMessage, "title" | "body" | "data">;
 
 function toMessages(copy: PushCopy, tokens: string[]): ExpoPushMessage[] {
@@ -44,15 +37,13 @@ function toMessages(copy: PushCopy, tokens: string[]): ExpoPushMessage[] {
 export function buildFriendRequestPushMessages(
   inviter: PushUser,
   tokens: string[],
-  recipient: PushRecipient,
 ): ExpoPushMessage[] {
-  const url = pokesV2Enabled(recipient) ? FRIEND_REQUESTS_URL_V2 : FRIEND_REQUESTS_URL_V1;
   const name = inviter.displayName?.trim() || "Someone";
   return toMessages(
     {
       title: "New friend request",
       body: `${name} wants to be friends on HighScore`,
-      data: { kind: "friend_request", userId: inviter.id, url },
+      data: { kind: "friend_request", userId: inviter.id, url: FRIEND_REQUESTS_URL },
     },
     tokens,
   );
@@ -110,12 +101,12 @@ async function sendFriendGraphPush(
   what: string,
   aboutUserId: string,
   recipientId: string,
-  build: (about: PushUser, tokens: string[], recipient: PushRecipient) => ExpoPushMessage[],
+  build: (about: PushUser, tokens: string[]) => ExpoPushMessage[],
   opts: PushOpts,
 ): Promise<boolean> {
   try {
     const db = opts.db ?? getDb();
-    const [aboutRows, tokenRows, recipientRows] = await Promise.all([
+    const [aboutRows, tokenRows] = await Promise.all([
       db
         .select({ id: users.id, displayName: users.displayName })
         .from(users)
@@ -126,14 +117,12 @@ async function sendFriendGraphPush(
         .from(pushTokens)
         .where(eq(pushTokens.userId, recipientId))
         .orderBy(pushTokens.expoPushToken),
-      db.select({ email: users.email }).from(users).where(eq(users.id, recipientId)).limit(1),
     ]);
     if (tokenRows.length === 0) return false;
     const about = aboutRows[0] ?? { id: aboutUserId, displayName: null };
     const messages = build(
       about,
       tokenRows.map((row) => row.token),
-      recipientRows[0] ?? { email: null },
     );
     const delivery = await sendExpoPushMessages(
       messages.map((message) => ({ ...message, recipientId })),

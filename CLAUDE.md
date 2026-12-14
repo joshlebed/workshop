@@ -115,6 +115,7 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
 Keep this file a short index. Put durable exceptions beside their owner.
 Fix misleading instructions in the same change and prefer a regression test
 when a rule is mechanical. [Open tooling issues](AGENT-REFLECTIONS.md) belong
-only until resolved. Temporary plans need an owner and a retirement condition.
+only until resolved. Give temporary plans and rollout flags an owner and a
+removal condition. Retire the old path when its rollback window closes.
 Vendored skills live under `.agents/skills` with symlinks under `.claude/skills`
 and provenance in `skills-lock.json`. Sandbox Git excludes new `.claude` files.

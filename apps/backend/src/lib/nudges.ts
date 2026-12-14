@@ -1,27 +1,20 @@
 // Nudges (shown to players as a "poke", after the old Facebook one, or a
 // "challenge"): a player calls a friend to a game.
-// `sendGameNudge` owns every rule; `loadNudgeState` / `loadNudgeAllowance`
-// are the same rules read-only, for the board and the home. Delivery goes
-// through the shared `sendExpoPushMessages`.
+// `sendGameNudge` owns every rule; `loadNudgeState` / `loadNudgeAllowance` /
+// `loadHomeNudges` are the same rules read-only, for the board and the home.
+// Delivery goes through the shared `sendExpoPushMessages`.
 //
-// Two rule sets live here until `POKES_V2_PUBLIC` flips (docs/highscore-pokes-v2.md):
-//
-// - **v1** (senders `pokesV2Enabled` is false for): pokes only, the friend must
-//   have played that game that day, both must have a device, `NUDGE_DAILY_LIMIT`
-//   a day, and if Expo does not accept the push the row is taken back and the
-//   request fails (`push_failed`).
-// - **v2**: the server picks the kind (the friend posted that game that day →
-//   `poke`, otherwise → `challenge`, even when they do not have the game),
-//   `POKES_V2_DAILY_LIMIT` a day combined, and the recipient needs nothing: the
-//   row is always written (it is their inbox entry), the push goes only to a
-//   device whose owner has not turned poke pushes off, and `pushed` records
-//   whether Expo took it. The allowance is spent either way. A challenge
-//   needs no score from the sender (the push then has no score to beat); a
-//   poke still needs one (`not_played`).
-//
-// Both: friends only, blocks apply, the sender has a device, once per friend
-// per game per day, a current day only, admins unlimited. A v1 sender must
-// have posted that game that day.
+// The server picks the kind (the friend posted that game that day → `poke`,
+// otherwise → `challenge`, even when they do not have the game).
+// `POKES_V2_DAILY_LIMIT` a day, pokes and challenges combined; admins are
+// unlimited. Friends only, blocks apply, once per friend per game per day, a
+// current day only. The sender needs a device (`sender_unreachable`); a poke
+// also needs the sender's score (`not_played`), a challenge does not (the push
+// then has no score to beat). The recipient needs nothing: the row is always
+// written (it is their inbox entry), the push goes only to a device whose
+// owner has not turned poke pushes off, and `pushed` records whether Expo took
+// it (the operator's digest reads it; no response a client sees does). The
+// allowance is spent either way.
 
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import type {
@@ -30,7 +23,7 @@ import type {
   GameNudgeState,
   GamesNudgeAllowance,
 } from "@workshop/shared/games";
-import { formatScoreValue, NUDGE_DAILY_LIMIT } from "@workshop/shared/games";
+import { formatScoreValue } from "@workshop/shared/games";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import {
@@ -48,7 +41,6 @@ import { friendsOf } from "./friends.js";
 import { gameScoreUnit, todayPeriodKey } from "./gameShapes.js";
 import { logger } from "./logger.js";
 import { notifyNudgeSent } from "./opsNotifications.js";
-import { pokesV2Enabled } from "./pokesV2.js";
 import { requestOriginColumns } from "./requestContext.js";
 
 /** Upper bound on the Expo request so a slow push can't hold the response. */
@@ -68,7 +60,7 @@ export function isNudgeablePeriod(periodKey: string, now: Date = new Date()): bo
   );
 }
 
-/** Push title and body for one nudge (docs/highscore-pokes-v2.md, "Push copy"). */
+/** Push title and body for one nudge. */
 function nudgePushCopy(
   kind: GameNudgeKind,
   senderName: string | null,
@@ -115,9 +107,7 @@ function buildNudgePushMessages(
 
 interface SenderRules {
   displayName: string | null;
-  isAdmin: boolean;
-  v2: boolean;
-  /** Daily allowance; null = unlimited. */
+  /** Daily allowance; null = unlimited (admin). */
   limit: number | null;
 }
 
@@ -127,13 +117,9 @@ async function senderRules(senderId: string): Promise<SenderRules> {
     .from(users)
     .where(eq(users.id, senderId))
     .limit(1);
-  const isAdmin = actor ? isAdminUser(actor) : false;
-  const v2 = actor ? pokesV2Enabled(actor) : false;
   return {
     displayName: actor?.displayName ?? null,
-    isAdmin,
-    v2,
-    limit: isAdmin ? null : v2 ? POKES_V2_DAILY_LIMIT : NUDGE_DAILY_LIMIT,
+    limit: actor && isAdminUser(actor) ? null : POKES_V2_DAILY_LIMIT,
   };
 }
 
@@ -156,9 +142,9 @@ async function hasDevice(userId: string): Promise<boolean> {
 
 /**
  * The sender's allowance plus, among `candidateIds` (the friends on one
- * board), who was already nudged and who can be. For a v1 sender that is the
- * friends with a device; for a v2 sender, every one of them (the recipient
- * needs nothing), so even old JS on a v2 sender's device offers every hand.
+ * board), who was already nudged. `reachableUserIds` is every one of them
+ * (the recipient needs nothing); it stays on the response for JS that still
+ * reads it to light a hand.
  */
 export async function loadNudgeState(
   senderId: string,
@@ -167,7 +153,7 @@ export async function loadNudgeState(
   candidateIds: string[],
 ): Promise<GameNudgeState> {
   const db = getDb();
-  const [rules, sent, nudged, withDevice] = await Promise.all([
+  const [rules, sent, nudged, senderDevice] = await Promise.all([
     senderRules(senderId),
     nudgesSentOn(senderId, periodKey),
     candidateIds.length === 0
@@ -183,38 +169,32 @@ export async function loadNudgeState(
               inArray(gameNudges.recipientId, candidateIds),
             ),
           ),
-    db
-      .selectDistinct({ userId: pushTokens.userId })
-      .from(pushTokens)
-      .where(inArray(pushTokens.userId, [senderId, ...candidateIds])),
+    hasDevice(senderId),
   ]);
-  const deviceIds = new Set(withDevice.map((row) => row.userId));
   return {
     limit: rules.limit,
     remaining: rules.limit === null ? null : Math.max(0, rules.limit - sent),
     nudgedUserIds: nudged.map((row) => row.userId),
     challengedUserIds: nudged.filter((row) => row.kind === "challenge").map((row) => row.userId),
-    reachableUserIds: rules.v2 ? candidateIds : candidateIds.filter((id) => deviceIds.has(id)),
-    canSend: deviceIds.has(senderId),
+    reachableUserIds: candidateIds,
+    canSend: senderDevice,
   };
 }
 
 /**
- * The Games home's poke state for a v2 viewer on `periodKey`: the allowance
- * once, and per game the friends already nudged. One read of the viewer's
- * rows for the day (the primary key's prefix) plus one device probe. Null when
- * v2 is off for the viewer.
+ * The Games home's poke state on `periodKey`: the allowance once, and per game
+ * the friends already nudged. One read of the viewer's rows for the day (the
+ * primary key's prefix), the sender's rules and one device probe.
  */
 export async function loadHomeNudges(
-  viewer: { id: string; email: string | null },
+  viewerId: string,
   periodKey: string,
 ): Promise<{
   allowance: GamesNudgeAllowance;
   nudgedByGame: Map<string, string[]>;
   challengedByGame: Map<string, string[]>;
-} | null> {
-  if (!pokesV2Enabled(viewer)) return null;
-  const [rows, canSend] = await Promise.all([
+}> {
+  const [rows, rules, canSend] = await Promise.all([
     getDb()
       .select({
         gameId: gameNudges.gameId,
@@ -222,8 +202,9 @@ export async function loadHomeNudges(
         kind: gameNudges.kind,
       })
       .from(gameNudges)
-      .where(and(eq(gameNudges.senderId, viewer.id), eq(gameNudges.periodKey, periodKey))),
-    hasDevice(viewer.id),
+      .where(and(eq(gameNudges.senderId, viewerId), eq(gameNudges.periodKey, periodKey))),
+    senderRules(viewerId),
+    hasDevice(viewerId),
   ]);
   const nudgedByGame = new Map<string, string[]>();
   const challengedByGame = new Map<string, string[]>();
@@ -237,7 +218,7 @@ export async function loadHomeNudges(
       challengedByGame.set(row.gameId, challenged);
     }
   }
-  const limit = isAdminUser(viewer) ? null : POKES_V2_DAILY_LIMIT;
+  const { limit } = rules;
   return {
     allowance: {
       limit,
@@ -249,7 +230,7 @@ export async function loadHomeNudges(
   };
 }
 
-/** The sender's allowance for a day, under whichever rule set is theirs. */
+/** The sender's allowance for a day. */
 export async function loadNudgeAllowance(
   senderId: string,
   periodKey: string,
@@ -369,16 +350,11 @@ export async function sendGameNudge(
   const tokens = deviceRows.filter((row) => row.userId === recipientId).map((row) => row.token);
   const senderScore = played.find((row) => row.userId === senderId);
   const recipientPlayed = played.some((row) => row.userId === recipientId);
-  // A poke (the friend posted) needs the sender's score under either rule
-  // set; a v2 challenge does not (docs/highscore-pokes-v2.md, "Pokes and
-  // challenges").
-  if (!senderScore && (!rules.v2 || recipientPlayed)) return { ok: false, reason: "not_played" };
-  if (!rules.v2 && !recipientPlayed) return { ok: false, reason: "friend_not_played" };
-  // Sending needs a device of your own, under either rule set.
+  // A poke (the friend posted) needs the sender's score; a challenge does not.
+  if (!senderScore && recipientPlayed) return { ok: false, reason: "not_played" };
   if (!deviceRows.some((row) => row.userId === senderId)) {
     return { ok: false, reason: "sender_unreachable" };
   }
-  if (!rules.v2 && tokens.length === 0) return { ok: false, reason: "unreachable" };
   if (rules.limit !== null && (await nudgesSentOn(senderId, periodKey)) >= rules.limit) {
     return { ok: false, reason: "daily_limit" };
   }
@@ -392,9 +368,8 @@ export async function sendGameNudge(
       gameId: game.id,
       periodKey,
       kind,
-      // v1 rows exist only once pushed; a v2 row is written first and marked
-      // pushed after Expo takes it.
-      pushed: !rules.v2,
+      // Written first (it is the inbox entry); marked pushed once Expo takes it.
+      pushed: false,
       ...requestOriginColumns(),
     })
     .onConflictDoNothing()
@@ -410,23 +385,7 @@ export async function sendGameNudge(
   const scoreValue = senderScore?.scoreValue == null ? null : Number(senderScore.scoreValue);
   const log = { senderId, recipientId, gameId: game.id, kind };
 
-  if (!rules.v2) {
-    const delivered = await deliverNudgePush(
-      buildNudgePushMessages(kind, sender, game, periodKey, scoreValue, tokens),
-      log,
-      opts.fetchFn,
-    );
-    if (!delivered) {
-      // Expo did not take it: the friend got nothing, so nothing is recorded
-      // and the sender's allowance is untouched.
-      await deleteNudgeRow(senderId, recipientId, game.id, periodKey);
-      return { ok: false, reason: "push_failed" };
-    }
-    await notifyNudgeSent(senderId, recipientId, { kind, gameTitle: game.title, pushed: true });
-    return { ok: true, kind, pushed: true };
-  }
-
-  // v2: the row stands whatever happens to the push; it is the inbox entry.
+  // The row stands whatever happens to the push; it is the inbox entry.
   const pushesOn = prefs[0]?.pokesEnabled !== false;
   let pushed = false;
   if (tokens.length > 0 && pushesOn) {

@@ -1,5 +1,5 @@
-// Challenge links (`/c/:token`, pokes v2) — see `lib/challengeLinks.ts` for the
-// model and docs/highscore-pokes-v2.md → "Challenge links" for the product.
+// Challenge links (`/c/:token`) — see `lib/challengeLinks.ts` for the
+// model and root CLAUDE.md → "Challenge links" for the product.
 //
 //   POST /v1/games/:id/challenge-link   mint/reuse mine for (game, day).
 //        `challengeLinkMintRoutes`, mounted on `/v1/games` AFTER `gameRoutes`,
@@ -9,9 +9,8 @@
 //   POST /v1/challenge-links/:token/join  the landing's Add button
 //
 // `/v1/challenge-links` is its own mount (like `/v1/game-share`) so the resolve
-// can serve link crawlers without a session. Minting is gated on
-// `pokesV2Enabled(caller)`; resolving and joining are not gated by the viewer
-// (a link an admin mints must work for whoever opens it).
+// can serve link crawlers without a session. Anyone signed in can mint;
+// resolving and joining work for whoever opens the link.
 //
 // Funnel log lines (`msg` is the event): `challenge link minted`,
 // `challenge link resolved` (`src`: card | landing | other; `viewer`:
@@ -73,7 +72,6 @@ import {
   notifyChallengeLinkMinted,
   notifyChallengeLinkOpened,
 } from "../../lib/opsNotifications.js";
-import { pokesV2Enabled } from "../../lib/pokesV2.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
@@ -106,14 +104,6 @@ challengeLinkMintRoutes.post(
     const { periodKey } = parsed.data;
 
     const db = getDb();
-    const [caller] = await db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    // Same answer as an absent route: v2 is admin-only until the switch.
-    if (!caller || !pokesV2Enabled(caller)) return err(c, "NOT_FOUND", "not found");
-
     // A link is for a day someone can still play: today, in any timezone
     // (period keys are the client's local date).
     if (!isNudgeablePeriod(periodKey)) {

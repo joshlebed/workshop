@@ -1,7 +1,6 @@
-// The pokes v2 inbox (docs/highscore-pokes-v2.md, "Inbox"): received pokes,
+// The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"): received pokes,
 // challenges, accepted friend requests and challenge-link joins from the last
-// `INBOX_DAYS`. Rules live in `lib/inbox.ts`. Not gated by the viewer (inbox
-// reads are always on; only v2 clients show them). Named accounts only: these
+// `INBOX_DAYS`. Rules live in `lib/inbox.ts`. Every viewer. Named accounts only: these
 // routes stay off the display-name lock's allow-list.
 
 import type { InboxOpenedResponse, InboxResponse } from "@workshop/shared/games";
