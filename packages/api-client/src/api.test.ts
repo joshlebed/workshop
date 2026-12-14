@@ -1,4 +1,6 @@
+import { authResponseSchema, meSchema } from "@workshop/shared/auth";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApiError, ApiResponseShapeError, INVALID_RESPONSE_CODE } from "./apiError";
 
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { version: "1.2.3" } },
@@ -8,10 +10,12 @@ vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
 let apiRequest: typeof import("./api").apiRequest;
 let configureApiClient: typeof import("./api").configureApiClient;
 let registerSessionRefreshHandler: typeof import("./api").registerSessionRefreshHandler;
+let apiRequestParsed: typeof import("./api").apiRequestParsed;
 
 beforeAll(async () => {
   process.env.EXPO_PUBLIC_API_URL = "https://api.example.test";
-  ({ apiRequest, configureApiClient, registerSessionRefreshHandler } = await import("./api"));
+  ({ apiRequest, apiRequestParsed, configureApiClient, registerSessionRefreshHandler } =
+    await import("./api"));
   configureApiClient({ client: "workshop" });
 });
 
@@ -79,6 +83,140 @@ describe("apiRequest managed-session retry", () => {
       }),
     ).rejects.toMatchObject({ status: 401 });
     expect(refresh).not.toHaveBeenCalled();
+    unregister();
+  });
+});
+
+const user = {
+  id: "user-1",
+  email: "josh@example.test",
+  displayName: "Josh",
+  isAdmin: false,
+  avatarUrl: null,
+  letterboxdUsername: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+describe("apiRequestParsed", () => {
+  it("returns a current managed-session body as parsed", async () => {
+    const body = {
+      user,
+      token: "access",
+      refreshToken: "refresh",
+      sessionMode: "managed",
+      needsDisplayName: false,
+      impersonation: null,
+    };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(json(body)));
+
+    await expect(
+      apiRequestParsed({ schema: authResponseSchema, method: "POST", path: "/v1/auth/refresh" }),
+    ).resolves.toEqual(body);
+  });
+
+  it("fills legacy gaps the way the clients did (impersonation → null)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(json({ user, token: "legacy", needsDisplayName: true })),
+    );
+
+    const parsed = await apiRequestParsed({
+      schema: authResponseSchema,
+      method: "POST",
+      path: "/v1/auth/session",
+      token: "legacy",
+    });
+    expect(parsed.impersonation).toBeNull();
+    expect(parsed.sessionMode).toBeUndefined();
+
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(json({ user })));
+    await expect(
+      apiRequestParsed({ schema: meSchema, method: "GET", path: "/v1/auth/me", token: "legacy" }),
+    ).resolves.toEqual({ user, impersonation: null });
+  });
+
+  it("throws ApiResponseShapeError with the 2xx status and no received values", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(json({ user, refreshToken: "secret-refresh", needsDisplayName: "no" })),
+    );
+
+    const error = await apiRequestParsed({
+      schema: authResponseSchema,
+      method: "POST",
+      path: "/v1/auth/refresh",
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiResponseShapeError);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 200,
+      code: "INTERNAL",
+      message: "Unexpected response from the server.",
+      details: {
+        code: INVALID_RESPONSE_CODE,
+        path: "/v1/auth/refresh",
+        issues: expect.arrayContaining([
+          { path: "token", code: "invalid_type" },
+          { path: "needsDisplayName", code: "invalid_type" },
+        ]),
+      },
+    });
+    expect(JSON.stringify((error as ApiError).details)).not.toContain("secret-refresh");
+  });
+
+  it("rejects an empty 2xx body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 200 })),
+    );
+    await expect(
+      apiRequestParsed({ schema: meSchema, method: "GET", path: "/v1/auth/me" }),
+    ).rejects.toBeInstanceOf(ApiResponseShapeError);
+  });
+
+  it("keeps the error envelope behaviour: a 401 is an ApiError, not a shape error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(json({ error: "expired", code: "UNAUTHORIZED" }, 401)),
+    );
+    const error = await apiRequestParsed({
+      schema: authResponseSchema,
+      method: "POST",
+      path: "/v1/auth/refresh",
+      authRetry: false,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).not.toBeInstanceOf(ApiResponseShapeError);
+    expect(error).toMatchObject({ status: 401, code: "UNAUTHORIZED", message: "expired" });
+  });
+
+  it("refreshes once on a 401 and parses the retried body", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ error: "expired", code: "UNAUTHORIZED" }, 401))
+      .mockResolvedValueOnce(json({ user }));
+    vi.stubGlobal("fetch", fetchMock);
+    const refresh = vi.fn(async () => "fresh-access");
+    const unregister = registerSessionRefreshHandler(refresh);
+
+    await expect(
+      apiRequestParsed({ schema: meSchema, method: "GET", path: "/v1/auth/me", token: "old" }),
+    ).resolves.toEqual({ user, impersonation: null });
+    expect(refresh).toHaveBeenCalledOnce();
+    const retryInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    expect((retryInit.headers as Record<string, string>).Authorization).toBe("Bearer fresh-access");
     unregister();
   });
 });

@@ -12,13 +12,7 @@
  * pipeline — the share link must keep working even without a thumbnail.
  */
 
-import {
-  buildMetaTags,
-  escapeXml,
-  fetchInvitePreview,
-  OG_META_SELECTORS,
-  type PagesEnv,
-} from "../_lib/og.js";
+import { buildMetaTags, fetchInvitePreview, OG_META_SELECTORS, type PagesEnv } from "../_lib/og.js";
 
 interface PagesContext {
   request: Request;
@@ -72,7 +66,8 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   rewriter
     .on("title", {
       element(el) {
-        el.setInnerContent(escapeXml(`${preview.emoji} ${preview.name} · Workshop.dev`));
+        // Plain text: HTMLRewriter escapes it (pre-escaping showed `&amp;lt;` in titles).
+        el.setInnerContent(`${preview.emoji} ${preview.name} · Workshop.dev`);
       },
     })
     .on("head", {

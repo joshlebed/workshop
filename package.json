@@ -8,7 +8,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "typecheck": "pnpm -r --parallel typecheck",
+    "typecheck": "pnpm -r --parallel typecheck && pnpm run typecheck:root",
+    "typecheck:root": "tsgo --noEmit -p functions/tsconfig.json && tsgo --noEmit -p tsconfig.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
@@ -23,6 +24,7 @@
     "dev": "./scripts/dev.sh",
     "e2e": "./scripts/e2e.sh",
     "e2e:ui": "playwright test --ui",
+    "smoke": "node scripts/smoke.mjs",
     "deploy:backend": "./scripts/deploy.sh",
     "deploy:pages": "./scripts/deploy-pages.sh",
     "deploy:pages:preview": "./scripts/deploy-pages.sh --preview",

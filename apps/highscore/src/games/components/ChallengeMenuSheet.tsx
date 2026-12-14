@@ -1,5 +1,5 @@
-// Pokes v2: the challenge menu (docs/highscore-pokes-v2.md → "The challenge
-// menu"). The title says what the sheet does ("Challenge a friend"), with the
+// The challenge menu (apps/highscore/CLAUDE.md → "Pokes and challenges
+// client"). The title says what the sheet does ("Challenge a friend"), with the
 // game and what is left today on one line under it. Then "Send a link" (the
 // only place a challenge link is made), then friends who have not posted this
 // game today in one list with no headers (friends with the game first, in the

@@ -1,5 +1,5 @@
-// Pure rules for the pokes v2 inbox screen and the home header badges
-// (docs/highscore-pokes-v2.md, "Inbox"), and the team's messages in it. The server decides what is in the
+// Pure rules for the inbox screen and the home header badges
+// (apps/highscore/CLAUDE.md → "Home header, inbox"), and the team's messages in it. The server decides what is in the
 // inbox and what is unread; this only words it. One list, newest first, no
 // sections and no per-row read state.
 
@@ -15,7 +15,7 @@ export interface InboxCopyRun {
 }
 
 /** A person's name as the inbox says it. Names fall back to "A friend" (spec, push copy). */
-export function inboxName(person: Pick<PokesPerson, "displayName">): string {
+function inboxName(person: Pick<PokesPerson, "displayName">): string {
   return person.displayName?.trim() || "A friend";
 }
 

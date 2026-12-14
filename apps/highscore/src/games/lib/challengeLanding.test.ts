@@ -15,8 +15,6 @@ import {
   decidedChallengeLanding,
   friendsStepCopy,
   friendsStepState,
-  oldLinkDestination,
-  oldLinksSendRequests,
   profileSummaryLine,
   signInContextLine,
 } from "./challengeLanding";
@@ -313,20 +311,5 @@ describe("alsoFriendsWithLine", () => {
     expect(alsoFriendsWithLine(p("A", "B", "C", "D"), "new")).toBe(
       "Also friends with A, B and 2 more",
     );
-  });
-});
-
-describe("old links", () => {
-  it("send requests only once POKES_V2_PUBLIC is on", () => {
-    expect(oldLinksSendRequests(false)).toBe(false);
-    expect(oldLinksSendRequests(true)).toBe(true);
-  });
-  it("keep today's flow, step for step, before the switch", () => {
-    expect(oldLinkDestination(false, { isSelf: false })).toBe("flow");
-    expect(oldLinkDestination(false, { isSelf: true })).toBe("flow");
-  });
-  it("open the sender's profile after it, except your own link", () => {
-    expect(oldLinkDestination(true, { isSelf: false })).toBe("profile");
-    expect(oldLinkDestination(true, { isSelf: true })).toBe("own");
   });
 });

@@ -18,7 +18,6 @@ import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { blockUser } from "../../api/moderation";
-import { usePokesV2 } from "../../lib/pokesV2";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Avatar,
@@ -78,7 +77,6 @@ export default function FriendProfileScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const livePoll = useLivePollingInterval();
-  const pokesV2 = usePokesV2();
 
   const todayKey = useToday();
   const [addingGameIds, setAddingGameIds] = useState<string[]>([]);
@@ -99,8 +97,8 @@ export default function FriendProfileScreen() {
     ]);
 
   const sendMutation = useMutation({
-    // From a play link (`via`), the backend forms the friendship at once.
-    mutationFn: () => sendFriendRequest(userId, token, via ? { via } : {}),
+    // An ordinary request; a play link's `via` only vouches for viewing the profile.
+    mutationFn: () => sendFriendRequest(userId, token),
     onSuccess: async (data) => {
       haptics.medium();
       if (data.status === "accepted") {
@@ -424,8 +422,7 @@ export default function FriendProfileScreen() {
                 <View>
                   {profile.games.map((pg) => {
                     const adding = addingGameIds.includes(pg.game.id);
-                    // v2: every row opens the game's detail (a game you lack has an Add there).
-                    const opens = pg.viewerHasGame || pokesV2;
+                    // Every row opens the game's detail (a game you lack has an Add there).
                     const value = pg.score?.scoreValue;
                     const today =
                       typeof value === "number"
@@ -436,9 +433,7 @@ export default function FriendProfileScreen() {
                     return (
                       <Pressable
                         key={pg.game.id}
-                        onPress={
-                          opens ? () => router.push(routes.game(pg.game.id) as Href) : undefined
-                        }
+                        onPress={() => router.push(routes.game(pg.game.id) as Href)}
                         accessibilityLabel={pg.game.title}
                         accessibilityHint={
                           !scoresVisible
@@ -447,10 +442,9 @@ export default function FriendProfileScreen() {
                               ? `Today: ${today === "✓" ? "played" : today}`
                               : "Not played today"
                         }
-                        disabled={!opens}
                         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
                           styles.row,
-                          opens && (pressed || hovered) && styles.rowHover,
+                          (pressed || hovered) && styles.rowHover,
                         ]}
                         testID={`friend-profile-game-${pg.game.id}`}
                       >

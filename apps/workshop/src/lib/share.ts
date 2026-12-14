@@ -22,15 +22,4 @@ export function buildListShareUrl(shareSlug: string): string {
   return `${readShareBase()}/l/${encodeURIComponent(shareSlug)}`;
 }
 
-/**
- * The canonical-by-id URL — what the browser sits on after a member opens a
- * list from home. Stable for bookmarks. Non-members hitting this still see
- * the public landing, but the OG card is intentionally generic (no list
- * details leaked to anyone without the slug).
- */
-export function buildListByIdUrl(listId: string): string {
-  return `${readShareBase()}/list/${encodeURIComponent(listId)}`;
-}
-
-export { copyToClipboard } from "@workshop/ui/clipboard";
 export { shareOrCopyLink } from "@workshop/ui/share";

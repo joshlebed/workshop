@@ -122,7 +122,7 @@ const sharePreviewSchema = z.object({
   preview: previewSchema.nullable(),
 });
 
-export type SharePreview = z.infer<typeof sharePreviewSchema>;
+type SharePreview = z.infer<typeof sharePreviewSchema>;
 
 /** A share-flow preview answer: the recognised game and its dry run, or a refusal. */
 export type SharePreviewAnswer =

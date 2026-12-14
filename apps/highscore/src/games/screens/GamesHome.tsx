@@ -8,59 +8,32 @@
 // Lists surface: Play opens the game and arms a paste-on-return prompt
 // (`useReturnToPaste`, scope "games"); pasting posts to *today's* bucket.
 //
-// Empty state is the friends-first onboarding (G3, #293) — `GamesOnboarding`
-// pushes "Add friends" when you have none, or your friends' games as one-tap
-// suggestions when you do. The home card list itself stays purely your own
-// games. Pokes v2 viewers (`usePokesV2`) get the "Add more games" card under
-// the list instead, and that card alone as the empty home
-// (`games/AddMoreGamesCard.tsx`).
+// The "Add more games" card sits under the list, and that card alone is the
+// empty home (`games/AddMoreGamesCard.tsx`). The header's right side is
+// `HomeHeaderActions` (calendar, inbox, avatar).
 //
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
 // game (`/games/add`, see `games/AddGame.tsx`) is the "Add game" row at the
-// top of that screen's game list. The button is hidden on the empty state,
-// whose onboarding card owns those actions.
+// top of that screen's game list. The button is hidden on the empty home,
+// whose card owns that action.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
-import { createFriendInvite, fetchFriends } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type {
-  DiscoveryGame,
-  Game,
-  GameStandingsEntry,
-  GamesResponse,
-  MyGame,
-} from "@workshop/shared/games";
+import type { Game, GameStandingsEntry, GamesResponse, MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
-import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
-import { usePokesV2 } from "../../lib/pokesV2";
-import {
-  Button,
-  EmptyState,
-  HomeHeader,
-  homeHeaderIcon,
-  PixelIcon,
-  Screen,
-  tokens,
-  useToast,
-} from "../../theme";
-import {
-  addGame,
-  createGameShareLink,
-  fetchGameDiscovery,
-  fetchMyGames,
-  moveGame,
-} from "../api/games";
+import { Button, EmptyState, HomeHeader, Screen, tokens, useToast } from "../../theme";
+import { fetchMyGames, moveGame } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
 import {
@@ -78,12 +51,10 @@ import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { withPendingNudgesOnGames } from "../lib/pendingNudges";
 import { pendingAdditions, scoreScope, withPendingScoresOnGames } from "../lib/pendingScores";
-import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { neighborsForOrderedReorder } from "../lib/reorder";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import { isGameReteachable, specForGame } from "../lib/scoreSpecs";
-import { buildTodaysGameScoresSummary, summarizeGameScoreBody } from "../lib/scoresSummary";
-import { copyToClipboard, shareOrCopyLink } from "../lib/share";
+import { summarizeGameScoreBody } from "../lib/scoresSummary";
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
@@ -91,7 +62,6 @@ import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet, type TaughtScoreSpec } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
 import { GameCardList } from "./games/GameCardList";
-import { GamesOnboarding } from "./games/GamesOnboarding";
 import type { GameReorderEvent } from "./games/gameCardListProps";
 
 function hasScore(entry: GameStandingsEntry): boolean {
@@ -100,10 +70,9 @@ function hasScore(entry: GameStandingsEntry): boolean {
 
 export interface GamesHomeProps {
   headerLeft?: ReactNode;
-  headerTrailing?: ReactNode;
 }
 
-export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHomeProps) {
+export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const { token, user, routes } = useGamesRuntime();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -116,10 +85,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const insets = useSafeAreaInsets();
 
   const { today: todayKey, viewDate, setViewDate } = useViewDay();
-  // Pokes v2 (admins until the switch): the new header (calendar, inbox,
-  // avatar), the "Add more games" card under the list and, with no games, as
-  // the whole empty home. Everyone else keeps today's.
-  const pokesV2 = usePokesV2();
   const gamesKey = queryKeys.games.mine(todayKey);
 
   // The header day picker re-dates every card's standings. The home play→paste loop
@@ -134,15 +99,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const teachAvailable = useTeachAvailable();
   const pokes = usePokeSender();
   const [fixTarget, setFixTarget] = useState<FixScoreTarget | null>(null);
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  // The copy-scores recap appends a per-day "play with me" link (`/g/:token`),
-  // distinct from the friend-invite link the empty-state "Add friends" CTA uses.
-  const [scoreShareUrl, setScoreShareUrl] = useState<string | null>(null);
-  const [copyingScores, setCopyingScores] = useState(false);
-  // Track in-flight + completed one-tap discovery adds by game id so each row
-  // can show its own spinner / "✓ Added" pill (one mutation, many rows).
-  const [addingDiscoveryIds, setAddingDiscoveryIds] = useState<string[]>([]);
-  const [addedDiscoveryIds, setAddedDiscoveryIds] = useState<string[]>([]);
 
   const pendingNudges = usePendingNudges();
   const gamesQuery = useQuery({
@@ -189,123 +145,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
-
-  // Friends drive which empty-state variant shows; discovery powers the
-  // friends-but-no-games suggestions. Both only matter while the home is
-  // empty — the Add-game screen fetches its own.
-  const friendsQuery = useQuery({
-    queryKey: queryKeys.friends.all,
-    queryFn: () => fetchFriends(token),
-    enabled: !!token && isEmpty && !pokesV2,
-    refetchInterval: livePoll,
-  });
-  const friends = friendsQuery.data?.friends ?? [];
-
-  // Same key/shape as the Add-game screen's friends-only list (`includeOwned`), so
-  // the two share one cache entry; the empty state has no owned games anyway.
-  const discoveryQuery = useQuery({
-    queryKey: queryKeys.games.discovery(),
-    queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
-    enabled: !!token && isEmpty && !pokesV2,
-    refetchInterval: livePoll,
-  });
-  const discovery = discoveryQuery.data?.games ?? [];
-
-  // One-tap add of an empty-state discovery suggestion. Keeps the onboarding
-  // card open so the user can add several; the row flips to "✓ Added".
-  const addDiscoveryMutation = useMutation({
-    mutationFn: (game: DiscoveryGame) => addGame(game.game.url, token),
-    onMutate: (game) => {
-      setAddingDiscoveryIds((ids) => [...ids, game.game.id]);
-    },
-    onSuccess: async (_data, game) => {
-      haptics.medium();
-      setAddedDiscoveryIds((ids) => (ids.includes(game.game.id) ? ids : [...ids, game.game.id]));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: gamesKey }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.games.discovery() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.games.catalog }),
-      ]);
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't add that game."), tone: "danger" });
-    },
-    onSettled: (_data, _e, game) => {
-      setAddingDiscoveryIds((ids) => ids.filter((id) => id !== game.game.id));
-    },
-  });
-
-  // Empty-state "Add friends": mint a share-link invite and hand it to the
-  // system share sheet (native) / clipboard (web) — same machinery as the
-  // Friends screen.
-  const inviteMutation = useMutation({
-    mutationFn: () => createFriendInvite(token),
-    onSuccess: async (data) => {
-      haptics.medium();
-      setInviteUrl(data.url);
-      const result = await shareOrCopyLink(data.url);
-      if (result === "copied") {
-        showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
-      } else if (result === "failed") {
-        showToast({ message: "Couldn't copy — copy the link below manually.", tone: "danger" });
-      }
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't create an invite link."), tone: "danger" });
-    },
-  });
-
-  const onCopyInvite = async () => {
-    if (!inviteUrl) return;
-    const result = await shareOrCopyLink(inviteUrl);
-    if (result === "copied")
-      showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
-  };
-
-  const onCopyScores = async () => {
-    const selfId = user?.id ?? null;
-    const preview = buildTodaysGameScoresSummary({
-      shareUrl: "",
-      games: myGames,
-      selfId,
-      dateKey: todayKey,
-    });
-    if (!preview) {
-      showToast({
-        message: "No scores from you today yet. Post one to share a recap.",
-        tone: "default",
-      });
-      return;
-    }
-
-    try {
-      setCopyingScores(true);
-      let url = scoreShareUrl;
-      if (!url) {
-        const link = await createGameShareLink(token);
-        url = link.url;
-        setScoreShareUrl(url);
-        prewarmGameShareCard(url);
-      }
-      const summary = buildTodaysGameScoresSummary({
-        shareUrl: url,
-        games: myGames,
-        selfId,
-        dateKey: todayKey,
-      });
-      if (!summary) return;
-      const ok = await copyToClipboard(summary);
-      if (ok) haptics.light();
-      showToast({
-        message: ok ? "Today's scores copied to clipboard" : "Couldn't copy to clipboard",
-        tone: ok ? "success" : "danger",
-      });
-    } catch (e) {
-      showToast({ message: errorMessage(e, "Couldn't create a share link."), tone: "danger" });
-    } finally {
-      setCopyingScores(false);
-    }
-  };
 
   const moveMutation = useMutation<
     { position: number | null; rebalanced: boolean },
@@ -398,12 +237,11 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       // games, what order) stays the today-pinned canonical My Games.
       const standings = viewStandings.get(mg.gameId);
       const entries = (standings?.entries ?? []).filter(hasScore);
-      // Pokes v2: hands once I've posted this game today; the allowance is
-      // only on today's list, so a past day never shows them.
+      // Poke hands once I've posted this game today; the allowance is only on
+      // today's list, so a past day never shows them.
       const pokeAllowance = gamesQuery.data?.nudges;
       const posted = mg.standings.viewerHasPlayed;
       const hands = homePokeHandsShown({
-        v2: pokesV2,
         viewingToday,
         viewerPosted: posted,
         allowance: pokeAllowance,
@@ -483,7 +321,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
           onPressBody={() => router.push(routes.game(mg.gameId, viewDate) as Href)}
           {...(onLongPressBody ? { onLongPressBody } : {})}
           onPlay={() => markPlaying({ id: mg.gameId, url: mg.game.url })}
-          {...(pokesV2 && posted
+          {...(posted
             ? {
                 onPoke: () => {
                   const mine = mg.standings.entries.find((e) => e.userId === user?.id);
@@ -505,7 +343,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       );
     },
     [
-      pokesV2,
       pokes,
       gamesQuery.data?.nudges,
       todayKey,
@@ -526,49 +363,16 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     <Screen style={styles.root} testID="games-home">
       <HomeHeader
         left={headerLeft}
-        // calendar + copy + friends at 28 each, the avatar at 32
-        rightMinWidth={
-          pokesV2
-            ? homeHeaderActionsMinWidth(!isEmpty)
-            : (isEmpty ? 2 : 3) * homeHeaderIcon.minWidth + 32
-        }
+        rightMinWidth={homeHeaderActionsMinWidth(!isEmpty)}
         right={
-          pokesV2 ? (
-            <HomeHeaderActions
-              inboxUnread={gamesQuery.data?.inboxUnread}
-              calendar={
-                isEmpty ? null : (
-                  <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
-                )
-              }
-            />
-          ) : (
-            <>
-              {isEmpty ? null : (
+          <HomeHeaderActions
+            inboxUnread={gamesQuery.data?.inboxUnread}
+            calendar={
+              isEmpty ? null : (
                 <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Copy today's scores to clipboard"
-                onPress={onCopyScores}
-                disabled={copyingScores}
-                testID="games-copy-scores"
-                hitSlop={8}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.headerIconBtn,
-                  (pressed || hovered) && styles.headerIconBtnHover,
-                  copyingScores && styles.headerIconBtnDisabled,
-                ]}
-              >
-                {copyingScores ? (
-                  <ActivityIndicator size="small" color={tokens.text.primary} />
-                ) : (
-                  <PixelIcon name="copy" size={24} color={tokens.text.secondary} />
-                )}
-              </Pressable>
-              {headerTrailing}
-            </>
-          )
+              )
+            }
+          />
         }
       />
 
@@ -614,23 +418,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
               }
             />
           </View>
-        ) : isEmpty && pokesV2 ? (
-          <EmptyGamesHome onAddGame={openAddGame} />
         ) : isEmpty ? (
-          <GamesOnboarding
-            friendsLoading={friendsQuery.isLoading}
-            hasFriends={friends.length > 0}
-            discovery={discovery}
-            discoveryLoading={discoveryQuery.isLoading}
-            invitePending={inviteMutation.isPending}
-            inviteUrl={inviteUrl}
-            onAddFriends={() => inviteMutation.mutate()}
-            onCopyInvite={onCopyInvite}
-            onAddByUrl={() => router.push(routes.addGame as Href)}
-            onAddDiscovery={(game) => addDiscoveryMutation.mutate(game)}
-            addingGameIds={addingDiscoveryIds}
-            addedGameIds={addedDiscoveryIds}
-          />
+          <EmptyGamesHome onAddGame={openAddGame} />
         ) : (
           <GameCardList
             games={myGames}
@@ -639,9 +428,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             onRefresh={() => gamesQuery.refetch()}
             bottomInset={listInset}
             footer={
-              pokesV2 ? (
-                <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
-              ) : null
+              <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
             }
           />
         )}
@@ -649,7 +436,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
 
       {/* The one write, always reachable, one-handed: post a score (adding
           games lives at the top of that screen's list). Hidden on the empty
-          state — the onboarding card owns those actions there. */}
+          home, whose card owns that action. */}
       {barVisible ? (
         <HomeActionBar
           insetBottom={insets.bottom}
@@ -720,9 +507,6 @@ const styles = StyleSheet.create({
     paddingTop: tokens.space.lg,
   },
   body: { flex: 1 },
-  headerIconBtn: { ...homeHeaderIcon, borderRadius: tokens.radius.sm },
-  headerIconBtnHover: { backgroundColor: tokens.bg.elevated },
-  headerIconBtnDisabled: { opacity: 0.6 },
   center: {
     flex: 1,
     alignItems: "center",

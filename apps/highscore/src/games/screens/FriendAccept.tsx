@@ -4,7 +4,6 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { acceptFriendRequest, fetchFriendRequestPreview } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
-import { POKES_V2_PUBLIC } from "@workshop/shared/constants";
 import { haptics } from "@workshop/ui";
 import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -212,7 +211,9 @@ export default function AcceptFriendInvite() {
   const preview = previewQuery.data;
   const inviterName = preview.inviter.displayName?.trim() || "Someone";
   const isOwnInvite = preview.inviter.userId === user?.id;
-  const instant = preview.instant ?? !POKES_V2_PUBLIC;
+  // The server says whether Add forms the friendship at once (seven days,
+  // ten instant joins); absent = an ordinary request.
+  const instant = preview.instant ?? false;
 
   if (requestSent) {
     return (

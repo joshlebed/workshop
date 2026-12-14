@@ -1,6 +1,7 @@
-// Nudge rules for the per-game board, kept pure so they are testable without
-// a renderer. The server authors the state (`GameLeaderboardResponse.nudges`);
-// this only turns it into what a row and the footer show.
+// Poke and challenge rules for the board, the home cards and the challenge
+// menu, kept pure so they are testable without a renderer. The server authors
+// the state (`GameLeaderboardResponse.nudges`, `GamesResponse.nudges`, the
+// candidates); this only turns it into what a row, a toast and a footer show.
 
 import type {
   ChallengeCandidatesResponse,
@@ -10,54 +11,11 @@ import type {
 import { searchFold } from "./searchText";
 
 /**
- * Every friend on the board gets the hand once the viewer has played; what a
- * tap does depends on the status.
- * - `hidden`: no control (the viewer hasn't played, or it's a past day).
- * - `available`: tap to send.
- * - `sent`: already sent on this game today.
- * - `unreachable`: the friend has no device registered for notifications. A
- *   tap says so, so the viewer can tell them to turn notifications on.
- * - `spent`: today's allowance is used up. A tap says so.
- */
-export type NudgeRowStatus = "hidden" | "available" | "sent" | "unreachable" | "spent";
-
-export function nudgeRowStatus(
-  state: GameNudgeState | null | undefined,
-  userId: string,
-): NudgeRowStatus {
-  if (!state) return "hidden";
-  if (state.nudgedUserIds.includes(userId)) return "sent";
-  if (!state.reachableUserIds.includes(userId)) return "unreachable";
-  if (state.remaining !== null && state.remaining <= 0) return "spent";
-  return "available";
-}
-
-/**
- * The footer line under the board — the one place that says what the bare
- * hand on each row does. Null when there is nobody to poke.
- */
-export function nudgeAllowanceLabel(
-  state: GameNudgeState | null | undefined,
-  friendCount: number,
-): string | null {
-  if (!state || friendCount === 0) return null;
-  if (state.remaining !== null && state.remaining <= 0) return "No pokes left today";
-  return `Poke a friend · ${state.remaining ?? "∞"} left today`;
-}
-
-/**
  * Why the viewer can't poke yet: sending needs notifications on this side
  * too. Keyed by what asking the device for them came back with.
  */
 export function pokeBlockedMessage(
-  readiness:
-    | "denied"
-    | "dismissed"
-    | "unsupported"
-    | "outdated"
-    | "sender_unreachable"
-    | "failed"
-    | "impersonating",
+  readiness: "denied" | "dismissed" | "unsupported" | "outdated" | "failed" | "impersonating",
 ): string {
   // A build with push that could not get a token: not an update problem.
   if (readiness === "failed") return POKE_SEND_FAILED_MESSAGE;
@@ -96,24 +54,12 @@ export function pokePushBlockReason(
   return env.pushSupported ? "failed" : "outdated";
 }
 
-/** The friend can't be poked until they turn notifications on. */
-export function friendUnreachableMessage(name: string): string {
-  return `${name} doesn't have push notifications. They need to enable notifications to receive pokes.`;
-}
-
-/** The toast for a send the server refused. */
-export function nudgeRefusalMessage(reason: unknown, name: string, fallback: string): string {
-  if (reason === "unreachable") return friendUnreachableMessage(name);
-  if (reason === "sender_unreachable") return pokeBlockedMessage("sender_unreachable");
-  return fallback;
-}
-
 /** The state after a successful nudge to `userId`, for the cached board. */
 export function withNudgeSent(
   state: GameNudgeState,
   userId: string,
   server: Pick<GameNudgeState, "limit" | "remaining">,
-  /** What the server said the send was (v2); a challenge is remembered as one. */
+  /** What the server said the send was; a challenge is remembered as one. */
   kind?: "poke" | "challenge",
 ): GameNudgeState {
   return {
@@ -129,13 +75,18 @@ export function withNudgeSent(
   };
 }
 
-// --- Pokes v2 (docs/highscore-pokes-v2.md) -----------------------------------
 // The server decides whether a send is a poke or a challenge and never refuses
-// a v2 sender over the friend's device, so a row is only ever available, sent
-// or spent. Everything below is for `usePokesV2()` viewers only.
+// over the friend's device, so a row hand is only ever available, sent or
+// spent.
 
-/** A v2 row hand: no `unreachable`, the friend needs nothing. */
-export type PokeRowStatus = Exclude<NudgeRowStatus, "unreachable">;
+/**
+ * A row hand, on the home card or the board:
+ * - `hidden`: no control (the viewer hasn't played, or it's a past day).
+ * - `available`: tap to send.
+ * - `sent`: already sent on this game today.
+ * - `spent`: today's allowance is used up. A tap says so.
+ */
+export type PokeRowStatus = "hidden" | "available" | "sent" | "spent";
 
 /**
  * Today's allowance is used up: the toast and the menu footer say this one
@@ -161,7 +112,7 @@ export function pokeHandLabel(name: string, status: PokeRowStatus, challenged: b
 }
 
 /**
- * A v2 row hand, on the home card or the board. `allowance` is present only
+ * A row hand's status. `allowance` is present only
  * on a current day (home: `GamesResponse.nudges`; board: `nudges`, which also
  * needs the viewer to have posted), so no allowance means no hand.
  */
@@ -181,12 +132,11 @@ export function pokeRowStatus(
  * the day being viewed and that day is current (the server requires both).
  */
 export function homePokeHandsShown(input: {
-  v2: boolean;
   viewingToday: boolean;
   viewerPosted: boolean;
   allowance: unknown;
 }): boolean {
-  return input.v2 && input.viewingToday && input.viewerPosted && input.allowance != null;
+  return input.viewingToday && input.viewerPosted && input.allowance != null;
 }
 
 /** The name a toast uses for a friend. */
@@ -206,8 +156,8 @@ export function nudgeSentMessage(
   return result.kind === "challenge" ? `You challenged ${name}` : `You poked ${name}`;
 }
 
-/** The toast for a v2 send the server refused. Null = say nothing extra. */
-export function nudgeRefusalMessageV2(reason: unknown, fallback: string): string {
+/** The toast for a send the server refused. */
+export function nudgeRefusalMessage(reason: unknown, fallback: string): string {
   if (reason === "daily_limit") return OUT_OF_POKES_MESSAGE;
   if (reason === "not_played") return "Post your score first";
   if (reason === "already_nudged") return "Already sent today";
@@ -315,8 +265,12 @@ export function challengeMenuNoMatch(query: string): string {
   return `No friends match “${query.trim()}”`;
 }
 
-/** The v2 board's footer: as v1, but a spent day says the one out-of-pokes phrase. */
-export function pokeAllowanceLabelV2(
+/**
+ * The footer line under the board, the one place that says what the bare
+ * hand on each row does. Null when there is nobody to poke; a spent day says
+ * the one out-of-pokes phrase.
+ */
+export function pokeAllowanceLabel(
   state: { remaining: number | null } | null | undefined,
   friendCount: number,
 ): string | null {
@@ -352,7 +306,7 @@ export function pushForPokesCopy(permission: "denied" | "undetermined"): {
 }
 
 /** The home allowance after a send, from the server's numbers. */
-export function withAllowanceSpent<T extends { remaining: number | null; limit: number | null }>(
+function withAllowanceSpent<T extends { remaining: number | null; limit: number | null }>(
   allowance: T,
   server: { limit: number | null; remaining: number | null },
 ): T {
@@ -370,7 +324,7 @@ type ServerAllowance = { limit: number | null; remaining: number | null };
 /**
  * The cached `GET /v1/games` after a send on `gameId`: the friend's hand
  * lights and the day's allowance drops at once, before any refetch. Only a
- * list that carries v2 state (`nudges`) changes.
+ * list that carries poke state (`nudges`: a current day) changes.
  */
 export function applyNudgeSentToGames(
   list: GamesResponse | undefined,

@@ -1,6 +1,6 @@
 import type { AuthResponse, Me } from "@workshop/shared";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "./apiError";
+import { ApiError, ApiResponseShapeError } from "./apiError";
 import { resolveBootstrapSession } from "./authBootstrap";
 
 const authResponse = { token: "managed", sessionMode: "managed" } as AuthResponse;
@@ -86,5 +86,36 @@ describe("resolveBootstrapSession", () => {
         requests({ refresh: vi.fn(async () => Promise.reject(notDeployed)) }),
       ),
     ).rejects.toBe(notDeployed);
+  });
+
+  it("preserves credentials when refresh answers 2xx with a malformed body", async () => {
+    const malformed = new ApiResponseShapeError("/v1/auth/refresh", 200, [
+      { path: ["token"], code: "invalid_type" },
+    ]);
+    const deps = requests({ refresh: vi.fn(async () => Promise.reject(malformed)) });
+    await expect(
+      resolveBootstrapSession(
+        { accessToken: "still-valid", refreshToken: "refresh", canRefresh: true },
+        deps,
+      ),
+    ).rejects.toBe(malformed);
+    expect(deps.upgrade).not.toHaveBeenCalled();
+  });
+
+  it("preserves credentials when the legacy me fallback is malformed", async () => {
+    const malformed = new ApiResponseShapeError("/v1/auth/me", 200, [
+      { path: ["user"], code: "invalid_type" },
+    ]);
+    await expect(
+      resolveBootstrapSession(
+        { accessToken: "legacy", refreshToken: null, canRefresh: false },
+        requests({
+          upgrade: vi.fn(async () => {
+            throw new ApiError("NOT_FOUND", "not found", 404);
+          }),
+          readLegacyMe: vi.fn(async () => Promise.reject(malformed)),
+        }),
+      ),
+    ).rejects.toBe(malformed);
   });
 });

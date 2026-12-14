@@ -23,7 +23,7 @@ export function isNetworkError(error: unknown): boolean {
 }
 
 /** True only for an answer that settles it: the thing does not exist. */
-export function isNotFound(error: unknown): boolean {
+function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 

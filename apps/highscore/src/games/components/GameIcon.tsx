@@ -8,7 +8,7 @@ import { Image, type ImageStyle, type StyleProp } from "react-native";
  * icon the game's site has, always a PNG or JPEG (an SVG is rasterized
  * server-side), and does not depend on the game's site being up.
  */
-export function gameIconUrl(gameId: string): string {
+function gameIconUrl(gameId: string): string {
   return `${API_URL}/v1/game-icons/${encodeURIComponent(gameId)}`;
 }
 

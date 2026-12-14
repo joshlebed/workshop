@@ -82,7 +82,7 @@ export interface StandingsRow {
   };
 }
 
-export interface StandingsFace {
+interface StandingsFace {
   userId: string;
   displayName: string | null;
   avatarUrl?: string | null;

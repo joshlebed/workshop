@@ -78,12 +78,27 @@ the target enables daily builds that future simulators can preinstall.
 pnpm run typecheck     # all packages
 pnpm run lint          # biome (auto-fix on: pnpm run lint:fix)
 pnpm run test          # vitest
-pnpm run knip          # unused-code detection (non-blocking)
+pnpm run knip          # unused-code detection (required in CI)
 
 ./scripts/dev.sh                                          # local dev stack
 AWS_PROFILE=workshop-prod ./scripts/logs.sh               # tail prod Lambda logs
 AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 ```
+
+### Browser smoke tests
+
+Install Chromium with `pnpm exec playwright install chromium`. Run `pnpm smoke all`
+or replace `all` with `workshop` or `highscore`. The runner checks the API and web
+bundles, reuses running services and starts missing ones. A missing or skipped
+test fails the run.
+
+- Use `--reuse` to require the running dev stack. Tests create and remove scratch
+  users. Set `SMOKE_DATABASE_URL` if the API uses a different DB from `apps/backend/.env`.
+- Use `--fresh` with free ports 8787, 8082 and 8083 and a local Postgres server.
+  Set `SMOKE_ADMIN_DATABASE_URL` to a local admin connection if the backend has
+  no local database URL. The runner creates, migrates and drops a temporary DB.
+  Failure traces are enabled only for this synthetic data. Results are in
+  `test-results/smoke/`.
 
 ## Deploying
 
@@ -95,9 +110,7 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 ## First-time setup
 
 See [`docs/manual-setup.md`](./docs/manual-setup.md) for the ordered checklist of
-external accounts (AWS, Expo, Apple Dev) and one-time configuration.
-
-If `docs/plans/HANDOFF.md` exists, setup isn't finished — read that first.
+external accounts (AWS, Expo, Apple Dev), one-time configuration and credential rotation.
 
 ## Decisions
 
@@ -107,7 +120,7 @@ over EC2, why Neon over RDS, how this prototype stays on free tiers).
 ## For coding agents
 
 Start at [`CLAUDE.md`](./CLAUDE.md). It points at the area-specific guides
-(`apps/workshop/CLAUDE.md`, `apps/backend/CLAUDE.md`, `infra/CLAUDE.md`,
+(`apps/workshop/CLAUDE.md`, `apps/highscore/CLAUDE.md`, `apps/backend/CLAUDE.md`, `infra/CLAUDE.md`,
 `functions/CLAUDE.md`) and the reference docs in `docs/`.
 
 ## Contributing

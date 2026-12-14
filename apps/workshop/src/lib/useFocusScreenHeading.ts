@@ -15,7 +15,7 @@ import { Platform } from "react-native";
  * (an `autoFocus` add form) or a dialog is open. Native does nothing:
  * react-navigation already moves VoiceOver to the new screen.
  */
-export function useFocusScreenHeading(): void {
+function useFocusScreenHeading(): void {
   const pathname = usePathname();
   const firstRef = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per navigation, keyed on the path.

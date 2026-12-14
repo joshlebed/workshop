@@ -12,7 +12,6 @@ import type {
   GameScoreDirection,
   GameScorePreview,
   GameShareLinkPreview,
-  GameShareLinkResponse,
   GamesResponse,
   SendGameNudgeResponse,
   SetGameScoreSpecResponse,
@@ -24,22 +23,10 @@ import type { ScoreSpec } from "@workshop/shared/scoreParsing";
 import type { SummarySpec } from "@workshop/shared/summarySpec";
 import { z } from "zod";
 
-const gameShareLinkResponseSchema = z.object({ token: z.string(), url: z.string() });
-
 const gameShareLinkPreviewSchema = z.object({
   user: z.object({ userId: z.string(), displayName: z.string().nullable() }),
   viewer: z.object({ isSelf: z.boolean(), isFriend: z.boolean() }).optional(),
 });
-
-/**
- * `POST /v1/game-share` — mint/reuse my per-day "play with me" link (`/g/:token`),
- * the call-to-action appended to the Games-tab copy-scores recap. Idempotent
- * per day on the server, so re-copying returns the same link.
- */
-export async function createGameShareLink(token: string | null): Promise<GameShareLinkResponse> {
-  const raw = await apiRequest<unknown>({ method: "POST", path: "/v1/game-share", token });
-  return gameShareLinkResponseSchema.parse(raw);
-}
 
 /**
  * `GET /v1/game-share/:token` — resolve a play link to its sharer + (for a

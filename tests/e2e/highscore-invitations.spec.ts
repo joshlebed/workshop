@@ -17,7 +17,7 @@ test("one tap copies a friend invite that resumes through sign-in", async ({ pag
     await seedSession(page, sender.token);
     await page.goto(`${highscore}/friends`);
     await page.getByTestId("friends-invite-button").click();
-    await expect(page.getByText("Invite link copied", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("toast-success")).toContainText("Invite link copied");
     const link = await page.evaluate(() => navigator.clipboard.readText());
     expect(new URL(link).pathname).toMatch(/^\/friends\/accept\//);
     await expect(page.getByRole("button", { name: "WhatsApp", exact: true })).toHaveCount(0);

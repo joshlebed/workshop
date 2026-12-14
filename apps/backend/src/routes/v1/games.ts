@@ -92,7 +92,6 @@ import {
 } from "../../lib/gameStandings.js";
 import { avatarVersionSql } from "../../lib/images.js";
 import { countInboxUnread } from "../../lib/inbox.js";
-import { recordScoreMilestones } from "../../lib/milestones.js";
 import {
   isNudgeablePeriod,
   loadHomeNudges,
@@ -103,13 +102,12 @@ import {
 import { notifyScoreSpecTaught } from "../../lib/opsNotifications.js";
 import { pokesV2Enabled } from "../../lib/pokesV2.js";
 import { parseJsonBody } from "../../lib/request.js";
-import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { setScoreNoteSchema, validateScoreNote } from "../../lib/scoreNotes.js";
 import { periodKeySchema, scoreRawSchema, upsertScoreSchema } from "../../lib/scoreSchemas.js";
+import { afterScorePosted, persistScore, unpickedReading } from "../../lib/scoreWrite.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
 import { teachModeFor } from "../../lib/teach/gate.js";
-import { recordShareExtensionScore } from "../../lib/userFlags.js";
 import { addToMyGames } from "../../lib/userGames.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
@@ -700,52 +698,21 @@ gameRoutes.put(
       periodKey: parsed.data.periodKey,
       scoreRaw: parsed.data.scoreRaw,
     });
-    const scoreColumns = {
+    const entrySource = parsed.data.entrySource ?? null;
+    // One write path with teach v2 (`lib/scoreWrite.ts`): every reading column
+    // on every post, so a re-post under a different mode leaves nothing behind.
+    const row = await persistScore({
+      userId,
+      gameId: game.id,
+      periodKey: parsed.data.periodKey,
       scoreRaw: parsed.data.scoreRaw,
-      scoreValue: scored.scoreValue === null ? null : String(scored.scoreValue),
-      parseStatus: scored.parseStatus,
-      scoreSummary: scored.scoreSummary,
-      scoreSource: scored.scoreSource,
-      codeVersion: scored.codeVersion,
-      // Latest write wins: a post without it (an older client) stores NULL.
-      entrySource: parsed.data.entrySource ?? null,
-      // Only when sent: a post without one keeps the stored note.
-      ...(note ? { note: note.note } : {}),
-      ...requestOriginColumns(),
-    };
-
-    const now = new Date();
-    const [row] = await db
-      .insert(gameScores)
-      .values({
-        gameId: game.id,
-        userId,
-        periodKey: parsed.data.periodKey,
-        ...scoreColumns,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
-        // All of them, every time: a re-post under a different mode must not
-        // leave the previous post's status or summary behind.
-        set: { ...scoreColumns, updatedAt: now },
-      })
-      .returning();
-    if (!row) return err(c, "INTERNAL", "score upsert returned no row");
-
-    // Durable adoption marker: first-ever share-sheet score. Insert-only, so
-    // re-posts never move `firstAt`; the queryable "who set up the share
-    // panel" signal (iOS has no API to detect share-sheet membership). The
-    // teach write path (`handleScoreUpsertV2`) records it the same way.
-    if (parsed.data.entrySource === "share_extension") {
-      await recordShareExtensionScore(db, userId, now);
-    }
-    // First-score milestones (insert-only); `handleScoreUpsertV2` does the same.
-    await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
-
-    // Posting a score auto-adds the game to My Games (spec §3.5) — no
-    // membership prerequisite, idempotent if it's already there.
-    const membership = await addToMyGames(userId, game.id);
+      reading: unpickedReading(scored),
+      entrySource,
+      note: note ? { kind: "set", note: note.note } : { kind: "keep" },
+    });
+    // Share-sheet marker, first-score milestones, My Games — insert-only, so
+    // a retried post changes nothing.
+    const { membership } = await afterScorePosted({ row, entrySource });
     // Shadow-mode recognition: logs what it would have detected for this
     // paste. No-op unless the flag is `shadow` (with it `on`, the preview the
     // client showed already logged the real decision, and a post should not

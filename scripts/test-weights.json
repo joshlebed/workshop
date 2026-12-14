@@ -151,11 +151,12 @@
   "packages/shared/src/games.test.ts": 22,
   "packages/shared/src/linkContent.test.ts": 4,
   "packages/shared/src/modules.test.ts": 7,
-  "packages/shared/src/og.test.ts": 15,
   "packages/shared/src/scoreCandidates.test.ts": 23,
   "packages/shared/src/scoreParsing.test.ts": 24,
   "packages/shared/src/summarySpec.test.ts": 14,
   "packages/ui/src/haptics.test.ts": 7,
   "packages/ui/src/relativeTime.test.ts": 22,
-  "packages/ui/src/theme.test.ts": 15
+  "packages/ui/src/theme.test.ts": 15,
+  "tests/functions/og.test.ts": 21,
+  "tests/functions/routes.test.ts": 62
 }

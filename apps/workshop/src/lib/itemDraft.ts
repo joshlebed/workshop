@@ -34,7 +34,7 @@ export function draftFromServer(item: ServerItemFields): DraftValues {
  * Title and note are trimmed on save; the URL is normalized by the caller's
  * `normalizeUrl` (the server stores `https://` + the typed host).
  */
-export function savedFormOf(
+function savedFormOf(
   field: DraftField,
   draft: string,
   normalizeUrl: (value: string) => string | null,

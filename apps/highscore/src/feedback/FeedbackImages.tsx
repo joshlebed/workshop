@@ -6,43 +6,12 @@ import { useAuth } from "../hooks/useAuth";
 import { FEEDBACK_IMAGE_TOO_LARGE_MESSAGE, feedbackImageErrorMessage } from "../lib/feedback";
 import { pickFeedbackImages } from "../lib/feedbackImagePicker";
 import { PixelIcon, Text, tokens } from "../theme";
+import { type ImageDraft, trackImageUpload } from "./accountDrafts";
 
 /** Side of an attached image's thumbnail in the sheet. */
 const THUMB = 56;
 
-interface DraftImage {
-  id: number;
-  previewUri: string;
-  /** Storage key once uploaded; null while the upload is out. */
-  key: string | null;
-}
-
-// A picker or upload can outlive the thread screen. Keep it bound to the
-// original account and draft, even if the screen remounts before it finishes.
-export function makeImageDraft() {
-  let state = { images: [] as DraftImage[], picking: false, error: "" };
-  let id = 0;
-  const listeners = new Set<() => void>();
-  function update(patch: Partial<typeof state>) {
-    state = { ...state, ...patch };
-    for (const notify of listeners) notify();
-  }
-  return {
-    read: () => state,
-    subscribe(notify: () => void) {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
-    },
-    nextId: () => ++id,
-    setImages: (change: (images: DraftImage[]) => DraftImage[]) =>
-      update({ images: change(state.images) }),
-    setPicking: (picking: boolean) => update({ picking }),
-    setError: (error: string) => update({ error }),
-    clear: () => update({ images: [], error: "" }),
-  };
-}
-
-export function useFeedbackImages(store: ReturnType<typeof makeImageDraft>) {
+export function useFeedbackImages(store: ImageDraft) {
   const { token } = useAuth();
   const { images, picking, error } = useSyncExternalStore(store.subscribe, store.read, store.read);
   const { setImages, setPicking, setError } = store;
@@ -80,26 +49,12 @@ export function useFeedbackImages(store: ReturnType<typeof makeImageDraft>) {
       setError(FEEDBACK_IMAGE_TOO_LARGE_MESSAGE);
     }
     for (const image of picked.images) {
-      const id = store.nextId();
-      setImages((current) =>
-        current.length >= FEEDBACK_MAX_IMAGES
-          ? current
-          : [...current, { id, previewUri: image.previewUri, key: null }],
-      );
-      uploadFeedbackImage(token, image.dataUrl).then(
-        ({ key, url }) =>
-          setImages((current) =>
-            current.some((each) => each.key === key)
-              ? current.filter((each) => each.id !== id)
-              : current.map((each) =>
-                  each.id === id ? { ...each, key, previewUri: url || each.previewUri } : each,
-                ),
-          ),
-        (reason) => {
-          if (!store.read().images.some((image) => image.id === id)) return;
-          removeImage(id);
-          setError(feedbackImageErrorMessage(reason));
-        },
+      void trackImageUpload(
+        store,
+        image.previewUri,
+        uploadFeedbackImage(token, image.dataUrl),
+        feedbackImageErrorMessage,
+        FEEDBACK_MAX_IMAGES,
       );
     }
   };

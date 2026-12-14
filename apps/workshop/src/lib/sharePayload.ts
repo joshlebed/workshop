@@ -25,8 +25,8 @@ const MAX_NOTE = 1000;
 /** A stashed share older than this is not resumed: it would be a surprise. */
 export const PENDING_SHARE_TTL_MS = 24 * 60 * 60 * 1000;
 
-export const PENDING_SHARE_KEY = "workshop.pending-share";
-export const LAST_SHARE_LIST_KEY = "workshop.share.last-list";
+const PENDING_SHARE_KEY = "workshop.pending-share";
+const LAST_SHARE_LIST_KEY = "workshop.share.last-list";
 
 function httpUrl(value: string): string | null {
   try {

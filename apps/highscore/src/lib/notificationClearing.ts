@@ -1,5 +1,5 @@
 // Which delivered HighScore notifications to take off the lock screen and out
-// of Notification Center (pokes v2, docs/highscore-pokes-v2.md, "Push"). Pure
+// of Notification Center (apps/highscore/CLAUDE.md → "Play reminders"). Pure
 // so the rule is testable; `src/hooks/useNotificationClearing.ts` reads the
 // presented notifications and dismisses what this returns.
 //

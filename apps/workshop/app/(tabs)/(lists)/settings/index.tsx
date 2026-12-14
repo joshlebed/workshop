@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import {
   Avatar,
@@ -33,7 +33,6 @@ import { LetterboxdRow } from "../../../../src/screens/settings/LetterboxdRow";
 export default function Settings() {
   const { user, token, impersonation, signOut } = useAuth();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const version = Constants.expoConfig?.version ?? "0.0.0";
 
   const listsQuery = useQuery({
@@ -61,12 +60,10 @@ export default function Settings() {
     Linking.openURL(`mailto:joshlebed@gmail.com?subject=${subject}&body=${body}`).catch(() => {});
   };
 
-  // Impersonating or stopping swaps the whole session: drop every cached
-  // query and go home, where the new identity's lists load.
+  // AccountQueries swaps the cache when the session changes.
   const onSessionChanged = useCallback(() => {
-    queryClient.clear();
     router.dismissTo("/");
-  }, [queryClient, router]);
+  }, [router]);
 
   const showAdmin = !!user?.isAdmin || !!impersonation;
   // Keyboard shortcuts are listed only where there's a keyboard (5.7b).

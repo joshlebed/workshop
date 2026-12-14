@@ -37,7 +37,7 @@ const SOURCE_LABEL: Record<AdminPlayEstimateSource, string> = {
 // Alternating block colours in the session lanes, so neighbours read apart.
 const BLOCK_COLORS = [tokens.neon.pink, tokens.neon.yellow, tokens.neon.chartreuse];
 
-export function formatDuration(seconds: number): string {
+function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);

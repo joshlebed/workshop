@@ -138,10 +138,10 @@ jobs:
             ${commands}
 
             Then run the affected app's TestFlight workflow after merge (Workshop:
-            \`testflight.yml\`; HighScore: \`testflight-highscore.yml\` once PR-8 lands).
+            \`testflight.yml\`; HighScore: \`testflight-highscore.yml\`).
             EAS regenerates the profile against current capabilities on the next build.
 
-            See \`CLAUDE.md\` → "Provisioning profile out of sync after a
+            See \`docs/ios-deploy-pipeline.md\` → "Provisioning profile out of sync after a
             capability toggle".`;
             const { data: comments } = await github.rest.issues.listComments({
               issue_number: context.issue.number,

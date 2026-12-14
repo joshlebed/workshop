@@ -4,7 +4,7 @@ import { PIXEL_ICON_PATHS } from "./pixelIconPaths";
 import { PIXEL_GRID, type PixelRect, rasterizePixelIcon } from "./pixelIconRaster";
 import { tokens } from "./tokens";
 
-export type PixelIconName = keyof typeof PIXEL_ICON_PATHS;
+type PixelIconName = keyof typeof PIXEL_ICON_PATHS;
 
 export interface PixelIconProps {
   name: PixelIconName;

@@ -1,5 +1,5 @@
-// `/settings/notifications` — the daily play reminder and, for pokes v2
-// viewers, the "Pokes and challenges" push switch. Reads/writes
+// `/settings/notifications` — the daily play reminder and the "Pokes and
+// challenges" push switch. Reads/writes
 // `GET|PUT /v1/me/notification-prefs`; OS permission comes from the
 // `pushNotifications` facade, so web and pre-1.2.0 binaries get the
 // "update from the App Store" message instead of controls.
@@ -15,7 +15,6 @@ import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } 
 import { fetchNotificationPrefs, saveNotificationPrefs } from "../api/notifications";
 import { openStoreUrl, useAppReleaseNudge } from "../hooks/useAppRelease";
 import { useAuth } from "../hooks/useAuth";
-import { usePokesV2 } from "../lib/pokesV2";
 import {
   getPermissionStatus,
   isPushSupported,
@@ -114,7 +113,6 @@ function ReminderControls() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [permission, refreshPermission] = usePermissionStatus();
-  const pokesV2 = usePokesV2();
 
   const prefsQuery = useQuery({
     queryKey: queryKeys.users.notificationPrefs,
@@ -161,7 +159,7 @@ function ReminderControls() {
     },
   });
 
-  // Pokes v2: the push for pokes and challenges, independent of the reminder.
+  // The push for pokes and challenges, independent of the reminder.
   // Turning it on asks iOS when iOS has never been asked.
   const savePokes = useMutation({
     mutationFn: async (next: boolean) => {
@@ -206,13 +204,9 @@ function ReminderControls() {
           {permission === "granted"
             ? "Allowed"
             : denied
-              ? pokesV2
-                ? "Off for HighScore. Nothing can reach you until you allow notifications in Settings."
-                : "Off for HighScore. Reminders can't reach you until you allow them in Settings."
+              ? "Off for HighScore. Nothing can reach you until you allow notifications in Settings."
               : permission === "undetermined"
-                ? pokesV2
-                  ? "Not asked yet — turning on a switch below will ask."
-                  : "Not asked yet — turning on the reminder will ask."
+                ? "Not asked yet — turning on a switch below will ask."
                 : "Checking…"}
         </Text>
         {denied ? (
@@ -225,21 +219,19 @@ function ReminderControls() {
         ) : null}
       </Card>
 
-      {pokesV2 ? (
-        <Card style={styles.card}>
-          <ToggleRow
-            label="Pokes and challenges"
-            detail="Off stops the notifications. Pokes and challenges still show in your inbox."
-            value={prefs.pokesEnabled ?? true}
-            disabled={savePokes.isPending}
-            onChange={(next) => {
-              setCached({ pokesEnabled: next });
-              savePokes.mutate(next);
-            }}
-            testID="pokes-push-toggle"
-          />
-        </Card>
-      ) : null}
+      <Card style={styles.card}>
+        <ToggleRow
+          label="Pokes and challenges"
+          detail="Off stops the notifications. Pokes and challenges still show in your inbox."
+          value={prefs.pokesEnabled ?? true}
+          disabled={savePokes.isPending}
+          onChange={(next) => {
+            setCached({ pokesEnabled: next });
+            savePokes.mutate(next);
+          }}
+          testID="pokes-push-toggle"
+        />
+      </Card>
 
       <Card style={styles.card}>
         <ToggleRow

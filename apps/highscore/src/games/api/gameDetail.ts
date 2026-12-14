@@ -1,4 +1,5 @@
-// Pokes v2 reads for the game detail (docs/highscore-pokes-v2.md): one game
+// Reads for the game detail (apps/highscore/CLAUDE.md → "Game detail for any
+// game"): one game
 // whether or not it is in My Games, and the challenge a `?challenge=` token
 // names. Query keys sit under "games" so a broad `["games"]` invalidation
 // refreshes them too.

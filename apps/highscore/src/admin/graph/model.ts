@@ -30,7 +30,7 @@ export interface GraphPalette {
   series: string[];
 }
 
-export const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 
 export function displayName(node: Pick<AdminGraphNode, "displayName" | "email">): string {
   const name = node.displayName?.trim();

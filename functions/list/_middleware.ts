@@ -26,7 +26,6 @@
 import {
   buildLockedListMetaTags,
   buildMetaTags,
-  escapeXml,
   extractListIdFromPath,
   fetchListPreview,
   LOCKED_LIST_OG_SUBTITLE,
@@ -85,7 +84,8 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
   rewriter
     .on("title", {
       element(el) {
-        el.setInnerContent(escapeXml(title));
+        // Plain text: HTMLRewriter escapes it (pre-escaping showed `&amp;lt;` in titles).
+        el.setInnerContent(title);
       },
     })
     .on("head", {

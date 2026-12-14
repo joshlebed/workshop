@@ -66,7 +66,7 @@ export const onRequest = async ({ request, env }: PagesContext): Promise<Respons
   const upstream = await fetch(upstreamUrl, {
     method,
     headers,
-    body: method === "GET" || method === "HEAD" ? undefined : request.body,
+    body: method === "GET" || method === "HEAD" ? null : request.body,
     redirect: "manual",
   });
 

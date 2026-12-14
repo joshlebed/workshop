@@ -1,27 +1,39 @@
 /**
- * Cloudflare Pages helpers for Open Graph link previews.
+ * Cloudflare Pages helpers for Open Graph link previews: the one copy, shipped
+ * by every route under `functions/` and unit-tested from `tests/functions/`.
  *
  * SELF-CONTAINED ON PURPOSE. The functions/ directory is not a pnpm
  * workspace member, so when Cloudflare Pages's edge bundler (esbuild via
- * Wrangler) tries to resolve `@workshop/shared/og` it fails — there's no
+ * Wrangler) tries to resolve a `@workshop/*` import it fails — there's no
  * `node_modules/@workshop/` at the repo root for it to follow. PR #168
  * and #169 both deploy-failed with exactly this error before this file
- * was inlined. Keep this module free of workspace imports.
- *
- * The pure helpers below are mirrored from `packages/shared/src/og.ts`,
- * which still owns the unit-test coverage (`packages/shared/src/og.test.ts`).
- * Treat the shared file as the canonical readable source; this file is
- * the bundled-at-the-edge copy. The surface is small (pure string
- * functions, no logic divergence between callers) so drift is low-risk,
- * but if you edit one, update the other in the same PR.
+ * was inlined. Keep this module free of workspace imports (the
+ * `functions/tsconfig.json` project has no path to them either).
  */
 
 export type ListColor = "sunset" | "ocean" | "forest" | "grape" | "rose" | "sand" | "slate";
 
+/**
+ * Subset of `ItemKind` from `@workshop/shared/itemKinds` that can show up
+ * on a list — kept inline so this module stays workspace-import-free for
+ * the edge bundler (see header). Keep in sync with `ITEM_KIND_NAMES`.
+ */
 export type InvitePreviewItemKind = "movie" | "tv" | "book" | "link" | "spotify_album" | "plain";
 
 export type ShareVisibility = "off" | "view" | "join";
 
+/**
+ * Safe metadata subset returned by both `GET /v1/lists/by-slug/:slug/preview`
+ * (new short-URL share surface) and `GET /v1/invites/:token/preview` (legacy
+ * URLs already in iMessage / email). Anyone who has the slug or token already
+ * has the full list surface via the join flow, so the fields here mirror
+ * what they'd see after joining: title, branding, type, and rough shape.
+ * We deliberately omit member identities and item contents.
+ *
+ * The label rendered into the OG card (`Movies`, `TV`, `Leaderboard`, …)
+ * is derived from `itemKind` + `modules` in `buildSummaryLabel` —
+ * the same derivation the home screen uses.
+ */
 export interface InvitePreview {
   name: string;
   emoji: string;
@@ -32,12 +44,18 @@ export interface InvitePreview {
   itemCount: number;
   memberCount: number;
   ownerName: string | null;
-  /** Echoes the list's current share visibility. Used by the /list middleware to pick rich vs. locked card. */
+  /** Echoes the list's current share visibility. */
   shareVisibility: ShareVisibility;
-  /** Stable share slug — used by the /list middleware to point its OG image URL at the slug-keyed renderer. */
+  /** Stable share slug — used by the `/list` middleware to point its OG image URL at the right renderer. */
   shareSlug: string;
 }
 
+/**
+ * Hex stops keyed by list color, mirroring `tokens.list[key]` in
+ * `apps/workshop/src/ui/theme.ts` so the OG thumbnail matches what the
+ * recipient sees inside the app. Two stops per color so a top-left →
+ * bottom-right gradient doesn't read flat.
+ */
 export const COLOR_GRADIENTS: Record<ListColor, readonly [string, string]> = {
   sunset: ["#FF8A65", "#E84C61"],
   ocean: ["#5EC5E6", "#2A6FB0"],
@@ -50,6 +68,13 @@ export const COLOR_GRADIENTS: Record<ListColor, readonly [string, string]> = {
 
 export const FALLBACK_GRADIENT = COLOR_GRADIENTS.slate;
 
+/**
+ * Long-form labels for the OG card. We deliberately diverge from the
+ * home-screen `KIND_LABEL` ("Movies"/"TV"/"Books") here — an OG preview
+ * needs more context because the recipient hasn't seen the list yet, and
+ * "Movie list" / "Reading list" reads as a complete sentence head in
+ * `Movie list by Alice · 12 items`.
+ */
 const KIND_FULL_LABEL: Partial<Record<InvitePreviewItemKind, string>> = {
   movie: "Movie list",
   tv: "TV list",
@@ -57,6 +82,16 @@ const KIND_FULL_LABEL: Partial<Record<InvitePreviewItemKind, string>> = {
   spotify_album: "Album shelf",
 };
 
+/**
+ * Pick a category label from `itemKind` + `modules`. Returns a non-empty
+ * string so the OG subtitle never renders `undefined`.
+ *
+ * Priority order is deliberately different from the home screen: the
+ * `link` itemKind is shared by many distinct list shapes (daily games,
+ * date ideas, trips), so the module label is more descriptive than the
+ * generic "Links". Anywhere the kind is unambiguous (movie, tv, book,
+ * spotify_album) the kind label wins.
+ */
 export function buildSummaryLabel(opts: {
   itemKind: InvitePreviewItemKind | null;
   modules: readonly string[];
@@ -73,15 +108,32 @@ export function buildSummaryLabel(opts: {
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
+/**
+ * Copy for the default thumbnail, used everywhere a more specific
+ * preview isn't available (home, sign-in, settings, deep links to
+ * surfaces the recipient must authenticate to view).
+ */
 export const DEFAULT_OG_TITLE = "Workshop.dev";
 export const DEFAULT_OG_DESCRIPTION = "Shared lists for the things you love.";
 export const DEFAULT_OG_EMOJI = "📋";
 
+/**
+ * Variant shown when an unauthenticated recipient opens a direct list
+ * URL. Anyone with the URL still has to sign in to see the list itself,
+ * so we keep the copy neutral and prompt the next step rather than
+ * leaking the list's name or contents to the link preview crawler.
+ */
 export const LOCKED_LIST_OG_TITLE = "Workshop.dev";
 export const LOCKED_LIST_OG_SUBTITLE = "Sign in to view this list";
 export const LOCKED_LIST_OG_DESCRIPTION = "Sign in to Workshop.dev to view this shared list.";
 export const LOCKED_LIST_OG_EMOJI = "🔒";
 
+/**
+ * Names of the meta tags injected by `buildMetaTagsRaw` / `buildMetaTags`,
+ * exported so a Pages Function can build matching `meta[...]` selectors
+ * for HTMLRewriter to strip in-place before re-emitting per-route
+ * overrides. Keep this list in sync with the `buildMetaTagsRaw` output.
+ */
 export const OG_META_SELECTORS = [
   'meta[property="og:type"]',
   'meta[property="og:site_name"]',
@@ -110,6 +162,11 @@ export function escapeXml(input: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Truncate to N visible characters with an ellipsis. Operates on
+ * code-point boundaries so a multi-byte emoji or accented character
+ * doesn't get sliced in half.
+ */
 export function truncate(input: string, max: number): string {
   const chars = Array.from(input);
   if (chars.length <= max) return input;
@@ -130,6 +187,11 @@ export function buildOgDescription(preview: InvitePreview): string {
   return `${typeLabel}${owner} · ${items}. Join on Workshop.dev.`;
 }
 
+/**
+ * Subtitle rendered inside the thumbnail image itself. Shorter than the
+ * `og:description` because the visual layout has less room and we don't
+ * want it wrapping to three lines.
+ */
 export function buildThumbnailSubtitle(preview: InvitePreview): string {
   const typeLabel = buildSummaryLabel({ itemKind: preview.itemKind, modules: preview.modules });
   const owner = preview.ownerName ? ` · ${preview.ownerName}` : "";
@@ -137,6 +199,16 @@ export function buildThumbnailSubtitle(preview: InvitePreview): string {
   return truncate(`${typeLabel} · ${items}${owner}`, 60);
 }
 
+/**
+ * Build the `<meta>` tag block injected into the SPA `<head>` for
+ * link-preview crawlers. Returned as a single string so a Pages Function
+ * can `el.append(...)` it via `HTMLRewriter`.
+ *
+ * Includes the full belt-and-suspenders set for Open Graph + Twitter
+ * Cards: explicit `og:image:secure_url`, `og:image:type` (so Facebook
+ * doesn't need to fetch-to-sniff), dimensions, and an alt. Apple Link
+ * Presentation respects the same tags as Facebook in practice.
+ */
 export interface OgMetaValues {
   title: string;
   description: string;
@@ -144,6 +216,12 @@ export interface OgMetaValues {
   image: string;
 }
 
+/**
+ * Low-level meta-tag builder. All higher-level variants — invite preview,
+ * default fallback, locked list — pipe through this so the tag set stays
+ * identical (Apple Link Presentation and Facebook both need the full
+ * belt-and-suspenders surface to render reliably).
+ */
 export function buildMetaTagsRaw(values: OgMetaValues): string {
   const safeTitle = escapeXml(values.title);
   const safeDesc = escapeXml(values.description);
@@ -170,6 +248,11 @@ export function buildMetaTagsRaw(values: OgMetaValues): string {
   ].join("\n    ");
 }
 
+/**
+ * Per-list / per-invite preview meta tags. `pageUrl` is the share URL the
+ * recipient lands on (echoed into `og:url` for card dedupe); `imageUrl`
+ * points at the rasterized PNG that's co-located on the same origin.
+ */
 export function buildMetaTags(
   preview: InvitePreview,
   opts: { pageUrl: string; imageUrl: string },
@@ -182,6 +265,12 @@ export function buildMetaTags(
   });
 }
 
+/**
+ * Default OG tag set for every URL on the domain that doesn't have a
+ * more specific override. Rendered statically into `index.html` so the
+ * home page, sign-in flow, and any future routes show good link previews
+ * out of the box.
+ */
 export function buildDefaultMetaTags(opts: { origin: string }): string {
   return buildMetaTagsRaw({
     title: DEFAULT_OG_TITLE,
@@ -191,6 +280,11 @@ export function buildDefaultMetaTags(opts: { origin: string }): string {
   });
 }
 
+/**
+ * Locked-list variant for `/list/:id/...` URLs the recipient must
+ * authenticate to view. Doesn't leak the list's name or contents — the
+ * preview just prompts the next step.
+ */
 export function buildLockedListMetaTags(opts: { url: string; origin: string }): string {
   return buildMetaTagsRaw({
     title: `${LOCKED_LIST_OG_TITLE} — ${LOCKED_LIST_OG_SUBTITLE}`,
@@ -333,6 +427,13 @@ export function buildGameShareOgImageHtml(preview: GameSharePreview | null): str
   });
 }
 
+/**
+ * HTML passed to `workers-og` (Satori) for the actual thumbnail. Uses
+ * inline `style="…"` rather than `tw="…"` so we don't pay for the
+ * Tailwind expansion at the edge. Layout: full-bleed gradient, large
+ * emoji medallion on the left, title + subtitle on the right, wordmark
+ * pinned to the bottom-left.
+ */
 export interface StaticImageVariant {
   emoji: string;
   title: string;
@@ -340,6 +441,12 @@ export interface StaticImageVariant {
   gradient: readonly [string, string];
 }
 
+/**
+ * The two non-preview thumbnails the Pages Function exposes under
+ * `/og/<name>.png`. `default` is the brand fallback for every URL on
+ * the domain; `locked-list` is rendered for `/list/:id/...` URLs the
+ * recipient still needs to authenticate to view.
+ */
 export const STATIC_IMAGE_VARIANTS = {
   default: {
     emoji: DEFAULT_OG_EMOJI,
@@ -411,12 +518,13 @@ export interface PagesEnv {
 
 /**
  * Coerce a possibly-partial preview payload into a fully-populated
- * `InvitePreview` so downstream renderers can rely on every field being
- * present. The PNG endpoint runs at the edge and reads the API over the
- * network; if production rolls out a newer renderer before the API
- * (or pins to an older API URL), missing `modules` / `itemKind` would
- * otherwise throw `undefined.includes(...)` and turn the thumbnail into
- * a 500.
+ * `InvitePreview` so downstream renderers (`buildSummaryLabel`,
+ * `buildThumbnailSubtitle`, `buildOgImageHtml`) can rely on every field
+ * being present. The PNG endpoint runs at the edge and reads the API
+ * over the network; if the production API is rolled out before this
+ * function (or the user pins an older API URL), missing `modules` /
+ * `itemKind` would otherwise throw `undefined.includes(...)` and turn
+ * the share link's thumbnail into a 500.
  */
 function normalizePreview(raw: unknown): InvitePreview | null {
   if (!raw || typeof raw !== "object") return null;
@@ -432,8 +540,8 @@ function normalizePreview(raw: unknown): InvitePreview | null {
     itemCount: typeof p.itemCount === "number" ? p.itemCount : 0,
     memberCount: typeof p.memberCount === "number" ? p.memberCount : 0,
     ownerName: typeof p.ownerName === "string" ? p.ownerName : null,
-    // `shareVisibility` and `shareSlug` were added with the slug share-URL
-    // redesign. An older API URL won't include them — fall back to safe
+    // `shareVisibility` / `shareSlug` were added with the slug share-URL
+    // redesign. Older API responses won't include them — fall back to safe
     // defaults so the renderer still produces a card.
     shareVisibility:
       p.shareVisibility === "off" || p.shareVisibility === "view" || p.shareVisibility === "join"
@@ -444,8 +552,8 @@ function normalizePreview(raw: unknown): InvitePreview | null {
 }
 
 /**
- * Fetch the safe preview metadata for a legacy invite token. Returns `null`
- * on any non-2xx or network failure so the caller can gracefully fall back
+ * Fetch the safe preview metadata for an invite token. Returns `null` on
+ * any non-2xx or network failure so the caller can gracefully fall back
  * to a static thumbnail — a failed preview should never break the share
  * link itself for the recipient.
  */
@@ -524,7 +632,9 @@ export async function fetchGameSharePreview(
 /**
  * Fetch the safe preview metadata for a list by ID. Mirrors `fetchInvitePreview`
  * but targets `/v1/lists/:id/preview`, which surfaces the same fields plus
- * a `viewer` block we ignore here (link crawlers are always anonymous).
+ * `viewer.{authenticated,isMember}` (we ignore the viewer block here — link
+ * crawlers are always anonymous). Returns the `ListPreview` payload cast
+ * to `InvitePreview` since the fields match.
  *
  * Powers the per-list OG thumbnail under `/list/:id/...` URLs — recipients
  * still have to sign in to actually open the list, but the preview can
@@ -579,7 +689,8 @@ const LIST_ID_PATH_RE =
 /**
  * Pull the list UUID out of a `/list/:id/...` pathname. Returns `null` for
  * any URL that doesn't start with a UUID segment so the locked-list
- * middleware can fall back to the generic variant.
+ * middleware can fall back to the generic variant (no leaking to URLs the
+ * recipient didn't actually navigate to a real list with).
  */
 export function extractListIdFromPath(pathname: string): string | null {
   const m = LIST_ID_PATH_RE.exec(pathname);

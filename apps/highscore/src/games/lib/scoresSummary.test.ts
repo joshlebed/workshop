@@ -1,6 +1,6 @@
-import type { Game, GameStandingsEntry, MyGame } from "@workshop/shared/games";
+import type { Game, GameStandingsEntry } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
-import { buildTodaysGameScoresSummary, summarizeGameScoreBody } from "./scoresSummary";
+import { summarizeGameScoreBody } from "./scoresSummary";
 
 function entry(
   userId: string,
@@ -34,25 +34,8 @@ function game(id: string, title: string, url: string): Game {
   };
 }
 
-function myGame(id: string, title: string, url: string, entries: GameStandingsEntry[]): MyGame {
-  return {
-    gameId: id,
-    position: null,
-    addedAt: "2026-05-22T00:00:00Z",
-    game: game(id, title, url),
-    standings: {
-      periodKey: "2026-05-27",
-      entries,
-      viewerHasPlayed: entries.some((e) => e.userId === "me"),
-      viewerStreak: 0,
-    },
-  };
-}
-
-const SHARE_URL = "https://workshop-a2v.pages.dev/g/play123";
-
 // Per-game distillation runs through `summarizeGameScoreBody` everywhere a
-// score is shown (Games cards, the clipboard recap). The registry formatters
+// score is shown (Games cards, boards). The registry formatters
 // themselves are unit-tested in `packages/shared/src/gameRegistry.test.ts`;
 // these lock the adapter — detection → registry formatter → fallback → URL
 // stripping → scoreValue → null.
@@ -333,22 +316,6 @@ describe("summarizeGameScoreBody with a server-computed summary", () => {
       summarizeGameScoreBody(tradle, { scoreRaw: raw, scoreValue: 2, scoreSummary: "stray" }),
     ).toBe("🟩 3·5 2/6");
   });
-
-  it("the clipboard recap carries the server's summary", () => {
-    const mine: GameStandingsEntry = {
-      ...entry("me", raw, 2),
-      parseStatus: "score",
-      scoreSummary: "🟩 3·5 2/6 (server)",
-    };
-    const theirs = entry("friend", raw, 2);
-    const recap = buildTodaysGameScoresSummary({
-      shareUrl: SHARE_URL,
-      games: [myGame("g-tradle", "Tradle", "https://tradle.net", [mine, theirs])],
-      selfId: "me",
-      dateKey: "2026-05-27",
-    });
-    expect(recap).toContain("• Tradle\n🟩 3·5 2/6 (server)\n");
-  });
 });
 
 describe("summarizeGameScoreBody with a taught summarySpec", () => {
@@ -381,84 +348,6 @@ describe("summarizeGameScoreBody with a taught summarySpec", () => {
     const maptapRaw = "www.maptap.gg May 27\n100🎯 95🏆 94🏅 52😔 77😂\nFinal score: 770";
     expect(summarizeGameScoreBody(taughtGame(), entry("me", maptapRaw))).toBe(
       "100🎯 95🏆 94🏅 52😔 77😂\nFinal score: 770",
-    );
-  });
-
-  it("feeds the trimmed body into the clipboard recap", () => {
-    const mg = myGame("g1", "Squardle", "https://squardle.example.com", [
-      entry("me", SQUARDLE_RAW),
-    ]);
-    mg.game.summarySpec = taughtSummary;
-    const summary = buildTodaysGameScoresSummary({
-      shareUrl: SHARE_URL,
-      games: [mg],
-      selfId: "me",
-      dateKey: "2026-05-27",
-    });
-    expect(summary).toBe(
-      ["My game scores — May 27", "• Squardle", "🟩🟩🟨⬜⬜", "🟩🟩🟩🟩🟩", "3/6", SHARE_URL].join(
-        "\n",
-      ),
-    );
-  });
-});
-
-describe("buildTodaysGameScoresSummary", () => {
-  it("returns null with no signed-in user", () => {
-    expect(
-      buildTodaysGameScoresSummary({
-        shareUrl: SHARE_URL,
-        games: [
-          myGame("a", "Wordle", "https://www.nytimes.com/games/wordle", [entry("me", "4/6")]),
-        ],
-        selfId: null,
-        dateKey: "2026-05-27",
-      }),
-    ).toBeNull();
-  });
-
-  it("returns null when the viewer hasn't posted any game scores", () => {
-    expect(
-      buildTodaysGameScoresSummary({
-        shareUrl: SHARE_URL,
-        games: [
-          myGame("a", "Wordle", "https://www.nytimes.com/games/wordle", [entry("friend", "5/6")]),
-        ],
-        selfId: "me",
-        dateKey: "2026-05-27",
-      }),
-    ).toBeNull();
-  });
-
-  it("copies the viewer's Games-tab scores with a play link", () => {
-    const summary = buildTodaysGameScoresSummary({
-      shareUrl: SHARE_URL,
-      games: [
-        myGame("a", "MapTap", "https://maptap.gg/", [
-          entry("me", "www.maptap.gg May 27\n100🎯 95🏆 94🏅 52😔 77😂\nFinal score: 770"),
-          entry("friend", "Final score: 700"),
-        ]),
-        myGame("b", "Globle", "https://globle-game.com", [
-          entry(
-            "me",
-            "🌎 May 27, 2026 🌍\n🔥 1 | Avg. Guesses: 8.4\n⬜🟨⬜🟧🟩 = 5\nhttps://globle-game.com",
-          ),
-        ]),
-      ],
-      selfId: "me",
-      dateKey: "2026-05-27",
-    });
-
-    expect(summary).toBe(
-      [
-        "My game scores — May 27",
-        "• MapTap",
-        "100🎯 95🏆 94🏅 52😔 77😂",
-        "Final score: 770",
-        "• Globle",
-        "⬜🟨⬜🟧🟩 = 5",
-        SHARE_URL,
-      ].join("\n"),
     );
   });
 });

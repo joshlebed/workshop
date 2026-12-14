@@ -57,7 +57,7 @@ export function completedFlagValue(now: Date): ShareAnnouncementFlagValue {
  * once they're on 1.2.0. Every OTA still reaches those older runtimes
  * (`supported-runtimes.json`), so this gate is what holds them back.
  */
-export const SHARE_SETUP_MIN_RUNTIME = "1.2.0";
+const SHARE_SETUP_MIN_RUNTIME = "1.2.0";
 
 /**
  * Kill switch for the share-setup entry points (Games-home card, You → Account

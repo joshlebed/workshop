@@ -8,7 +8,10 @@
 //
 // The draft lives here, not in the sheet, so a stray backdrop tap or Cancel
 // never loses what someone typed: reopening shows it again. It is cleared on
-// a successful send and when the signed-in account changes.
+// a successful send. Every draft (this sheet's, replies', their images) and
+// the admin inbox's memory belong to one account (`accountDrafts.ts`): a
+// different signed-in account starts from fresh ones, without remounting
+// anything below the provider.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
@@ -19,7 +22,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -47,7 +50,8 @@ import {
   feedbackSendErrorMessage,
 } from "../lib/feedback";
 import { Button, bodyType, PixelIcon, Sheet, Text, tokens, useToast } from "../theme";
-import { DraftThumbnails, makeImageDraft, useFeedbackImages } from "./FeedbackImages";
+import { type AccountDrafts, accountDraftsFor, makeAccountDrafts } from "./accountDrafts";
+import { DraftThumbnails, useFeedbackImages } from "./FeedbackImages";
 import { ImageDropZone } from "./ImageDropZone";
 import { feedbackThreadHref } from "./threads";
 
@@ -55,84 +59,56 @@ import { feedbackThreadHref } from "./threads";
 const SEND_TIMEOUT_MS = 15_000;
 
 const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) | null>(null);
+const AccountDraftsContext = createContext<AccountDrafts | null>(null);
 
-// Reply drafts survive backing out of a conversation. Keep them in memory,
-// scoped to the current account, separate from the new-feedback sheet.
-function makeTextDraft() {
-  let value = "";
-  const listeners = new Set<() => void>();
-  return {
-    read: () => value,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    write(text: string) {
-      value = text;
-      for (const listener of listeners) listener();
-    },
-  };
+function useAccountDraftsContext(): AccountDrafts {
+  const account = useContext(AccountDraftsContext);
+  if (!account) throw new Error("Missing FeedbackProvider");
+  return account;
 }
-type TextDrafts = Map<string, ReturnType<typeof makeTextDraft>>;
-const ReplyDraftContext = createContext<TextDrafts | null>(null);
-const ReplyImageContext = createContext<Map<string, ReturnType<typeof makeImageDraft>> | null>(
-  null,
-);
+
+/**
+ * The drafts for `userId`: the same object for as long as the account stays,
+ * a fresh one the render it changes. Adjusted during render (not in an
+ * effect) so no frame shows one account's drafts to another.
+ */
+function useAccountDrafts(userId: string | null): AccountDrafts {
+  const [account, setAccount] = useState(() => makeAccountDrafts(userId));
+  const next = accountDraftsFor(account, userId);
+  if (next !== account) setAccount(next);
+  return next;
+}
 
 export function useReplyImages(id: string) {
-  const drafts = useContext(ReplyImageContext);
-  if (!drafts) throw new Error("Missing FeedbackProvider");
-  let draft = drafts.get(id);
-  if (!draft) {
-    draft = makeImageDraft();
-    drafts.set(id, draft);
-  }
-  return useFeedbackImages(draft);
+  return useFeedbackImages(useAccountDraftsContext().replyImages(id));
 }
 
 // URL pushes remount the focused admin screen on web. Restore the list for
 // the same account and search, without persisting private queries to disk.
-function inboxMemory() {
-  return {
-    offsets: new Map<string, number>(),
-    batch: null as { key: string; rows: Report[] } | null,
-  };
-}
-const InboxMemory = createContext<ReturnType<typeof inboxMemory> | null>(null);
 export function useInboxMemory(key: string) {
-  const memory = useContext(InboxMemory);
-  if (!memory) throw new Error("Missing FeedbackProvider");
-  const { offsets } = memory;
+  const { inbox } = useAccountDraftsContext();
   return useMemo(
     () => ({
       key,
       restore: true,
-      // Keep the original revisions when returning from a bulk tool.
       get batch() {
-        return memory.batch?.key === key ? memory.batch.rows : null;
+        return inbox.batch(key);
       },
       set batch(rows: Report[] | null) {
-        memory.batch = rows ? { key, rows } : null;
+        inbox.setBatch(key, rows);
       },
       get y() {
-        return offsets.get(key) ?? 0;
+        return inbox.offset(key);
       },
       set y(n: number) {
-        if (offsets.size >= 50) offsets.delete(offsets.keys().next().value ?? "");
-        offsets.set(key, n);
+        inbox.setOffset(key, n);
       },
     }),
-    [key, memory, offsets],
+    [key, inbox],
   );
 }
 export function useReplyDraft(id: string) {
-  const drafts = useContext(ReplyDraftContext);
-  if (!drafts) throw new Error("useReplyDraft must be used within FeedbackProvider");
-  let store = drafts.get(id);
-  if (!store) {
-    store = makeTextDraft();
-    drafts.set(id, store);
-  }
+  const store = useAccountDraftsContext().reply(id);
   return [useSyncExternalStore(store.subscribe, store.read, store.read), store.write] as const;
 }
 
@@ -156,11 +132,18 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
-  // Non-null while the sheet is open; `snapshot` keeps the content rendered
+  const account = useAccountDrafts(user?.id ?? null);
+  // Non-null while the sheet is open, for the account that opened it: a
+  // different account sees it closed. `snapshot` keeps the content rendered
   // through the exit animation.
-  const [open, setOpen] = useState<FeedbackContext | null>(null);
+  const [opened, setOpened] = useState<{
+    account: AccountDrafts;
+    context: FeedbackContext;
+  } | null>(null);
+  const open = opened?.account === account ? opened.context : null;
   const [snapshot, setSnapshot] = useState<FeedbackContext | null>(null);
-  const [draft, setDraft] = useState("");
+  const { sheet } = account;
+  const draft = useSyncExternalStore(sheet.subscribe, sheet.read, sheet.read);
   // Whether the caret was moved to the end of a restored draft for this open.
   const caretPlaced = useRef(false);
   // Set once a send succeeds, until the next open. iOS applies a pending
@@ -169,33 +152,31 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   // would come back as a stray draft.
   const sent = useRef(false);
 
-  const userId = user?.id ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
-  const drafts = useMemo<TextDrafts>(() => new Map(), [userId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: isolate uploads on account changes
-  const replyImages = useMemo(() => new Map<string, ReturnType<typeof makeImageDraft>>(), [userId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: an old upload can only update its own account's draft
-  const sheetImages = useMemo(makeImageDraft, [userId]);
-  const attachments = useFeedbackImages(sheetImages);
+  const attachments = useFeedbackImages(account.sheetImages);
   const { images, picking, addImages, busy, imageKeys } = attachments;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scoped to signed-in account
-  const memory = useMemo(inboxMemory, [userId]);
-  // A draft belongs to the account that typed it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on account change only
-  useEffect(() => {
-    setDraft("");
-    setOpen(null);
-  }, [userId]);
+  // Read by a send that finishes after the account changed.
+  const currentAccount = useRef(account);
+  useLayoutEffect(() => {
+    currentAccount.current = account;
+  }, [account]);
 
-  const openFeedback = useCallback((context: FeedbackContext) => {
-    caretPlaced.current = false;
-    sent.current = false;
-    setSnapshot(context);
-    setOpen(context);
-  }, []);
+  const openFeedback = useCallback(
+    (context: FeedbackContext) => {
+      caretPlaced.current = false;
+      sent.current = false;
+      setSnapshot(context);
+      setOpened({ account, context });
+    },
+    [account],
+  );
 
   const mutation = useMutation({
-    mutationFn: async (input: { body: string; context: FeedbackContext; imageKeys: string[] }) => {
+    mutationFn: async (input: {
+      body: string;
+      context: FeedbackContext;
+      imageKeys: string[];
+      account: AccountDrafts;
+    }) => {
       // The sheet stays put while a send is out (see `close`), so the request
       // must end on its own.
       const controller = new AbortController();
@@ -220,37 +201,44 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       // Nothing can be typed or dismissed while a send is out, so what was
       // sent is the whole draft. Clearing it outright also drops the text
       // change iOS makes when Send is tapped with an autocorrection pending.
-      setDraft("");
-      attachments.clear();
+      // Only the sender's drafts: the account may have changed since.
+      input.account.sheet.write("");
+      input.account.sheetImages.clear();
+      // Late completions must leave the next user's text input and toasts alone.
+      if (input.account !== currentAccount.current) return;
       sent.current = true;
-      setOpen(null);
+      setOpened((current) => (current?.account === input.account ? null : current));
       // The You page's Feedback group and the feedback page list it now.
       void queryClient.invalidateQueries({ queryKey: myFeedbackQueryKey });
       // Keep games undisturbed. Inside Feedback, go straight to the new chat.
-      // During impersonation the report belongs to the real admin.
+      // During impersonation the report belongs to the real admin, and after
+      // an account change the chat belongs to someone else.
       if (input.context.screen === "/feedback" && !impersonation)
         router.push(feedbackThreadHref(feedbackId));
       else showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
     },
-    onError: (error) => {
+    onError: (error, input) => {
+      if (input.account !== currentAccount.current) return;
       showToast({ message: feedbackSendErrorMessage(error), tone: "danger" });
     },
   });
 
-  const pending = mutation.isPending;
+  // A send out for another account locks nothing here.
+  const pending = mutation.isPending && mutation.variables?.account === account;
 
   // Not while a send is out: the box is locked then, and closing would leave
   // the outcome to land on a sheet that is gone or reopened.
   const close = () => {
-    if (!pending) setOpen(null);
+    if (!pending) setOpened(null);
   };
   const canSend = canSendFeedback(draft, pending, busy, imageKeys.length) && Boolean(token);
   const submit = () => {
-    if (!snapshot || !canSend) return;
+    if (!open || !canSend) return;
     mutation.mutate({
       body: draft.trim(),
-      context: snapshot,
+      context: open,
       imageKeys,
+      account,
     });
   };
 
@@ -268,11 +256,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   return (
     <OpenFeedbackContext.Provider value={openFeedback}>
-      <InboxMemory.Provider value={memory}>
-        <ReplyImageContext.Provider value={replyImages}>
-          <ReplyDraftContext.Provider value={drafts}>{children}</ReplyDraftContext.Provider>
-        </ReplyImageContext.Provider>
-      </InboxMemory.Provider>
+      <AccountDraftsContext.Provider value={account}>{children}</AccountDraftsContext.Provider>
       <Sheet
         visible={open !== null && Boolean(token)}
         onRequestClose={close}
@@ -307,7 +291,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 }
               }}
               onChangeText={(text) => {
-                if (!sent.current) setDraft(text);
+                if (!sent.current) sheet.write(text);
               }}
               onKeyPress={onKeyPress}
               placeholder={FEEDBACK_PLACEHOLDER}
