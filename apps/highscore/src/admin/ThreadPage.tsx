@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { DeskThread, Report } from "@workshop/shared/feedbackDesk";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { useReplyDraft, useReplyImages } from "../feedback/FeedbackProvider";
 import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
 import { feedbackScreenLabel } from "../lib/feedback";
-import { Button, PixelIcon, Text, tokens, useToast } from "../theme";
+import { Avatar, Button, PixelIcon, Text, tokens, useToast } from "../theme";
 import { MoveDialog, useMove } from "./DeskDialogs";
 import {
   Action,
@@ -108,9 +109,9 @@ function Thread({
       canReply
       attachments={{
         ...attachments,
-        addImages: async () => {
+        addImages: async (files) => {
           if (!draft && !hasImages) setVersion(latest);
-          await attachments.addImages();
+          await attachments.addImages(files);
         },
       }}
       draft={draft}
@@ -127,7 +128,7 @@ function Thread({
             : null
       }
       onSend={() => send.mutate()}
-      header={
+      header={(tools) => (
         <View>
           <Bar
             back={split ? undefined : back}
@@ -159,21 +160,31 @@ function Thread({
               </View>
             }
           >
-            <ProfileName userId={r.user.id} variant="heading" tone="primary">
-              {sender(r)}
-            </ProfileName>
-            <Text tone="secondary" variant="caption" numberOfLines={1}>
-              {[
-                stateName[r.state],
-                item.screen
-                  ? (feedbackScreenLabel(item.screen, item.game?.title) ?? item.screen)
-                  : item.game?.title,
-                platform(r),
-                r.appVersion,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
+            <View style={s.row}>
+              {split && (
+                <Avatar
+                  name={sender(r)}
+                  imageUrl={userAvatarImageUrl(r.user.id, r.user.avatarVersion)}
+                />
+              )}
+              <View style={s.flex}>
+                <ProfileName userId={r.user.id} variant="heading" tone="primary">
+                  {sender(r)}
+                </ProfileName>
+                <Text tone="secondary" variant="caption" numberOfLines={1}>
+                  {[
+                    stateName[r.state],
+                    item.screen
+                      ? (feedbackScreenLabel(item.screen, item.game?.title) ?? item.screen)
+                      : item.game?.title,
+                    platform(r),
+                    r.appVersion,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              </View>
+            </View>
           </Bar>
           {confirm && (
             <MoveDialog
@@ -187,7 +198,7 @@ function Thread({
               s.row,
               {
                 paddingHorizontal: 16,
-                gap: 16,
+                gap: 10,
                 borderBottomWidth: 1,
                 borderColor: tokens.border.subtle,
               },
@@ -232,6 +243,7 @@ function Thread({
               onPress={() => go({ panel: "details" })}
               disabled={blocked}
             />
+            <View style={[s.row, { gap: 0 }]}>{tools}</View>
           </View>
           {action.error && (
             <Failure
@@ -256,7 +268,7 @@ function Thread({
             </View>
           )}
         </View>
-      }
+      )}
       sendErrorAction={
         <Action
           label={stale ? "I reviewed the thread" : "Refresh conversation"}

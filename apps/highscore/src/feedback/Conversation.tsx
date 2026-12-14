@@ -1,16 +1,13 @@
 // One reading surface for both sides of a feedback thread. Only the original
 // feedback and public replies belong here. Triage and notes stay in the queue.
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import {
   FEEDBACK_MAX_IMAGES,
   PLAYER_MESSAGE_MAX_LENGTH,
   type PlayerMessage,
 } from "@workshop/shared/feedback";
-import { formatRelative, openExternalUrl } from "@workshop/ui";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -21,43 +18,20 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BrandIcon } from "../components/BrandIcon";
-import { Avatar, bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
+import { bodyType, glow, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { ToastOverlay } from "../theme/Toast";
+import { Bubble } from "./Bubble";
 import { DraftThumbnails, type FeedbackImages } from "./FeedbackImages";
-import { canSendReply, teamAuthorName } from "./threads";
-import { useAdminComposer } from "./useAdminComposer";
-
-type Post = {
-  body: string;
-  createdAt: string;
-  images?: string[];
-  /** A team message's admin; see `PlayerMessage.adminName`. */
-  adminName?: string | null;
-};
-
-export function Attachments({ images }: { images: string[] | undefined }) {
-  if (!images?.length) return null;
-  return (
-    <View style={styles.images}>
-      {images.map((url, i) => (
-        <Pressable
-          key={url}
-          accessibilityRole="link"
-          accessibilityLabel={`Open image ${i + 1}`}
-          onPress={() => openExternalUrl(url)}
-        >
-          <Image source={{ uri: url }} style={styles.image} accessibilityIgnoresInvertColors />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
+import { ImageDropZone } from "./ImageDropZone";
+import { PhotoViewer } from "./PhotoViewer";
+import { canSendReply } from "./threads";
+import { type Original, posts, timeline } from "./timeline";
+import { useMessageComposer } from "./useMessageComposer";
 
 interface ConversationProps {
-  header: ReactNode;
+  header: (tools: ReactNode) => ReactNode;
   sendErrorAction?: ReactNode;
-  original: Post | null;
+  original: Original | null;
   messages: readonly PlayerMessage[];
   player: { id: string; displayName: string | null };
   admin?: boolean;
@@ -95,39 +69,83 @@ export function Conversation({
 }: ConversationProps) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
-  const followLatest = useRef(messages.length > 0 && !matchId);
-  const jumped = useRef<string | undefined>(undefined);
+  const { rows, photos } = useMemo(() => timeline(posts(original, messages)), [original, messages]);
+  const [photo, setPhoto] = useState<number | null>(null);
+  const [search, setSearch] = useState<string | null>(null);
+  const [result, setResult] = useState(0);
+  const term = search?.trim().toLowerCase();
+  const matches = term
+    ? rows.filter(({ message }) => message.body.toLowerCase().includes(term))
+    : [];
+  const [anchor, setAnchor] = useState(matchId);
+  useEffect(() => {
+    setSearch(null);
+    setAnchor(matchId);
+  }, [matchId]);
+  const target = search === null ? anchor : matches[result]?.message.id;
+
+  const positions = useRef(new Map<string, number>());
+  const follow = useRef(!target);
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const [away, setAway] = useState(false);
+  const [unseen, setUnseen] = useState(false);
+  const latest = rows.at(-1)?.message;
+  const previous = useRef(latest?.id);
+  useEffect(() => {
+    if (latest && latest.id !== previous.current && !follow.current && latest.fromAdmin !== admin)
+      setUnseen(true);
+    previous.current = latest?.id;
+  }, [latest, admin]);
+
   const showLatest = () => {
-    if (followLatest.current) scroll.current?.scrollToEnd({ animated: false });
+    if (follow.current) scroll.current?.scrollToEnd({ animated: false });
   };
+  const goToEnd = (animated: boolean) => {
+    follow.current = true;
+    setUnseen(false);
+    setAway(false);
+    setAnchor(undefined);
+    setSearch(null);
+    scroll.current?.scrollToEnd({ animated });
+  };
+  const jump = useCallback((id: string) => {
+    const y = positions.current.get(id);
+    if (y === undefined || !viewportHeight.current || !contentHeight.current) return;
+    // At the very top a jump may not emit a scroll event.
+    const top = Math.max(0, y - 16);
+    follow.current = contentHeight.current - viewportHeight.current - top < 48;
+    setAway(!follow.current);
+    scroll.current?.scrollTo({ y: top, animated: false });
+  }, []);
+  useEffect(() => {
+    if (target) jump(target);
+  }, [jump, target]);
   const prefix = admin ? "admin-feedback" : "my-feedback";
-  const playerName = admin ? player.displayName || "Player" : "You";
-  const post = (message: Post, team: boolean, testID: string) => (
-    <View style={styles.post} testID={testID}>
-      {team ? (
-        <BrandIcon size={32} />
-      ) : (
-        <Avatar name={player.displayName} imageUrl={userAvatarImageUrl(player.id)} />
+  const tools = (
+    <>
+      {photos.length > 0 && (
+        <IconButton
+          accessibilityLabel="Conversation photos"
+          onPress={() => setPhoto(photos.length - 1)}
+        >
+          <PixelIcon name="image" />
+        </IconButton>
       )}
-      <View style={styles.flex}>
-        <View style={styles.byline}>
-          <Text numberOfLines={1} style={styles.author}>
-            {team ? teamAuthorName(message.adminName) : playerName}
-          </Text>
-          <Text variant="label" tone="muted">
-            {formatRelative(message.createdAt)}
-          </Text>
-        </View>
-        {message.body ? (
-          <Text selectable style={styles.prose}>
-            {message.body}
-          </Text>
-        ) : !message.images?.length ? (
-          <Text tone="secondary">Image unavailable</Text>
-        ) : null}
-        <Attachments images={message.images} />
-      </View>
-    </View>
+      <IconButton
+        accessibilityLabel="Search conversation"
+        onPress={() => {
+          setAnchor(undefined);
+          setSearch(search === null ? "" : null);
+          setResult(0);
+        }}
+      >
+        <PixelIcon
+          name="search"
+          color={search === null ? tokens.text.secondary : tokens.neon.pink}
+        />
+      </IconButton>
+    </>
   );
   return (
     <KeyboardAvoidingView
@@ -135,88 +153,171 @@ export function Conversation({
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={insets.top}
     >
-      {header}
-      <ScrollView
-        ref={scroll}
-        testID={`${prefix}-thread`}
-        style={styles.flex}
-        contentContainerStyle={styles.posts}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={showLatest}
-        onLayout={showLatest}
-        scrollEventThrottle={32}
-        onScroll={({ nativeEvent: e }) => {
-          followLatest.current =
-            e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 48;
-        }}
-      >
-        {original && post(original, false, `${prefix}-original`)}
-        {messages.map((message) => (
-          <View
-            key={message.id}
-            style={message.id === matchId ? { backgroundColor: tokens.bg.raised } : undefined}
-            onLayout={
-              message.id === matchId
-                ? (e) => {
-                    if (jumped.current === matchId) return;
-                    jumped.current = matchId;
-                    scroll.current?.scrollTo({
-                      y: Math.max(0, e.nativeEvent.layout.y - 12),
-                      animated: false,
-                    });
-                  }
-                : undefined
-            }
-          >
-            {post(
-              message,
-              message.fromAdmin,
-              `${prefix}-${message.fromAdmin ? "team" : "my"}-message`,
-            )}
-          </View>
-        ))}
-      </ScrollView>
-      {admin && <ToastOverlay />}
-      {!readOnly && (
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, tokens.space.md) }]}>
-          {canReply ? (
-            <>
-              {admin && (
-                <Text variant="caption" tone="secondary">
-                  Private reply to {recipient ?? playerName}. Inbox and push if enabled.
-                </Text>
-              )}
-              {sendError && (
-                <>
-                  <Text variant="label" tone="danger" accessibilityRole="alert">
-                    {sendError}
-                  </Text>
-                  {sendErrorAction}
-                </>
-              )}
-              {attachments && <DraftThumbnails attachments={attachments} disabled={sending} />}
-              <Composer
-                attachments={attachments}
-                admin={admin}
-                disabled={disabled}
-                prefix={prefix}
-                draft={draft}
-                sending={sending}
-                onDraft={onDraft}
-                onSend={() => {
-                  followLatest.current = true;
-                  onSend();
-                }}
-              />
-            </>
-          ) : (
-            <Text tone="secondary" style={styles.waiting}>
-              You can reply once HighScore responds.
+      {header(tools)}
+      {search !== null && (
+        <View style={styles.search}>
+          <TextInput
+            value={search}
+            onChangeText={(value) => {
+              setSearch(value);
+              setResult(0);
+            }}
+            autoFocus
+            onKeyPress={(e) => {
+              if (e.nativeEvent.key === "Escape") setSearch(null);
+            }}
+            placeholder="Find a message"
+            accessibilityLabel="Find a message"
+            placeholderTextColor={tokens.text.secondary}
+            style={styles.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onSubmitEditing={() => {
+              if (matches.length) setResult((result + 1) % matches.length);
+            }}
+            returnKeyType="search"
+            submitBehavior="submit"
+          />
+          {!!term && (
+            <Text variant="label" tone="secondary" accessibilityLiveRegion="polite">
+              {matches.length ? `${result + 1} of ${matches.length}` : "No results"}
             </Text>
           )}
+          <IconButton
+            accessibilityLabel="Previous match"
+            disabled={!result}
+            onPress={() => setResult(result - 1)}
+          >
+            <PixelIcon name="chevron-up" />
+          </IconButton>
+          <IconButton
+            accessibilityLabel="Next match"
+            disabled={result + 1 >= matches.length}
+            onPress={() => setResult(result + 1)}
+          >
+            <PixelIcon name="chevron-down" />
+          </IconButton>
+          <IconButton accessibilityLabel="Close search" onPress={() => setSearch(null)}>
+            <PixelIcon name="close" />
+          </IconButton>
         </View>
       )}
+      <ImageDropZone
+        style={styles.flex}
+        attachments={sending || !canReply || readOnly ? undefined : attachments}
+      >
+        <View style={styles.flex}>
+          <ScrollView
+            ref={scroll}
+            testID={`${prefix}-thread`}
+            style={styles.flex}
+            contentContainerStyle={styles.posts}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            onContentSizeChange={(_, h) => {
+              const first = !contentHeight.current;
+              contentHeight.current = h;
+              if (first && target) jump(target);
+              else showLatest();
+            }}
+            onLayout={(e) => {
+              const first = !viewportHeight.current;
+              viewportHeight.current = e.nativeEvent.layout.height;
+              if (first && target) jump(target);
+              else showLatest();
+            }}
+            scrollEventThrottle={32}
+            onScroll={({ nativeEvent: e }) => {
+              const distance =
+                e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y;
+              follow.current = distance < 48;
+              setAway(!follow.current);
+              if (follow.current) setUnseen(false);
+            }}
+          >
+            {rows.map((row) => {
+              const { message } = row;
+              return (
+                <View
+                  key={message.id}
+                  onLayout={(e) => {
+                    const first = !positions.current.has(message.id);
+                    positions.current.set(message.id, e.nativeEvent.layout.y);
+                    if (first && message.id === target) jump(message.id);
+                  }}
+                >
+                  <Bubble
+                    row={row}
+                    admin={admin}
+                    player={player}
+                    highlighted={target === message.id}
+                    openPhoto={setPhoto}
+                    testID={`${prefix}-${message.id === original?.id ? "original" : message.fromAdmin ? "team-message" : "my-message"}`}
+                  />
+                </View>
+              );
+            })}
+          </ScrollView>
+          {(away || unseen) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Jump to latest"
+              onPress={() => goToEnd(true)}
+              style={styles.latest}
+            >
+              {unseen && (
+                <Text variant="label" accessibilityLiveRegion="polite">
+                  New messages
+                </Text>
+              )}
+              <PixelIcon name="chevron-down" color={tokens.neon.pinkTint} />
+            </Pressable>
+          )}
+        </View>
+        {photo !== null && <PhotoViewer photos={photos} index={photo} select={setPhoto} />}
+        {admin && <ToastOverlay />}
+        {!readOnly && (
+          <View
+            style={[styles.footer, { paddingBottom: Math.max(insets.bottom, tokens.space.md) }]}
+          >
+            {canReply ? (
+              <>
+                {admin && (
+                  <Text variant="caption" tone="secondary">
+                    Private reply to {recipient ?? player.displayName}. Push if enabled.
+                  </Text>
+                )}
+                {sendError && (
+                  <>
+                    <Text variant="label" tone="danger" accessibilityRole="alert">
+                      {sendError}
+                    </Text>
+                    {sendErrorAction}
+                  </>
+                )}
+                {attachments && <DraftThumbnails attachments={attachments} disabled={sending} />}
+                <Composer
+                  attachments={attachments}
+                  admin={admin}
+                  disabled={disabled}
+                  prefix={prefix}
+                  draft={draft}
+                  sending={sending}
+                  onDraft={onDraft}
+                  onSend={() => {
+                    goToEnd(false);
+                    onSend();
+                  }}
+                />
+              </>
+            ) : (
+              <Text tone="secondary" style={styles.waiting}>
+                You can reply once HighScore responds.
+              </Text>
+            )}
+          </View>
+        )}
+      </ImageDropZone>
     </KeyboardAvoidingView>
   );
 }
@@ -242,7 +343,7 @@ function Composer({
     !attachments?.busy &&
     !sending &&
     !disabled;
-  const { ref, onKeyPress, desktop } = useAdminComposer(!!admin, sending, () => {
+  const { ref, onKeyPress, desktop } = useMessageComposer(sending, () => {
     if (ready) onSend();
   });
   const placeholder = admin ? "Reply as HighScore" : "Reply to HighScore";
@@ -250,110 +351,123 @@ function Composer({
   return (
     // The focus glow adds a shadow. Keep the native parent stable or Fabric
     // can reparent the input and dismiss the iOS keyboard on the first tap.
-    <View collapsable={false} style={[styles.composer, focused && styles.focus]}>
-      {attachments && (
+    <>
+      <View collapsable={false} style={[styles.composer, focused && styles.focus]}>
+        {attachments && (
+          <IconButton
+            accessibilityLabel="Add image"
+            onPress={() => attachments.addImages()}
+            disabled={
+              sending || attachments.picking || attachments.images.length >= FEEDBACK_MAX_IMAGES
+            }
+            style={styles.icon}
+            testID={`${prefix}-reply-add-image`}
+          >
+            {attachments.picking ? (
+              <ActivityIndicator color={tokens.neon.pink} />
+            ) : (
+              <PixelIcon name="image" color={tokens.text.secondary} />
+            )}
+          </IconButton>
+        )}
+        <TextInput
+          ref={ref}
+          onKeyPress={onKeyPress}
+          value={draft}
+          onChangeText={onDraft}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder={placeholder}
+          accessibilityHint={desktop ? "Enter to send, Shift+Enter for a new line" : undefined}
+          placeholderTextColor={tokens.text.secondary}
+          accessibilityLabel={placeholder}
+          multiline
+          keyboardAppearance="dark"
+          numberOfLines={Platform.OS === "web" ? 1 : undefined}
+          maxLength={PLAYER_MESSAGE_MAX_LENGTH}
+          editable={!sending}
+          style={[styles.input, attachments && { paddingLeft: 0 }]}
+          testID={`${prefix}-reply-input`}
+        />
+        {remaining <= 100 && (
+          <Text
+            variant="caption"
+            tone="secondary"
+            style={styles.counter}
+            accessibilityLabel={`${remaining} characters left`}
+          >
+            {remaining}
+          </Text>
+        )}
         <IconButton
-          accessibilityLabel="Add image"
-          onPress={attachments.addImages}
-          disabled={
-            sending || attachments.picking || attachments.images.length >= FEEDBACK_MAX_IMAGES
-          }
+          accessibilityLabel="Send reply"
+          onPress={onSend}
+          disabled={!ready}
           style={styles.icon}
-          testID={`${prefix}-reply-add-image`}
+          testID={`${prefix}-reply-send`}
         >
-          {attachments.picking ? (
+          {sending ? (
             <ActivityIndicator color={tokens.neon.pink} />
           ) : (
-            <PixelIcon name="image" color={tokens.text.secondary} />
+            <View style={[styles.arrow, ready && styles.ready]}>
+              <PixelIcon
+                name="arrow-right"
+                color={ready ? tokens.text.onAccent : tokens.text.primary}
+              />
+            </View>
           )}
         </IconButton>
-      )}
-      <TextInput
-        ref={ref}
-        onKeyPress={onKeyPress}
-        value={draft}
-        onChangeText={onDraft}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder={
-          desktop ? "Reply as HighScore · Enter to send, Shift+Enter for a new line" : placeholder
-        }
-        placeholderTextColor={tokens.text.secondary}
-        accessibilityLabel={placeholder}
-        multiline
-        keyboardAppearance="dark"
-        numberOfLines={Platform.OS === "web" ? 1 : undefined}
-        maxLength={PLAYER_MESSAGE_MAX_LENGTH}
-        editable={!sending}
-        style={[styles.input, attachments && { paddingLeft: 0 }]}
-        testID={`${prefix}-reply-input`}
-      />
-      {remaining <= 100 && (
-        <Text
-          variant="caption"
-          tone="secondary"
-          style={styles.counter}
-          accessibilityLabel={`${remaining} characters left`}
-        >
-          {remaining}
+      </View>
+      {desktop && (
+        <Text variant="caption" tone="secondary" style={{ textAlign: "right" }}>
+          {attachments && !draft ? "Paste or drop photos  ·  " : ""}Enter to send · Shift + Enter
+          for a new line
         </Text>
       )}
-      <IconButton
-        accessibilityLabel="Send reply"
-        onPress={onSend}
-        disabled={!ready}
-        style={styles.icon}
-        testID={`${prefix}-reply-send`}
-      >
-        {sending ? (
-          <ActivityIndicator color={tokens.neon.pink} />
-        ) : (
-          <View style={[styles.arrow, ready && styles.ready]}>
-            <PixelIcon
-              name="arrow-right"
-              color={ready ? tokens.text.onAccent : tokens.text.primary}
-            />
-          </View>
-        )}
-      </IconButton>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   posts: {
-    paddingHorizontal: tokens.space.lg,
-    paddingVertical: tokens.space.xl,
-    gap: tokens.space.xl,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 16,
+    gap: 4,
+    width: "100%",
+    maxWidth: 800,
+    alignSelf: "center",
   },
-  post: { flexDirection: "row", gap: tokens.space.md },
-  byline: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: tokens.space.sm,
-    marginBottom: tokens.space.xs,
-  },
-  author: { ...bodyType("semibold"), flexShrink: 1 },
-  prose: { lineHeight: 24 },
-  images: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: tokens.space.sm,
-    marginTop: tokens.space.sm,
-  },
-  image: {
-    width: 76,
-    height: 76,
+  latest: {
+    position: "absolute",
+    bottom: 12,
+    right: 16,
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 10,
+    backgroundColor: tokens.bg.raised,
+    borderColor: tokens.border.default,
+    borderWidth: tokens.bezel,
     borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.bg.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    justifyContent: "center",
+  },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: tokens.bg.elevated,
+    paddingRight: 4,
   },
   footer: {
     paddingHorizontal: tokens.space.lg,
     paddingTop: tokens.space.md,
     gap: tokens.space.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: tokens.border.default,
+    width: "100%",
+    maxWidth: 800,
+    alignSelf: "center",
   },
   waiting: { textAlign: "center", fontSize: 14, paddingVertical: tokens.space.sm },
   composer: {
@@ -380,10 +494,10 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ outlineStyle: "none", fieldSizing: "content" } as object) : {}),
   },
   counter: { marginBottom: tokens.space.md },
-  icon: { width: 44, height: 44 },
+  icon: { width: 46, height: 46 },
   arrow: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.sm,

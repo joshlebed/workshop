@@ -28,7 +28,7 @@ import {
   searchAdminMessageUsers,
   sendAdminMessage,
 } from "../api/feedback";
-import { useAdminComposer } from "../feedback/useAdminComposer";
+import { useMessageComposer } from "../feedback/useMessageComposer";
 import { useAuth } from "../hooks/useAuth";
 import { Button, bodyType, Card, Text, tokens, useToast } from "../theme";
 import { useAdminContentWidth } from "./parts";
@@ -197,7 +197,7 @@ function Conversation({ userId, onClose }: { userId: string; onClose: () => void
   const submit = () => {
     if (canSend) send.mutate(draft.trim());
   };
-  const { ref, onKeyPress } = useAdminComposer(true, send.isPending, submit);
+  const { ref, onKeyPress } = useMessageComposer(send.isPending, submit);
   if (query.isPending) return <ActivityIndicator color={tokens.accent.default} />;
   if (query.isError) {
     return (

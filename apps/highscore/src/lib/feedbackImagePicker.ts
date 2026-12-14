@@ -8,13 +8,25 @@ interface PickedFeedbackImages {
 }
 
 // Use the system picker without requesting access to the entire library.
-export async function pickFeedbackImages(limit: number): Promise<PickedFeedbackImages> {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsMultipleSelection: limit > 1,
-    selectionLimit: limit,
-    ...pickerOptions("feedback"),
-  });
+export async function pickFeedbackImages(
+  limit: number,
+  files?: File[],
+): Promise<PickedFeedbackImages> {
+  // For web paste/drop create only the URLs we will process. prepareUpload
+  // releases each one even if the browser cannot decode the file.
+  const result = files
+    ? {
+        canceled: false,
+        assets: files
+          .slice(0, limit)
+          .map((file) => ({ uri: URL.createObjectURL(file), width: 0, height: 0 })),
+      }
+    : await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: limit > 1,
+        selectionLimit: limit,
+        ...pickerOptions("feedback"),
+      });
   const picked: PickedFeedbackImages = { images: [], tooLarge: 0, unreadable: 0 };
   if (result.canceled) return picked;
   for (const asset of result.assets.slice(0, limit)) {

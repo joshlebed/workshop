@@ -727,7 +727,11 @@ reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tes
 `threads.ts`), reached from Profile → Help → Feedback, an inbox row or the push. That row opens
 the Feedback sheet while the player has no thread and the page otherwise (`feedbackRowAction`);
 the page's “New” opens the sheet for a new thread. The sheet invalidates
-`myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens just that conversation.
+`myFeedbackQueryKey` after a send so the row switches to the page. A thread link (`?thread=<id>`) opens that conversation.
+At 840px and up the list stays alongside the thread. Keep the per-thread fetch even on
+wide screens because the list is capped. Inbox search passes only the message ID as
+`match`. The local search in Conversation only sees public posts. A new report sent from
+/feedback opens its thread except during impersonation, when it belongs to the admin.
 The admin taps the conversation preview in the Feedback tab. Both sides use
 `src/feedback/Conversation.tsx`. Close and Reopen change status. Details holds the private note.
 Today and the sidebar count use Player last. The Feedback section opens on Open.
@@ -740,6 +744,10 @@ Message related players requires a message and each additional report is opt-in.
 filter changes. Both use the same draft key. The sheet and replies share `FeedbackImages.tsx`
 so a pending upload blocks both the send button and the desktop shortcut. An admin can
 also be the sender, so the admin draft uses `admin:<id>` and the player draft uses `<id>`.
+Web paste and drop in `ImageDropZone` must call the same `addImages` as the picker. The
+admin wrapper captures the current message ID on the first attachment for stale draft
+review. Keep listeners on the current conversation or new-feedback sheet so search,
+private notes and other mounted threads cannot pick up a clipboard image.
 The admin writes direct messages from
 `src/admin/MessagesPanel.tsx` (`/admin?tab=messages&user=<id>`).
 

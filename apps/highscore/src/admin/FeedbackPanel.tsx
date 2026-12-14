@@ -19,7 +19,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useInboxMemory } from "../feedback/FeedbackProvider";
+import { DraftPreview, useInboxMemory } from "../feedback/FeedbackProvider";
 import { Avatar, Button, bodyType, Checkbox, IconButton, PixelIcon, Text, tokens } from "../theme";
 import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
@@ -106,7 +106,14 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       go({ feedbackId: firstId }, true);
   }, [split, selected, current, firstId, searching, pending, go]);
   const open = (r: Report, replace = false) =>
-    go({ ...noTool, feedbackId: r.id, match: r.match?.messageId ?? undefined }, replace);
+    go(
+      {
+        ...noTool,
+        feedbackId: r.id,
+        match: r.match?.source === "Report" ? r.id : (r.match?.messageId ?? undefined),
+      },
+      replace,
+    );
   // If the current row leaves this view, Next should continue where it was.
   const following = useRef<string | undefined>(undefined);
   const currentIndex = items.findIndex((r) => r.id === id);
@@ -349,7 +356,6 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                   </View>
                 )}
                 <View style={[styles.entry, on && styles.selected, disabled && s.faded]}>
-                  {on && <View style={styles.indicator} />}
                   {selected && (
                     <Checkbox
                       style={{ marginLeft: 12 }}
@@ -369,49 +375,59 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
                     {...(Platform.OS === "web" && selected ? { "aria-pressed": checked } : {})}
                     disabled={disabled}
                     onPress={tap}
-                    style={({ pressed }) => [s.flex, styles.inside, pressed && s.faded]}
+                    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                      s.flex,
+                      styles.inside,
+                      !on && hovered && styles.hover,
+                      pressed && s.faded,
+                    ]}
                   >
-                    <View style={s.row}>
-                      <View aria-hidden>
-                        <Avatar
-                          size="sm"
-                          name={sender(r)}
-                          imageUrl={userAvatarImageUrl(r.user.id, r.user.avatarVersion)}
-                        />
-                      </View>
-                      <Text
-                        variant="label"
-                        numberOfLines={1}
-                        tone={on ? "link" : "primary"}
-                        style={s.flex}
-                      >
-                        {sender(r)}
-                      </Text>
-                      {r.imageCount > 0 && <PixelIcon size={16} name="image" />}
-                      {r.taskCount > 0 && (
-                        <PixelIcon size={16} name="link" color={tokens.neon.pinkTint} />
-                      )}
-                      {filter === "all" && (
-                        <Text variant="caption" tone="secondary">
-                          {stateName[r.state]}
-                        </Text>
-                      )}
-                      <Text variant="caption" tone="secondary">
-                        {formatRelative(r.activity)}
-                      </Text>
+                    <View aria-hidden>
+                      <Avatar
+                        name={sender(r)}
+                        imageUrl={userAvatarImageUrl(r.user.id, r.user.avatarVersion)}
+                      />
                     </View>
-                    <Text numberOfLines={1} style={styles.subject}>
-                      {r.body.replace(/\s+/g, " ")}
-                    </Text>
-                    <Text numberOfLines={1} variant="label" tone="secondary">
-                      {r.match
-                        ? excerpt(r.match, q)
-                        : r.lastBody
-                          ? (r.fromAdmin ? "Team / " : "") + r.lastBody
-                          : r.topics?.join(", ") ||
-                            [platform(r), r.appVersion].filter(Boolean).join(" / ") ||
-                            "New report"}
-                    </Text>
+                    <View style={[s.flex, { gap: 3 }]}>
+                      <View style={s.row}>
+                        <Text
+                          numberOfLines={1}
+                          style={[s.flex, styles.name, on && { color: tokens.neon.pinkTint }]}
+                        >
+                          {sender(r)}
+                        </Text>
+                        {r.imageCount > 0 && <PixelIcon size={16} name="image" />}
+                        {r.taskCount > 0 && (
+                          <PixelIcon size={16} name="link" color={tokens.neon.pinkTint} />
+                        )}
+                        {filter === "all" && (
+                          <Text variant="caption" tone="secondary">
+                            {stateName[r.state]}
+                          </Text>
+                        )}
+                        <Text variant="caption" tone="secondary">
+                          {formatRelative(r.activity)}
+                        </Text>
+                      </View>
+                      <Text numberOfLines={1} style={styles.subject}>
+                        {r.body.replace(/\s+/g, " ")}
+                      </Text>
+                      {r.match && r.match.source !== "Player" ? (
+                        <Text numberOfLines={1} variant="label" tone="secondary">
+                          {excerpt(r.match, q)}
+                        </Text>
+                      ) : (
+                        <DraftPreview id={`admin:${r.id}`}>
+                          <Text numberOfLines={1} variant="label" tone="secondary">
+                            {r.lastBody
+                              ? (r.fromAdmin ? "Team · " : "") + r.lastBody
+                              : r.topics?.join(", ") ||
+                                [platform(r), r.appVersion].filter(Boolean).join(" · ") ||
+                                "New report"}
+                          </Text>
+                        </DraftPreview>
+                      )}
+                    </View>
                   </Pressable>
                 </View>
               </View>
@@ -506,15 +522,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: tokens.border.subtle,
   },
-  indicator: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3,
-    backgroundColor: tokens.neon.pinkTint,
-  },
-  inside: { paddingVertical: 12, paddingHorizontal: 16, gap: 3 },
-  subject: { ...bodyType("semibold") },
+  hover: { backgroundColor: tokens.bg.elevated },
+  inside: { flexDirection: "row", paddingVertical: 15, paddingHorizontal: 14, gap: 12 },
+  name: { ...bodyType("semibold") },
+  subject: { ...bodyType("medium"), fontSize: 15, lineHeight: 20 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
 });

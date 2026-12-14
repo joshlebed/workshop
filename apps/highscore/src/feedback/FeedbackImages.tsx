@@ -46,19 +46,29 @@ export function useFeedbackImages(store: ReturnType<typeof makeImageDraft>) {
   const { token } = useAuth();
   const { images, picking, error } = useSyncExternalStore(store.subscribe, store.read, store.read);
   const { setImages, setPicking, setError } = store;
-  const removeImage = (id: number) =>
+  const removeImage = (id: number) => {
+    setError("");
     setImages((current) => current.filter((image) => image.id !== id));
+  };
 
   // Pick, show at once, upload each on its own. One that fails is taken back
   // out with a reason; the rest carry on.
-  const addImages = async () => {
+  const addImages = async (files?: File[]) => {
     const room = FEEDBACK_MAX_IMAGES - store.read().images.length;
-    if (room <= 0 || store.read().picking || !token) return;
+    if (store.read().picking || !token) return;
+    if (room <= 0 || (files && files.length > room)) {
+      setError(`Attach up to ${FEEDBACK_MAX_IMAGES} images per message.`);
+      return;
+    }
+    if (files?.some((file) => !file.type.startsWith("image/"))) {
+      setError("Only image files can be attached.");
+      return;
+    }
     setError("");
     setPicking(true);
     let picked: Awaited<ReturnType<typeof pickFeedbackImages>>;
     try {
-      picked = await pickFeedbackImages(room);
+      picked = await pickFeedbackImages(room, files);
     } catch {
       setError("Couldn't open your photos");
       return;

@@ -54,7 +54,7 @@ export function useThread(id: string) {
   return useQuery({
     queryKey: [...adminFeedbackQueryKey, "thread", id],
     refetchOnMount: "always",
-    refetchInterval: 60_000,
+    refetchInterval: 8000,
     queryFn: () =>
       apiRequest<DeskThread>({
         method: "GET",
