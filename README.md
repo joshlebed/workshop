@@ -109,6 +109,11 @@ responses are simulated with scratch users, so the tests need no admin privilege
 - **TestFlight**: triggered automatically when the iOS fingerprint changes. Force
   manually with `gh workflow run testflight.yml --ref main --field force=true`.
 
+Before promoting a native HighScore build, sign in on iOS, terminate the app and
+cold-launch it. Confirm that the same profile returns and the API records a successful
+`POST /v1/auth/refresh` from that version. The CI tests replay older clients’ requests
+but cannot check SecureStore or the installed bundle.
+
 ## First-time setup
 
 See [`docs/manual-setup.md`](./docs/manual-setup.md) for the ordered checklist of

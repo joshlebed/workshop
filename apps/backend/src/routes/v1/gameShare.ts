@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { getDb } from "../../db/client.js";
 import { withDbRetry } from "../../db/retry.js";
 import { gameShareLinks, users } from "../../db/schema.js";
+import { blockedEitherWay } from "../../lib/blocks.js";
 import { CARD_CACHE_LONG } from "../../lib/cardAssets.js";
 import { callerIpKey } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
@@ -91,6 +92,11 @@ gameShareRoutes.get(
     const link = await withDbRetry(() => resolveGameShareLink(token));
     if (!link) return err(c, "NOT_FOUND", "link not found");
 
+    const viewerId: string | undefined = c.get("userId");
+    if (viewerId && (await blockedEitherWay(viewerId, link.userId))) {
+      return err(c, "NOT_FOUND", "link not found");
+    }
+
     const [sharer] = await getDb()
       .select({ id: users.id, displayName: users.displayName })
       .from(users)
@@ -98,7 +104,6 @@ gameShareRoutes.get(
       .limit(1);
     if (!sharer) return err(c, "NOT_FOUND", "link not found");
 
-    const viewerId: string | undefined = c.get("userId");
     let viewer: GameShareLinkPreview["viewer"];
     if (viewerId) {
       const isSelf = viewerId === sharer.id;

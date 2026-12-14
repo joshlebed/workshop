@@ -3,6 +3,7 @@
   "apps/backend/src/db/retry.test.ts": 20,
   "apps/backend/src/jobs/playReminders.test.ts": 2947,
   "apps/backend/src/jobs/requestRollups.test.ts": 2966,
+  "apps/backend/src/legacyClients/highscore-1.3.test.ts": 6000,
   "apps/backend/src/lib/catalogAudit.test.ts": 2925,
   "apps/backend/src/lib/config.test.ts": 18,
   "apps/backend/src/lib/contentFilter.test.ts": 7,
