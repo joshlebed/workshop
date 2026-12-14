@@ -2,7 +2,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { memo, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { BrandIcon } from "../components/BrandIcon";
-import { Avatar, PixelIcon, Text, tokens } from "../theme";
+import { Avatar, Text, tokens } from "../theme";
 import { teamAuthorName } from "./threads";
 import { clock, dayLabel, type timeline } from "./timeline";
 
@@ -116,11 +116,6 @@ export const Bubble = memo(function Bubble({
               <Text variant="caption" tone="secondary">
                 {clock(date)}
               </Text>
-              {mine && (
-                <View accessible accessibilityLabel="Sent">
-                  <PixelIcon name="check" size={16} color={tokens.neon.pinkTint} />
-                </View>
-              )}
             </View>
           )}
         </View>
