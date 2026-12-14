@@ -6,6 +6,7 @@
 // type barrel through Metro. Bump it on any breaking edit to a request/
 // response type below.
 
+import type { User } from "./auth.js";
 import type {
   AdminAnalyticsBucket,
   AdminAnalyticsPlatform,
@@ -75,38 +76,10 @@ export type ActivityEventType =
   | "item_suggested"
   | "suggestion_accepted";
 
-export interface User {
-  id: string;
-  email: string | null;
-  displayName: string | null;
-  /** Server-authored admin flag. Clients use it only to reveal admin UI. */
-  isAdmin: boolean;
-  /**
-   * The profile picture as something an image can load: an `https` URL of the
-   * API's image route. Null when using initials. Uploads send a base64
-   * `data:` URL here.
-   */
-  avatarUrl: string | null;
-  /**
-   * Account-level Letterboxd username — set once in settings, reused by
-   * every Letterboxd-match list the user is a member of. `null` = not
-   * connected.
-   */
-  letterboxdUsername: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AuthImpersonation {
-  adminUserId: string;
-  adminEmail: string | null;
-  adminDisplayName: string | null;
-}
-
-export interface Me {
-  user: User;
-  impersonation: AuthImpersonation | null;
-}
+// `User`, `AuthImpersonation`, `Me` and `AuthResponse` are inferred from the
+// runtime schemas in `./auth.ts` (`@workshop/shared/auth`), which clients use
+// to check what the auth endpoints return.
+export type { AuthImpersonation, AuthResponse, Me, User } from "./auth.js";
 
 export type ErrorCode =
   | "UNAUTHORIZED"
@@ -168,17 +141,6 @@ export interface SignupAcquisition {
   landingPath?: string;
   /** Web only: `utm_*` params of the first page load. */
   utm?: { source?: string; medium?: string; campaign?: string };
-}
-
-export interface AuthResponse {
-  user: User;
-  token: string;
-  /** Rotated refresh credential. Native only; browsers receive an HttpOnly cookie. */
-  refreshToken?: string;
-  /** Optional for rolling compatibility with servers predating managed sessions. */
-  sessionMode?: "legacy" | "managed";
-  needsDisplayName: boolean;
-  impersonation: AuthImpersonation | null;
 }
 
 export interface ImpersonateRequest {

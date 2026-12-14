@@ -5,7 +5,12 @@
 // on Workshop resolves to one account.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiRequest, registerSessionRefreshHandler } from "@workshop/api-client/api";
+import {
+  ApiError,
+  apiRequest,
+  apiRequestParsed,
+  registerSessionRefreshHandler,
+} from "@workshop/api-client/api";
 import { resolveBootstrapSession } from "@workshop/api-client/authBootstrap";
 import {
   clearSessionCredentials,
@@ -25,6 +30,7 @@ import type {
   UpdateMeRequest,
   User,
 } from "@workshop/shared";
+import { authResponseSchema, meSchema, userResponseSchema } from "@workshop/shared/auth";
 import {
   createContext,
   useCallback,
@@ -123,7 +129,8 @@ function hasApiStatus(error: unknown, ...statuses: number[]): boolean {
 }
 
 async function requestManagedRefresh(refreshToken: string | null): Promise<AuthResponse> {
-  return apiRequest<AuthResponse>({
+  return apiRequestParsed({
+    schema: authResponseSchema,
     method: "POST",
     path: "/v1/auth/refresh",
     ...(refreshToken ? { body: { refreshToken } } : {}),
@@ -164,7 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status: res.needsDisplayName ? "needs-display-name" : "signed-in",
       user: res.user,
       token: res.token,
-      impersonation: res.impersonation ?? null,
+      impersonation: res.impersonation,
     });
   }, []);
 
@@ -205,7 +212,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // renders for OAuth-button assertions.
     if ((await getItem(AUTO_DEV_OPT_OUT_KEY)) === "1") return false;
     try {
-      const res = await apiRequest<AuthResponse>({
+      const res = await apiRequestParsed({
+        schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/dev",
         body: DEV_USER,
@@ -230,14 +238,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const resolved = await resolveBootstrapSession(credentials, {
         refresh: requestManagedRefresh,
         upgrade: (accessToken) =>
-          apiRequest<AuthResponse>({
+          apiRequestParsed({
+            schema: authResponseSchema,
             method: "POST",
             path: "/v1/auth/session",
             token: accessToken,
             authRetry: false,
           }),
         readLegacyMe: (accessToken) =>
-          apiRequest({
+          apiRequestParsed({
+            schema: meSchema,
             method: "GET",
             path: "/v1/auth/me",
             token: accessToken,
@@ -253,7 +263,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           status: statusFor(resolved.me.user),
           user: resolved.me.user,
           token: resolved.accessToken,
-          impersonation: resolved.me.impersonation ?? null,
+          impersonation: resolved.me.impersonation,
         });
         return;
       }
@@ -280,7 +290,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithApple = useCallback<AuthContextValue["signInWithApple"]>(
     async (req) => {
-      const res = await apiRequest<AuthResponse>({
+      const res = await apiRequestParsed({
+        schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/apple",
         body: { ...req, acquisition: await collectSignupAcquisition(PENDING_LINK_KEYS) },
@@ -293,7 +304,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback<AuthContextValue["signInWithGoogle"]>(
     async (req) => {
-      const res = await apiRequest<AuthResponse>({
+      const res = await apiRequestParsed({
+        schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/google",
         body: { ...req, acquisition: await collectSignupAcquisition(PENDING_LINK_KEYS) },
@@ -306,7 +318,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInDev = useCallback<AuthContextValue["signInDev"]>(
     async (req) => {
-      const res = await apiRequest<AuthResponse>({
+      const res = await apiRequestParsed({
+        schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/dev",
         body: req,
@@ -320,7 +333,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (target) => {
       const token = state.token;
       if (!token) throw new Error("not signed in");
-      const res = await apiRequest<AuthResponse>({
+      const res = await apiRequestParsed({
+        schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/impersonate",
         body: { target },
@@ -335,7 +349,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const stopImpersonating = useCallback<AuthContextValue["stopImpersonating"]>(async () => {
     const token = state.token;
     if (!token) throw new Error("not signed in");
-    const res = await apiRequest<AuthResponse>({
+    const res = await apiRequestParsed({
+      schema: authResponseSchema,
       method: "POST",
       path: "/v1/auth/impersonation/stop",
       token,
@@ -378,7 +393,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (patch) => {
       const token = state.token;
       if (!token) throw new Error("not signed in");
-      const res = await apiRequest<{ user: User }>({
+      const res = await apiRequestParsed({
+        schema: userResponseSchema,
         method: "PATCH",
         path: "/v1/users/me",
         body: patch,
