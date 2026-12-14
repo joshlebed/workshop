@@ -19,9 +19,27 @@ import {
   type PendingScore,
   SCORE_WRITES,
   scoreScope,
+  targets,
 } from "./pendingScores";
 import { writeBoardStandings, writePostedScore } from "./postedScore";
 import { applyScoreNoteToBoard, applyScoreNoteToGames } from "./scoreNotes";
+
+// The first tap can know only the URL. Once the ID is known, keep using
+// the first mutation's lane so a correction cannot overtake that post.
+export function matchScoreScope(client: QueryClient, write: PendingScore): PendingScore {
+  if (!write.gameId) return write;
+  const { gameId, periodKey } = write;
+  const url = client
+    .getQueryData<GamesResponse>(queryKeys.games.mine(periodKey))
+    ?.games.find((g) => g.gameId === gameId)?.game.url;
+  const previous = client
+    .getMutationCache()
+    .findAll({ mutationKey: SCORE_WRITES })
+    .reverse()
+    .map((m) => m.state.variables as PendingScore)
+    .find((w) => w.periodKey === periodKey && targets(w, gameId, url));
+  return previous ? { ...write, scope: scoreScope(previous) } : write;
+}
 
 export function pendingConflict(client: QueryClient, write: PendingScore) {
   for (const m of client.getMutationCache().findAll(PENDING_SCORES).reverse()) {
@@ -52,7 +70,12 @@ export function pendingConflict(client: QueryClient, write: PendingScore) {
 
 // Build one mutation per tap. Its scope orders rapid edits of the same
 // result without blocking another game/day. It outlives the share route.
-export function executeWrite(client: QueryClient, write: PendingScore, token: string) {
+export function executeWrite(
+  client: QueryClient,
+  write: PendingScore,
+  token: string,
+  onPrepared?: (gameId: string) => void,
+) {
   const cache = client.getMutationCache();
   const active = () => cache.findAll(PENDING_SCORES).some((m) => m.state.variables === write);
   const { periodKey, viewer } = write;
@@ -97,10 +120,15 @@ export function executeWrite(client: QueryClient, write: PendingScore, token: st
       client.setQueryData<GamesResponse>(mine, (list) => applyScoreNoteToGames(list, target, note));
       return;
     }
-    const gameId = write.gameId ?? (await addGame(write.url, token)).game.id;
+    const added = write.gameId === null ? await addGame(write.url, token) : undefined;
+    const gameId = write.gameId ?? added?.game.id;
+    if (!gameId) throw new Error("No game for this score");
     if (write.taught && active()) await setGameScoreSpec(gameId, write.taught, token);
     if (!active()) return;
+    // Retrying the PUT must not attempt another first teach or game add.
+    onPrepared?.(gameId);
     const body = write.extras?.body;
+    if (write.kind === "fix" && !body?.pick) throw new Error("Pick your score first");
     const result =
       write.kind === "fix" && body?.pick
         ? await applyScorePick(
@@ -122,7 +150,7 @@ export function executeWrite(client: QueryClient, write: PendingScore, token: st
           );
     if (!active()) return;
     prepare(gameId);
-    writePostedScore(client, result, viewer);
+    writePostedScore(client, added ? { ...result, added } : result, viewer);
     if (write.moveFrom) {
       try {
         await clear(write.moveFrom);

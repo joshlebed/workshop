@@ -1,20 +1,29 @@
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@workshop/api-client/apiError";
 import { haptics } from "@workshop/ui";
+import { type Href, useRouter } from "expo-router";
 import { usePlayReminderOffer } from "../../components/PlayReminderPrompt";
 import { clearNotificationsAfterPost } from "../../hooks/useNotificationClearing";
 import { usePokesV2 } from "../../lib/pokesV2";
 import { useToast } from "../../theme";
+import { scoreInputRejection } from "../api/teach";
 import { askScoreDirection } from "../lib/askScoreDirection";
 import {
   currentWrite,
   PENDING_SCORES,
   type PendingScore,
+  SCORE_WRITES,
   type ScoreWrite,
 } from "../lib/pendingScores";
 import { postedCheckNotice } from "../lib/postedCheck";
+import { rejectedView } from "../lib/scoreCheck";
 import { scoreNoteErrorMessage } from "../lib/scoreNotes";
-import { executeWrite, PartialMoveError, pendingConflict } from "../lib/scoreWrites";
+import {
+  executeWrite,
+  matchScoreScope,
+  PartialMoveError,
+  pendingConflict,
+} from "../lib/scoreWrites";
 import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGamesRuntime } from "../runtime";
 import { useToday } from "../state/viewDay";
@@ -28,7 +37,8 @@ export function usePendingScores() {
 }
 
 export function useScoreWrite() {
-  const { token, user } = useGamesRuntime();
+  const { token, user, routes } = useGamesRuntime();
+  const router = useRouter();
   const client = useQueryClient();
   const { showToast } = useToast();
   const offerReminder = usePlayReminderOffer();
@@ -38,11 +48,11 @@ export function useScoreWrite() {
   return function submit(input: ScoreWrite): boolean {
     if (!token || !user) return false;
     const { id, displayName } = user;
-    const write: PendingScore = {
+    const write = matchScoreScope(client, {
       ...input,
       viewer: { id, displayName },
       timestamp: new Date().toISOString(),
-    };
+    });
     const conflict = pendingConflict(client, write);
     if (conflict === "duplicate") return true;
     if (conflict) {
@@ -52,7 +62,12 @@ export function useScoreWrite() {
     const { periodKey, title } = write;
     const current = () => currentWrite(client, write);
     haptics.medium();
-    void executeWrite(client, write, token).then(
+    let retry = input;
+    void executeWrite(client, write, token, (gameId) => {
+      if (input.kind !== "post") return;
+      const { taught, ...prepared } = input;
+      retry = { ...prepared, gameId };
+    }).then(
       async (result) => {
         if (!result || !current() || (write.kind !== "post" && write.kind !== "fix")) return;
         const { gameId } = result.score;
@@ -108,18 +123,44 @@ export function useScoreWrite() {
         const partial = error instanceof PartialMoveError;
         const retryable =
           !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
-        const message = partial
-          ? error.message
-          : write.kind === "note"
-            ? scoreNoteErrorMessage(error)
-            : error instanceof ApiError && !retryable
+        const reason = scoreInputRejection(error);
+        const rejection = reason && rejectedView(reason);
+        const message =
+          rejection?.kind === "no_result_text"
+            ? rejection.copy
+            : partial
               ? error.message
-              : write.kind === "clear"
-                ? `Couldn't clear ${title} score.`
-                : `Couldn't save ${title} score.`;
+              : write.kind === "note"
+                ? scoreNoteErrorMessage(error)
+                : error instanceof ApiError && !retryable
+                  ? error.message
+                  : write.kind === "clear"
+                    ? `Couldn't clear ${title} score.`
+                    : `Couldn't save ${title} score.`;
+        const failed = client
+          .getMutationCache()
+          .findAll({ mutationKey: SCORE_WRITES })
+          .find((m) => m.state.variables === write);
+        const gameId = retry.gameId;
         showToast({
           message,
           tone: "danger",
+          ...(error instanceof ApiError &&
+          error.status === 400 &&
+          gameId &&
+          failed &&
+          (write.kind === "post" || write.kind === "note")
+            ? {
+                actionLabel: "Edit",
+                onAction: () => {
+                  // Only an opaque in-memory ID goes in navigation history.
+                  if (current())
+                    router.push(
+                      `${routes.game(gameId, periodKey)}&draft=${failed.mutationId}` as Href,
+                    );
+                },
+              }
+            : {}),
           ...(retryable
             ? {
                 actionLabel: "Retry",
@@ -127,7 +168,7 @@ export function useScoreWrite() {
                   if (!current()) return;
                   if (partial && write.kind === "post" && write.moveFrom) {
                     submit({ kind: "clear", gameId: write.moveFrom, periodKey, title: "original" });
-                  } else submit(input);
+                  } else submit(retry);
                 },
               }
             : {}),

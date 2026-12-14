@@ -71,7 +71,13 @@ import {
   withNudgeSent,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import {
+  type PendingScore,
+  SCORE_WRITES,
+  targets,
+  withPendingScoresOnBoard,
+  withPendingScoresOnGames,
+} from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import { draftScoreNote, noteForPost, scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
@@ -102,7 +108,12 @@ class PokeBlocked extends Error {}
  *   - Going past today on the day rail isn't offered.
  */
 export default function GameBoard() {
-  const params = useLocalSearchParams<{ id: string; date?: string; challenge?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    date?: string;
+    draft?: string;
+    challenge?: string;
+  }>();
   const gameId = Array.isArray(params.id) ? params.id[0] : params.id;
   const challengeToken = Array.isArray(params.challenge) ? params.challenge[0] : params.challenge;
   const { token, user, routes } = useGamesRuntime();
@@ -128,10 +139,38 @@ export default function GameBoard() {
       setViewDate(resolveRailDate(params.date, today, DAY_PICKER_LENGTH));
     }
   }, []);
-  const [draft, setDraft] = useState("");
+  // A server rejection can be corrected without pasting again. Read once:
+  // a later response or route change must never replace an active draft.
+  const [rejected] = useState(() => {
+    if (!params.draft) return;
+    const failed = queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: SCORE_WRITES, status: "error" })
+      .find((m) => String(m.mutationId) === params.draft)?.state.variables as
+      | PendingScore
+      | undefined;
+    if (
+      !failed ||
+      failed.viewer.id !== user?.id ||
+      failed.periodKey !== params.date ||
+      (failed.gameId && failed.gameId !== gameId)
+    )
+      return;
+    const cached = queryClient
+      .getQueryData<GameLeaderboardResponse>(
+        queryKeys.games.leaderboard(gameId ?? "", failed.periodKey),
+      )
+      ?.entries.find((e) => e.userId === user.id);
+    if (failed.kind === "post" || failed.kind === "note")
+      return {
+        scoreRaw: failed.kind === "post" ? failed.scoreRaw : cached?.scoreRaw,
+        note: failed.note === undefined ? cached?.note : failed.note,
+      };
+  });
+  const [draft, setDraft] = useState(rejected?.scoreRaw ?? "");
   // The optional note under the paste box; on an edit it starts as the stored one.
-  const [noteDraft, setNoteDraft] = useState("");
-  const [editingScore, setEditingScore] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(rejected?.note ?? "");
+  const [editingScore, setEditingScore] = useState(!!rejected);
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
   // Pokes v2 (admins until the switch): the poke button in the header, small
@@ -474,6 +513,27 @@ export default function GameBoard() {
     if (!scoreRaw) return;
     const note = noteForPost(noteDraft, myEntry?.note ?? null, editingScore);
     const target = { gameId: game.id, title: game.title, periodKey: date };
+    // Editing a pending result must preserve the whole intended result
+    // even if the preceding PUT fails. A note alone could hit the old row.
+    const pending = [...pendingScores]
+      .reverse()
+      .find((w) => w.periodKey === date && targets(w, game.id, game.url));
+    if (editingScore && pending?.kind === "post") {
+      const same = scoreRaw === pending.scoreRaw;
+      const reading = same ? pending.extras : extras;
+      if (
+        submitScore({
+          ...target,
+          kind: "post",
+          scoreRaw,
+          note: draftScoreNote(noteDraft),
+          entrySource: pending.entrySource,
+          ...(reading ? { extras: reading } : {}),
+        })
+      )
+        resetComposer();
+      return;
+    }
     // A note-only edit keeps the original posting time and parser choice.
     if (editingScore && scoreRaw === myScore?.trim()) {
       if (note !== undefined && submitScore({ ...target, kind: "note", note })) resetComposer();

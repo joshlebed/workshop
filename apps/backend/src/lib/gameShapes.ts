@@ -2,7 +2,7 @@
 // definition — these used to be "kept local" copies that drifted).
 
 import { gameDefinitionForKey } from "@workshop/shared/gameRegistry";
-import type { Game, GameScoreUnit } from "@workshop/shared/games";
+import type { AddGameResponse, Game, GameScoreUnit } from "@workshop/shared/games";
 import { safeParseScoreSpec } from "@workshop/shared/scoreParsing";
 import { safeParseSummarySpec } from "@workshop/shared/summarySpec";
 import { sql } from "drizzle-orm";
@@ -78,5 +78,19 @@ export function toGameShape(row: DbGame | GameShapeRow): Game {
     hasParser: "hasParser" in row ? row.hasParser : row.parseCode !== null,
     hasFormatter: "hasFormatter" in row ? row.hasFormatter : row.formatCode !== null,
     createdAt: toIsoString(row.createdAt),
+  };
+}
+
+export function addedGameShape(
+  game: DbGame,
+  membership: { position: number | null; addedAt: Date },
+): AddGameResponse {
+  return {
+    game: toGameShape(game),
+    userGame: {
+      gameId: game.id,
+      position: membership.position,
+      addedAt: toIsoString(membership.addedAt),
+    },
   };
 }

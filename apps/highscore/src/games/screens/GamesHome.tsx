@@ -575,7 +575,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       <ShareAnnouncementCard hasGames={gamesQuery.data ? myGames.length > 0 : undefined} />
 
       <View style={styles.body}>
-        {additions.map(({ write, entry }) => (
+        {additions.map(({ write, entry, unit }) => (
           <StandingsCard
             key={scoreScope(write)}
             cardId={scoreScope(write)}
@@ -592,6 +592,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
             rows={[
               {
                 ...entry,
+                scoreUnit: unit,
                 body: summarizeGameScoreBody({ title: write.title, url: null }, entry),
                 avatarUrl: user?.avatarUrl ?? null,
               },

@@ -497,6 +497,8 @@ export interface AddGameResponse {
 }
 
 export interface UpsertGameScoreResponse {
+  /** Membership when posting itself added the game to the player's library. */
+  added?: AddGameResponse;
   score: GameScore;
   /** Present when the request carried a pick (teach v2). */
   teach?: ScoreTeachHint;

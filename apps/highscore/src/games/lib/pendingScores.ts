@@ -1,6 +1,7 @@
 // Like pending nudges, pending scores are a projection over server data.
 // A poll can change a friend's row mid-post. Settling drops only this write.
 import type { QueryClient } from "@tanstack/react-query";
+import { identifyGameByUrl } from "@workshop/shared/gameRegistry";
 import type {
   Game,
   GameLeaderboardResponse,
@@ -34,7 +35,11 @@ export type ScoreWrite = { title: string; periodKey: string } & (
   | { kind: "clear"; gameId: string }
   | { kind: "note"; gameId: string; note: string | null }
 );
-export type PendingScore = ScoreWrite & { viewer: PostedScoreViewer; timestamp: string };
+export type PendingScore = ScoreWrite & {
+  viewer: PostedScoreViewer;
+  timestamp: string;
+  scope?: string;
+};
 
 export const SCORE_WRITES = ["games", "score-write"] as const;
 export const PENDING_SCORES = { mutationKey: SCORE_WRITES, status: "pending" } as const;
@@ -50,7 +55,8 @@ export function affects(write: ScoreWrite, gameId: string, url?: string) {
   return targets(write, gameId, url) || (write.kind === "post" && write.moveFrom === gameId);
 }
 
-export function scoreScope(write: ScoreWrite) {
+export function scoreScope(write: PendingScore) {
+  if (write.scope) return write.scope;
   return `score:${write.periodKey}:${write.gameId ?? normalizeGameUrl(write.url)}`;
 }
 
@@ -63,6 +69,12 @@ export function currentWrite(client: QueryClient, write: PendingScore): boolean 
     index >= 0 &&
     !rows.slice(index + 1).some((m) => {
       const later = m.state.variables as PendingScore;
+      // A note cannot resolve an earlier failed correction (or vice versa).
+      if (
+        (write.kind === "fix" && later.kind === "note") ||
+        (write.kind === "note" && later.kind === "fix")
+      )
+        return false;
       return (
         later.periodKey === write.periodKey &&
         (scoreScope(later) === scoreScope(write) ||
@@ -96,7 +108,7 @@ function project(
   const { scoreRaw, extras, taught } = write;
   const reading = extras?.reading;
   const picked = extras?.body.pick;
-  const spec = game && specForGame(game);
+  const spec = game ? specForGame(game) : identifyGameByUrl(write.url)?.spec;
   // Never treat the puzzle number as a score while waiting for a parser.
   const scoreValue =
     taught?.expectedValue ??
@@ -178,7 +190,10 @@ export function withPendingScoresOnBoard(
 // A share may precede even the game's creation. Keep this row out of the
 // reorderable library until the server supplies a real membership and ID.
 export function pendingAdditions(games: MyGame[], date: string, pending: readonly PendingScore[]) {
-  const additions = new Map<string, { write: PendingScore; entry: GameStandingsEntry }>();
+  const additions = new Map<
+    string,
+    { write: PendingScore; entry: GameStandingsEntry; unit: NonNullable<Game["scoreUnit"]> | null }
+  >();
   for (const write of pending) {
     if (
       write.kind !== "post" ||
@@ -187,7 +202,12 @@ export function pendingAdditions(games: MyGame[], date: string, pending: readonl
     )
       continue;
     const entry = project([], write)[0];
-    if (entry) additions.set(scoreScope(write), { write, entry });
+    if (entry)
+      additions.set(scoreScope(write), {
+        write,
+        entry,
+        unit: identifyGameByUrl(write.url)?.scoreUnit ?? null,
+      });
   }
   return [...additions.values()];
 }

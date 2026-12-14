@@ -83,7 +83,7 @@ export function roleMismatchCopy(role: ScoreFeatureRole | undefined): string | n
   return noun ? `That looks like ${noun}. Use it anyway?` : null;
 }
 
-function rejectedView(reason: ScoreInputRejection): ScoreCheckView {
+export function rejectedView(reason: ScoreInputRejection): ScoreCheckView {
   // Link-only and title-only are the same thing to the player: the share
   // sheet handed over the page, not the result.
   if (reason === "url_only" || reason === "title_only") {

@@ -40,7 +40,7 @@ import {
 } from "../../lib/contentFilter.js";
 import { RECOGNITION_SURFACE_THRESHOLD } from "../../lib/gameRecognition.js";
 import { recognitionModeFor, recognizeGameForUser } from "../../lib/gameRecognitionService.js";
-import { todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
+import { addedGameShape, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { loadGameStandings } from "../../lib/gameStandings.js";
 import { logger } from "../../lib/logger.js";
 import { recordScoreMilestones } from "../../lib/milestones.js";
@@ -212,7 +212,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
   // First-score milestones — same as the legacy write path.
   await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
 
-  await addToMyGames(userId, game.id);
+  const membership = await addToMyGames(userId, game.id);
   if (parsed.data.wrongGame) {
     logTeachEvent("game_recognition", context, {
       warned_game_id: parsed.data.wrongGame.gameId,
@@ -236,6 +236,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
       : await postedScoreCheck({ userId, game, periodKey, scoreRaw, context });
 
   const response: UpsertGameScoreResponse = {
+    ...(membership.created ? { added: addedGameShape(game, membership) } : {}),
     score: toScoreShape(saved.row),
     ...(saved.teach ? { teach: saved.teach } : {}),
     standings,

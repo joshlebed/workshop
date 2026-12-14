@@ -5,8 +5,7 @@ in [`docs/highscore-migration-plan.md`](../../docs/highscore-migration-plan.md).
 and iOS from one component tree via `react-native-web`, exactly like `apps/workshop`.
 
 This app owns the Games home, standings, catalog, friends, play-link resolver, and native
-score-share flow. Its live UI is app-owned under `src/games`; Workshop's pre-cutover UI is a
-separate frozen snapshot, so frontend iteration here cannot change Workshop users.
+score-share flow. The UI lives in `src/games`. Old Workshop game links forward here.
 
 |                              |                                                                 |
 | ---------------------------- | --------------------------------------------------------------- |
@@ -45,6 +44,11 @@ DEV_AUTH_ENABLED=1 EXPO_PUBLIC_DEV_AUTH=1 HIGHSCORE=1 pnpm dev
 ```
 
 The Niteshift sandbox sets both by default.
+
+To check optimistic posting locally, throttle the connection in your browser’s Network panel.
+Post a score with a note and open the game board before the PUT returns. Both views should
+show the result immediately. Block the score PUT and edit it to check that the previous
+score and note return. Unblock the request and tap Retry to save the edit.
 
 ## Layout
 

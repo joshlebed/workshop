@@ -67,7 +67,6 @@ export default function PickGame() {
   const [noteDraft, setNoteDraft] = useState("");
   const router = useRouter();
   const { token, routes } = useGamesRuntime();
-
   const { showToast } = useToast();
   const submitScore = useScoreWrite();
 
@@ -310,7 +309,10 @@ export default function PickGame() {
                   subtitle={shortHost(mg.game.url) ?? "Game"}
                   gameId={mg.gameId}
                   testID={`share-game-row-${mg.gameId}`}
-                  disabled={!canPost}
+                  disabled={
+                    !canPost ||
+                    (target.gameId === suggestion?.gameId && check.available && !check.canPost)
+                  }
                   onPress={() =>
                     postScore(
                       target.gameId === suggestion?.gameId && check.available

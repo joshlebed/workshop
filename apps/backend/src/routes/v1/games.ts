@@ -76,7 +76,12 @@ import {
   recognizeGameForUser,
   shadowRecognizePostedScore,
 } from "../../lib/gameRecognitionService.js";
-import { gameShapeColumns, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
+import {
+  addedGameShape,
+  gameShapeColumns,
+  todayPeriodKey,
+  toGameShape,
+} from "../../lib/gameShapes.js";
 import {
   loadGameStandings,
   loadReactionsForScores,
@@ -534,14 +539,7 @@ gameRoutes.post(
     );
     const membership = await addToMyGames(userId, game.id);
 
-    const response: AddGameResponse = {
-      game: toGameShape(game),
-      userGame: {
-        gameId: game.id,
-        position: membership.position,
-        addedAt: toIsoString(membership.addedAt),
-      },
-    };
+    const response: AddGameResponse = addedGameShape(game, membership);
     return ok(c, response, 201);
   },
 );
@@ -747,7 +745,7 @@ gameRoutes.put(
 
     // Posting a score auto-adds the game to My Games (spec §3.5) — no
     // membership prerequisite, idempotent if it's already there.
-    await addToMyGames(userId, game.id);
+    const membership = await addToMyGames(userId, game.id);
     // Shadow-mode recognition: logs what it would have detected for this
     // paste. No-op unless the flag is `shadow` (with it `on`, the preview the
     // client showed already logged the real decision, and a post should not
@@ -761,7 +759,10 @@ gameRoutes.put(
       scoreRaw: parsed.data.scoreRaw,
     });
 
-    const response: UpsertGameScoreResponse = { score: toScoreShape(row) };
+    const response: UpsertGameScoreResponse = {
+      ...(membership.created ? { added: addedGameShape(game, membership) } : {}),
+      score: toScoreShape(row),
+    };
     return ok(c, response);
   },
 );

@@ -58,20 +58,20 @@ describe("applyPostedScore", () => {
     const out = applyPostedScore(data, score(), viewer);
     const g1 = out?.games[0]?.standings;
     expect(g1?.viewerHasPlayed).toBe(true);
-    expect(g1?.entries.map((e) => e.userId)).toEqual(["alex", "me"]);
-    expect(g1?.entries[1]).toMatchObject({
+    expect(g1?.entries.map((e) => e.userId)).toEqual(["me", "alex"]);
+    expect(g1?.entries[0]).toMatchObject({
       displayName: "Josh",
       scoreValue: 944,
       scoreRaw: "GeoSports 944 / 1,000",
       parseStatus: "score",
       scoreSummary: "944 / 1,000",
-      rank: null,
+      rank: 1,
       reactions: [],
     });
     expect(out?.games[1]).toBe(data.games[1]);
   });
 
-  it("replaces the viewer's existing row in place, keeping its rank and reactions", () => {
+  it("re-ranks an edit while keeping the viewer's reactions", () => {
     const mine = {
       ...friend,
       userId: "me",
@@ -92,9 +92,9 @@ describe("applyPostedScore", () => {
       viewer,
     );
     const entries = out?.games[0]?.standings.entries ?? [];
-    expect(entries.map((e) => e.userId)).toEqual(["alex", "me"]);
-    expect(entries[1]).toMatchObject({ scoreValue: 999, rank: 2 });
-    expect(entries[1]?.reactions).toHaveLength(1);
+    expect(entries.map((e) => e.userId)).toEqual(["me", "alex"]);
+    expect(entries[0]).toMatchObject({ scoreValue: 999, rank: 1 });
+    expect(entries[0]?.reactions).toHaveLength(1);
   });
 
   it("takes the server's standings for the game outright when the post returned them", () => {
@@ -112,8 +112,8 @@ describe("applyPostedScore", () => {
       ...standings,
       periodKey: "2026-10-24",
     });
-    expect(stale?.games[0]?.standings.entries.map((e) => e.userId)).toEqual(["alex", "me"]);
-    expect(stale?.games[0]?.standings.viewerStreak).toBe(0);
+    expect(stale?.games[0]?.standings.entries.map((e) => e.userId)).toEqual(["me", "alex"]);
+    expect(stale?.games[0]?.standings.viewerStreak).toBe(1);
   });
 
   it("leaves the list alone when the game is not in it, or the day differs, or there is no list", () => {
