@@ -1,20 +1,16 @@
-// HighScore's Profile page (/profile): your picture and name up top, then the
-// quiet lists — account facts, help, legal, admin, sign out — and account
-// deletion last. Reached straight from the home-header avatar; there is no
-// menu sheet in between. Same nav grammar as the Friends page.
+// The Profile page's rows and sections (`YouPage.tsx`, /profile): ruled
+// groups, link and info rows, the admin group, blocked users and account
+// deletion. Kept apart from the page so each keeps its own rules and tests.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { goBack } from "@workshop/ui/navigation";
-import { type Href, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, type TextStyle, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ImpersonationStatus } from "../admin/ImpersonationPanel";
 import { blockedUsersQueryKey, fetchBlockedUsers, unblockUser } from "../api/moderation";
-import { useOpenFeedback } from "../feedback/FeedbackProvider";
 import { useAuth } from "../hooks/useAuth";
-import { SHARE_SETUP_SUPPORTED } from "../hooks/useShareAnnouncement";
 import {
   ACCOUNT_DELETION_CONSEQUENCES,
   accountDeletionBlockReason,
@@ -22,214 +18,7 @@ import {
   type DeletionStep,
   nextDeletionStep,
 } from "../lib/accountDeletion";
-import { pickProfilePhoto } from "../lib/profilePhoto";
-import { PRIVACY_ROUTE, SUPPORT_ROUTE, TERMS_ROUTE } from "../lib/publicRoutes";
-import {
-  Avatar,
-  Button,
-  bodyType,
-  glow,
-  IconButton,
-  PixelIcon,
-  Screen,
-  sectionLabelType,
-  Text,
-  tokens,
-  useToast,
-} from "../theme";
-
-export default function EditProfile() {
-  const { user, updateProfile } = useAuth();
-  const { showToast } = useToast();
-  const queryClient = useQueryClient();
-  const router = useRouter();
-
-  const [name, setName] = useState(user?.displayName ?? "");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(user?.avatarUrl ?? null);
-  const [busy, setBusy] = useState(false);
-  const [nameFocused, setNameFocused] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  const initialName = user?.displayName ?? "";
-  const initialAvatar = user?.avatarUrl ?? null;
-  const trimmed = name.trim();
-
-  const nameChanged = trimmed !== initialName.trim();
-  const avatarChanged = avatarUrl !== initialAvatar;
-  const dirty = nameChanged || avatarChanged;
-  const nameValid = trimmed.length >= 1 && trimmed.length <= 40;
-  const canSave = dirty && nameValid && !busy;
-
-  async function onPickPhoto() {
-    try {
-      const picked = await pickProfilePhoto();
-      if (!picked) return;
-      setSaveError(null);
-      setAvatarUrl(picked.dataUrl);
-    } catch {
-      setSaveError("Couldn’t open that photo. Try a different photo or a screenshot.");
-    }
-  }
-
-  function onDiscard() {
-    setName(initialName);
-    setAvatarUrl(initialAvatar);
-    setSaveError(null);
-  }
-
-  async function onSave() {
-    if (!canSave) return;
-    try {
-      setBusy(true);
-      // Send only what changed so an unchanged field is never re-validated or
-      // re-written. `avatarUrl: null` clears the picture.
-      const patch: { displayName?: string; avatarUrl?: string | null } = {};
-      if (nameChanged) patch.displayName = trimmed;
-      if (avatarChanged) patch.avatarUrl = avatarUrl;
-      await updateProfile(patch);
-      // Standings rows build their avatar URL from the server's per-user
-      // `avatarVersion`; refetch so the viewer's own rows pick up the new
-      // picture now, not on the next poll/focus.
-      if (avatarChanged) void queryClient.invalidateQueries({ queryKey: ["games"] });
-      showToast({ message: "Profile updated", tone: "success" });
-      setSaveError(null);
-      setBusy(false);
-    } catch (e) {
-      // Say it where the user is looking, not only in a toast that fades.
-      setSaveError(errorMessage(e, "Could not save your profile. Try again."));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Screen style={styles.root} testID="you-screen">
-      <View style={styles.headerNav}>
-        <IconButton
-          accessibilityLabel="Back"
-          onPress={() => goBack("/")}
-          testID="profile-edit-close"
-        >
-          <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
-        </IconButton>
-        <Text variant="title">Profile</Text>
-        <View style={styles.navSpacer} />
-      </View>
-
-      <KeyboardAwareScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        bottomOffset={tokens.space.lg}
-      >
-        {/* Identity: the picture is the hero; its actions are quiet text links. */}
-        <View style={styles.identity}>
-          <Avatar
-            name={trimmed || user?.email || null}
-            imageUrl={avatarUrl}
-            size="xl"
-            testID="profile-edit-avatar"
-          />
-          <View style={styles.identityActions}>
-            <TextAction
-              testID="profile-photo-pick"
-              label={avatarUrl ? "Change photo" : "Add a photo"}
-              onPress={onPickPhoto}
-            />
-            {avatarUrl ? (
-              <TextAction
-                testID="profile-photo-remove"
-                label="Remove photo"
-                tone="secondary"
-                onPress={() => setAvatarUrl(null)}
-              />
-            ) : null}
-          </View>
-        </View>
-
-        <View style={styles.field}>
-          <Text variant="label" tone="secondary">
-            Display name
-          </Text>
-          <TextInput
-            testID="profile-display-name"
-            value={name}
-            onChangeText={setName}
-            onFocus={() => setNameFocused(true)}
-            onBlur={() => setNameFocused(false)}
-            placeholder="Your name"
-            placeholderTextColor={tokens.text.secondary}
-            autoComplete="name"
-            maxLength={40}
-            style={[styles.input, nameFocused && styles.inputFocused]}
-            returnKeyType="done"
-            onSubmitEditing={onSave}
-          />
-          {trimmed.length === 0 || name.length >= 30 ? (
-            <View style={styles.hintRow}>
-              {trimmed.length === 0 ? (
-                <Text variant="caption" tone="secondary" style={styles.hintText}>
-                  Pick a name so friends can find you on the board.
-                </Text>
-              ) : null}
-              {name.length >= 30 ? (
-                <Text variant="caption" tone={name.length >= 40 ? "danger" : "secondary"}>
-                  {name.length}/40
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-          {saveError ? (
-            <Text variant="caption" tone="danger" testID="profile-save-error">
-              {saveError}
-            </Text>
-          ) : null}
-          {dirty ? (
-            <View style={styles.saveRow} testID="profile-save-row">
-              <Button
-                testID="profile-save"
-                label="Save changes"
-                size="md"
-                disabled={!canSave}
-                loading={busy}
-                onPress={onSave}
-              />
-              <Button
-                testID="profile-discard"
-                label="Discard"
-                variant="ghost"
-                size="md"
-                disabled={busy}
-                onPress={onDiscard}
-              />
-            </View>
-          ) : null}
-        </View>
-
-        <AdminGroup />
-
-        <Group title="Account">
-          {user?.email ? <InfoRow label="Email" value={user.email} testID="profile-email" /> : null}
-          <LinkRow
-            label="Notifications"
-            onPress={() => router.push("/settings/notifications")}
-            testID="open-notification-settings"
-          />
-          {SHARE_SETUP_SUPPORTED ? (
-            <LinkRow
-              label="Share sheet"
-              onPress={() => router.push("/share-setup" as Href)}
-              testID="profile-share-setup"
-            />
-          ) : null}
-          <BlockedUsersRow />
-        </Group>
-
-        <SettingsGroups />
-        <DeleteAccountSection />
-      </KeyboardAwareScrollView>
-    </Screen>
-  );
-}
+import { Avatar, Button, PixelIcon, sectionLabelType, Text, tokens, useToast } from "../theme";
 
 /**
  * Admins only (and an impersonated session, which needs its way back): the
@@ -260,49 +49,6 @@ export function AdminGroup() {
       ) : null}
       <ImpersonationStatus onSessionChanged={onAuthSessionChanged} />
     </Group>
-  );
-}
-
-/**
- * Everything else that used to live in the profile menu sheet: help, legal
- * and sign out, as quiet ruled rows under your profile. Rare actions, so one
- * extra scroll is fine; the daily surfaces (home, friends) never show them.
- */
-function SettingsGroups() {
-  const { signOut } = useAuth();
-  const router = useRouter();
-  const openFeedback = useOpenFeedback();
-
-  return (
-    <View style={styles.groupStack} testID="profile-settings">
-      <Group title="Help">
-        <LinkRow label="Send feedback" onPress={() => openFeedback()} testID="send-feedback" />
-        {/* Public pages (src/lib/publicRoutes.ts): the in-app push lands on the
-            same content Apple sees at the published highscore.live URLs. */}
-        <LinkRow label="Support" onPress={() => router.push(SUPPORT_ROUTE)} testID="open-support" />
-      </Group>
-      <Group title="Legal">
-        <LinkRow
-          label="Privacy policy"
-          onPress={() => router.push(PRIVACY_ROUTE)}
-          testID="open-privacy"
-        />
-        <LinkRow
-          label="Terms of use"
-          onPress={() => router.push(TERMS_ROUTE)}
-          testID="open-terms"
-        />
-      </Group>
-      <View style={styles.signOutRow}>
-        <Button
-          label="Sign out"
-          variant="ghost"
-          size="md"
-          onPress={() => void signOut()}
-          testID="sign-out"
-        />
-      </View>
-    </View>
   );
 }
 
@@ -583,54 +329,11 @@ export function DeleteAccountSection() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  // Same nav as the Friends page: back · centered title · spacer.
-  headerNav: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: tokens.space.sm,
-    paddingTop: tokens.space.xl,
-    paddingBottom: tokens.space.sm,
-  },
-  navSpacer: { width: 40, height: 40 },
-  // Rhythm: the identity block gets the most air (it is the point of the
-  // page); the name field sits close under it; the lists below share one
-  // steady beat.
-  body: {
-    paddingHorizontal: tokens.space.xl,
-    paddingTop: tokens.space.lg,
-    paddingBottom: tokens.space.xxl * 2,
-    gap: tokens.space.xl,
-  },
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xl,
-    paddingVertical: tokens.space.sm,
-  },
-  identityActions: { flex: 1, gap: tokens.space.md },
   textActionHover: { opacity: 0.7 },
-  field: { gap: tokens.space.sm, paddingBottom: tokens.space.sm },
-  hintRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "flex-end",
-    gap: tokens.space.md,
-  },
-  hintText: { flex: 1, minWidth: 0 },
-  saveRow: { flexDirection: "row", gap: tokens.space.sm, paddingTop: tokens.space.xs },
   // A group is a small section label + ruled rows. Rows are tight; groups are
-  // separated by the body gap.
-  groupStack: { gap: tokens.space.xl },
+  // separated by the page's body gap.
   group: { gap: tokens.space.xs },
   sectionLabel: { ...sectionLabelType(), color: tokens.text.secondary },
-  // Ghost button padding would indent the label past the row text; pull it back.
-  signOutRow: {
-    alignItems: "flex-start",
-    paddingTop: tokens.space.xs,
-    marginLeft: -tokens.space.lg,
-  },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -644,23 +347,6 @@ const styles = StyleSheet.create({
   rowHover: { backgroundColor: tokens.bg.surface },
   rowText: { flex: 1, minWidth: 0 },
   rowValue: { flexShrink: 1, textAlign: "right" },
-  input: {
-    ...bodyType(),
-    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: tokens.space.lg,
-    paddingVertical: 14,
-    color: tokens.text.primary,
-    fontSize: tokens.font.size.lg,
-    backgroundColor: tokens.bg.elevated,
-  },
-  // Focused input per DESIGN.md: pink bezel + glow, and no browser outline on top.
-  inputFocused: {
-    borderColor: tokens.neon.pink,
-    ...(glow(tokens.neon.pinkGlow, 8) as TextStyle),
-  },
 });
 
 const dangerStyles = StyleSheet.create({

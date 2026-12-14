@@ -1,8 +1,8 @@
-// Pokes v2's parts of the game detail (`/games/:id`), kept out of GameBoard
+// The game detail's extras (`/games/:id`), kept out of GameBoard
 // so that screen only places them: the game read for a game outside My Games
 // (with its Add), the `?challenge=<token>` banner and the pinned score with
-// its Add friend. Not gated by the viewer (docs/highscore-pokes-v2.md, "The
-// gate"): a link an admin mints must work for whoever opens it.
+// its Add friend. For every viewer: a link anyone mints must work for whoever
+// opens it (apps/highscore/CLAUDE.md → "Game detail for any game").
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@workshop/api-client/api";

@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, errorMessage } from "@workshop/api-client/api";
+import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import { HIGHSCORE_WEB_URL } from "@workshop/shared/constants";
 import type {
   Game,
   GameLeaderboardResponse,
@@ -25,8 +24,6 @@ import {
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
-import { usePokesV2 } from "../../lib/pokesV2";
-import { ensurePushRegistered } from "../../lib/pushRegistration";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Avatar,
@@ -41,7 +38,7 @@ import {
   useToast,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
-import { fetchGameLeaderboard, fetchMyGames, removeGame, sendGameNudge } from "../api/games";
+import { fetchGameLeaderboard, fetchMyGames, removeGame } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
@@ -58,17 +55,10 @@ import { goBack } from "../lib/navigation";
 import {
   challengeShareScore,
   friendName,
-  friendUnreachableMessage,
-  gamesDaysStaleAfterSend,
-  type NudgeRowStatus,
-  nudgeAllowanceLabel,
-  nudgeRefusalMessage,
-  nudgeRowStatus,
-  pokeAllowanceLabelV2,
-  pokeBlockedMessage,
+  type PokeRowStatus,
+  pokeAllowanceLabel,
   pokeHandLabel,
   pokeRowStatus,
-  withNudgeSent,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
 import {
@@ -81,7 +71,6 @@ import {
 import { scoreLineLabel } from "../lib/scoreCheck";
 import { draftScoreNote, noteForPost, scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
-import { copyToClipboard } from "../lib/share";
 import { type ScorePostExtras, useScoreCheck, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
@@ -92,9 +81,6 @@ import {
   PinnedChallengeScore,
 } from "./gameDetail/parts";
 import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
-
-/** The viewer can't poke until notifications are on for them; carries the toast. */
-class PokeBlocked extends Error {}
 
 /**
  * Per-game board (G1b) — history for one game in My Games. The home card
@@ -173,9 +159,7 @@ export default function GameBoard() {
   const [editingScore, setEditingScore] = useState(!!rejected);
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
-  // Pokes v2 (admins until the switch): the poke button in the header, small
-  // hands and pencil. Everyone else: the board as before.
-  const pokesV2 = usePokesV2();
+  // Row hands, the header's poke button and the challenge menu.
   const pokes = usePokeSender();
 
   // The game row (title / URL) comes from the My Games query when it is in
@@ -211,7 +195,7 @@ export default function GameBoard() {
       ),
   });
 
-  // Pokes v2: a game outside My Games, and the challenge a link opened.
+  // A game outside My Games, and the challenge a link opened.
   const extras = useGameDetailExtras({
     gameId,
     challengeToken,
@@ -254,88 +238,6 @@ export default function GameBoard() {
     },
     onError: (e) => {
       showToast({ message: errorMessage(e, "Couldn't change the ranking"), tone: "danger" });
-    },
-  });
-
-  // Nudge a friend on this board. The server owns the rules; the cached board
-  // takes the new allowance at once so the row flips without a refetch.
-  const nudgeMutation = useMutation({
-    mutationFn: async ({
-      userId,
-      name,
-      periodKey,
-    }: {
-      userId: string;
-      name: string;
-      periodKey: string;
-    }) => {
-      if (!gameId) throw new Error("missing game id");
-      // Poking needs notifications on this side first. If this account has no
-      // device yet, the tap is the moment to ask the OS for them.
-      const key = queryKeys.games.leaderboard(gameId, periodKey);
-      const board = queryClient.getQueryData<GameLeaderboardResponse>(key);
-      if (board?.nudges && !board.nudges.canSend) {
-        const readiness =
-          token && user ? await ensurePushRegistered(token, user.id, "poke") : "unsupported";
-        if (readiness !== "ready") {
-          // No push on this device: on web that means "get the app", in an
-          // installed app it means the binary predates notifications.
-          const why = readiness === "unsupported" && Platform.OS !== "web" ? "outdated" : readiness;
-          throw new PokeBlocked(pokeBlockedMessage(why));
-        }
-        queryClient.setQueryData<GameLeaderboardResponse>(key, (b) =>
-          b?.nudges ? { ...b, nudges: { ...b.nudges, canSend: true } } : b,
-        );
-      }
-      // Then the friend's side, then the day's allowance: both are known
-      // from the board, so say so without a request the server would refuse.
-      const status = nudgeRowStatus(
-        queryClient.getQueryData<GameLeaderboardResponse>(key)?.nudges,
-        userId,
-      );
-      if (status === "unreachable") throw new PokeBlocked(friendUnreachableMessage(name));
-      if (status === "spent") throw new PokeBlocked("You're out of pokes for today");
-      return sendGameNudge(gameId, { userId, periodKey }, token);
-    },
-    onSuccess: (data, { userId, name, periodKey }) => {
-      haptics.medium();
-      queryClient.setQueryData<GameLeaderboardResponse>(
-        queryKeys.games.leaderboard(gameId ?? "", periodKey),
-        (board) =>
-          board?.nudges
-            ? { ...board, nudges: withNudgeSent(board.nudges, userId, data.nudges) }
-            : board,
-      );
-      // A send from another day's board: today's list (the home) is stale too.
-      for (const day of gamesDaysStaleAfterSend(periodKey, today)) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(day) });
-      }
-      showToast({ message: `You poked ${name}`, tone: "success" });
-    },
-    onError: (e, { name, periodKey }) => {
-      // Known before asking the server (notifications off on either side, or
-      // out for the day): say so, nothing was sent.
-      if (e instanceof PokeBlocked) {
-        showToast({ message: e.message, tone: "default" });
-        return;
-      }
-      const reason =
-        e instanceof ApiError ? (e.details as { reason?: unknown } | undefined)?.reason : null;
-      const informational = reason === "unreachable" || reason === "sender_unreachable";
-      showToast({
-        message: nudgeRefusalMessage(
-          reason,
-          name,
-          reason === "push_failed" || !(e instanceof ApiError)
-            ? "Failed to send poke"
-            : errorMessage(e, "Failed to send poke"),
-        ),
-        tone: informational ? "default" : "danger",
-      });
-      // A refusal means the board's nudge state is stale (limit hit elsewhere…).
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
-      });
     },
   });
 
@@ -455,9 +357,7 @@ export default function GameBoard() {
   const entries = boardQuery.data?.entries ?? [];
   const nudgeState = boardQuery.data?.nudges ?? null;
   const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
-  const nudgeLabel = pokesV2
-    ? pokeAllowanceLabelV2(nudgeState, friendsOnBoard)
-    : nudgeAllowanceLabel(nudgeState, friendsOnBoard);
+  const nudgeLabel = pokeAllowanceLabel(nudgeState, friendsOnBoard);
   const myEntry = entries.find((e) => e.userId === user?.id);
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
@@ -468,14 +368,9 @@ export default function GameBoard() {
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
   // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; pokes v2 gets the poke button on the current day,
-  // posted or not, and no Copy; everyone else the header as before.
-  const header = gameDetailHeaderButtons({
-    inLibrary,
-    pokesV2,
-    isToday,
-    posted: !!myScore,
-  });
+  // Games gets only Add; otherwise the poke button on the current day, posted
+  // or not.
+  const header = gameDetailHeaderButtons({ inLibrary, isToday });
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
     gameId: game.id,
@@ -485,17 +380,6 @@ export default function GameBoard() {
       myEntry ? summarizeGameScoreBody(game, myEntry) : null,
       myEntry?.scoreValue != null ? formatScoreValue(myEntry.scoreValue, game.scoreUnit) : null,
     ),
-  };
-
-  // Copy my own result as pasted, plus a HighScore link to bring friends in.
-  const onCopyMine = async () => {
-    if (!myScore) return;
-    const ok = await copyToClipboard(`${myScore}\n\n${HIGHSCORE_WEB_URL}`);
-    showToast(
-      ok
-        ? { message: "Copied your score", tone: "success", icon: "copy" }
-        : { message: "Couldn't copy", tone: "danger" },
-    );
   };
 
   const onDate = (key: string) => {
@@ -616,21 +500,15 @@ export default function GameBoard() {
     >
       <Screen testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            copy · remove; Add alone for a game outside My Games. */}
-        {/* Pokes v2 adds the poke button: the row tightens so the title
-            keeps the room it had. */}
-        <View style={[styles.headerNav, pokesV2 && styles.headerNavTight]}>
+            poke · remove; Add alone for a game outside My Games. */}
+        <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => goBack(routes.home)}
             testID="game-board-back"
             hitSlop={10}
-            style={({ pressed }) => [
-              styles.navButton,
-              pokesV2 && styles.navButtonTight,
-              pressed && styles.navButtonPressed,
-            ]}
+            style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
@@ -666,11 +544,7 @@ export default function GameBoard() {
               onPress={() => openExternalUrl(game.url)}
               testID="game-board-title-link"
               hitSlop={6}
-              style={({ pressed }) => [
-                styles.navButton,
-                pokesV2 && styles.navButtonTight,
-                pressed && styles.navButtonPressed,
-              ]}
+              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
             >
               <PixelIcon
                 name="play"
@@ -694,29 +568,9 @@ export default function GameBoard() {
               onPress={() => pokes.openMenu(challengeTarget)}
               testID="game-board-poke"
               hitSlop={6}
-              style={({ pressed }) => [
-                styles.navButton,
-                pokesV2 && styles.navButtonTight,
-                pressed && styles.navButtonPressed,
-              ]}
+              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
             >
               <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
-            </Pressable>
-          ) : null}
-          {header.copy ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Copy your score"
-              onPress={onCopyMine}
-              testID="game-board-copy"
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.navButton,
-                pokesV2 && styles.navButtonTight,
-                pressed && styles.navButtonPressed,
-              ]}
-            >
-              <PixelIcon name="copy" size={24} color={tokens.text.secondary} />
             </Pressable>
           ) : null}
           {header.remove ? (
@@ -735,11 +589,7 @@ export default function GameBoard() {
               disabled={removeMutation.isPending}
               testID="game-board-remove"
               hitSlop={6}
-              style={({ pressed }) => [
-                styles.navButton,
-                pokesV2 && styles.navButtonTight,
-                pressed && styles.navButtonPressed,
-              ]}
+              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
             >
               <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
             </Pressable>
@@ -809,8 +659,7 @@ export default function GameBoard() {
                       teachAvailable={teachAvailable}
                       isMe
                       myAvatarUrl={user.avatarUrl}
-                      pokeV2={pokesV2}
-                      handSlot={pokesV2 && !!nudgeState}
+                      handSlot={!!nudgeState}
                       onPressPlayer={openProfile}
                       onEdit={() => {
                         setDraft(entry.scoreRaw ?? "");
@@ -828,36 +677,20 @@ export default function GameBoard() {
                     teachAvailable={teachAvailable}
                     isMe={false}
                     onPressPlayer={openProfile}
-                    {...(pokesV2
-                      ? {
-                          pokeV2: true,
-                          nudge: pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId),
-                          nudgeChallenged:
-                            nudgeState?.challengedUserIds?.includes(entry.userId) ?? false,
-                          nudgePending: pokes.isSettingUp(gameId, entry.userId),
-                          onNudge: () =>
-                            pokes.send(
-                              {
-                                gameId,
-                                periodKey: date,
-                                userId: entry.userId,
-                                name: friendName(entry.displayName),
-                              },
-                              nudgeState,
-                            ),
-                        }
-                      : {
-                          nudge: nudgeRowStatus(nudgeState, entry.userId),
-                          nudgePending:
-                            nudgeMutation.isPending &&
-                            nudgeMutation.variables?.userId === entry.userId,
-                          onNudge: () =>
-                            nudgeMutation.mutate({
-                              userId: entry.userId,
-                              name: entry.displayName?.trim() || "Your friend",
-                              periodKey: date,
-                            }),
-                        })}
+                    nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
+                    nudgeChallenged={nudgeState?.challengedUserIds?.includes(entry.userId) ?? false}
+                    nudgePending={pokes.isSettingUp(gameId, entry.userId)}
+                    onNudge={() =>
+                      pokes.send(
+                        {
+                          gameId,
+                          periodKey: date,
+                          userId: entry.userId,
+                          name: friendName(entry.displayName),
+                        },
+                        nudgeState,
+                      )
+                    }
                     onReport={() =>
                       setReportTarget({
                         userId: entry.userId,
@@ -929,15 +762,13 @@ interface EntryRowProps {
   onReport?: () => void;
   /** Tap the avatar or name → that player's profile. */
   onPressPlayer?: (userId: string) => void;
-  /** A friend's row: whether (and how) the nudge control shows. */
-  nudge?: NudgeRowStatus;
+  /** A friend's row: whether (and how) the poke hand shows. */
+  nudge?: PokeRowStatus;
   nudgePending?: boolean;
   onNudge?: () => void;
-  /** Pokes v2: the hand (and my pencil) is the small 16 glyph. */
-  pokeV2?: boolean;
-  /** Pokes v2: a lit hand was a challenge (sent before they posted), not a poke. */
+  /** A lit hand was a challenge (sent before they posted), not a poke. */
   nudgeChallenged?: boolean;
-  /** Pokes v2: other rows have hands, so a row without one (or a pencil) keeps the space. */
+  /** Other rows have hands, so a row without one (or a pencil) keeps the space. */
   handSlot?: boolean;
 }
 
@@ -953,7 +784,6 @@ function EntryRow({
   nudge = "hidden",
   nudgePending = false,
   onNudge,
-  pokeV2 = false,
   nudgeChallenged = false,
   handSlot = false,
 }: EntryRowProps) {
@@ -968,22 +798,15 @@ function EntryRow({
   const scoreValue =
     entry.scoreValue != null && Number.isFinite(entry.scoreValue) ? entry.scoreValue : null;
   const openPlayer = onPressPlayer ? () => onPressPlayer(entry.userId) : undefined;
-  // Nudge (a "poke"): a quiet pointing hand just left of the score box. v1:
-  // sized like the edit pencil (24). v2: the small 16 glyph, and the pencil on
-  // my own row shrinks to match, both in the same 28pt box (44pt with the
-  // slop). It lights up once sent; with none left it still takes a tap, which
-  // toasts that the day's allowance is used up.
+  // The poke hand: a quiet pointing hand just left of the score box, the
+  // small 16 glyph; the pencil on my own row matches, both in the same 28pt
+  // box (44pt with the slop). It lights up once sent; with none left it still
+  // takes a tap, which toasts that the day's allowance is used up.
   const hand =
     nudge !== "hidden" ? (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={
-          pokeV2 && nudge !== "unreachable"
-            ? pokeHandLabel(name, nudge, nudgeChallenged)
-            : nudge === "sent"
-              ? `Poked ${name}`
-              : `Poke ${name}`
-        }
+        accessibilityLabel={pokeHandLabel(name, nudge, nudgeChallenged)}
         aria-disabled={nudge === "sent" || nudgePending}
         onPress={onNudge}
         disabled={nudge === "sent" || nudgePending}
@@ -997,11 +820,11 @@ function EntryRow({
         {nudgePending ? (
           <ActivityIndicator size="small" color={tokens.text.secondary} />
         ) : (
-          // v2 spent: dimmed so it no longer looks tappable (a tap still toasts).
-          <View style={pokeV2 && nudge === "spent" ? styles.handSpent : null}>
+          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
+          <View style={nudge === "spent" ? styles.handSpent : null}>
             <PixelIcon
               name="poke"
-              size={pokeV2 ? 16 : 24}
+              size={16}
               color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
             />
           </View>
@@ -1129,10 +952,10 @@ function EntryRow({
                 (pressed || hovered) && styles.editBtnHover,
               ]}
             >
-              <PixelIcon name="pencil" size={pokeV2 ? 16 : 24} color={tokens.text.secondary} />
+              <PixelIcon name="pencil" size={16} color={tokens.text.secondary} />
             </Pressable>
           ) : null}
-          {hand ?? (pokeV2 && handSlot && !onEdit ? <View style={styles.editBtn} /> : null)}
+          {hand ?? (handSlot && !onEdit ? <View style={styles.editBtn} /> : null)}
           {scoreValue !== null ? (
             <View style={styles.scoreBox} testID={`game-board-value-${entry.userId}`}>
               <Text style={styles.scoreBoxText}>
@@ -1325,24 +1148,23 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
+  // Tight enough that the title keeps its room beside the poke button.
   headerNav: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.space.sm,
+    gap: tokens.space.xs,
     paddingLeft: tokens.space.sm,
     paddingRight: tokens.space.md,
     paddingBottom: tokens.space.md,
   },
   navButton: {
-    width: 40,
+    width: 36,
     height: 40,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.sm,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
-  headerNavTight: { gap: tokens.space.xs },
-  navButtonTight: { width: 36 },
   body: {
     paddingTop: tokens.space.md,
     paddingBottom: tokens.space.xxl * 2,

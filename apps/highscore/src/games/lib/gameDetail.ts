@@ -1,5 +1,5 @@
-// Rules for the game detail's pokes v2 parts (docs/highscore-pokes-v2.md →
-// "Game detail for a game you do not have") and the home's "Add more games"
+// Rules for the game detail's header (apps/highscore/CLAUDE.md → "Game detail
+// for any game") and the home's "Add more games"
 // card. Pure so the components stay thin: the screen passes in what the
 // queries returned and draws what comes back.
 
@@ -190,38 +190,25 @@ export interface GameDetailHeaderButtons {
   /** Play (open the game). */
   play: boolean;
   dayPicker: boolean;
-  /** Pokes v2: the poke button, which opens the challenge menu. */
+  /** The poke button, which opens the challenge menu. */
   poke: boolean;
-  /** Copy your score: the old header only. */
-  copy: boolean;
   /** Remove from My Games; false means Add takes its place. */
   remove: boolean;
 }
 
 /**
- * The game detail header (docs/highscore-pokes-v2.md → "Where the buttons
- * are"). A game outside My Games: only Add, for everyone (Back, the icon and
- * the title stay). In My Games, for a v2 viewer: the poke button on a current
- * day whether or not they have posted, and no Copy (the menu's link icon is
- * the one place a link is made). Everyone else: the header as before, Copy
- * once they have posted.
+ * The game detail header. A game outside My Games: only Add (Back, the icon
+ * and the title stay). In My Games: Play, the day picker, the poke button on
+ * a current day whether or not the viewer has posted, and Remove. No Copy:
+ * the challenge menu's link row is the one place a link is made.
  */
 export function gameDetailHeaderButtons(input: {
   inLibrary: boolean;
-  pokesV2: boolean;
   /** The day shown is the current one. */
   isToday: boolean;
-  /** The viewer has a score for the day shown. */
-  posted: boolean;
 }): GameDetailHeaderButtons {
   if (!input.inLibrary) {
-    return { play: false, dayPicker: false, poke: false, copy: false, remove: false };
+    return { play: false, dayPicker: false, poke: false, remove: false };
   }
-  return {
-    play: true,
-    dayPicker: true,
-    poke: input.pokesV2 && input.isToday,
-    copy: !input.pokesV2 && input.posted,
-    remove: true,
-  };
+  return { play: true, dayPicker: true, poke: input.isToday, remove: true };
 }

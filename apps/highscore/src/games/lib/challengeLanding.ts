@@ -1,7 +1,6 @@
-// Rules for the challenge-link landings (`/c/:token`) and for what old links
-// (`/g/:token`, `/friends/accept/:token`) do after the pokes v2 switch.
+// Rules for the challenge-link landings (`/c/:token`).
 // Pure (no React Native imports) so vitest can load it; the screens only draw
-// what these return. Spec: docs/highscore-pokes-v2.md → "Challenge links".
+// what these return. See apps/highscore/CLAUDE.md → "Share flow".
 
 import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
 
@@ -191,35 +190,6 @@ export function profileSummaryLine(profile: {
     parts.push(`Friends with ${first} and ${others} ${others === 1 ? "other" : "others"} you know`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
-}
-
-/**
- * Old links (`/g/:token`, `/friends/accept/:token`) after the switch: no
- * landing of their own, they open the sender's profile, whose Add sends a
- * request. Flips on `POKES_V2_PUBLIC` itself (passed in so both values are
- * testable), never on the viewer: the server flips the same rule for
- * everyone at the same moment.
- */
-export function oldLinksSendRequests(pokesV2Public: boolean): boolean {
-  return pokesV2Public;
-}
-
-/**
- * Where an old link goes once its sender is resolved (signed in).
- * - `flow`: before the switch, exactly today's flow, step for step.
- * - `profile`: after it, the sender's profile (`?via=` the token, which
- *   vouches a stranger in), friend or not.
- * - `own`: your own link, after it: what today's flow does with one (home
- *   for a play link, the "your invite link" card for an invite).
- */
-export type OldLinkDestination = "flow" | "profile" | "own";
-
-export function oldLinkDestination(
-  pokesV2Public: boolean,
-  viewer: { isSelf: boolean },
-): OldLinkDestination {
-  if (!oldLinksSendRequests(pokesV2Public)) return "flow";
-  return viewer.isSelf ? "own" : "profile";
 }
 
 /**

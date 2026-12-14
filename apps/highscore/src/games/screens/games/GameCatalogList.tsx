@@ -25,13 +25,11 @@ interface GameCatalogListProps {
   /** Game ids added this visit: the row's Add turns into a lit check. */
   addedGameIds: string[];
   onAdd: (row: CatalogRow) => void;
-  /** Tap on a row's game → its board / detail. */
-  onOpen: (gameId: string) => void;
   /**
-   * Pokes v2: every row opens its game's detail, not just owned ones (a game
-   * you lack shows there with an Add). The row's Add button stays one tap.
+   * Tap on a row → its game's detail, owned or not (a game you lack shows
+   * there with an Add). The row's Add button stays one tap.
    */
-  openAny?: boolean;
+  onOpen: (gameId: string) => void;
   /** The link in the search box, when no game is at it; `onAddLink` adds it. */
   link: CatalogLinkOffer | null;
   addingLink: boolean;
@@ -54,7 +52,6 @@ export function GameCatalogList({
   addedGameIds,
   onAdd,
   onOpen,
-  openAny = false,
   link,
   addingLink,
   onAddLink,
@@ -76,7 +73,6 @@ export function GameCatalogList({
             first={index === 0 && link?.position !== "first"}
             adding={addingGameIds.includes(item.game.id)}
             added={addedGameIds.includes(item.game.id)}
-            openAny={openAny}
             onAdd={onAdd}
             onOpen={onOpen}
             testIDPrefix={testIDPrefix}
@@ -108,7 +104,6 @@ function CatalogRowView({
   first,
   adding,
   added,
-  openAny,
   onAdd,
   onOpen,
   testIDPrefix,
@@ -117,27 +112,24 @@ function CatalogRowView({
   first: boolean;
   adding: boolean;
   added: boolean;
-  openAny: boolean;
   onAdd: (row: CatalogRow) => void;
   onOpen: (gameId: string) => void;
   testIDPrefix: string;
 }) {
   const { game } = row;
   const owned = row.inMyGames || added;
-  const opens = owned || openAny;
   return (
     <Pressable
       // No button role: the row holds the Add button, and a <button> can't
       // hold another on web. The name is the row's label.
       accessibilityLabel={game.title}
       accessibilityHint={row.subtitle ?? undefined}
-      onPress={opens ? () => onOpen(game.id) : undefined}
-      disabled={!opens}
+      onPress={() => onOpen(game.id)}
       testID={`${testIDPrefix}-row-${game.id}`}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.row,
         !first && styles.rowRule,
-        opens && (pressed || hovered) && styles.rowHover,
+        (pressed || hovered) && styles.rowHover,
       ]}
     >
       <View style={styles.cover}>

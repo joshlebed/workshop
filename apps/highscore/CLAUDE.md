@@ -99,7 +99,7 @@ one centred block, `CenteredPage` in `challengeLink/parts.tsx`; the friends step
 list page); the token is stashed and `/sign-in` shows `SignInChallengeLine`
 ("{name} challenged you to {game}", "See the challenge"). The challenger or a friend goes
 straight to `/games/<id>?date=<day>&challenge=<token>` (no `challenge` for the challenger; the
-link's day while current, else today); slice 06 of pokes v2 owns what renders there. A
+link's day while current, else today; "Game detail for any game" below says what renders there). A
 non-friend gets Add / Go to {game} / View profile (`via` = the token); past the link's limits
 the button says "Send friend request", with no note (the button says it); after a request,
 "Request sent" with nothing under it, here and on the pinned score. Add that formed the
@@ -108,11 +108,11 @@ failed) → the game. AuthGate lets `/c/*` mount signed out; its resolver adds `
 account made within the hour, which is the landing's new-account form (Add, quiet Not now). Each
 landing clears the other link stashes when it stashes its own (the link opened last wins);
 precedence otherwise is friend invite > challenge > play link, as in signup attribution
-(`acquisition.challengeLinkToken`). **Old links flip on `POKES_V2_PUBLIC` itself, never the
-viewer** (`oldLinkDestination`): from then on `/g/` resolves the sender
-and replace the route with their profile (`/friends/<id>?via=<token>`; play, challenge and
-invite tokens all vouch, `resolveVouchOwner`), whose Add sends a request; your own link does what
-the old flow does. `/friends/accept/` keeps a public inviter preview through sign-in. The server's `instant` preview selects Add or Send friend request: friend invites use the same seven-day, ten-instant-join limits as challenge links. A pending response explains the wait and offers the catalog; an accepted response enters the optional people/game picker. No game is attached to an invite or added automatically. Until the switch the play link uses the flow above. Its people step says "Some more
+(`acquisition.challengeLinkToken`). **An old play link (`/g/:token`) sends ordinary friend
+requests** (`GameShareLanding.tsx`): it resolves the sender and replaces the route with their
+profile (`/friends/<id>?via=<token>`; play, challenge and invite tokens all vouch,
+`resolveVouchOwner`), whose Add sends a request; your own link goes home. Nothing mints play
+links any more (the copy-scores recap is gone); `POST /v1/game-share` stays for old binaries. `/friends/accept/` keeps a public inviter preview through sign-in. The server's `instant` preview selects Add or Send friend request: friend invites use the same seven-day, ten-instant-join limits as challenge links. A pending response explains the wait and offers the catalog; an accepted response enters the optional people/game picker. No game is attached to an invite or added automatically. Its people step says "Some more
 people you might know", like the challenge flow's. Verify with synthetic accounts: the
 sim build's dev auto-sign-in is the operator's real account, and `/sign-in` crashes natively in
 the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) is passed.
@@ -164,8 +164,7 @@ Discoverability: share-sheet setup is an onboarding step timed to the first game
 time a signed-in account lands on the Games home with **at least one game** and no share-setup
 history, `ShareAnnouncementCard` pushes the `/share-setup` walkthrough itself (`useShareAnnouncement().autoOpen`, inside a `useFocusEffect` so
 it never fights a deep-link or share-intent redirect — an invite or play link finishes first and
-the walkthrough opens when that flow hands off to home with a game added; an empty home — the old
-friends → games onboarding, or the pokes v2 "Add more games" hero — shows neither the walkthrough
+the walkthrough opens when that flow hands off to home with a game added; an empty home — the "Add more games" hero — shows neither the walkthrough
 nor the card) and stamps
 `onboardedAt` on the
 `games.share-sheet-announcement` flag so it happens once per account. Skipping it (X) leaves the
@@ -233,8 +232,8 @@ so iOS leaves these in the browser where a reviewer expects them.
 ## Account deletion
 
 The App Store Review Guideline 5.1.1(v) control lives in the **Danger zone** at the bottom of
-the Profile page (`/profile`): `DeleteAccountSection` in `src/screens/EditProfile.tsx`, which the
-pokes v2 Profile page (`src/screens/YouPage.tsx`) renders too. Rules live in
+the Profile page (`/profile`, `src/screens/YouPage.tsx`): `DeleteAccountSection` in
+`src/screens/ProfileRows.tsx`. Rules live in
 `src/lib/accountDeletion.ts`, not the component, so they're testable without a renderer: the
 two-tap `nextDeletionStep` machine, the impersonation/signed-out guard, the consequences copy,
 and `runAccountDeletion` — which clears stored credentials **only** after the server confirms.
@@ -244,9 +243,8 @@ loud because deleting here really does delete there (one `users` row, see
 `apps/backend/src/lib/accountDeletion.ts`). `src/lib/legal.ts` describes this flow and is pinned
 by `legal.test.ts` — if the behavior changes, that copy changes in the same PR.
 
-## Pokes v2 header, inbox, Profile page (until `POKES_V2_PUBLIC` flips)
+## Home header, inbox, Profile page
 
-Gated by `usePokesV2()` (`src/lib/pokesV2.ts`); everyone else sees the old screens unchanged.
 Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
@@ -258,8 +256,9 @@ sections, scores, labels or Remove. After the first read made for this visit
 challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
 header on the tap and fills in when My Games / `GET /v1/games/:id` land. The header
 badges hang off their glyph (24 icon, 32 avatar), not the button, so both sit at the row's top
-at the same height. The Profile page is `src/screens/YouPage.tsx`; its settings rows
-are `EditProfile.tsx`'s exports, so behaviour is shared. Friends screen: `FriendsHome.tsx` keeps requests on You and puts `InviteFriends` at the top: one button copies the personal friend link, with a toast. No game attachments or share-option menus (operator choice). The stable link loads before the tap so Safari can copy inside the user gesture.
+at the same height. The Profile page is `src/screens/YouPage.tsx` (`app/profile.tsx`): friend requests with
+Accept/Decline at the top, the friend count as the way into `/friends`; its settings rows (admin,
+blocked users, delete account) are `src/screens/ProfileRows.tsx`. Friends screen: `FriendsHome.tsx` keeps requests on You and puts `InviteFriends` at the top: one button copies the personal friend link, with a toast. No game attachments or share-option menus (operator choice). The stable link loads before the tap so Safari can copy inside the user gesture.
 
 ## Supported OTA runtimes
 
@@ -375,7 +374,7 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   report `accepted` (triggers without a pre-prompt of ours; `post_score` reports
   its own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
   place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`).
-- **Pokes v2 (`usePokesV2()` viewers only; docs/highscore-pokes-v2.md → "Push").** There is no
+- **Pokes and challenges.** There is no
   launch prompt: the one-time "Now you can poke people" sheet on the Games home was removed
   on 2026-12-08 (operator call; don't bring back a self-opening what's-new or push ask on
   launch). The `launch` push-prompt trigger and the `push.pokes-launch-prompt` user flag stay
@@ -455,24 +454,23 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 - **No push registration or send while impersonating** (`setPushRegistrationPaused` in
   `pushRegistration.ts`, kept in step by `useAuth`).
 
-## Game detail for any game, challenges, and "Add more games" (pokes v2)
+## Game detail for any game, challenges, and "Add more games"
 
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
-found") and the header's right side is **only Add** (no Play, day picker, poke or Copy); reorder, streak, remove and the ranking
+found") and the header's right side is **only Add** (no Play, day picker or poke); reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
 another game's token or your own link is ignored) into a one-line banner until the viewer posts
 that day and, for a non-friend, the challenger's score pinned on top with **Add {name}**
-(`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). None of this is gated by
-the viewer. Gated by `usePokesV2()` (`src/lib/pokesV2.ts`): the "Add more games" card under the
+(`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). The "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
 `SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
 "Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
-one "Add some games" button, no title or line, replacing `GamesOnboarding` and its invite button), and rows on a friend's profile and in the Add game list
+one "Add some games" button, no title or line, and no invite link), and rows on a friend's profile and in the Add game list
 that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
-(tested). Until the switch, everyone else keeps the old home, onboarding and rows.
+(tested).
 
 ## Add a game (`/games/add`)
 
@@ -630,11 +628,10 @@ action is available. The toast provider owns the queue and motion clock across m
 A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
-## Pokes v2 client (`usePokesV2()`, admins until `POKES_V2_PUBLIC`)
+## Pokes and challenges client
 
-Both nudge clients exist until the switch; everything v2 is behind `usePokesV2()`
-(`src/lib/pokesV2.ts`) and everyone else keeps the v1 board (hands left of the score box, the
-`unreachable` toast, Play greyed after posting, Copy in the header). v2: a home card shows a 16px
+There is one nudge client (the v1 board, its `unreachable` toast and the header's Copy are
+gone). A home card shows a 16px
 poke hand just left of each friend's score box once the viewer posted that game today
 (`homePokeHandsShown`; rows get 2px more padding so each 44pt target misses its neighbour; the
 viewer's own row keeps an empty slot), and its Play turns into the poke button (24, grey like the
@@ -648,7 +645,7 @@ one line under it (`challengeMenuSubtitle`). The whole card opts into `Sheet.swi
 A pull that starts in a scrolled list belongs to that list until release, even if it reaches the top.
 Keep the native scroll gesture off web because it overrides the list’s directional CSS touch action. The list has no headers (`challengeMenuRows`: friends with the game, then the
 first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends" field sits above the list (`challengeMenuSearchRows`, never autofocused; the list keeps its height while typing and shrinks for the iOS keyboard). Each row's action is the hand drawn as a button (48x40,
-hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
+hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
@@ -669,7 +666,7 @@ pending. The haptic and the "You poked / challenged {name}" toast fire on the ta
 `setQueryData` a guess and never write an undo**; a new surface that shows hands or the
 allowance gets an overlay and a line in `writeNudgeSent`. Copy this shape for other optimistic
 writes. The hand's spinner (`isSettingUp`) shows only during push setup. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
-A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, v2 board footer), dims
+A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in
 `challengedUserIds` (board and home, plus the send's `kind` written into the caches).

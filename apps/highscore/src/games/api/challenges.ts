@@ -1,5 +1,5 @@
-// Pokes v2: the challenge menu's friends and the challenge link
-// (docs/highscore-pokes-v2.md). Both routes answer a v2 viewer only.
+// The challenge menu's friends and the challenge link (root CLAUDE.md →
+// "Nudges" and "Challenge links").
 
 import { apiRequest } from "@workshop/api-client/api";
 import type { ChallengeLinkResponse } from "@workshop/shared/challengeLinks";

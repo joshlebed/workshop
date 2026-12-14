@@ -7,7 +7,6 @@ import type { FriendRequestSummary, FriendSummary, MutualSummary } from "@worksh
  */
 export type FriendsScreenRow =
   | { kind: "label"; key: string; text: string; testID?: string }
-  | { kind: "request"; key: string; person: FriendRequestSummary }
   | { kind: "friend"; key: string; person: FriendSummary }
   | { kind: "mutual"; key: string; person: MutualSummary }
   /** Loading, error or empty state of the friends section. */
@@ -20,29 +19,17 @@ export function friendsScreenRows({
   friends,
   friendsSettled,
   mutuals,
-  showRequests,
   showRequestsNotice,
 }: {
+  /** Pending inbound requests: answered on the Profile page, kept out of the suggestions. */
   inbound: FriendRequestSummary[];
   friends: FriendSummary[];
   /** False while the friends read is pending or failed: one state row stands in. */
   friendsSettled: boolean;
   mutuals: MutualSummary[];
-  /** Pokes v2 keeps incoming requests on the Profile page instead. */
-  showRequests: boolean;
   showRequestsNotice: boolean;
 }): FriendsScreenRow[] {
   const rows: FriendsScreenRow[] = [];
-  if (showRequests && inbound.length > 0) {
-    rows.push({
-      kind: "label",
-      key: "label-requests",
-      text: inbound.length === 1 ? "1 friend request" : `${inbound.length} friend requests`,
-      testID: "friend-requests-section",
-    });
-    for (const person of inbound)
-      rows.push({ kind: "request", key: `request-${person.userId}`, person });
-  }
   if (!friendsSettled || friends.length === 0) {
     rows.push({ kind: "friendsState", key: "friends-state" });
   } else {
@@ -54,7 +41,7 @@ export function friendsScreenRows({
     for (const person of friends)
       rows.push({ kind: "friend", key: `friend-${person.userId}`, person });
   }
-  // Inbound requesters are in the Requests section; don't repeat them below.
+  // Inbound requesters are answered on the Profile page; don't suggest them here.
   const inboundIds = new Set(inbound.map((r) => r.userId));
   const suggestions = mutuals.filter((m) => !inboundIds.has(m.userId));
   if (suggestions.length > 0) {
