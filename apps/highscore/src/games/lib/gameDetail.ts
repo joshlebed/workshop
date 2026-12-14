@@ -144,7 +144,7 @@ export function pinnedAddState(
 }
 
 /** Below this many games the home's "Add more games" card is the large one. */
-export const ADD_MORE_GAMES_LARGE_BELOW = 3;
+const ADD_MORE_GAMES_LARGE_BELOW = 3;
 
 export type AddMoreGamesSize = "hero" | "large" | "row";
 

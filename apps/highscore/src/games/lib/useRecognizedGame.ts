@@ -16,7 +16,7 @@ const MIN_TEXT_LENGTH = 6;
  * takes a score loads My Games first), so an account without the feature
  * makes no extra request to find that out — and never calls the endpoint.
  */
-export function useRecognitionAvailable(): boolean {
+function useRecognitionAvailable(): boolean {
   const queryClient = useQueryClient();
   return queryClient
     .getQueriesData<GamesResponse>({ queryKey: ["games", "mine"] })

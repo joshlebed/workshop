@@ -67,7 +67,7 @@ export function useAdminAnalytics(range: AdminAnalyticsRange) {
   });
 }
 
-export function RangeChips({
+function RangeChips({
   range,
   onRange,
 }: {

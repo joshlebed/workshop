@@ -16,7 +16,7 @@ import { type StackedAreaBand, StackedAreaBands } from "./StackedAreaBands";
 import { Text } from "./Text";
 import { tokens as theme } from "./tokens";
 
-export interface StackedAreaSegment {
+interface StackedAreaSegment {
   key: string;
   label: string;
   /** `day` is `YYYY-MM-DD` (UTC); every segment has the same days in the same order. */

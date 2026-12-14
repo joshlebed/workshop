@@ -1,7 +1,7 @@
 import type { User } from "@workshop/shared";
 import { createContext, type ReactNode, useContext } from "react";
 
-export type GamesAuthStatus =
+type GamesAuthStatus =
   "loading" | "unavailable" | "signed-out" | "needs-display-name" | "signed-in";
 
 export interface GamesRoutes {

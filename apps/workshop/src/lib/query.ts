@@ -8,7 +8,7 @@ export async function removeLegacyCache() {
   await createPersister("workshop.query-cache.v1").removeClient();
 }
 
-export const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function getPersistBusterKey(typesVersion: string = SHARED_TYPES_VERSION): string {
   return `workshop:${typesVersion}`;

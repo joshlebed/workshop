@@ -32,11 +32,3 @@ export function acceptItem(itemId: string, token: string | null): Promise<ItemRe
     token,
   });
 }
-
-export function unacceptItem(itemId: string, token: string | null): Promise<ItemResponse> {
-  return apiRequest<ItemResponse>({
-    method: "DELETE",
-    path: `/v1/items/${itemId}/accept`,
-    token,
-  });
-}

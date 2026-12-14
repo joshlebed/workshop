@@ -215,11 +215,6 @@ export function ChallengeGameRow({
   );
 }
 
-export const partStyles = StyleSheet.create({
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: tokens.border.default },
-  centerText: { textAlign: "center" },
-});
-
 const styles = StyleSheet.create({
   center: {
     flex: 1,

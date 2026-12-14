@@ -21,14 +21,14 @@ import random from "graphology-layout/random";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 import { type InviteTree, radiusFor, subtreeSize } from "./model";
 
-export interface Point {
+interface Point {
   x: number;
   y: number;
 }
 export type Positions = Map<string, Point>;
 
 /** Deterministic PRNG so layouts and community colours are stable across renders. */
-export function mulberry32(seed: number) {
+function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -77,7 +77,7 @@ export function runForceLayout(data: AdminGraphResponse, ticks = 300): Positions
   return new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]));
 }
 
-export interface Community {
+interface Community {
   id: number;
   members: AdminGraphNode[];
   /** Highest-degree member, the cluster's "anchor". */

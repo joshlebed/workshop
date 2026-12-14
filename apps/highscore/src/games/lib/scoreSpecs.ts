@@ -4,7 +4,6 @@
 // runtime modules can't value-import each other under Metro (the `.js`
 // specifier problem), but app code can import both subpaths.
 
-import type { Item } from "@workshop/shared";
 import { gameDefinitionForKey } from "@workshop/shared/gameRegistry";
 import type { GameScorePreview } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
@@ -14,7 +13,6 @@ import {
   type ScoreSpec,
   safeParseScoreSpec,
 } from "@workshop/shared/scoreParsing";
-import { detectGameKindForItem } from "./shareScoreDetection";
 
 /** Registry spec (by game_key) → user-taught `games.score_spec` → null. */
 export function specForGame(game: {
@@ -36,16 +34,6 @@ export function specForGame(game: {
  */
 export function isGameReteachable(game: { gameKey: string | null }): boolean {
   return !gameDefinitionForKey(game.gameKey)?.catalog;
-}
-
-/**
- * Best-effort spec for a Lists-surface item: the registry entry its
- * title/url/metadata identify. Items don't carry their stored rule over the
- * API, so non-registry games preview through the first-number fallback.
- */
-export function specForItem(item: Item): ScoreSpec | null {
-  const def = gameDefinitionForKey(detectGameKindForItem(item));
-  return def?.catalog ? def.spec : null;
 }
 
 export interface ScorePreview {

@@ -2,22 +2,12 @@ import { apiRequest } from "@workshop/api-client/api";
 import type {
   CreateListSourceRequest,
   ListRowsResponse,
-  ListSource,
   ListSourceResponse,
-  ListSourcesResponse,
   SourcePreviewRequest,
   SourcePreviewResponse,
   SyncSourceResponse,
 } from "@workshop/shared";
 import { withListRows } from "./items";
-
-export function fetchSources(listId: string, token: string | null): Promise<ListSourcesResponse> {
-  return apiRequest<ListSourcesResponse>({
-    method: "GET",
-    path: `/v1/lists/${listId}/sources`,
-    token,
-  });
-}
 
 export function previewSource(
   body: SourcePreviewRequest,
@@ -69,5 +59,3 @@ export async function syncSource(
     }),
   );
 }
-
-export type { ListSource };
