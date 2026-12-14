@@ -132,20 +132,14 @@ export const USER_FLAG_KEYS = {
   pokesLaunchPrompt: "push.pokes-launch-prompt",
 } as const;
 
-// Pokes v2 (challenges, the inbox, challenge links, the new home header):
-// docs/highscore-pokes-v2.md. True = on for everyone. False = admins only,
-// old invite and play links make friendships at once again, and everyone else
-// gets the screens and rules from before it; that is the off switch until the
-// gate and the old halves are removed.
-export const POKES_V2_PUBLIC = true;
 /**
- * When pokes v2 went public (ISO time), or null before it has. An account that
- * has never opened its inbox counts unread items from here: pokes from before
- * launch, which were pushed but never badged, do not badge everyone at the
- * switch, and the first ones after it do.
+ * When pokes v2 (challenges, the inbox, challenge links) went public. An
+ * account that has never opened its inbox counts unread items from here:
+ * pokes from before launch, which were pushed but never badged, do not badge
+ * everyone, and the first ones after it do.
  */
-export const POKES_V2_LAUNCHED_AT: string | null = "2026-12-08T12:20:00Z";
-/** Pokes and challenges a player may send per day, combined, once v2 is on for them. */
+export const POKES_V2_LAUNCHED_AT = "2026-12-08T12:20:00Z";
+/** Pokes and challenges a player may send per day, combined; admins are unlimited. */
 export const POKES_V2_DAILY_LIMIT = 15;
 /** A challenge link makes friendships at once for this many days after it is minted… */
 export const CHALLENGE_LINK_INSTANT_DAYS = 7;

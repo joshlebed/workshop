@@ -100,7 +100,6 @@ import {
   sendGameNudge,
 } from "../../lib/nudges.js";
 import { notifyScoreSpecTaught } from "../../lib/opsNotifications.js";
-import { pokesV2Enabled } from "../../lib/pokesV2.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { setScoreNoteSchema, validateScoreNote } from "../../lib/scoreNotes.js";
@@ -252,7 +251,7 @@ gameRoutes.get("/", async (c) => {
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
       standings,
-      ...(pokes?.nudges
+      ...(pokes.nudges
         ? {
             nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [],
             challengedUserIds: pokes.nudges.challengedByGame.get(r.game.id) ?? [],
@@ -269,26 +268,20 @@ gameRoutes.get("/", async (c) => {
       codeParsing: codeParsingModeFor(userId) === "on",
       teach: teachOn,
     },
+    inboxUnread: pokes.inboxUnread,
   };
-  if (pokes?.nudges) response.nudges = pokes.nudges.allowance;
-  if (pokes) response.inboxUnread = pokes.inboxUnread;
+  if (pokes.nudges) response.nudges = pokes.nudges.allowance;
   return ok(c, response);
 });
 
 /**
- * Pokes v2 state for the Games home (null when v2 is off for the viewer): the
- * inbox badge, and on a current day the allowance plus who was nudged in each
- * game. A few aggregate reads for the whole day, never one per game.
+ * Poke state for the Games home: the inbox badge, and on a current day the
+ * allowance plus who was nudged in each game. A few aggregate reads for the
+ * whole day, never one per game.
  */
 async function loadHomePokes(userId: string, periodKey: string) {
-  const [viewer] = await getDb()
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!viewer || !pokesV2Enabled(viewer)) return null;
   const [nudges, inboxUnread] = await Promise.all([
-    isNudgeablePeriod(periodKey) ? loadHomeNudges(viewer, periodKey) : null,
+    isNudgeablePeriod(periodKey) ? loadHomeNudges(userId, periodKey) : null,
     countInboxUnread(userId),
   ]);
   return { nudges, inboxUnread };
@@ -904,20 +897,16 @@ const sendNudgeSchema = z.object({ userId: uuidSchema, periodKey: periodKeySchem
 
 const NUDGE_REFUSALS: Record<GameNudgeRefusal, string> = {
   not_played: "Post your score before poking a friend.",
-  friend_not_played: "They haven't played this one today.",
   sender_unreachable: "Turn on notifications to poke friends.",
-  unreachable: "They need to enable notifications to receive pokes.",
-  push_failed: "Failed to send poke",
   already_nudged: "You already poked them on this game today.",
   daily_limit: "You're out of pokes for today.",
 };
 
 /**
  * POST /v1/games/:id/nudges — poke a friend who has also played this game on
- * `periodKey` (or, for a pokes v2 sender, challenge one who has not, with or
- * without a score of your own); they get a push. Rules live in
- * `lib/nudges.ts`. A non-friend 404s like a missing user so the endpoint
- * can't probe.
+ * `periodKey`, or challenge one who has not (with or without a score of your
+ * own). Rules live in `lib/nudges.ts`. A non-friend 404s like a missing user
+ * so the endpoint can't probe.
  */
 gameRoutes.post("/:id/nudges", async (c) => {
   const userId = c.get("userId");
@@ -946,11 +935,7 @@ gameRoutes.post("/:id/nudges", async (c) => {
     if (result.reason === "not_found") return err(c, "NOT_FOUND", "friend not found");
     return err(
       c,
-      result.reason === "daily_limit"
-        ? "RATE_LIMITED"
-        : result.reason === "push_failed"
-          ? "INTERNAL"
-          : "CONFLICT",
+      result.reason === "daily_limit" ? "RATE_LIMITED" : "CONFLICT",
       NUDGE_REFUSALS[result.reason],
       { reason: result.reason },
     );
@@ -965,7 +950,7 @@ gameRoutes.post("/:id/nudges", async (c) => {
 /**
  * GET /v1/games/:id/challenge-candidates?periodKey= — who the challenge menu
  * lists (`lib/challengeCandidates.ts`) and the viewer's allowance for the day.
- * Not gated: the list is the viewer's own friends, and sending is gated.
+ * The list is the viewer's own friends; sending applies its own rules.
  */
 gameRoutes.get("/:id/challenge-candidates", async (c) => {
   const userId = c.get("userId");

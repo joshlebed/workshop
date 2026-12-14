@@ -212,15 +212,15 @@ export interface MyGame extends UserGame {
   game: Game;
   standings: GameStandings;
   /**
-   * Pokes v2 only: friends the viewer already poked or challenged in this
-   * game on `periodKey` (the home row hands' "sent" state). Present exactly
-   * when `GamesResponse.nudges` is.
+   * Friends the viewer already poked or challenged in this game on
+   * `periodKey` (the home row hands' "sent" state). Present exactly when
+   * `GamesResponse.nudges` is.
    */
   nudgedUserIds?: string[];
   /**
-   * Pokes v2 only: the subset of `nudgedUserIds` that were challenges (the
-   * rest were pokes), so a lit hand can say which it was. Absent on older
-   * servers: read as pokes.
+   * The subset of `nudgedUserIds` that were challenges (the rest were
+   * pokes), so a lit hand can say which it was. Absent on older servers: read
+   * as pokes.
    */
   challengedUserIds?: string[];
 }
@@ -252,11 +252,11 @@ export interface GamesResponse {
   /** Absent from servers that predate capabilities — treat that as all off. */
   capabilities?: GamesCapabilities;
   /**
-   * Pokes v2 only, on a current day: the viewer's poke and challenge
-   * allowance. Absent otherwise (older servers, past days, non-v2 viewers).
+   * On a current day: the viewer's poke and challenge allowance. Absent
+   * otherwise (older servers, past days).
    */
   nudges?: GamesNudgeAllowance;
-  /** Pokes v2 only: the inbox badge (`InboxResponse.unreadCount`), so home needs no second request. */
+  /** The inbox badge (`InboxResponse.unreadCount`), so home needs no second request. */
   inboxUnread?: number;
 }
 
@@ -303,9 +303,6 @@ export interface SetScoreNoteResponse {
   note: string | null;
 }
 
-/** Nudges a player may send per day; admins are unlimited. */
-export const NUDGE_DAILY_LIMIT = 5;
-
 /** The viewer's nudge allowance and what they can still do on one board. */
 export interface GameNudgeState {
   /** Daily allowance; null = unlimited (admin). */
@@ -319,7 +316,10 @@ export interface GameNudgeState {
    * Absent on older servers.
    */
   challengedUserIds?: string[];
-  /** Friends on this board who have a device that can receive one. */
+  /**
+   * Friends on this board who can be nudged: every one of them (the recipient
+   * needs nothing). Kept for JS that still reads it to light a hand.
+   */
   reachableUserIds: string[];
   /**
    * The viewer has a device registered for notifications themselves. Sending
@@ -342,18 +342,18 @@ export interface SendGameNudgeResponse {
    * not have the game). Absent on older servers (a poke).
    */
   kind?: GameNudgeKind;
-  // No `pushed`: a sender never learns whether the friend has notifications
-  // (docs/highscore-pokes-v2.md, "Pokes and challenges"). The server still
-  // records it on `game_nudges.pushed` for the operator's digest.
+  // No `pushed`: a sender never learns whether the friend has notifications.
+  // The server still records it on `game_nudges.pushed` for the operator's
+  // digest.
 }
 
 /** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
 export type GameNudgeKind = "poke" | "challenge";
 
 /**
- * Pokes v2 (docs/highscore-pokes-v2.md): the viewer's allowance for the day
- * on the Games home, present only for a v2 viewer on a current day. Which
- * friends were already nudged is per game (`MyGame.nudgedUserIds`).
+ * The viewer's poke and challenge allowance for the day on the Games home,
+ * present on a current day. Which friends were already nudged is per game
+ * (`MyGame.nudgedUserIds`).
  */
 export interface GamesNudgeAllowance {
   /** Daily allowance, pokes and challenges combined; null = unlimited (admin). */
@@ -477,18 +477,9 @@ export interface InboxOpenedResponse {
   openedAt: string | null;
 }
 
-/**
- * `details.reason` on a refused nudge: 409, except 429 for `daily_limit` and
- * 500 for `push_failed` (Expo did not accept it; nothing is stored or spent).
- */
+/** `details.reason` on a refused nudge: 409, except 429 for `daily_limit`. */
 export type GameNudgeRefusal =
-  | "not_played"
-  | "friend_not_played"
-  | "sender_unreachable"
-  | "unreachable"
-  | "push_failed"
-  | "already_nudged"
-  | "daily_limit";
+  "not_played" | "sender_unreachable" | "already_nudged" | "daily_limit";
 
 /** `POST /v1/games` / `PUT /v1/games/:id/scores` responses. */
 export interface AddGameResponse {

@@ -2,7 +2,7 @@
 // types for `POST /v1/games/:id/challenge-link`, `GET /v1/challenge-links/:token`
 // and `POST /v1/challenge-links/:token/join`. Types and pure constants only, so
 // the client can import this subpath under Metro (no sibling value imports).
-// Spec: docs/highscore-pokes-v2.md → "Challenge links".
+// Product rules: root CLAUDE.md → "Challenge links".
 
 import type { FriendSummary } from "./friends.js";
 import type { Game } from "./games.js";

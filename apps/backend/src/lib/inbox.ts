@@ -1,4 +1,4 @@
-// The pokes v2 inbox (docs/highscore-pokes-v2.md, "Inbox"). No table stores
+// The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"). No table stores
 // inbox rows: it is a read over three sources, received only, for the last
 // `INBOX_DAYS`:
 //
@@ -13,8 +13,8 @@
 //
 // Rows from someone the viewer is no longer friends with, or who is blocked
 // either way, are dropped (team messages have no friendship to check). Unread = newer than the `inbox.opened` user flag,
-// which the first v2 home read stamps if it is missing (so nothing from before
-// the switch counts).
+// or `POKES_V2_LAUNCHED_AT` for a viewer who never opened it (so nothing from
+// before launch counts).
 // `loadInbox` returns rows; `countInboxUnread` runs the same filters as counts
 // only, for the Games home badge.
 
@@ -63,9 +63,8 @@ export async function markInboxOpened(viewerId: string, at: Date): Promise<void>
     });
 }
 
-/** When pokes v2 went public, or null before it has (or if the constant is not a date). */
+/** When pokes v2 went public; null only if the constant is not a date. */
 function pokesV2LaunchedAt(): Date | null {
-  if (!POKES_V2_LAUNCHED_AT) return null;
   const at = new Date(POKES_V2_LAUNCHED_AT);
   return Number.isNaN(at.getTime()) ? null : at;
 }
@@ -129,8 +128,7 @@ function sources(viewerId: string, since: Date) {
  * counted in SQL, newer than the last open. A viewer who has never opened the
  * inbox counts from `POKES_V2_LAUNCHED_AT`: pokes from before launch (pushed,
  * never badged) do not badge everyone at the switch, and the first ones after
- * it do. Before launch (the constant is null) the whole window counts. A read:
- * it writes nothing.
+ * it do. A read: it writes nothing.
  */
 export async function countInboxUnread(
   viewerId: string,

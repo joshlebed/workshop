@@ -1,5 +1,5 @@
-// Who the challenge menu lists (docs/highscore-pokes-v2.md, "The challenge
-// menu"): the viewer's friends who have NOT posted this game on the day,
+// Who the challenge menu lists (apps/highscore/CLAUDE.md → "Pokes and
+// challenges client"): the viewer's friends who have NOT posted this game on the day,
 // blocks excluded, in two sections — friends with the game in My Games, then
 // friends without it — each sorted by distinct days they posted this game in
 // the last 30, then distinct days they posted any game in the last 30, then

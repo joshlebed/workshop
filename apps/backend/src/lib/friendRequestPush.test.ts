@@ -7,19 +7,6 @@ const { sendExpoPushMessages, getDb } = vi.hoisted(() => ({
 vi.mock("./expoPush.js", () => ({ sendExpoPushMessages }));
 vi.mock("../db/client.js", () => ({ getDb }));
 
-// The url rule follows the pokes v2 gate, so the test drives the gate itself
-// instead of depending on the constant's current value.
-const flags = vi.hoisted(() => ({ public: false }));
-vi.mock("@workshop/shared/constants", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@workshop/shared/constants")>();
-  return {
-    ...actual,
-    get POKES_V2_PUBLIC() {
-      return flags.public;
-    },
-  };
-});
-
 import {
   buildFriendAcceptedPushMessages,
   buildFriendRequestPushMessages,
@@ -29,40 +16,12 @@ import {
   sendLinkJoinedPush,
 } from "./friendRequestPush.js";
 
-// The admin address: pokes v2 is on for it before the switch (lib/admin.ts).
-const V2_RECIPIENT = { email: "joshlebed@gmail.com" };
-
 describe("buildFriendRequestPushMessages", () => {
-  it("opens the You page for a recipient v2 is on for, the Friends screen otherwise", () => {
-    const [v2] = buildFriendRequestPushMessages(
-      { id: "u-1", displayName: "J" },
-      ["t"],
-      V2_RECIPIENT,
-    );
-    expect(v2?.data?.url).toBe("highscore:///profile");
-    const [v1] = buildFriendRequestPushMessages({ id: "u-1", displayName: "J" }, ["t"], {
-      email: "player@example.test",
-    });
-    expect(v1?.data?.url).toBe("highscore:///friends");
-
-    // Once pokes v2 is public, every recipient has the requests on the You page.
-    flags.public = true;
-    try {
-      const [everyone] = buildFriendRequestPushMessages({ id: "u-1", displayName: "J" }, ["t"], {
-        email: "player@example.test",
-      });
-      expect(everyone?.data?.url).toBe("highscore:///profile");
-    } finally {
-      flags.public = false;
-    }
-  });
-
   it("builds one message per token naming the inviter, with a routable data payload", () => {
-    const messages = buildFriendRequestPushMessages(
-      { id: "u-1", displayName: "Josh" },
-      ["tok-a", "tok-b"],
-      V2_RECIPIENT,
-    );
+    const messages = buildFriendRequestPushMessages({ id: "u-1", displayName: "Josh" }, [
+      "tok-a",
+      "tok-b",
+    ]);
     expect(messages).toEqual([
       {
         to: "tok-a",
@@ -83,32 +42,22 @@ describe("buildFriendRequestPushMessages", () => {
 
   it("says 'Someone' for a missing or blank display name", () => {
     for (const displayName of [null, "", "   "]) {
-      const [message] = buildFriendRequestPushMessages(
-        { id: "u-1", displayName },
-        ["tok"],
-        V2_RECIPIENT,
-      );
+      const [message] = buildFriendRequestPushMessages({ id: "u-1", displayName }, ["tok"]);
       expect(message?.body).toBe("Someone wants to be friends on HighScore");
     }
   });
 
   it("trims the display name", () => {
-    const [message] = buildFriendRequestPushMessages(
-      { id: "u-1", displayName: "  Ann " },
-      ["t"],
-      V2_RECIPIENT,
-    );
+    const [message] = buildFriendRequestPushMessages({ id: "u-1", displayName: "  Ann " }, ["t"]);
     expect(message?.body).toBe("Ann wants to be friends on HighScore");
   });
 
   it("returns nothing without tokens", () => {
-    expect(
-      buildFriendRequestPushMessages({ id: "u-1", displayName: "Josh" }, [], V2_RECIPIENT),
-    ).toEqual([]);
+    expect(buildFriendRequestPushMessages({ id: "u-1", displayName: "Josh" }, [])).toEqual([]);
   });
 });
 
-describe("friend news pushes (pokes v2)", () => {
+describe("friend news pushes", () => {
   it("tells the requester their request was accepted, opening the accepter's profile", () => {
     expect(buildFriendAcceptedPushMessages({ id: "u-2", displayName: " Ann " }, ["t"])).toEqual([
       {
