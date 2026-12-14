@@ -397,7 +397,7 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
   if (denied) return denied;
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "feedback not found");
-  const parsed = await parseJsonBody(c, adminFeedbackReplySchema);
+  const parsed = await parseJsonBody(c, adminFeedbackReplySchema(adminUserId));
   if (!parsed.ok) return parsed.response;
   if (containsObjectionableContent(parsed.data.body)) {
     return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE, { code: "OBJECTIONABLE_CONTENT" });
@@ -411,9 +411,11 @@ adminRoutes.post("/feedback/:id/replies", async (c) => {
       adminId: adminUserId,
       userId: senderId,
       feedbackId: id,
+      imageKeys: parsed.data.imageKeys,
       body: parsed.data.body,
     },
     {
+      imageUrl: imageUrlMaker(c),
       beforeInsert: async (tx) => {
         const { revision } = parsed.data;
         const [row] = await tx

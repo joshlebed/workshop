@@ -56,12 +56,14 @@ export function feedbackScreenLabel(screen: string, gameTitle?: string): string 
   }
 }
 
-/**
- * Send is open exactly when there is text to send and nothing in flight: no
- * send, and no image still uploading (it would be left off the message).
- */
-export function canSendFeedback(draft: string, pending: boolean, uploading = false): boolean {
-  return !pending && !uploading && draft.trim().length > 0;
+/** Wait for all images so a send never silently drops a pending upload. */
+export function canSendFeedback(
+  draft: string,
+  pending: boolean,
+  uploading = false,
+  imageCount = 0,
+): boolean {
+  return !pending && !uploading && (draft.trim().length > 0 || imageCount > 0);
 }
 
 export const FEEDBACK_IMAGE_TOO_LARGE_MESSAGE = "Image too large (max 3 MB)";

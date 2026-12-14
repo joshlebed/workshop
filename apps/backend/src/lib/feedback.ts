@@ -27,7 +27,7 @@ import { z } from "zod";
 import { feedback, games, playerMessages, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import { getFeedbackBuildConfig, loadBuildRefs } from "./feedbackBuild.js";
-import { isFeedbackImageKey, ownFeedbackImageKeys } from "./feedbackImages.js";
+import { feedbackContentFields, hasFeedbackContent, isFeedbackImageKey } from "./feedbackImages.js";
 import { loadFeedbackThreads } from "./playerMessages.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { periodKeySchema } from "./scoreSchemas.js";
@@ -40,25 +40,22 @@ function withoutNul(value: string): string {
   return value.replaceAll("\u0000", "");
 }
 
-export const createFeedbackSchema = z.object({
-  body: z
-    .string()
-    .transform((s) => withoutNul(s).trim())
-    .pipe(z.string().min(1, "feedback is empty").max(FEEDBACK_MAX_LENGTH, "feedback is too long")),
-  // Context never fails the request: anything unusable becomes "unknown".
-  screen: z
-    .string()
-    .transform((s) => withoutNul(s).trim().slice(0, SCREEN_MAX_LENGTH) || undefined)
-    .optional()
-    .catch(undefined),
-  gameId: z.string().uuid().optional().catch(undefined),
-  periodKey: periodKeySchema.optional().catch(undefined),
-  // Keys from `POST /v1/feedback/images`. Checked against the writer in
-  // `createFeedback`; a malformed list is dropped like other context.
-  imageKeys: z.array(z.string().max(200)).max(20).optional().catch(undefined),
-});
+export const createFeedbackSchema = (authorId: string) =>
+  z
+    .object({
+      ...feedbackContentFields(authorId, FEEDBACK_MAX_LENGTH),
+      // Context never fails the request: anything unusable becomes "unknown".
+      screen: z
+        .string()
+        .transform((s) => withoutNul(s).trim().slice(0, SCREEN_MAX_LENGTH) || undefined)
+        .optional()
+        .catch(undefined),
+      gameId: z.string().uuid().optional().catch(undefined),
+      periodKey: periodKeySchema.optional().catch(undefined),
+    })
+    .refine(hasFeedbackContent, "feedback is empty");
 
-export type CreateFeedbackInput = z.infer<typeof createFeedbackSchema>;
+export type CreateFeedbackInput = z.infer<ReturnType<typeof createFeedbackSchema>>;
 
 export interface CreatedFeedback {
   id: string;
@@ -86,7 +83,7 @@ export async function createFeedback(
       .limit(1);
     game = row ?? null;
   }
-  const imageKeys = ownFeedbackImageKeys(input.imageKeys ?? [], authorId);
+  const { imageKeys } = input;
   const [created] = await db
     .insert(feedback)
     .values({
@@ -262,7 +259,7 @@ export async function listAdminFeedback(
   const ids = items.map((item) => item.id);
   const [builds, threads] = await Promise.all([
     loadBuildRefs(db, ids),
-    loadFeedbackThreads(db, ids),
+    loadFeedbackThreads(db, ids, imageUrl),
   ]);
   return {
     buildAvailable: (await getFeedbackBuildConfig()) !== null,
@@ -308,7 +305,7 @@ export async function loadAdminFeedbackItem(
   if (!row) return null;
   const [builds, threads] = await Promise.all([
     loadBuildRefs(db, [id]),
-    loadFeedbackThreads(db, [id]),
+    loadFeedbackThreads(db, [id], imageUrl),
   ]);
   return {
     ...toItem(row, imageUrl),

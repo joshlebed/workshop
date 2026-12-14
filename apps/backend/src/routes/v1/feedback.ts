@@ -9,6 +9,7 @@ import {
   DIRECT_THREAD_ID,
   FEEDBACK_DAILY_LIMIT,
   FEEDBACK_IMAGE_DAILY_LIMIT,
+  IMAGE_ONLY_PREVIEW,
   type MyFeedbackResponse,
   PLAYER_REPLY_DAILY_LIMIT,
   type PlayerReplyResponse,
@@ -46,7 +47,7 @@ feedbackRoutes.post(
   }),
   async (c) => {
     const authorId = c.get("impersonatorUserId") ?? c.get("userId");
-    const parsed = await parseJsonBody(c, createFeedbackSchema);
+    const parsed = await parseJsonBody(c, createFeedbackSchema(authorId));
     if (!parsed.ok) return parsed.response;
 
     const created = await createFeedback(getDb(), authorId, parsed.data);
@@ -135,19 +136,17 @@ feedbackRoutes.post(
       });
     }
     const userId = c.get("userId");
-    const parsed = await parseJsonBody(c, playerReplySchema);
+    const parsed = await parseJsonBody(c, playerReplySchema(userId));
     if (!parsed.ok) return parsed.response;
     const result = await replyAsPlayer(getDb(), userId, parsed.data, imageUrlMaker(c));
     if (!result.ok) {
-      if (result.reason === "not_open") {
-        return err(c, "CONFLICT", "you can answer once HighScore has replied", {
-          code: "REPLY_NOT_OPEN",
-        });
-      }
       return err(c, "NOT_FOUND", "conversation not found");
     }
     logger.info("player reply sent", { feedbackId: result.feedbackId, userId });
-    await notifyPlayerReply(userId, { body: parsed.data.body, feedbackId: result.feedbackId });
+    await notifyPlayerReply(userId, {
+      body: parsed.data.body || IMAGE_ONLY_PREVIEW,
+      feedbackId: result.feedbackId,
+    });
     const response: PlayerReplyResponse = { thread: result.thread };
     return ok(c, response, 201);
   },

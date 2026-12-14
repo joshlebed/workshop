@@ -1,5 +1,9 @@
-import { Hono } from "hono";
-import { avatarRedirect, readImage } from "../../lib/images.js";
+import { eq } from "drizzle-orm";
+import { type Context, Hono } from "hono";
+import { z } from "zod";
+import { getDb } from "../../db/client.js";
+import { playerMessages } from "../../db/schema.js";
+import { avatarRedirect, isImageKeyOf, readImage } from "../../lib/images.js";
 import { err } from "../../lib/response.js";
 
 /**
@@ -8,14 +12,34 @@ import { err } from "../../lib/response.js";
  * travelled inline: the 64-bit content hash in the key is unguessable, and the
  * API only hands a key to someone allowed to see that picture. The key names
  * the content. S3 avatar downloads use a temporary redirect. Other images
- * are served inline. Neither path needs a database query.
+ * are served inline. Only reply aliases need a database query.
  */
 export const imageRoutes = new Hono();
+
+// Reply images are immutable. Only the two participants get the random
+// message id. Resolve the attachment here to keep the admin UUID private.
+imageRoutes.get("/replies/:id/:index", async (c) => {
+  const { id, index } = c.req.param();
+  if (!z.string().uuid().safeParse(id).success || !/^\d$/.test(index))
+    return err(c, "NOT_FOUND", "image not found");
+  const [row] = await getDb()
+    .select({ keys: playerMessages.imageKeys, author: playerMessages.authorId })
+    .from(playerMessages)
+    .where(eq(playerMessages.id, id));
+  const key = row?.keys[Number(index)];
+  if (!key || !row?.author || !isImageKeyOf(key, "feedback", row.author))
+    return err(c, "NOT_FOUND", "image not found");
+  return serveImage(c, key);
+});
 
 imageRoutes.get("/:kind/:owner/:file", async (c) => {
   const key = `${c.req.param("kind")}/${c.req.param("owner")}/${c.req.param("file")}`;
   const redirect = await avatarRedirect(c, key, true);
   if (redirect) return redirect;
+  return serveImage(c, key);
+});
+
+async function serveImage(c: Context, key: string) {
   const image = await readImage(key);
   if (!image) return err(c, "NOT_FOUND", "image not found");
   return new Response(image.body, {
@@ -24,4 +48,4 @@ imageRoutes.get("/:kind/:owner/:file", async (c) => {
       "Content-Type": image.contentType,
     },
   });
-});
+}

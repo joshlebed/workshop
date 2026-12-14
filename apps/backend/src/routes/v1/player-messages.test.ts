@@ -114,7 +114,9 @@ beforeEach(async () => {
 describe("admin reply to feedback", () => {
   it("stores the reply in the thread, pushes it, and shows it to the sender", async () => {
     const feedbackId = await feedbackFrom(playerId);
+    const key = `feedback/${adminId}/0123456789abcdef.jpg`;
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, admin(), {
+      imageKeys: [key, key, `feedback/${playerId}/0123456789abcdef.jpg`],
       body: "  Thanks! Fixed in the next update.  ",
       close: true, // A stale client cannot close a conversation by replying.
     });
@@ -128,7 +130,15 @@ describe("admin reply to feedback", () => {
       { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
     ]);
 
+    const [adminReply] = reply.item.messages ?? [];
+    expect(adminReply?.images).toEqual([
+      expect.stringContaining(`/v1/images/replies/${adminReply?.id}/0`),
+    ]);
+    expect((await mine()).threads[0]?.messages).toEqual(reply.item.messages);
+    expect(JSON.stringify(reply.item.messages)).not.toContain(adminId);
+    expect(await rows("select image_keys from player_messages")).toEqual([{ image_keys: [key] }]);
     const pushed = sendExpoPushMessages.mock.calls[0]?.[0] as unknown as Pushed[];
+    expect(JSON.stringify(pushed)).not.toContain("images");
     expect(pushed).toHaveLength(1);
     expect(pushed[0]).toMatchObject({
       to: "ExponentPushToken[player]",
@@ -195,6 +205,24 @@ describe("admin reply to feedback", () => {
     },
   );
 
+  it("shows an image-only admin reply in the inbox and uses text for the push", async () => {
+    const id = await feedbackFrom(playerId);
+    const key = `feedback/${adminId}/0123456789abcdef.jpg`;
+    const res = await call("POST", `/v1/admin/feedback/${id}/replies`, admin(), {
+      body: "",
+      imageKeys: [key],
+    });
+    expect(res.status).toBe(201);
+    expect((await mine()).threads[0]?.messages).toMatchObject([
+      { body: "", images: [expect.any(String)] },
+    ]);
+    const inbox = await call("GET", "/v1/inbox", player());
+    expect(await inbox.json()).toMatchObject({
+      items: [{ kind: "team_message", text: "Image attached" }],
+    });
+    expect(sendExpoPushMessages.mock.calls[0]?.[0]).toMatchObject([{ body: "Image attached" }]);
+  });
+
   it("is the admin's alone", async () => {
     const feedbackId = await feedbackFrom(otherId);
     const res = await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, player(), {
@@ -234,13 +262,14 @@ describe("admin reply to feedback", () => {
 });
 
 describe("player replies", () => {
-  it("answer only once the team has written, in their own thread", async () => {
+  it("can follow up immediately and repeatedly in their own thread", async () => {
     const feedbackId = await feedbackFrom(playerId);
+    expect((await mine()).threads[0]?.canReply).toBe(true);
     const early = await call("POST", "/v1/feedback/replies", player(), {
       threadId: feedbackId,
       body: "Any news?",
     });
-    expect(early.status).toBe(409);
+    expect(early.status).toBe(201);
 
     await call("POST", `/v1/admin/feedback/${feedbackId}/replies`, admin(), {
       body: "Which game?",
@@ -252,11 +281,12 @@ describe("player replies", () => {
     expect(res.status).toBe(201);
     const { thread } = (await res.json()) as PlayerReplyResponse;
     expect(thread.messages.map((m) => [m.fromAdmin, m.body, m.adminName])).toEqual([
+      [false, "Any news?", undefined],
       [true, "Which game?", "Josh"],
       // The player's own message names no admin.
       [false, "Wordle", undefined],
     ]);
-    expect(thread.messages[1]).not.toHaveProperty("adminName");
+    expect(thread.messages[2]).not.toHaveProperty("adminName");
 
     // Someone else's thread does not exist for them.
     const stranger = await call("POST", "/v1/feedback/replies", other(), {
@@ -265,6 +295,28 @@ describe("player replies", () => {
     });
     expect(stranger.status).toBe(404);
     expect((await mine(other())).threads).toEqual([]);
+  });
+
+  it("requires a usable image for blank follow-ups and keeps direct messages text-only", async () => {
+    const threadId = await feedbackFrom(playerId);
+    const key = `feedback/${playerId}/0123456789abcdef.jpg`;
+    for (const imageKeys of [[], ["bad"], [`feedback/${otherId}/0123456789abcdef.jpg`]]) {
+      expect(
+        (await call("POST", "/v1/feedback/replies", player(), { threadId, body: "  ", imageKeys }))
+          .status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await call("POST", "/v1/feedback/replies", player(), {
+          threadId: "direct",
+          body: "",
+          imageKeys: [key],
+        })
+      ).status,
+    ).toBe(400);
+    expect(await rows("select inbox_revision from feedback")).toEqual([{ inbox_revision: 0 }]);
+    expect(await rows("select id from player_messages")).toHaveLength(0);
   });
 
   it("are refused while an admin impersonates the player", async () => {

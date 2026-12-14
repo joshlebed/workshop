@@ -14,6 +14,7 @@ import type {
   CreateFeedbackRequest,
   CreateFeedbackResponse,
   MyFeedbackResponse,
+  PlayerReplyRequest,
   PlayerReplyResponse,
   StartFeedbackBuildRequest,
   StartFeedbackBuildResponse,
@@ -82,14 +83,13 @@ export function fetchMyFeedback(
 /** Answer the team in a thread: a feedback id, or `DIRECT_THREAD_ID`. */
 export function sendPlayerReply(
   token: string | null,
-  threadId: string,
-  body: string,
+  body: PlayerReplyRequest,
 ): Promise<PlayerReplyResponse> {
   return apiRequest<PlayerReplyResponse>({
     method: "POST",
     path: "/v1/feedback/replies",
     token,
-    body: { threadId, body },
+    body,
   });
 }
 

@@ -436,7 +436,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   HighScore's Feedback button (`apps/highscore/src/feedback/`: a floating pill bottom-left on the
   Games home, every game board, Friends and the admin dashboard outside its Feedback queue) opens one
   sheet, mounted once at the root by `FeedbackProvider`: a text box with the keyboard already up,
-  and Send. `POST /v1/feedback` stores a `feedback` row (text 1–2,000 characters, `status`
+  and Send. `POST /v1/feedback` stores a `feedback` row (up to 2,000 characters, `status`
   `new`, the route template in `screen`, the game and day on a board, and `client` / `platform` /
   `app_version` from `requestOriginColumns()`), pings `#workshop-admin` (`kind: "feedback"`, the
   text quoted through `quoteUserText`: hidden characters removed with `withoutHidden` from
@@ -470,7 +470,7 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   the admin from `/admin?tab=messages` (`POST /v1/admin/messages`, also reached from a user's
   panel in the users tab). Only the real admin writes as the team (content filter like an
   operator push); a player answers (`POST /v1/feedback/replies`, `threadId` = feedback id or
-  `direct`) only in their own thread and only after the team wrote there, never while
+  `direct`) in their own feedback thread immediately or in a team-started direct conversation, never while
   impersonated (403 `IMPERSONATION_ACTIVE`), 30 a day, each answer pinging alerts
   (`feedback_reply`). A team message is an inbox row (`team_message`, the team's name, no
   picture: a fourth source in `lib/inbox.ts`, counted in the badge; it and every team
@@ -489,7 +489,13 @@ forwarding to `highscore.live/friends/accept/:token`. The backend friends routes
   policy in `src/lib/uploadPolicy.ts`. Both avatar and feedback uploads go through
   `apps/backend/src/lib/cleanImage.ts` before storage. Each image is uploaded on its own (`POST /v1/feedback/images`, a base64 `data:` URL,
   30 a day) and the message then names the keys (`imageKeys`); the row keeps them in
-  `feedback.image_keys`. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
+  `feedback.image_keys` or, for a feedback reply by either side, `player_messages.image_keys`
+  (migration 0078). Reports and feedback replies can be image-only (0079). Filter keys by
+  writer before checking for content. Store an empty body and use `IMAGE_ONLY_PREVIEW` on
+  text-only surfaces. Use the writer's `author_id` for reply ownership and cleanup. The row's
+  `user_id` is always the player. Reply links resolve through `/v1/images/replies/:id/:index`
+  to keep the admin account ID out of player-facing URLs. Direct messages, push notifications
+  and batch notices stay text only. An upload must parse as a PNG or JPEG (the parser is picked from the bytes, never the label: the iOS picker always encodes `base64` as JPEG while `mimeType` says `image/png` for a screenshot), be at
   most 3 MB and 12,000 pixels a side, and is stored **without its metadata**: EXIF, XMP, IPTC and
   PNG text chunks are dropped, because a photo's EXIF says where it was taken (a JPEG's
   orientation alone is written back). Keys are `feedback/<writer id>/<hash>.<ext>`; a key that is

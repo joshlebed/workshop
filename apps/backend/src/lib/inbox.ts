@@ -26,6 +26,7 @@ import {
   TEAM_DISPLAY_NAME,
   USER_FLAG_KEYS,
 } from "@workshop/shared/constants";
+import { IMAGE_ONLY_PREVIEW } from "@workshop/shared/feedback";
 import type { InboxGame, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -282,7 +283,7 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         user: { id: viewerId, displayName: TEAM_DISPLAY_NAME, avatarVersion: null },
         kind: "team_message",
         feedbackId: r.feedback_id,
-        text: previewText(r.body),
+        text: previewText(r.body || IMAGE_ONLY_PREVIEW),
         adminName: r.author_name?.trim() || null,
       }),
     ),

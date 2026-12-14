@@ -24,7 +24,7 @@ import {
   tokens,
 } from "../theme";
 import { Conversation } from "./Conversation";
-import { useOpenFeedback, useReplyDraft } from "./FeedbackProvider";
+import { useOpenFeedback, useReplyDraft, useReplyImages } from "./FeedbackProvider";
 import { feedbackThreadHref, replyErrorMessage, threadPreview, withReply } from "./threads";
 
 export default function MyFeedbackScreen() {
@@ -176,7 +176,9 @@ function ThreadRow({ thread, onPress }: { thread: MyFeedbackThread; onPress: () 
           <Text variant="label" tone="secondary">
             {formatRelative(thread.updatedAt)}
           </Text>
-          {thread.feedback?.images.length ? <PixelIcon name="image" size={16} /> : null}
+          {thread.feedback?.images.length || thread.messages.some((m) => m.images?.length) ? (
+            <PixelIcon name="image" size={16} />
+          ) : null}
         </View>
         {reply && (
           <Text tone="secondary" style={styles.preview} numberOfLines={2}>
@@ -202,11 +204,18 @@ function ThreadView({
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useReplyDraft(thread.id);
+  const attachments = useReplyImages(thread.id);
   const reply = useMutation({
-    mutationFn: (body: string) => sendPlayerReply(token, thread.id, body),
+    mutationFn: (body: string) =>
+      sendPlayerReply(token, {
+        threadId: thread.id,
+        body,
+        ...(attachments.imageKeys.length ? { imageKeys: attachments.imageKeys } : {}),
+      }),
     onSuccess: ({ thread: saved }) => {
       haptics.light();
       setDraft("");
+      attachments.clear();
       queryClient.setQueryData<MyFeedbackResponse>([...myFeedbackQueryKey, thread.id], {
         threads: [saved],
       });
@@ -224,6 +233,7 @@ function ThreadView({
       canReply={thread.canReply}
       sending={reply.isPending}
       sendError={reply.isError ? replyErrorMessage(reply.error) : null}
+      attachments={thread.feedback ? attachments : undefined}
       draft={draft}
       onDraft={setDraft}
       onSend={() => reply.mutate(draft.trim())}

@@ -1,3 +1,4 @@
+import { IMAGE_ONLY_PREVIEW } from "@workshop/shared/feedback";
 import {
   type DeskAction,
   type DeskThread,
@@ -44,7 +45,8 @@ const reportColumns = sql`f.id, f.body,f.created_at "createdAt", f.inbox_state s
  coalesce(f.waiting_since,f.created_at) "waitingSince",
  json_build_object('id',users.id,'displayName',users.display_name,'email',users.email,
    'avatarVersion',${avatarVersionSql}) "user",
- cardinality(f.image_keys) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", coalesce(last.created_at,f.created_at) activity, topics.names topics,
+ cardinality(f.image_keys) + coalesce((select sum(cardinality(m.image_keys))::int
+   from player_messages m where m.feedback_id=f.id and m.author_id is not null),0) "imageCount", last.body "lastBody",last.from_admin "fromAdmin", coalesce(last.created_at,f.created_at) activity, topics.names topics,
  links.title "taskLabel", links.n "taskCount"`;
 const reportFrom = sql`from feedback f join users on users.id=f.user_id
  left join lateral (select body,from_admin,created_at from player_messages m where m.feedback_id=f.id order by created_at desc,id desc limit 1) last on true
@@ -55,6 +57,8 @@ const reportFrom = sql`from feedback f join users on users.id=f.user_id
 function report(r: Report): Report {
   return {
     ...r,
+    body: r.body || IMAGE_ONLY_PREVIEW,
+    lastBody: r.lastBody === "" ? IMAGE_ONLY_PREVIEW : r.lastBody,
     createdAt: toIsoString(r.createdAt),
     activity: toIsoString(r.activity),
     waitingSince: toIsoString(r.waitingSince),
@@ -279,7 +283,12 @@ export async function getTaskSelection(
     reports: reports.map((row) => {
       const { item } = describeBuildRow(row, imageUrl);
       const { imageKeys, gameTitle, periodKey, ...rest } = row;
-      return { ...report(rest), body: item.text, images: item.images, warnings: item.warnings };
+      return {
+        ...report(rest),
+        body: item.text || IMAGE_ONLY_PREVIEW,
+        images: item.images,
+        warnings: item.warnings,
+      };
     }),
     tasks,
     pendingBuilds: pending.map((b) => ({ ...b, createdAt: toIsoString(b.createdAt) })),

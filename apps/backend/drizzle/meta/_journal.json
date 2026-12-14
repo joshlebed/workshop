@@ -547,6 +547,20 @@
       "when": 1797123507893,
       "tag": "0077_feedback_topics",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797260359771,
+      "tag": "0078_feedback_reply_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797272569583,
+      "tag": "0079_feedback_image_only",
+      "breakpoints": true
     }
   ]
 }
