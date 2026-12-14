@@ -1,6 +1,4 @@
-// Pokes v2 Profile page (/profile; docs/highscore-pokes-v2.md, "Home header and
-// the You page"). Everyone else still gets `EditProfile.tsx`; `app/profile.tsx`
-// picks by `usePokesV2()`.
+// The Profile page (/profile), reached from the home header's avatar.
 //
 // Hierarchy, top to bottom, by what the player comes here to do:
 //   1. Who you are: picture and name, one line, with a quiet "Edit profile"
@@ -9,9 +7,8 @@
 //      first under your name, Accept and Decline on each; gone when empty.
 //   3. Friends: the count, the one way into the friends list.
 //   then the settings lists, regrouped (Admin, Account, Help, Legal), sign
-//   out, and account deletion last. The rows and their rules are the old
-//   page's own components (exported from `EditProfile.tsx`), so nothing they
-//   do changed.
+//   out, and account deletion last. The rows and sections with rules of
+//   their own (admin, blocked users, deletion) live in `ProfileRows.tsx`.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -61,7 +58,7 @@ import {
   InfoRow,
   LinkRow,
   TextAction,
-} from "./EditProfile";
+} from "./ProfileRows";
 
 export default function YouPage() {
   const { token, user, signOut } = useAuth();

@@ -1,4 +1,4 @@
-// Pokes v2 inbox (`/inbox`, docs/highscore-pokes-v2.md, "Inbox"): what other
+// The inbox (`/inbox`, apps/highscore/CLAUDE.md → "Home header, inbox"): what other
 // people did to you in the last `INBOX_DAYS`, as one plain list, newest
 // first: pokes, challenges, accepted friend requests, people who joined
 // through your challenge link, and messages from the HighScore team (which

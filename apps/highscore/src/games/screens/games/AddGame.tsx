@@ -40,7 +40,6 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { usePokesV2 } from "../../../lib/pokesV2";
 import {
   Button,
   bodyType,
@@ -82,7 +81,6 @@ export function AddGame() {
   const insets = useSafeAreaInsets();
   const todayKey = useToday();
 
-  const pokesV2 = usePokesV2();
   // Per-row add state so each row shows its own spinner / "✓ Added".
   const [addingIds, setAddingIds] = useState<string[]>([]);
   const [addedIds, setAddedIds] = useState<string[]>([]);
@@ -318,7 +316,6 @@ export function AddGame() {
             addedGameIds={addedIds}
             onAdd={(row: CatalogRow) => addRowMutation.mutate(row.game)}
             onOpen={(gameId) => router.push(routes.game(gameId) as Href)}
-            openAny={pokesV2}
             link={search.link}
             addingLink={addLinkMutation.isPending}
             onAddLink={addLink}

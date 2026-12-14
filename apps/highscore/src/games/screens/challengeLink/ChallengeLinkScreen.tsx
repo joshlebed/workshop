@@ -37,8 +37,8 @@ import { FriendsOfFriendStep } from "./FriendsOfFriendStep";
 import { Centered, CenteredPage, ChallengeGameRow, LinkMessage, PersonHead } from "./parts";
 
 /**
- * `/c/:token` — a challenge link (pokes v2). Not gated by the viewer: a link
- * an admin mints works for whoever opens it, an account or not.
+ * `/c/:token` — a challenge link. A link
+ * anyone mints works for whoever opens it, an account or not.
  *
  *   - no account → a public preview, one button to sign-in (the token is
  *     stashed so sign-in and the display-name step come back here)
@@ -51,8 +51,8 @@ import { Centered, CenteredPage, ChallengeGameRow, LinkMessage, PersonHead } fro
  *   - Add that made the friendship → the friend's friends, then the game
  *   - a dead link or a block either way → one message and a way home
  *
- * Rules live in `lib/challengeLanding.ts`; docs/highscore-pokes-v2.md →
- * "Challenge links".
+ * Rules live in `lib/challengeLanding.ts`; apps/highscore/CLAUDE.md →
+ * "Share flow".
  */
 export default function ChallengeLinkScreen() {
   const params = useLocalSearchParams<{ token?: string; new?: string }>();

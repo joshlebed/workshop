@@ -3,7 +3,7 @@
 // or drops the action when an inbound request is accepted). Skip / Continue pinned at the
 // bottom. Skipped entirely — `onDone` at once — when there is nobody to list or
 // the list fails to load. Lifted from PR #648's people step; no games step
-// follows it (docs/highscore-pokes-v2.md → "The new-account flow").
+// follows it (apps/highscore/CLAUDE.md → "Share flow").
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchMutuals } from "@workshop/api-client/friends";

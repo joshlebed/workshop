@@ -1,10 +1,8 @@
-// Pokes v2 home header, right-hand cluster (docs/highscore-pokes-v2.md, "Home
-// header and the You page"): calendar, inbox, avatar. The avatar stays at the
-// far right, where it has always been. It opens the You
-// page and carries the pending friend-request badge (it stays until each one
-// is accepted or declined there); the inbox shows the unread count the games
-// list already carries (`inboxUnread`), so the badge costs no request.
-// Everyone else still gets `HomeAccountButtons` plus the copy button.
+// The home header's right-hand cluster: calendar, inbox, avatar. The avatar
+// stays at the far right. It opens the Profile page and carries the pending
+// friend-request badge (it stays until each one is accepted or declined
+// there); the inbox shows the unread count the games list already carries
+// (`inboxUnread`), so the badge costs no request.
 //
 // Native has no poll and react-query's focus refetch is not wired to
 // `AppState` here, so both badges re-read when the app comes back from the

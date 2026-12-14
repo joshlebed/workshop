@@ -33,7 +33,7 @@ const NEW_ACCOUNT_MS = 60 * 60 * 1000;
  * at most one is set; if several are, the order is the signup-attribution
  * order (friend invite > challenge link > play link). A challenge link opened
  * by an account that was created within the hour gets `?new=1`: the landing's
- * new-account form (docs/highscore-pokes-v2.md → "The new-account flow").
+ * new-account form (apps/highscore/CLAUDE.md → "Share flow").
  */
 export function pendingLinkRoute(
   stash: { friendInvite: string | null; challenge: string | null; gameShare: string | null },

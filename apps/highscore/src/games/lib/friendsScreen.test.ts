@@ -24,34 +24,26 @@ const base = {
   friends: [] as FriendSummary[],
   friendsSettled: true,
   mutuals: [] as MutualSummary[],
-  showRequests: true,
   showRequestsNotice: false,
 };
 
 describe("friendsScreenRows", () => {
-  it("lays out requests, friends and suggestions with their labels, in order", () => {
+  it("lays out friends and suggestions with their labels, never requests (they live on Profile)", () => {
     const rows = friendsScreenRows({
       ...base,
       inbound: [request("r1")],
       friends: [friend("f1"), friend("f2")],
       mutuals: [mutual("m1"), mutual("r1")],
     });
+    // r1 asked to be friends: answered on Profile, so not suggested here either.
     expect(rows.map((r) => r.key)).toEqual([
-      "label-requests",
-      "request-r1",
       "label-friends",
       "friend-f1",
       "friend-f2",
       "label-mutuals",
       "mutual-m1",
     ]);
-    expect(rows[0]).toMatchObject({ text: "1 friend request" });
-    expect(rows[2]).toMatchObject({ text: "2 friends" });
-  });
-
-  it("keeps requests off the screen for pokes v2 (they live on Profile)", () => {
-    const rows = friendsScreenRows({ ...base, inbound: [request("r1")], showRequests: false });
-    expect(rows.map((r) => r.kind)).toEqual(["friendsState"]);
+    expect(rows[0]).toMatchObject({ text: "2 friends" });
   });
 
   it("stands one state row in for friends while loading, failed or empty", () => {

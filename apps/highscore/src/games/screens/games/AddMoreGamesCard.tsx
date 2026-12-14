@@ -1,4 +1,5 @@
-// "Add more games" (pokes v2, docs/highscore-pokes-v2.md → "Home"): the one
+// "Add more games" (apps/highscore/CLAUDE.md → "Game detail for any game,
+// challenges, and "Add more games"): the one
 // way from home into the catalog. Three sizes from `addMoreGamesSize`:
 //
 //   hero  — the whole empty home: the icons and one "Add some games" button.
@@ -139,7 +140,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The empty home for a v2 viewer: the card at full size and nothing above it,
+ * The empty home: the card at full size and nothing above it,
  * friends or not. Replaces the old friends-first onboarding (no invite link:
  * the general invite link is retired).
  */

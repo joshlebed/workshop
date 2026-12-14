@@ -1,4 +1,4 @@
-// Pokes v2 (docs/highscore-pokes-v2.md): one sender for row hands (home card
+// One sender for pokes and challenges: row hands (home card
 // and board) and the challenge menu, so both screens share the rules, the
 // cache writes and the two sheets. The server decides poke vs challenge; this
 // only gates on what the viewer already knows (no push here, out for today),
@@ -42,7 +42,7 @@ import {
   gamesDaysStaleAfterSend,
   guessNudgeKind,
   IMPERSONATING_POKE_MESSAGE,
-  nudgeRefusalMessageV2,
+  nudgeRefusalMessage,
   nudgeSentMessage,
   OUT_OF_POKES_MESSAGE,
   OUT_OF_POKES_TOAST_MS,
@@ -231,7 +231,7 @@ export function usePokeSender(): PokeSender {
       if (reason === "daily_limit") toastOutOfPokes();
       else if (reason !== "already_nudged") {
         showToast({
-          message: nudgeRefusalMessageV2(reason, errorMessage(e, POKE_SEND_FAILED_MESSAGE)),
+          message: nudgeRefusalMessage(reason, errorMessage(e, POKE_SEND_FAILED_MESSAGE)),
           tone: "danger",
         });
       }

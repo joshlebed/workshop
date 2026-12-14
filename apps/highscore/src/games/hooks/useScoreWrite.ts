@@ -4,7 +4,6 @@ import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
 import { usePlayReminderOffer } from "../../components/PlayReminderPrompt";
 import { clearNotificationsAfterPost } from "../../hooks/useNotificationClearing";
-import { usePokesV2 } from "../../lib/pokesV2";
 import { useToast } from "../../theme";
 import { scoreInputRejection } from "../api/teach";
 import { askScoreDirection } from "../lib/askScoreDirection";
@@ -44,7 +43,6 @@ export function useScoreWrite() {
   const client = useQueryClient();
   const { showToast, retireStaleToasts } = useToast();
   const offerReminder = usePlayReminderOffer();
-  const pokesV2 = usePokesV2();
   const today = useToday();
 
   return function submit(input: ScoreWrite, retrying = false): boolean {
@@ -92,7 +90,7 @@ export function useScoreWrite() {
         // teach a parser or offer a corrective action. Ordinary success is quiet.
         if (write.kind === "post") {
           offerReminder();
-          if (pokesV2) clearNotificationsAfterPost(client, { gameId, periodKey });
+          clearNotificationsAfterPost(client, { gameId, periodKey });
           const notice = postedCheckNotice(result.check, today);
           if (notice)
             showToast({
