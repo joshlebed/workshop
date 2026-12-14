@@ -7,12 +7,11 @@ import {
 } from "react-native";
 
 // RN Web forwards the browser keydown event. Keep Return for line breaks
-// on touch devices, native keyboards and the player side of a conversation.
-export function useAdminComposer(admin: boolean, sending: boolean, send: () => void) {
+// on touch devices and native keyboards.
+export function useMessageComposer(sending: boolean, send: () => void) {
   const ref = useRef<TextInputInstance>(null);
   const { width } = useWindowDimensions();
   const desktop =
-    admin &&
     width >= 768 &&
     Platform.OS === "web" &&
     typeof window !== "undefined" &&

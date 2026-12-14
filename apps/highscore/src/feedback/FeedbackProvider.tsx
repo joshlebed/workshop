@@ -13,7 +13,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
 import type { Report } from "@workshop/shared/feedbackDesk";
-import { useSegments } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import {
   createContext,
   type ReactNode,
@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   Platform,
@@ -33,6 +34,7 @@ import {
   View,
 } from "react-native";
 import { myFeedbackQueryKey, sendFeedback } from "../api/feedback";
+import { BrandIcon } from "../components/BrandIcon";
 import { useAuth } from "../hooks/useAuth";
 import {
   canSendFeedback,
@@ -46,6 +48,8 @@ import {
 } from "../lib/feedback";
 import { Button, bodyType, PixelIcon, Sheet, Text, tokens, useToast } from "../theme";
 import { DraftThumbnails, makeImageDraft, useFeedbackImages } from "./FeedbackImages";
+import { ImageDropZone } from "./ImageDropZone";
+import { feedbackThreadHref } from "./threads";
 
 /** Longest a send may take before it counts as failed and the box unlocks. */
 const SEND_TIMEOUT_MS = 15_000;
@@ -54,7 +58,23 @@ const OpenFeedbackContext = createContext<((context: FeedbackContext) => void) |
 
 // Reply drafts survive backing out of a conversation. Keep them in memory,
 // scoped to the current account, separate from the new-feedback sheet.
-const ReplyDraftContext = createContext<Map<string, string> | null>(null);
+function makeTextDraft() {
+  let value = "";
+  const listeners = new Set<() => void>();
+  return {
+    read: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    write(text: string) {
+      value = text;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+type TextDrafts = Map<string, ReturnType<typeof makeTextDraft>>;
+const ReplyDraftContext = createContext<TextDrafts | null>(null);
 const ReplyImageContext = createContext<Map<string, ReturnType<typeof makeImageDraft>> | null>(
   null,
 );
@@ -108,19 +128,32 @@ export function useInboxMemory(key: string) {
 export function useReplyDraft(id: string) {
   const drafts = useContext(ReplyDraftContext);
   if (!drafts) throw new Error("useReplyDraft must be used within FeedbackProvider");
-  const [draft, setDraft] = useState(() => drafts.get(id) ?? "");
-  return [
-    draft,
-    (text: string) => {
-      if (text) drafts.set(id, text);
-      else drafts.delete(id);
-      setDraft(text);
-    },
-  ] as const;
+  let store = drafts.get(id);
+  if (!store) {
+    store = makeTextDraft();
+    drafts.set(id, store);
+  }
+  return [useSyncExternalStore(store.subscribe, store.read, store.read), store.write] as const;
+}
+
+export function DraftPreview({ id, children }: { id: string; children: ReactNode }) {
+  const [draft] = useReplyDraft(id);
+  const { images } = useReplyImages(id);
+  if (!draft.trim() && !images.length) return children;
+  return (
+    <Text numberOfLines={1} variant="label" tone="secondary">
+      <Text variant="label" style={{ color: tokens.neon.pinkTint }}>
+        Draft ·{" "}
+      </Text>
+      {draft.trim().replace(/\s+/g, " ") ||
+        (images.length === 1 ? "Photo" : `${images.length} photos`)}
+    </Text>
+  );
 }
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
-  const { token, user } = useAuth();
+  const { token, user, impersonation } = useAuth();
+  const router = useRouter();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   // Non-null while the sheet is open; `snapshot` keeps the content rendered
@@ -138,7 +171,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const userId = user?.id ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: never carry drafts between accounts
-  const drafts = useMemo(() => new Map<string, string>(), [userId]);
+  const drafts = useMemo<TextDrafts>(() => new Map(), [userId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: isolate uploads on account changes
   const replyImages = useMemo(() => new Map<string, ReturnType<typeof makeImageDraft>>(), [userId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: an old upload can only update its own account's draft
@@ -183,17 +216,21 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         clearTimeout(timer);
       }
     },
-    onSuccess: () => {
+    onSuccess: ({ feedbackId }, input) => {
       // Nothing can be typed or dismissed while a send is out, so what was
       // sent is the whole draft. Clearing it outright also drops the text
       // change iOS makes when Send is tapped with an autocorrection pending.
       setDraft("");
       attachments.clear();
       sent.current = true;
-      showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
       setOpen(null);
       // The You page's Feedback group and the feedback page list it now.
       void queryClient.invalidateQueries({ queryKey: myFeedbackQueryKey });
+      // Keep games undisturbed. Inside Feedback, go straight to the new chat.
+      // During impersonation the report belongs to the real admin.
+      if (input.context.screen === "/feedback" && !impersonation)
+        router.push(feedbackThreadHref(feedbackId));
+      else showToast({ message: FEEDBACK_SENT_MESSAGE, tone: "success" });
     },
     onError: (error) => {
       showToast({ message: feedbackSendErrorMessage(error), tone: "danger" });
@@ -243,10 +280,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         testID="feedback-sheet"
       >
         {snapshot ? (
-          <View style={styles.content}>
-            <Text variant="heading" numberOfLines={1}>
-              Feedback
-            </Text>
+          <ImageDropZone style={styles.content} attachments={pending ? undefined : attachments}>
+            <View style={styles.actions}>
+              <BrandIcon size={32} />
+              <Text variant="heading" numberOfLines={1}>
+                New feedback
+              </Text>
+            </View>
             <TextInput
               // Uncontrolled: the platform owns the text and this only
               // listens, so nothing here can write over what is being typed.
@@ -290,7 +330,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               {images.length < FEEDBACK_MAX_IMAGES ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={addImages}
+                  onPress={() => addImages()}
                   disabled={pending || picking}
                   hitSlop={8}
                   style={styles.addImage}
@@ -318,7 +358,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 testID="feedback-send"
               />
             </View>
-          </View>
+          </ImageDropZone>
         ) : null}
       </Sheet>
     </OpenFeedbackContext.Provider>
@@ -355,6 +395,7 @@ const styles = StyleSheet.create({
     // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
     fontSize: tokens.font.size.md,
     backgroundColor: tokens.bg.surface,
+    ...(Platform.OS === "web" ? { outlineColor: tokens.neon.pink } : {}),
     textAlignVertical: "top",
   },
   counter: { alignSelf: "flex-end" },

@@ -43,13 +43,16 @@ Niteshift starts the local push recorder automatically. See the [push runbook](d
 In HighScore, open **Profile → Help → Feedback** to send feedback or revisit a conversation.
 You can follow up immediately, even before the team replies. New reports and replies from
 either side can include text, up to three images, or both. Send becomes available when all
-uploads finish.
-**New** starts a separate conversation.
+uploads finish. **New** opens a separate conversation after you send. Search the inbox
+for an older reply, then use the magnifying glass in a thread to step through matches.
+Tap a photo to browse the conversation's images. Draft replies stay in memory while you
+switch threads. On desktop web, paste or drop screenshots, press Enter to send a reply
+or Shift+Enter to add a line.
+
 In **Admin → Feedback**, **Open** puts player follow-ups and new reports first, followed by
 threads the team answered and your own reports. Search includes closed conversations. Use
 **Select** to group threads under a private topic, link them to [a Niteshift task](docs/feedback-build-runbook.md),
-or close and reopen several at once. Replies keep the same thread and status. On desktop,
-Enter sends and Shift+Enter adds a line.
+or close and reopen several at once. Replies keep the same thread and status.
 Sending to Niteshift is disabled locally without a configured webhook.
 
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly
