@@ -11,8 +11,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
+import {
+  AccessibilityInfo,
+  AppState,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useKeyboardHandler } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   ReduceMotion,
@@ -59,6 +67,7 @@ interface Presentation {
   opacity: SharedValue<number>;
   reduced: boolean;
   bottom: number;
+  keyboard: SharedValue<number>;
 }
 const OverlayContext = createContext<{
   presentation: Presentation;
@@ -87,6 +96,15 @@ function usePresentation(
   dismiss: Presentation["dismiss"],
   bottom: number,
 ): Presentation {
+  // Stay subscribed even when there is no toast. On iOS the keyboard
+  // can already be closing on the first frame after Post. Its visibility
+  // only flips after dismissal, so follow the actual frame on the UI thread.
+  const keyboard = useSharedValue(0);
+  const track = (event: { height: number }) => {
+    "worklet";
+    keyboard.value = event.height;
+  };
+  useKeyboardHandler({ onMove: track, onInteractive: track, onEnd: track }, []);
   const toast = queue[0];
   const [held, hold] = useState<number | null>(null);
   const { background, reader } = usePaused();
@@ -145,6 +163,7 @@ function usePresentation(
     opacity,
     reduced,
     bottom,
+    keyboard,
     dismiss,
     hold,
   };
@@ -172,14 +191,8 @@ export function ToastProvider({
   const [bottomInsets, setBottomInsets] = useState<{ id: number; px: number }[]>([]);
   const idRef = useRef(0);
   const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   // Leave room for the floating Feedback and Add buttons on every route.
-  const bottom = Math.max(
-    88,
-    insets.bottom + tokens.space.lg,
-    keyboard + tokens.space.lg,
-    ...bottomInsets.map((i) => i.px),
-  );
+  const bottom = Math.max(88, insets.bottom + tokens.space.lg, ...bottomInsets.map((i) => i.px));
 
   // A queued draft or Retry must never cross an account switch.
   const [owner, setOwner] = useState(userId);
@@ -248,19 +261,24 @@ export function ToastOverlay({ closing }: { closing?: boolean }) {
 }
 
 function ToastViewport(props: Presentation & { inline?: boolean }) {
+  const { keyboard, bottom } = props;
+  // Inline hosts already sit inside a keyboard-avoiding sheet.
+  const position = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.min(0, bottom - tokens.space.lg - keyboard.value) }],
+  }));
   if (!props.toast) return null;
   return (
-    <View
+    <Animated.View
       pointerEvents="box-none"
       style={[
         styles.viewport,
-        props.inline ? styles.inline : { position: "absolute", bottom: props.bottom },
+        props.inline ? styles.inline : [{ position: "absolute", bottom }, position],
       ]}
     >
       <View pointerEvents="box-none" style={styles.limit}>
         <ToastRow key={props.toast.id} {...props} toast={props.toast} />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -278,6 +296,10 @@ function ToastRow({
   const danger = toast.tone === "danger";
   const success = toast.tone === "success";
   const score = !!toast.score;
+  // In half steps each 2pt pixel still lands on a whole point. Reserve
+  // the added space because scaling a view does not affect its layout.
+  const { fontScale } = useWindowDimensions();
+  const checkScale = Math.min(2, Math.max(1, Math.round(fontScale * 2) / 2));
   const controls = interactive(toast);
   const [focus, setFocus] = useState(false);
   const [hover, setHover] = useState(false);
@@ -313,12 +335,18 @@ function ToastRow({
       testID={`toast-${toast.tone ?? "default"}`}
     >
       <View style={styles.content}>
-        {score && !reduced && toast.scores?.length === 1 ? (
-          <ScoreCheck elapsed={elapsed} />
+        {score ? (
+          <View style={{ margin: 12 * (checkScale - 1), transform: [{ scale: checkScale }] }}>
+            {!reduced && toast.scores?.length === 1 ? (
+              <ScoreCheck elapsed={elapsed} />
+            ) : (
+              <PixelIcon name="check" color={tokens.neon.chartreuse} />
+            )}
+          </View>
         ) : (
           <PixelIcon
             name={danger ? "square-alert" : (toast.icon ?? (success ? "check" : "circle-info"))}
-            size={score ? 24 : 16}
+            size={16}
             color={
               danger
                 ? tokens.status.danger
