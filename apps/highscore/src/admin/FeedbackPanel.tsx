@@ -10,6 +10,7 @@ import {
   topicName,
 } from "@workshop/shared/feedbackDesk";
 import { formatRelative } from "@workshop/ui";
+import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Platform,
@@ -21,6 +22,7 @@ import {
 } from "react-native";
 import { DraftPreview, useInboxMemory } from "../feedback/FeedbackProvider";
 import { Avatar, Button, bodyType, Checkbox, IconButton, PixelIcon, Text, tokens } from "../theme";
+import { FEEDBACK_SPLIT_FROM } from "./adminHistory";
 import { MoveDialog, TaskPicker } from "./DeskDialogs";
 import { Action, Failure, Loading, platform, Search, s, sender, stateName } from "./deskParts";
 import { useInbox, useSearch } from "./feedbackQuery";
@@ -43,8 +45,9 @@ const reset = {
   match: undefined,
 };
 export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => void }) {
-  const { params, go, up } = useAdminRoute();
-  const split = useAdminContentWidth() >= 740;
+  const { params, go, up, finishTool } = useAdminRoute();
+  const focused = useIsFocused();
+  const split = useAdminContentWidth() >= FEEDBACK_SPLIT_FROM;
   const id = params.feedbackId;
   const [text, setText] = useState(params.q ?? "");
   const q = useSearch(text);
@@ -63,9 +66,15 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const [selected, select] = useState<Report[] | null>(() =>
     params.panel ? null : position.batch,
   );
+  // Web remounts the list. Native keeps it under the tool, so read back
+  // its selection on return (Back preserves revisions, Done clears them).
+  const inBatch = useRef(false);
   useEffect(() => {
-    if (!params.panel) position.batch = null;
-  }, [position, params.panel]);
+    if (!focused || params.panel) return;
+    if (inBatch.current) select(position.batch);
+    inBatch.current = false;
+    position.batch = null;
+  }, [focused, position, params.panel]);
   const query = useInbox(filter, q, true, task, topic, player);
   const first = query.data?.pages[0];
   const counts = first?.counts;
@@ -77,7 +86,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
   const done = () => {
     position.batch = null;
     select(null);
-    go(noTool, true);
+    finishTool(noTool);
   };
   const scope = (value: InboxFilter, topic?: string, task?: string) => {
     setPicker(false);
@@ -112,7 +121,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
         feedbackId: r.id,
         match: r.match?.source === "Report" ? r.id : (r.match?.messageId ?? undefined),
       },
-      replace,
+      replace || (split && Platform.OS !== "web"),
     );
   // If the current row leaves this view, Next should continue where it was.
   const following = useRef<string | undefined>(undefined);
@@ -125,6 +134,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
     currentIndex < 0 ? (items.find((r) => r.id === following.current) ?? adjacentRow) : adjacentRow;
   useEffect(() => {
     if (
+      focused &&
       currentIndex === items.length - 1 &&
       currentIndex >= 0 &&
       query.hasNextPage &&
@@ -134,6 +144,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
       void query.fetchNextPage();
     }
   }, [
+    focused,
     currentIndex,
     items.length,
     query.hasNextPage,
@@ -191,6 +202,7 @@ export function FeedbackPanel({ onReading }: { onReading: (reading: boolean) => 
           ? first?.taskLabel || task
           : (topic ?? (player ? (items[0] ? sender(items[0]) : "Player") : views[filter]));
   const batch = (panel: string) => {
+    inBatch.current = true;
     position.batch = selected;
     go({ panel, ids: selected?.map((r) => r.id).join(",") });
   };

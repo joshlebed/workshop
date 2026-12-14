@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { AdminGraphNode, AdminGraphResponse } from "@workshop/shared";
+import { useIsFocused } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -99,6 +100,7 @@ interface Props {
 
 export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
   const { token } = useAuth();
+  const focused = useIsFocused();
   const { params, go } = useAdminRoute();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -283,7 +285,7 @@ export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
           </View>
           {!sidePanel ? (
             <Sheet
-              visible={sheetOpen && selectedId !== null}
+              visible={focused && sheetOpen && selectedId !== null}
               onRequestClose={() => setSheetOpen(false)}
               testID="admin-user-sheet"
             >

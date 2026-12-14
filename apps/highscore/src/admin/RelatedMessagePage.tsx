@@ -1,7 +1,8 @@
 import { PLAYER_MESSAGE_MAX_LENGTH } from "@workshop/shared/feedback";
 import { MAX_REPORTS, type Report } from "@workshop/shared/feedbackDesk";
+import { usePreventRemove } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useReplyDraft } from "../feedback/FeedbackProvider";
 import { useAuth } from "../hooks/useAuth";
 import { Button, Checkbox, Text, useToast } from "../theme";
@@ -26,6 +27,11 @@ export function RelatedMessagePage({
   const [body, edit] = useReplyDraft(`update:${task}`);
   const [review, show] = useState(false);
   const action = useAction();
+  // Review shares the editor's in-memory recipient revisions. A native
+  // back gesture here should return to editing, just like the arrow.
+  const allowExit = usePreventRemove(Platform.OS !== "web" && review, () => {
+    if (!action.isPending) show(false);
+  });
   const { showToast } = useToast();
   const rows = inbox.data?.pages
     .flatMap((page) => page.items)
@@ -142,6 +148,7 @@ export function RelatedMessagePage({
                   onSuccess: () => {
                     edit("");
                     showToast({ message: `Sent to ${names}`, tone: "success" });
+                    allowExit();
                     done();
                   },
                 },

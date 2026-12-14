@@ -733,8 +733,13 @@ wide screens because the list is capped. Inbox search passes only the message ID
 The admin taps the conversation preview in the Feedback tab. Both sides use
 `src/feedback/Conversation.tsx`. Close and Reopen change status. Details holds the private note.
 Today and the sidebar count use Player last. The Feedback section opens on Open.
-`useAdminRoute` pushes dashboard destinations on web. Default thread selection and typing
-replace the URL. Keep drafts out of route params. The selected `feedbackId` can be outside the
+`useAdminRoute` pushes dashboard destinations on web. On iOS, push full screens (sections,
+threads and tools) so the native swipe reveals the same parent as the arrow. Keep Next,
+filters, typing and split-pane selections in place. A Today preview goes straight to the
+thread, so Back returns to Today. A direct phone link gets its missing parents from
+`adminLinkParents` only when there is no previous Admin screen. Closing Admin pops
+consecutive `admin/index` entries.
+Keep drafts out of route params. The selected `feedbackId` can be outside the
 filter after a reply or move, so keep displaying it even when its queue row disappears.
 By task filters by exact ID. Search also matches private notes. A stale batch fails as a unit.
 Message related players requires a message and each additional report is opt-in.

@@ -3,8 +3,8 @@
 // frame around the sections.
 //
 //   wide screen  → a sidebar with every section, the open one beside it
-//   phone        → `/admin` is Today plus the menu; a section replaces it and
-//                  the header's back arrow returns to the menu
+//   phone        → `/admin` is Today plus the menu; a section opens above it and
+//                  Back returns to the previous screen
 //
 // The open section lives in the URL (`/admin?tab=feedback`) so links and
 // refresh work; a bare `/admin` is Today. The server gates every endpoint
@@ -14,7 +14,6 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ADMIN_ANALYTICS_RANGES, type AdminAnalyticsRange } from "@workshop/shared/constants";
-import { goBack } from "@workshop/ui/navigation";
 import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -37,7 +36,7 @@ import {
 } from "../admin/sections";
 import { TodayPanel } from "../admin/TodayPanel";
 import { UsersPanel } from "../admin/UsersPanel";
-import { useAdminRoute } from "../admin/useAdminRoute";
+import { useAdminLinkHistory, useAdminRoute } from "../admin/useAdminRoute";
 import { FeedbackButton, feedbackButtonInset } from "../feedback/FeedbackButton";
 import { useAuth } from "../hooks/useAuth";
 import { Card, IconButton, PixelIcon, Text, tokens } from "../theme";
@@ -59,7 +58,7 @@ function AdminDashboard() {
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { params, go } = useAdminRoute();
+  const { params, go, up, close } = useAdminRoute();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The last row scrolls clear of the floating Feedback button.
@@ -67,6 +66,7 @@ function AdminDashboard() {
   const isAdmin = Boolean(user?.isAdmin);
   const sidebar = isAdmin && width >= SIDEBAR_FROM;
 
+  useAdminLinkHistory(params, width, isAdmin && !sidebar);
   const section = resolveAdminSection(params.tab);
   const info = adminSectionInfo(section);
   // A section's own params (the users view, the play-time player) belong to
@@ -100,7 +100,7 @@ function AdminDashboard() {
 
   const onSessionChanged = useCallback(() => {
     queryClient.clear();
-    router.replace("/");
+    router.dismissTo("/");
   }, [queryClient, router]);
 
   const renderSection = () => {
@@ -187,8 +187,8 @@ function AdminDashboard() {
         >
           {showBack ? (
             <IconButton
-              accessibilityLabel="Back to the admin menu"
-              onPress={() => navigate("today")}
+              accessibilityLabel={Platform.OS === "web" ? "Back to the admin menu" : "Back"}
+              onPress={() => (Platform.OS === "web" ? navigate("today") : up({ tab: undefined }))}
               style={styles.back}
               testID="admin-back"
             >
@@ -206,7 +206,7 @@ function AdminDashboard() {
           </Text>
           <IconButton
             accessibilityLabel="Close admin"
-            onPress={() => (Platform.OS === "web" ? router.dismissTo("/") : goBack("/"))}
+            onPress={close}
             style={styles.close}
             testID="admin-close"
           >
