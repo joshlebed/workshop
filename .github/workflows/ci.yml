@@ -100,6 +100,10 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: pnpm run format:md:check
 
+      - name: Check mobile build and release coverage
+        if: steps.changes.outputs.code == 'true'
+        run: node scripts/check-mobile-paths.mjs
+
       - name: Dev environment parity (Niteshift vs Amp)
         if: steps.changes.outputs.code == 'true'
         run: node scripts/check-devenv-parity.mjs

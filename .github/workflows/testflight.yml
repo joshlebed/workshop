@@ -46,7 +46,7 @@ on:
     branches: [main]
     paths:
       - "apps/workshop/**"
-      - "packages/shared/**"
+      - "packages/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/testflight.yml"
   workflow_dispatch:
