@@ -1,7 +1,7 @@
 # workshop — coding agent guide
 
 Read this before editing. Also: `docs/decisions.md` for constraints, `docs/recovery-runbook.md`
-for flat symptom → fix lookup, and `docs/plans/HANDOFF.md` if it exists (in-flight setup).
+for flat symptom → fix lookup.
 
 ## Self-healing agent docs
 
@@ -1106,8 +1106,7 @@ gate adds ~6s (its own pick-up + 4s) after the slowest job. Jobs now finish in 2
 (setup ~9s: toolcache Node ~1s, pnpm ~1s, 258 MB / 70k-file node_modules cache ~5s; work
 8–13s), so the run is ~31s to the last real job and ~37s with the gate. Levers left, in order:
 
-1. **Require the real jobs in branch protection** (`Lint (biome, knip, prettier,
-redesign-plan)`, `Infra lint (actionlint, terraform fmt+validate)`, `Typecheck (tsgo)`,
+1. **Require the real jobs in branch protection** (`Lint (biome, knip, prettier)`, `Infra lint (actionlint, terraform fmt+validate)`, `Typecheck (tsgo)`,
    `Test (shard 1/10)` … `Test (shard 10/10)`, both Metro bundles, `Migrate smoke (…)`) and
    delete the `quality` gate: −6s, which is the difference between ~37s and ~31s. Admin
    action, not something an agent can do. Also frees a runner slot: a PR run is 19 jobs

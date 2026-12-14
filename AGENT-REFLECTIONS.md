@@ -158,28 +158,6 @@ root without --no-sandbox is not supported`. The dev server still serves fine �
   errors, and exits non-zero on failure. Would shave ~90s per smoke iteration during UI
   work (vs. one-off agent-browser calls that each rebuild). ~30m + a tiny shell script.
 
-### Docs / planning
-
-- **`docs/redesign-plan.md` §3 subsections are out of document order.** §3.x numbers
-  reflect insertion order, so §3.9 ("Original Phase 1 deliverable list") sits between
-  §3.25 and the Phase 5 narrative further down. Future agents reading Phase 5 cold have
-  to scroll past unrelated sections. **Fix:** one-time renumber pass so document order
-  matches narrative order (Phase 0 chunks → Phase 0 retros → … → Phase 5 chunks →
-  Phase 5 retros). Low urgency; becomes painful around Phase 5f. ~30m.
-
-- **`/continue-redesign` skill doesn't describe the "defer" outcome shape.** The skill
-  has "Halt and surface" but doesn't say what a deferred-chunk PR looks like (plan-doc
-  only, mark the chunk `Deferred` in its §3.x table with a rationale, update top-level
-  pointers, pick a new next chunk in the same PR). **Fix:** one-paragraph note in the
-  skill. ~10m.
-
-- **§3.26 5b deliverable wording disagrees with reality.** Plan says "no new component
-  code — every primitive already reads from semantic tokens," but primitives still bind
-  to the static `tokens` export at module load and don't flip with theme. **Fix:**
-  either reword §3.26 to drop the claim, or add a sibling primitive-migration chunk
-  (call it 5b'). ~5m doc edit, or ~6h to actually migrate every primitive to
-  `useTheme()` in render.
-
 - **CLAUDE.md testing-policy line is missing.** Implicit but unwritten: "pure helper →
   vitest next to its consumer; FlatList / TanStack-query interaction → Playwright in
   the next chunk with a real caller; Reanimated primitive → manual smoke + Playwright
@@ -307,28 +285,6 @@ root without --no-sandbox is not supported`. The dev server still serves fine �
   settings, activity, and sign-in on `localhost:8083`, reports non-200s + console
   errors, and exits non-zero on failure. Would shave ~90s per smoke iteration during UI
   work (vs. one-off agent-browser calls that each rebuild). ~30m + a tiny shell script.
-
-### Docs / planning
-
-- **`docs/redesign-plan.md` §3 subsections are out of document order.** §3.x numbers
-  reflect insertion order, so §3.9 ("Original Phase 1 deliverable list") sits between
-  §3.25 and the Phase 5 narrative further down. Future agents reading Phase 5 cold have
-  to scroll past unrelated sections. **Fix:** one-time renumber pass so document order
-  matches narrative order (Phase 0 chunks → Phase 0 retros → … → Phase 5 chunks →
-  Phase 5 retros). Low urgency; becomes painful around Phase 5f. ~30m.
-
-- **`/continue-redesign` skill doesn't describe the "defer" outcome shape.** The skill
-  has "Halt and surface" but doesn't say what a deferred-chunk PR looks like (plan-doc
-  only, mark the chunk `Deferred` in its §3.x table with a rationale, update top-level
-  pointers, pick a new next chunk in the same PR). **Fix:** one-paragraph note in the
-  skill. ~10m.
-
-- **§3.26 5b deliverable wording disagrees with reality.** Plan says "no new component
-  code — every primitive already reads from semantic tokens," but primitives still bind
-  to the static `tokens` export at module load and don't flip with theme. **Fix:**
-  either reword §3.26 to drop the claim, or add a sibling primitive-migration chunk
-  (call it 5b'). ~5m doc edit, or ~6h to actually migrate every primitive to
-  `useTheme()` in render.
 
 - **CLAUDE.md testing-policy line is missing.** Implicit but unwritten: "pure helper →
   vitest next to its consumer; FlatList / TanStack-query interaction → Playwright in

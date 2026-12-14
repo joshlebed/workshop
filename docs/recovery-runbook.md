@@ -175,9 +175,12 @@ AWS_PROFILE=workshop-prod aws lambda get-function-configuration \
 **Cause**: Migration job didn't finish before the Lambda code went live; or a Drizzle
 migration is partially applied.
 
-**Fix**: Check the deploy workflow's `migrate` job logs first. If migrations partially
-applied, see the prod-DB recovery section in `docs/plans/HANDOFF.md` (or its archived
-postmortem in `docs/decisions.md`).
+Check the migration logs and compare the live public schema and Drizzle journal
+with `apps/backend/drizzle/*.sql` and `meta/_journal.json`. Check the AWS account
+before connecting. Snapshot the Neon branch before recovery. The April baseline
+was specific to a missing journal on the original schema. Never replay it against
+a partially migrated database. Reconcile the first divergent migration before a
+retry, then verify `/health` and the error logs.
 
 ```bash
 AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 10m --filter error
@@ -210,24 +213,11 @@ permissions:
   pull-requests: read
 ```
 
-### Symptom: `gh pr merge --auto` fails with "Auto merge is not allowed for this repository"
+### Symptom: A docs-only PR starts every job
 
-**Cause**: Auto-merge requires GitHub branch protection. On a private repo on the free
-GitHub plan, branch protection isn't available, so auto-merge is locked out.
-
-**Fix**: Either make the repo public (free, but exposes code) or upgrade to GitHub Pro
-($4/mo). The `/continue-redesign` skill falls back to manual merge cleanly without either —
-no urgency.
-
-### Symptom: A docs-only PR is running 8 jobs in CI
-
-**Cause**: Lifecycle issue — the path-filter changes from PR #65 didn't land yet, or the
-filter scope doesn't match the diff.
-
-**Fix**: Check that `.github/workflows/ci.yml` has the `changes` job with the appropriate
-filter outputs gating the heavy jobs. If filters look right but a job ran anyway, look at
-the job's `if:` condition — `github.event_name == 'push'` runs on push to main regardless
-of filters.
+This is expected. Each job calls `.github/actions/detect-changes` after checkout.
+Inspect the file list and filter outputs if the expensive steps ran. The Quality
+gate must still report its result on every PR.
 
 ---
 
