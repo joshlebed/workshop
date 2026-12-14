@@ -48,8 +48,7 @@ overwrites the forwarded `Origin` after the check. `packages/api-client/src/conf
    friend invite, so a null preview (API down / games flag off / bad token) still emits the
    generic "Add a friend" card. The friend preview endpoint is behind the games flag, so a
    flag-off environment degrades to that generic card. Pure helpers (`buildFriendMetaTags`,
-   `buildFriendOgImageHtml`, `fetchFriendInvitePreview`) live in `_lib/og.ts` + the
-   `packages/shared/src/og.ts` mirror.
+   `buildFriendOgImageHtml`, `fetchFriendInvitePreview`) live in `_lib/og.ts`.
 6. **Play link** — `g/[token].ts` and `og/g/[token].ts` are permanent redirects to the
    `highscore.live` equivalents (daily games moved to HighScore; links are minted there now,
    these only serve pre-cutover iMessage history). No preview fetch, no card — HighScore's
@@ -75,10 +74,20 @@ ANY /api/*                    → fixed EXPO_PUBLIC_API_URL upstream (auth cooki
 Cloudflare Pages's bundler runs at the repo root, but `functions/` isn't a pnpm
 workspace member, so `node_modules/@workshop/` doesn't exist for esbuild to follow.
 Keep function code self-contained: pure metadata helpers (`buildMetaTags`,
-`buildOgImageHtml`, etc.) are inlined into `_lib/og.ts`. A mirror copy lives in
-`packages/shared/src/og.ts` so vitest can unit-test the same surface; if you edit one,
-update both in the same PR. Anything imported from `@workshop/shared/*` inside
-`functions/**` silently fails the CF Pages build.
+`buildOgImageHtml`, etc.) live only in `_lib/og.ts`. Anything imported from
+`@workshop/shared/*` inside `functions/**` silently fails the CF Pages build.
+
+## Types and tests
+
+`functions/tsconfig.json` is a strict project (Workers globals, no Node types, so a stray
+`Buffer` or `process` fails typecheck instead of at the edge); `types.d.ts` declares the
+`HTMLRewriter` surface the routes use. The tests live outside this directory, in
+`tests/functions/`, so Pages never sees a test file: they import the shipped route files
+directly and run in the root vitest `functions` project (CI's shard script globs every
+`*.test.ts`). `tests/functions/pagesHarness.ts` stubs `HTMLRewriter` over the real
+`apps/workshop/public/index.html`, so a route test can assert one tag per OG property. Both
+projects (plus the root `tsconfig.json` for `tests/**`) run in `pnpm run typecheck`
+via `typecheck:root`.
 
 ## One tag per property
 
