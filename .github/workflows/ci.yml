@@ -273,6 +273,59 @@ jobs:
             esac
           done
 
+  # Independent of Quality during rollout. No snapshot, deploy credentials or
+  # persisted service data. Only capture traces from the throwaway database.
+  browser-smoke:
+    name: Browser smoke (synthetic database)
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # detect-changes
+    steps:
+      - name: Checkout (tarball) # see the comment on the lint job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/tarball/$REF" | tar -xz --strip-components=1
+
+      - uses: ./.github/actions/detect-changes
+        id: changes
+
+      - uses: ./.github/actions/setup-pnpm
+        if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
+
+      - name: Start disposable Postgres and install Chromium
+        if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
+        run: |
+          docker run -d --rm --name smoke-db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 postgres:17
+          pnpm exec playwright install --with-deps --only-shell chromium
+          timeout 60 bash -c 'until docker exec smoke-db pg_isready -U postgres; do sleep 1; done'
+
+      - name: Exercise Workshop and HighScore
+        if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
+        env:
+          SMOKE_ADMIN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+          SMOKE_ARTIFACTS_DIR: ${{ runner.temp }}/smoke
+          SMOKE_READY_TIMEOUT_S: 600
+        run: pnpm smoke all --fresh
+
+      - name: Retain synthetic failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-smoke
+          path: |
+            ${{ runner.temp }}/smoke/playwright/**/trace.zip
+            ${{ runner.temp }}/smoke/playwright/**/test-failed-*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
   # Guards against the RN-drift bug class. Heavy enough (Expo export) to
   # justify its own job. PR-only — the merge commit doesn't change content.
   mobile-bundle:

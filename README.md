@@ -85,6 +85,21 @@ AWS_PROFILE=workshop-prod ./scripts/logs.sh               # tail prod Lambda log
 AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 ```
 
+### Browser smoke tests
+
+Install Chromium with `pnpm exec playwright install chromium`. Run `pnpm smoke all`
+or replace `all` with `workshop` or `highscore`. The runner checks the API and web
+bundles, reuses running services and starts missing ones. A missing or skipped
+test fails the run.
+
+- Use `--reuse` to require the running dev stack. Tests create and remove scratch
+  users. Set `SMOKE_DATABASE_URL` if the API uses a different DB from `apps/backend/.env`.
+- Use `--fresh` with free ports 8787, 8082 and 8083 and a local Postgres server.
+  Set `SMOKE_ADMIN_DATABASE_URL` to a local admin connection if the backend has
+  no local database URL. The runner creates, migrates and drops a temporary DB.
+  Failure traces are enabled only for this synthetic data. Results are in
+  `test-results/smoke/`.
+
 ## Deploying
 
 - **Daily**: merge to `main`. EAS Update ships JS-only changes to phones in ~60s;

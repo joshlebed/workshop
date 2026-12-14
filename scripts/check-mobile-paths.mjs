@@ -44,6 +44,15 @@ for (const [app, flag, suffix] of [
 assert.equal(change("apps/highscore/app/index.tsx").mobile, false);
 assert.equal(change("apps/workshop/app/index.tsx").highscore_mobile, false);
 assert.equal(change("docs/setup.md").code, false);
+assert.equal(change("docs/setup.md").smoke, false);
+for (const file of [
+  "apps/backend/src/app.ts",
+  "packages/ui/src/index.ts",
+  "tests/smoke/workshop.spec.ts",
+  "scripts/smoke.mjs",
+]) {
+  assert.equal(change(file).smoke, true, file);
+}
 assert.equal(change("packages/api-client/src/signupAcquisition.ts").mobile, true);
 assert.equal(
   classify([{ filename: "docs/note.md", previous_filename: "packages/ui/src/menu.ts" }], 1).mobile,

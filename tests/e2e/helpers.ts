@@ -29,7 +29,7 @@ export { expect };
 
 const API = process.env.WORKSHOP_E2E_API_URL ?? "http://localhost:8787";
 
-const AUTO_DEV_OPT_OUT_KEY = "workshop.disable-auto-dev";
+const AUTO_DEV_OPT_OUT_KEYS = ["workshop.disable-auto-dev", "highscore.disable-auto-dev"];
 const SESSION_TOKEN_KEY = "workshop.session.v1";
 const RUN_STAMP = Date.now().toString(36);
 
@@ -78,14 +78,14 @@ export async function newLanedContext(browser: Browser, name: string): Promise<B
  */
 export async function disableAutoDevSignIn(target: Page | BrowserContext): Promise<void> {
   await target.addInitScript(
-    ({ key }) => {
+    ({ keys }) => {
       try {
-        window.localStorage.setItem(key, "1");
+        for (const key of keys) window.localStorage.setItem(key, "1");
       } catch {
         // Some browser contexts deny localStorage; the flag is best-effort.
       }
     },
-    { key: AUTO_DEV_OPT_OUT_KEY },
+    { keys: AUTO_DEV_OPT_OUT_KEYS },
   );
 }
 
@@ -121,6 +121,7 @@ export interface ScratchUser extends DevAuthResponse {
   headers: Record<string, string>;
   /** The rate-limit lane its API calls use. */
   lane: string;
+  client?: "workshop" | "highscore";
 }
 
 /** `ux-scratch-e2e-<name>-<stamp>@workshop.local`, unique per call. */
@@ -146,7 +147,7 @@ async function sleep(ms: number): Promise<void> {
  */
 export async function mintScratchUser(
   name: string,
-  opts: { displayName?: string | null; email?: string } = {},
+  opts: { displayName?: string | null; email?: string; client?: "workshop" | "highscore" } = {},
 ): Promise<ScratchUser> {
   const email = opts.email ?? scratchEmail(name);
   const displayName = opts.displayName === undefined ? `E2E ${name}` : opts.displayName;
@@ -159,7 +160,7 @@ export async function mintScratchUser(
       headers: {
         "content-type": "application/json",
         "x-forwarded-for": lane,
-        "x-workshop-client": "workshop",
+        "x-workshop-client": opts.client ?? "workshop",
       },
       body: JSON.stringify(body),
     });
@@ -169,7 +170,13 @@ export async function mintScratchUser(
     }
     if (!res.ok) throw new Error(`/v1/auth/dev failed: ${res.status} ${await res.text()}`);
     const auth = (await res.json()) as DevAuthResponse;
-    return { ...auth, email, lane, headers: { Authorization: `Bearer ${auth.token}` } };
+    return {
+      ...auth,
+      email,
+      lane,
+      client: opts.client ?? "workshop",
+      headers: { Authorization: `Bearer ${auth.token}` },
+    };
   }
   throw new Error("/v1/auth/dev stayed rate limited");
 }
@@ -185,7 +192,7 @@ export async function api<T = unknown>(
     method,
     headers: {
       ...user.headers,
-      "x-workshop-client": "workshop",
+      "x-workshop-client": user.client ?? "workshop",
       "x-forwarded-for": user.lane,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
