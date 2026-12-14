@@ -14,6 +14,13 @@ export const periodKeySchema = z
 
 export const scoreRawSchema = z.string().min(1, "scoreRaw required").max(2000, "scoreRaw too long");
 
+/**
+ * The revision a score post replaces (`writeScoreIfCurrent`): the
+ * `updatedAt` of the row the player saw, or null when they saw none. Absent
+ * on older clients, whose posts stay unconditional.
+ */
+export const expectedUpdatedAtSchema = z.string().datetime({ offset: true }).nullable().optional();
+
 export const upsertScoreSchema = z.object({
   periodKey: periodKeySchema,
   scoreRaw: scoreRawSchema,
@@ -23,4 +30,5 @@ export const upsertScoreSchema = z.object({
   // The player's note (`lib/scoreNotes.ts`). Absent = keep the stored one;
   // null or blank = clear it.
   note: scoreNoteInputSchema.optional(),
+  expectedUpdatedAt: expectedUpdatedAtSchema,
 });

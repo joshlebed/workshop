@@ -21,6 +21,7 @@ import type {
   MyGame,
   PreviewGameScoreResponse,
   RecognizeGameResponse,
+  ScoreConflictDetails,
   ScoreReactionSummary,
   SendGameNudgeResponse,
   SetGameScoreSpecResponse,
@@ -28,7 +29,12 @@ import type {
   SetScoreReactionResponse,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
-import { isReactionEmoji, normalizeGameUrl, unwrapLinkShim } from "@workshop/shared/games";
+import {
+  isReactionEmoji,
+  normalizeGameUrl,
+  SCORE_CONFLICT_CODE,
+  unwrapLinkShim,
+} from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
 import { parseScoreWithSpec, scoreSpecSchema } from "@workshop/shared/scoreParsing";
 import { evaluateSummarySpec, summarySpecSchema } from "@workshop/shared/summarySpec";
@@ -37,6 +43,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
 import {
+  type DbGameScore,
   gameCodeRevisions,
   gameScoreReactions,
   gameScores,
@@ -104,7 +111,14 @@ import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { setScoreNoteSchema, validateScoreNote } from "../../lib/scoreNotes.js";
 import { periodKeySchema, scoreRawSchema, upsertScoreSchema } from "../../lib/scoreSchemas.js";
-import { afterScorePosted, persistScore, unpickedReading } from "../../lib/scoreWrite.js";
+import {
+  afterScorePosted,
+  persistScore,
+  ScoreConflictError,
+  scoreConflictMessage,
+  unpickedReading,
+  writeScoreIfCurrent,
+} from "../../lib/scoreWrite.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
 import { teachModeFor } from "../../lib/teach/gate.js";
 import { addToMyGames } from "../../lib/userGames.js";
@@ -677,32 +691,65 @@ gameRoutes.put(
     }
     const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
     if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
+    const noteChange = note
+      ? ({ kind: "set", note: note.note } as const)
+      : ({ kind: "keep" } as const);
 
     const db = getDb();
     const [game] = await db.select().from(games).where(eq(games.id, gameId.data)).limit(1);
     if (!game) return err(c, "NOT_FOUND", "game not found");
 
-    // Legacy parser, stored game code, or both — decided by the caller's
-    // code-parsing mode. Bounded and fail-soft: a slow or broken parser makes
-    // the score `failed`, never the request.
-    const scored = await resolvePostedScore({
-      userId,
-      game,
-      periodKey: parsed.data.periodKey,
-      scoreRaw: parsed.data.scoreRaw,
-    });
     const entrySource = parsed.data.entrySource ?? null;
-    // One write path with teach v2 (`lib/scoreWrite.ts`): every reading column
-    // on every post, so a re-post under a different mode leaves nothing behind.
-    const row = await persistScore({
-      userId,
-      gameId: game.id,
-      periodKey: parsed.data.periodKey,
-      scoreRaw: parsed.data.scoreRaw,
-      reading: unpickedReading(scored),
-      entrySource,
-      note: note ? { kind: "set", note: note.note } : { kind: "keep" },
-    });
+    let row: DbGameScore;
+    try {
+      // Optional precondition (`writeScoreIfCurrent`): a post based on a
+      // revision that has since changed is refused before it parses anything.
+      row = await writeScoreIfCurrent(
+        {
+          userId,
+          gameId: game.id,
+          periodKey: parsed.data.periodKey,
+          expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+          intent: { scoreRaw: parsed.data.scoreRaw, note: noteChange },
+        },
+        async (guard) => {
+          if (guard && "replay" in guard) return guard.replay;
+          // Legacy parser, stored game code, or both — decided by the caller's
+          // code-parsing mode. Bounded and fail-soft: a slow or broken parser
+          // makes the score `failed`, never the request.
+          const scored = await resolvePostedScore({
+            userId,
+            game,
+            periodKey: parsed.data.periodKey,
+            scoreRaw: parsed.data.scoreRaw,
+          });
+          // One write path with teach v2 (`lib/scoreWrite.ts`): every reading
+          // column on every post, so a re-post under a different mode leaves
+          // nothing behind.
+          return persistScore(
+            {
+              userId,
+              gameId: game.id,
+              periodKey: parsed.data.periodKey,
+              scoreRaw: parsed.data.scoreRaw,
+              reading: unpickedReading(scored),
+              entrySource,
+              note: noteChange,
+            },
+            db,
+            guard,
+          );
+        },
+        db,
+      );
+    } catch (error) {
+      if (!(error instanceof ScoreConflictError)) throw error;
+      const details: ScoreConflictDetails = {
+        code: SCORE_CONFLICT_CODE,
+        current: error.current ? toScoreShape(error.current) : null,
+      };
+      return err(c, "CONFLICT", scoreConflictMessage(game.title), details);
+    }
     // Share-sheet marker, first-score milestones, My Games — insert-only, so
     // a retried post changes nothing.
     const { membership } = await afterScorePosted({ row, entrySource });

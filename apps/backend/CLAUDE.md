@@ -379,6 +379,17 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   changes (`lib/teach/direction.ts`) do not write that table — they are logged as
   `direction_change` events.
 
+### Score posts can name the revision they replace (`expectedUpdatedAt`)
+
+Both handlers of `PUT /v1/games/:id/scores` use `writeScoreIfCurrent`. An omitted
+`expectedUpdatedAt` keeps old clients’ unconditional upsert. Null means insert only.
+An ISO time updates only that revision, compared at the millisecond precision of the API.
+Check before parsing and again in the SQL write. Matching text, pick and any submitted
+note let a retry finish missing side effects without moving the revision. Other stale
+posts return 409 `SCORE_CONFLICT`. Note-only edits do not advance the revision.
+Count `score_precondition` by outcome (replay or conflict) and `score_followup_failed`
+for failures after a score landed. These events include the app version and no score text.
+
 ## Teach v2 (`lib/teach/`, `routes/v1/gameTeach.ts`) — picks, previews and LLM-written parsers
 
 Product spec: `docs/highscore-score-validation-spec.md`. A user who disagrees with (or has no)

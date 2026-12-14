@@ -30,9 +30,9 @@ import {
 import { claimTeachLlmCall } from "./budget.js";
 import { teachModeFor } from "./gate.js";
 import { logTeachEvent, type TeachLogContext } from "./log.js";
-import { isAdjusted, logSandboxFailure, storedPickOf, windowStartKey } from "./scores.js";
+import { isAdjusted, logSandboxFailure, windowStartKey } from "./scores.js";
 import { headlineParser } from "./simpleScores.js";
-import { pickValue, type StoredPick, type WindowScore } from "./types.js";
+import { pickValue, type StoredPick, storedPickOf, type WindowScore } from "./types.js";
 import { describePick, type PromptExample, WRITE_CODE_TIMEOUT_MS, writeCode } from "./writeCode.js";
 
 /**
