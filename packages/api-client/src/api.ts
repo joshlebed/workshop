@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import type { z } from "zod";
 import { ApiError, ApiResponseShapeError } from "./apiError";
 import { API_URL } from "./config";
+import { currentSession } from "./requestSession";
 
 const PLATFORM = Platform.OS;
 const APP_VERSION = Constants.expoConfig?.version ?? "unknown";
@@ -21,32 +22,11 @@ interface ApiRequest {
   authRetry?: boolean;
 }
 
-type SessionRefreshHandler = (failedToken: string) => Promise<string | null>;
-
-let sessionRefreshHandler: SessionRefreshHandler | null = null;
-let refreshInFlight: Promise<string | null> | null = null;
 let clientIdentity: WorkshopClient | null = null;
 
 /** Configure the product identity included with every API request. */
 export function configureApiClient({ client }: { client: WorkshopClient }): void {
   clientIdentity = client;
-}
-
-export function registerSessionRefreshHandler(handler: SessionRefreshHandler): () => void {
-  sessionRefreshHandler = handler;
-  return () => {
-    if (sessionRefreshHandler === handler) sessionRefreshHandler = null;
-  };
-}
-
-async function refreshAccessToken(failedToken: string): Promise<string | null> {
-  if (!sessionRefreshHandler) return null;
-  if (!refreshInFlight) {
-    refreshInFlight = sessionRefreshHandler(failedToken).finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
 }
 
 function isApiError(value: unknown): value is ApiErrorResponse {
@@ -55,18 +35,46 @@ function isApiError(value: unknown): value is ApiErrorResponse {
   return typeof v.error === "string" && typeof v.code === "string";
 }
 
+// Compose query cancellation and account retirement on native runtimes
+// without AbortSignal.any. Release listeners even if reading the body fails.
+async function readResponse(url: string, init: RequestInit, account?: AbortSignal) {
+  const caller = init.signal;
+  let cleanup: (() => void) | undefined;
+  if (caller && account) {
+    if (typeof AbortSignal.any === "function") {
+      init.signal = AbortSignal.any([caller, account]);
+    } else {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      if (caller.aborted || account.aborted) abort();
+      else {
+        caller.addEventListener("abort", abort);
+        account.addEventListener("abort", abort);
+        cleanup = () => {
+          caller.removeEventListener("abort", abort);
+          account.removeEventListener("abort", abort);
+        };
+      }
+      init.signal = controller.signal;
+    }
+  } else if (account) init.signal = account;
+  try {
+    const res = await fetch(url, init);
+    return { res, text: await res.text() };
+  } finally {
+    cleanup?.();
+  }
+}
+
 /**
  * The response body, untyped. Owns the headers, the single-flight managed-session
  * refresh + one-shot retry on 401, and the v1 error envelope → `ApiError`.
  */
-async function requestBody({
-  method,
-  path,
-  body,
-  token,
-  signal,
-  authRetry = true,
-}: ApiRequest): Promise<{ status: number; body: unknown }> {
+async function requestBody(
+  { method, path, body, token, signal, authRetry = true }: ApiRequest,
+  session = token && authRetry ? currentSession() : null,
+): Promise<{ status: number; body: unknown }> {
+  if (session && token) token = session.bearer(token);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Workshop-Platform": PLATFORM,
@@ -79,23 +87,26 @@ async function requestBody({
   const init: RequestInit = { method, headers, credentials: "include" };
   if (body !== undefined) init.body = JSON.stringify(body);
   if (signal) init.signal = signal;
-
-  const res = await fetch(`${API_URL}${path}`, init);
-  const text = await res.text();
+  const { res, text } = await readResponse(`${API_URL}${path}`, init, session?.signal);
+  // Fetch implementations can still return a response after cancellation.
+  session?.check();
   const parsed: unknown = text.length > 0 ? JSON.parse(text) : null;
 
   if (!res.ok) {
-    if (res.status === 401 && token && authRetry) {
-      const refreshedToken = await refreshAccessToken(token);
+    if (res.status === 401 && token && authRetry && session) {
+      const refreshedToken = await session.retryToken(token);
       if (refreshedToken) {
-        return requestBody({
-          method,
-          path,
-          body,
-          token: refreshedToken,
-          signal,
-          authRetry: false,
-        });
+        return requestBody(
+          {
+            method,
+            path,
+            body,
+            token: refreshedToken,
+            signal,
+            authRetry: false,
+          },
+          session,
+        );
       }
     }
     if (isApiError(parsed)) {

@@ -5,40 +5,29 @@
 // on Workshop resolves to one account.
 
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  ApiError,
-  apiRequest,
-  apiRequestParsed,
-  registerSessionRefreshHandler,
-} from "@workshop/api-client/api";
-import { resolveBootstrapSession } from "@workshop/api-client/authBootstrap";
-import {
-  clearSessionCredentials,
-  persistSessionCredentials,
-  readSessionCredentials,
-} from "@workshop/api-client/sessionCredentials";
+import { apiRequest, apiRequestParsed } from "@workshop/api-client/api";
+import { AuthSession, type AuthStatus } from "@workshop/api-client/authSession";
 import {
   clearSignupLanding,
   collectSignupAcquisition,
   type PendingLinkKeys,
 } from "@workshop/api-client/signupAcquisition";
-import { getItem, removeItem } from "@workshop/api-client/storage";
+import { removeItem } from "@workshop/api-client/storage";
 import type {
   AuthImpersonation,
-  AuthResponse,
   DeleteAccountResponse,
   UpdateMeRequest,
   User,
 } from "@workshop/shared";
-import { authResponseSchema, meSchema, userResponseSchema } from "@workshop/shared/auth";
+import { authResponseSchema, userResponseSchema } from "@workshop/shared/auth";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { requestAccountDeletion } from "../api/users";
 import {
@@ -66,19 +55,6 @@ const PENDING_LINK_KEYS: PendingLinkKeys = {
   gameShare: PENDING_GAME_SHARE_TOKEN_KEY,
   challengeLink: PENDING_CHALLENGE_LINK_TOKEN_KEY,
 };
-
-const AUTO_DEV_OPT_OUT_KEY = "highscore.disable-auto-dev";
-const DEV_USER = { email: "joshlebed@gmail.com", displayName: "Josh" } as const;
-
-export type AuthStatus =
-  "loading" | "unavailable" | "signed-out" | "needs-display-name" | "signed-in";
-
-interface AuthState {
-  status: AuthStatus;
-  user: User | null;
-  token: string | null;
-  impersonation: AuthImpersonation | null;
-}
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -119,174 +95,19 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function statusFor(user: User | null): AuthStatus {
-  if (!user) return "signed-out";
-  return user.displayName ? "signed-in" : "needs-display-name";
-}
-
-function hasApiStatus(error: unknown, ...statuses: number[]): boolean {
-  return error instanceof ApiError && statuses.includes(error.status);
-}
-
-async function requestManagedRefresh(refreshToken: string | null): Promise<AuthResponse> {
-  return apiRequestParsed({
-    schema: authResponseSchema,
-    method: "POST",
-    path: "/v1/auth/refresh",
-    ...(refreshToken ? { body: { refreshToken } } : {}),
-    authRetry: false,
-  });
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthState>({
-    status: "loading",
-    user: null,
-    token: null,
-    impersonation: null,
-  });
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  // While impersonating, this device's push token is the admin's: nothing
-  // posts it under the account being viewed (pushRegistration.ts).
-  useEffect(() => {
-    setPushRegistrationPaused(state.impersonation !== null);
-  }, [state.impersonation]);
-
-  // Every way out of an account (sign-out, deletion, a refused refresh): the
-  // next account to sign in on this device, without a relaunch, must not read
-  // this one's cached games, inbox, flags, pending play
-  // or pending links.
-  const leaveAccount = useCallback(
-    () => forgetAccountData(queryClient, ACCOUNT_DEVICE_STATE),
-    [queryClient],
+  const [auth] = useState(
+    () =>
+      new AuthSession({
+        devOptOutKey: "highscore.disable-auto-dev",
+        leaveAccount: () => forgetAccountData(queryClient, ACCOUNT_DEVICE_STATE),
+        pausePush: setPushRegistrationPaused,
+      }),
   );
-
-  const applyAuth = useCallback(async (res: AuthResponse) => {
-    setPushRegistrationPaused(!!res.impersonation);
-    await persistSessionCredentials(res);
-    setState({
-      status: res.needsDisplayName ? "needs-display-name" : "signed-in",
-      user: res.user,
-      token: res.token,
-      impersonation: res.impersonation,
-    });
-  }, []);
-
-  const refreshManagedSession = useCallback(async (): Promise<AuthResponse | null> => {
-    const credentials = await readSessionCredentials();
-    if (!credentials.canRefresh) return null;
-    const response = await requestManagedRefresh(credentials.refreshToken);
-    await applyAuth(response);
-    return response;
-  }, [applyAuth]);
-
-  const refreshAccessToken = useCallback(
-    async (failedToken: string): Promise<string | null> => {
-      const currentToken = stateRef.current.token;
-      if (currentToken && currentToken !== failedToken) return currentToken;
-      try {
-        return (await refreshManagedSession())?.token ?? null;
-      } catch (error) {
-        if (hasApiStatus(error, 401)) {
-          await clearSessionCredentials();
-          await leaveAccount();
-          setState({ status: "signed-out", user: null, token: null, impersonation: null });
-          return null;
-        }
-        // A network/server failure is not evidence that the credential is bad.
-        // Preserve it and let the original request surface a retryable error.
-        throw error;
-      }
-    },
-    [refreshManagedSession, leaveAccount],
-  );
-
-  useEffect(() => registerSessionRefreshHandler(refreshAccessToken), [refreshAccessToken]);
-
-  const autoDevSignIn = useCallback(async (): Promise<boolean> => {
-    if (process.env.EXPO_PUBLIC_DEV_AUTH !== "1") return false;
-    // Tests opt out of the boot-time auto-sign-in so the sign-in screen
-    // renders for OAuth-button assertions.
-    if ((await getItem(AUTO_DEV_OPT_OUT_KEY)) === "1") return false;
-    try {
-      const res = await apiRequestParsed({
-        schema: authResponseSchema,
-        method: "POST",
-        path: "/v1/auth/dev",
-        body: DEV_USER,
-      });
-      await applyAuth(res);
-      return true;
-    } catch (e) {
-      console.warn("auto dev sign-in failed", e);
-      return false;
-    }
-  }, [applyAuth]);
-
-  const bootstrap = useCallback(async () => {
-    setState((current) => ({ ...current, status: "loading" }));
-    let credentials: Awaited<ReturnType<typeof readSessionCredentials>> = {
-      accessToken: null,
-      refreshToken: null,
-      canRefresh: false,
-    };
-    try {
-      credentials = await readSessionCredentials();
-      const resolved = await resolveBootstrapSession(credentials, {
-        refresh: requestManagedRefresh,
-        upgrade: (accessToken) =>
-          apiRequestParsed({
-            schema: authResponseSchema,
-            method: "POST",
-            path: "/v1/auth/session",
-            token: accessToken,
-            authRetry: false,
-          }),
-        readLegacyMe: (accessToken) =>
-          apiRequestParsed({
-            schema: meSchema,
-            method: "GET",
-            path: "/v1/auth/me",
-            token: accessToken,
-            authRetry: false,
-          }),
-      });
-      if (resolved.kind === "authenticated") {
-        await applyAuth(resolved.response);
-        return;
-      }
-      if (resolved.kind === "legacy") {
-        setState({
-          status: statusFor(resolved.me.user),
-          user: resolved.me.user,
-          token: resolved.accessToken,
-          impersonation: resolved.me.impersonation,
-        });
-        return;
-      }
-
-      await clearSessionCredentials();
-      if (await autoDevSignIn()) return;
-      setState({ status: "signed-out", user: null, token: null, impersonation: null });
-    } catch (error) {
-      console.error("auth bootstrap failed", error);
-      // A transient bootstrap failure must NOT clear stored credentials — only
-      // an explicit auth rejection may. See docs/decisions.md.
-      setState({
-        status: "unavailable",
-        user: null,
-        token: credentials.accessToken,
-        impersonation: null,
-      });
-    }
-  }, [applyAuth, autoDevSignIn]);
-
-  useEffect(() => {
-    void bootstrap();
-  }, [bootstrap]);
+  const state = useSyncExternalStore(auth.subscribe, auth.snapshot, auth.snapshot);
+  const { session } = state;
+  useEffect(() => auth.start(), [auth]);
 
   const signInWithApple = useCallback<AuthContextValue["signInWithApple"]>(
     async (req) => {
@@ -294,12 +115,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/apple",
+        signal: session.signal,
         body: { ...req, acquisition: await collectSignupAcquisition(PENDING_LINK_KEYS) },
       });
-      await applyAuth(res);
+      await auth.enter(session, res);
       await clearSignupLanding();
     },
-    [applyAuth],
+    [auth, session],
   );
 
   const signInWithGoogle = useCallback<AuthContextValue["signInWithGoogle"]>(
@@ -308,12 +130,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/google",
+        signal: session.signal,
         body: { ...req, acquisition: await collectSignupAcquisition(PENDING_LINK_KEYS) },
       });
-      await applyAuth(res);
+      await auth.enter(session, res);
       await clearSignupLanding();
     },
-    [applyAuth],
+    [auth, session],
   );
 
   const signInDev = useCallback<AuthContextValue["signInDev"]>(
@@ -322,15 +145,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         schema: authResponseSchema,
         method: "POST",
         path: "/v1/auth/dev",
+        signal: session.signal,
         body: req,
       });
-      await applyAuth(res);
+      await auth.enter(session, res);
     },
-    [applyAuth],
+    [auth, session],
   );
 
   const impersonateUser = useCallback<AuthContextValue["impersonateUser"]>(
     async (target) => {
+      session.check();
       const token = state.token;
       if (!token) throw new Error("not signed in");
       const res = await apiRequestParsed({
@@ -340,13 +165,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: { target },
         token,
       });
-      await applyAuth(res);
+      await auth.enter(session, res);
       return res.user;
     },
-    [applyAuth, state.token],
+    [auth, session, state.token],
   );
 
   const stopImpersonating = useCallback<AuthContextValue["stopImpersonating"]>(async () => {
+    session.check();
     const token = state.token;
     if (!token) throw new Error("not signed in");
     const res = await apiRequestParsed({
@@ -355,11 +181,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       path: "/v1/auth/impersonation/stop",
       token,
     });
-    await applyAuth(res);
+    await auth.enter(session, res);
     return res.user;
-  }, [applyAuth, state.token]);
+  }, [auth, session, state.token]);
 
   const signOut = useCallback(async () => {
+    session.check();
     const token = state.token;
     // Best-effort, while the session still authenticates: this device stops
     // getting reminders for the account it's leaving. Bounded + never throws.
@@ -372,25 +199,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Preserve the product action even when offline. Web records an explicit
       // signed-out marker so an uncleared HttpOnly cookie cannot sign back in.
     }
-    await clearSessionCredentials();
-    await leaveAccount();
-    setState({ status: "signed-out", user: null, token: null, impersonation: null });
-  }, [state.token, leaveAccount]);
+    if (session.signal.aborted) return;
+    await auth.leave(session);
+  }, [auth, session, state.token]);
 
   const deleteAccount = useCallback<AuthContextValue["deleteAccount"]>(async () => {
+    session.check();
     const response = await runAccountDeletion({
       token: state.token,
       impersonation: state.impersonation,
       requestDelete: requestAccountDeletion,
-      clearSession: clearSessionCredentials,
+      clearSession: () => auth.leave(session),
     });
-    await leaveAccount();
-    setState({ status: "signed-out", user: null, token: null, impersonation: null });
     return response;
-  }, [state.token, state.impersonation, leaveAccount]);
+  }, [auth, session, state.token, state.impersonation]);
 
   const updateProfile = useCallback<AuthContextValue["updateProfile"]>(
     async (patch) => {
+      session.check();
       const token = state.token;
       if (!token) throw new Error("not signed in");
       const res = await apiRequestParsed({
@@ -400,14 +226,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: patch,
         token,
       });
-      setState((current) => ({
-        status: statusFor(res.user),
-        user: res.user,
-        token: current.token,
-        impersonation: current.impersonation,
-      }));
+      auth.applyProfile(session, res.user);
     },
-    [state.token],
+    [auth, session, state.token],
   );
 
   const setDisplayName = useCallback<AuthContextValue["setDisplayName"]>(
@@ -430,7 +251,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       deleteAccount,
       setDisplayName,
       updateProfile,
-      refresh: bootstrap,
+      refresh: auth.bootstrap,
     }),
     [
       state,
@@ -443,7 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       deleteAccount,
       setDisplayName,
       updateProfile,
-      bootstrap,
+      auth,
     ],
   );
 

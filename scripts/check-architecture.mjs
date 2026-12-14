@@ -24,6 +24,7 @@ const authFiles = new Set([
   "apps/workshop/src/hooks/useAuth.tsx",
   "apps/highscore/src/hooks/useAuth.tsx",
   "packages/api-client/src/authBootstrap.ts",
+  "packages/api-client/src/authSession.ts",
 ]);
 
 // The only unchecked response in these modules is an ignored sign-out body.

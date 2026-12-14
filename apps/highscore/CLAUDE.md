@@ -436,8 +436,8 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 
 ## Every way out of an account, and the auth screens
 
-- **Leaving an account** (sign-out, account deletion, a refresh the server refused) runs one
-  function, `forgetAccountData` (`src/lib/accountData.ts`, via `leaveAccount` in `useAuth.tsx`):
+- **Leaving an account** (sign-out, account deletion, a refused refresh or an impersonation
+  switch) runs `forgetAccountData` through the shared `AuthSession` in `useAuth.tsx`. This clears the
   query cache, device caches, the pending play, and every
   pending-link stash (`PENDING_LINK_STASH_KEYS`). Add new per-account device state there. A link
   screen that is **focused** when that happens stashes its token again (so sign-in comes back

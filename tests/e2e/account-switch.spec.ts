@@ -52,3 +52,35 @@ test("switching accounts never restores the previous user's lists", async ({ pag
     await Promise.all([cleanupScratchUser(a), cleanupScratchUser(b)]);
   }
 });
+
+test("another tab's sign-out and sign-in retire the first tab's lists", async ({
+  page,
+  context,
+}) => {
+  const a = await mintScratchUser("TabA");
+  const b = await mintScratchUser("TabB");
+  try {
+    const first = await createScratchList(a, { name: "first-tab" });
+    const second = await createScratchList(b, { name: "other-tab" });
+    await disableAutoDevSignIn(context);
+    await redirectDevSignIn(page, a.email);
+    await page.goto("/");
+    await page.getByTestId("sign-in-dev").click();
+    await expect(page.getByText(first.name, { exact: true })).toBeVisible();
+
+    const other = await context.newPage();
+    await redirectDevSignIn(other, b.email);
+    await other.goto("/");
+    await expect(other.getByText(first.name, { exact: true })).toBeVisible();
+    await other.getByTestId("open-settings").click();
+    await other.getByTestId("sign-out").click();
+    await other.getByRole("button", { name: "Sign out", exact: true }).last().click();
+    await expect(page.getByTestId("sign-in-dev")).toBeVisible();
+    await other.getByTestId("sign-in-dev").click();
+    await expect(page.getByText(second.name, { exact: true })).toBeVisible();
+    await expect(page.getByText(first.name, { exact: true })).toHaveCount(0);
+    await other.close();
+  } finally {
+    await Promise.all([cleanupScratchUser(a), cleanupScratchUser(b)]);
+  }
+});
