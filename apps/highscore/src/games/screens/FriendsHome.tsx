@@ -118,7 +118,7 @@ export default function FriendsScreen() {
       setInviteUrl(data.url);
       const result = await shareOrCopyLink(data.url);
       if (result === "copied") {
-        showToast({ message: "Invite link copied", tone: "success" });
+        showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
       } else if (result === "failed") {
         showToast({ message: "Couldn't copy — copy the link below manually.", tone: "danger" });
       }
@@ -135,7 +135,11 @@ export default function FriendsScreen() {
       setInviteUrl(data.url);
       const result = await shareOrCopyLink(data.url);
       if (result === "copied") {
-        showToast({ message: "New link copied — the old one no longer works", tone: "success" });
+        showToast({
+          message: "New link copied — the old one no longer works",
+          tone: "success",
+          icon: "copy",
+        });
       } else if (result === "failed") {
         showToast({
           message: "New link created — copy it below. The old one no longer works.",
@@ -204,7 +208,8 @@ export default function FriendsScreen() {
   const onCopy = async () => {
     if (!inviteUrl) return;
     const ok = await shareOrCopyLink(inviteUrl);
-    if (ok === "copied") showToast({ message: "Invite link copied", tone: "success" });
+    if (ok === "copied")
+      showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
   };
 
   const openProfile = useOpenProfile();

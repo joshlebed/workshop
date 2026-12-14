@@ -1,4 +1,4 @@
-import { useMutationState, useQueryClient } from "@tanstack/react-query";
+import { MutationObserver, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@workshop/api-client/apiError";
 import { haptics } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
@@ -14,6 +14,7 @@ import {
   type PendingScore,
   SCORE_WRITES,
   type ScoreWrite,
+  scoreScope,
 } from "../lib/pendingScores";
 import { postedCheckNotice } from "../lib/postedCheck";
 import { rejectedView } from "../lib/scoreCheck";
@@ -23,6 +24,7 @@ import {
   matchScoreScope,
   PartialMoveError,
   pendingConflict,
+  scoreAcknowledgement,
 } from "../lib/scoreWrites";
 import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGamesRuntime } from "../runtime";
@@ -40,12 +42,12 @@ export function useScoreWrite() {
   const { token, user, routes } = useGamesRuntime();
   const router = useRouter();
   const client = useQueryClient();
-  const { showToast } = useToast();
+  const { showToast, retireStaleToasts } = useToast();
   const offerReminder = usePlayReminderOffer();
   const pokesV2 = usePokesV2();
   const today = useToday();
 
-  return function submit(input: ScoreWrite): boolean {
+  return function submit(input: ScoreWrite, retrying = false): boolean {
     if (!token || !user) return false;
     const { id, displayName } = user;
     const write = matchScoreScope(client, {
@@ -61,13 +63,28 @@ export function useScoreWrite() {
     }
     const { periodKey, title } = write;
     const current = () => currentWrite(client, write);
+    const feedback = retrying ? null : scoreAcknowledgement(client, write);
     haptics.medium();
     let retry = input;
-    void executeWrite(client, write, token, (gameId) => {
+    const request = executeWrite(client, write, token, (gameId) => {
       if (input.kind !== "post") return;
       const { taught, ...prepared } = input;
       retry = { ...prepared, gameId };
-    }).then(
+    });
+    // executeWrite registers the mutation synchronously. Retire obsolete
+    // actions before acknowledging the row, even when this tap is silent.
+    retireStaleToasts();
+    if (feedback === "added") {
+      showToast({
+        message: "Score added",
+        tone: "success",
+        score: { scope: scoreScope(write), title },
+        isCurrent: current,
+      });
+    } else if (feedback === "updated") {
+      showToast({ message: "Score updated", icon: "pencil", durationMs: 1600, isCurrent: current });
+    }
+    void request.then(
       async (result) => {
         if (!result || !current() || (write.kind !== "post" && write.kind !== "fix")) return;
         const { gameId } = result.score;
@@ -80,6 +97,7 @@ export function useScoreWrite() {
           if (notice)
             showToast({
               message: notice.message,
+              isCurrent: current,
               durationMs: 8000,
               actionLabel: notice.actionLabel,
               onAction: () => {
@@ -142,14 +160,29 @@ export function useScoreWrite() {
           .findAll({ mutationKey: SCORE_WRITES })
           .find((m) => m.state.variables === write);
         const gameId = retry.gameId;
-        showToast({
-          message,
-          tone: "danger",
-          ...(error instanceof ApiError &&
+        const editable =
+          error instanceof ApiError &&
           error.status === 400 &&
           gameId &&
           failed &&
-          (write.kind === "post" || write.kind === "note")
+          (write.kind === "post" || write.kind === "note");
+        showToast({
+          message,
+          tone: "danger",
+          isCurrent: current,
+          ...(failed && (editable || retryable)
+            ? {
+                durationMs: 0,
+                // React Query normally collects a failed mutation after five
+                // minutes. Keep its in-memory draft while Edit/Retry is offered.
+                retain: () => {
+                  const observer = new MutationObserver(client, {});
+                  failed.addObserver(observer);
+                  return () => failed.removeObserver(observer);
+                },
+              }
+            : {}),
+          ...(editable
             ? {
                 actionLabel: "Edit",
                 onAction: () => {
@@ -168,7 +201,7 @@ export function useScoreWrite() {
                   if (!current()) return;
                   if (partial && write.kind === "post" && write.moveFrom) {
                     submit({ kind: "clear", gameId: write.moveFrom, periodKey, title: "original" });
-                  } else submit(retry);
+                  } else submit(retry, true);
                 },
               }
             : {}),

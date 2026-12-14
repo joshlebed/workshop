@@ -100,8 +100,8 @@ export function Sheet({
           style={styles.sheetHost}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
+          <ToastOverlay closing={!visible} />
           <Animated.View pointerEvents="box-none" style={sheetStyle}>
-            <ToastOverlay />
             <View style={[styles.sheet, contentStyle]}>
               <View style={styles.handle} />
               {children}

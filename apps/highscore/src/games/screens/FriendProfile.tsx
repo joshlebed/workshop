@@ -173,7 +173,7 @@ export default function FriendProfileScreen() {
     mutationFn: () => blockUser(userId, token),
     onSuccess: async () => {
       haptics.medium();
-      showToast({ message: `${name} is blocked.`, tone: "success" });
+      showToast({ message: `${name} is blocked.` });
       await invalidateFriendsAndGames();
       goBack(routes.friends);
     },

@@ -493,7 +493,7 @@ export default function GameBoard() {
     const ok = await copyToClipboard(`${myScore}\n\n${HIGHSCORE_WEB_URL}`);
     showToast(
       ok
-        ? { message: "Copied your score", tone: "success" }
+        ? { message: "Copied your score", tone: "success", icon: "copy" }
         : { message: "Couldn't copy", tone: "danger" },
     );
   };

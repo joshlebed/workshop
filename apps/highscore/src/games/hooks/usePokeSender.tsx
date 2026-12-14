@@ -196,7 +196,11 @@ export function usePokeSender(): PokeSender {
       // Optimistic: said and felt on the tap. The hand lights because the
       // send is pending (`lib/pendingNudges.ts`), not because of anything here.
       haptics.medium();
-      showToast({ message: nudgeSentMessage(target.name, { kind }), tone: "success" });
+      showToast({
+        message: nudgeSentMessage(target.name, { kind }),
+        icon: "poke",
+        tone: "success",
+      });
       if ((await deliver(target, kind)) !== "needs_push") return;
       // This device's token is gone server-side: ask as for a first send,
       // then try once more.
@@ -325,7 +329,8 @@ export function usePokeSender(): PokeSender {
       const result = await shareOrCopyLink(
         challengeShareText({ gameTitle: target.gameTitle, url, score: target.score }),
       );
-      if (result === "copied") showToast({ message: "Challenge link copied", tone: "success" });
+      if (result === "copied")
+        showToast({ message: "Challenge link copied", tone: "success", icon: "copy" });
       else if (result === "failed") showToast({ message: "Couldn't copy", tone: "danger" });
     } catch (e) {
       showToast({ message: errorMessage(e, "Couldn't make a link"), tone: "danger" });
