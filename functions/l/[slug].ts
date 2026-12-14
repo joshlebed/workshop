@@ -14,7 +14,6 @@
 
 import {
   buildMetaTags,
-  escapeXml,
   fetchListPreviewBySlug,
   OG_META_SELECTORS,
   type PagesEnv,
@@ -66,7 +65,8 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   rewriter
     .on("title", {
       element(el) {
-        el.setInnerContent(escapeXml(`${preview.emoji} ${preview.name} · Workshop.dev`));
+        // Plain text: HTMLRewriter escapes it (pre-escaping showed `&amp;lt;` in titles).
+        el.setInnerContent(`${preview.emoji} ${preview.name} · Workshop.dev`);
       },
     })
     .on("head", {

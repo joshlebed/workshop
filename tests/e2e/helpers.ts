@@ -78,14 +78,14 @@ export async function newLanedContext(browser: Browser, name: string): Promise<B
  */
 export async function disableAutoDevSignIn(target: Page | BrowserContext): Promise<void> {
   await target.addInitScript(
-    ([key]: string[]) => {
+    ({ key }) => {
       try {
         window.localStorage.setItem(key, "1");
       } catch {
         // Some browser contexts deny localStorage; the flag is best-effort.
       }
     },
-    [AUTO_DEV_OPT_OUT_KEY],
+    { key: AUTO_DEV_OPT_OUT_KEY },
   );
 }
 
@@ -98,14 +98,14 @@ export async function disableAutoDevSignIn(target: Page | BrowserContext): Promi
 export async function seedSession(target: Page | BrowserContext, token: string): Promise<void> {
   await disableAutoDevSignIn(target);
   await target.addInitScript(
-    ([key, value]: string[]) => {
+    ({ key, value }) => {
       try {
         if (!window.localStorage.getItem(key)) window.localStorage.setItem(key, value);
       } catch {
         // best-effort
       }
     },
-    [SESSION_TOKEN_KEY, token],
+    { key: SESSION_TOKEN_KEY, value: token },
   );
 }
 
@@ -189,7 +189,7 @@ export async function api<T = unknown>(
       "x-forwarded-for": user.lane,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? null : JSON.stringify(body),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status} ${text}`);

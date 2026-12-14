@@ -8,7 +8,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "typecheck": "pnpm -r --parallel typecheck",
+    "typecheck": "pnpm -r --parallel typecheck && pnpm run typecheck:root",
+    "typecheck:root": "tsgo --noEmit -p functions/tsconfig.json && tsgo --noEmit -p tsconfig.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",

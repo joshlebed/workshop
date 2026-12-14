@@ -35,7 +35,7 @@ import {
   OG_IMAGE_WIDTH,
   OG_META_SELECTORS,
   truncate,
-} from "./og.js";
+} from "../../functions/_lib/og.js";
 
 const samplePreview: InvitePreview = {
   name: "Ski gang games",

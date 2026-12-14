@@ -20,7 +20,6 @@
 
 import {
   buildFriendMetaTags,
-  escapeXml,
   fetchFriendInvitePreview,
   OG_META_SELECTORS,
   type PagesEnv,
@@ -72,7 +71,8 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   rewriter
     .on("title", {
       element(el) {
-        el.setInnerContent(escapeXml(title));
+        // Plain text: HTMLRewriter escapes it (pre-escaping showed `&amp;lt;` in titles).
+        el.setInnerContent(title);
       },
     })
     .on("head", {
