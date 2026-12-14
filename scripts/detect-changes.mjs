@@ -1,6 +1,7 @@
 // Runs before dependency installation, including in tarball checkouts without .git.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { annotate } from "./review-changes.mjs";
 
 const filters = {
   code: /^(?!.*\.md$|docs\/|\.prettierrc\.json$|\.prettierignore$)/,
@@ -41,6 +42,7 @@ async function main() {
       files.push(...(await response.json()));
     }
   }
+  if (process.env.GITHUB_JOB === "lint") annotate(files);
   const result = classify(files, expected);
   for (const [name, changed] of Object.entries(result)) {
     console.log(`${name}=${changed}`);
