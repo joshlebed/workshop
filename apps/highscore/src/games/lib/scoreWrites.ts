@@ -68,6 +68,29 @@ export function pendingConflict(client: QueryClient, write: PendingScore) {
   return null;
 }
 
+// Read the same game/day the player sees, including in-flight posts and
+// clears. A shared result can replace an existing score without a board.
+export function scoreAcknowledgement(client: QueryClient, write: PendingScore) {
+  if (write.kind !== "post" || write.moveFrom) return null;
+  const { gameId, periodKey, viewer } = write;
+  for (const mutation of client.getMutationCache().findAll(PENDING_SCORES).reverse()) {
+    const prior = mutation.state.variables as PendingScore;
+    if (scoreScope(prior) !== scoreScope(write) || prior.kind === "note") continue;
+    if (prior.kind === "clear") return "added";
+    return prior.kind === "post" && prior.scoreRaw === write.scoreRaw ? null : "updated";
+  }
+  const board = gameId
+    ? client.getQueryData<GameLeaderboardResponse>(queryKeys.games.leaderboard(gameId, periodKey))
+    : undefined;
+  const game = client
+    .getQueryData<GamesResponse>(queryKeys.games.mine(periodKey))
+    ?.games.find((g) => targets(write, g.gameId, g.game.url));
+  const played = board
+    ? board.entries.some((e) => e.userId === viewer.id && !!e.scoreRaw)
+    : game?.standings.viewerHasPlayed;
+  return played ? "updated" : "added";
+}
+
 // Build one mutation per tap. Its scope orders rapid edits of the same
 // result without blocking another game/day. It outlives the share route.
 export function executeWrite(

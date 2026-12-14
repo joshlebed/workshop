@@ -245,7 +245,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       setInviteUrl(data.url);
       const result = await shareOrCopyLink(data.url);
       if (result === "copied") {
-        showToast({ message: "Invite link copied", tone: "success" });
+        showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
       } else if (result === "failed") {
         showToast({ message: "Couldn't copy — copy the link below manually.", tone: "danger" });
       }
@@ -258,7 +258,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const onCopyInvite = async () => {
     if (!inviteUrl) return;
     const result = await shareOrCopyLink(inviteUrl);
-    if (result === "copied") showToast({ message: "Invite link copied", tone: "success" });
+    if (result === "copied")
+      showToast({ message: "Invite link copied", tone: "success", icon: "copy" });
   };
 
   const onCopyScores = async () => {

@@ -1,6 +1,5 @@
 // What to tell the player about a score that was posted before (or without)
-// its preview: the server's post-hoc `check`, turned into the one toast the
-// post shows. A wrong-game match comes first — it is the one with a
+// its preview: the server's post-hoc `check`, turned into a corrective notice. A wrong-game match comes first — it is the one with a
 // consequence — then a same-text day. Pure; `useScoreWrite` wires the
 // actions.
 
@@ -26,7 +25,7 @@ export function postedCheckNotice(
     const { game } = check.wrongGame;
     return {
       kind: "wrong_game",
-      message: `Posted. Looks like a ${game.title} score, though.`,
+      message: `Looks like a ${game.title} score`,
       actionLabel: "Move",
       other: { id: game.id, title: game.title },
     };
@@ -36,7 +35,7 @@ export function postedCheckNotice(
     const when = label === "Yesterday" || label === "Today" ? label.toLowerCase() : `on ${label}`;
     return {
       kind: "same_text",
-      message: `Posted. You posted this same result ${when}.`,
+      message: `Same result as ${when}.`,
       actionLabel: "Undo",
     };
   }

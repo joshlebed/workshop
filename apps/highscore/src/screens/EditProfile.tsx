@@ -506,7 +506,7 @@ export function DeleteAccountSection() {
       await deleteAccount();
       // Every cached query belongs to an account that no longer exists.
       queryClient.clear();
-      showToast({ message: "Account deleted", tone: "success" });
+      showToast({ message: "Account deleted" });
       // No navigation needed: the auth gate sends a signed-out session to the
       // sign-in screen as soon as the context flips. No restart required.
     } catch (e) {

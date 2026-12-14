@@ -17,7 +17,13 @@ import {
   withPendingScoresOnBoard,
   withPendingScoresOnGames,
 } from "./pendingScores";
-import { executeWrite, matchScoreScope, PartialMoveError, pendingConflict } from "./scoreWrites";
+import {
+  executeWrite,
+  matchScoreScope,
+  PartialMoveError,
+  pendingConflict,
+  scoreAcknowledgement,
+} from "./scoreWrites";
 
 vi.mock("../api/games", () => ({
   upsertGameScore: vi.fn(),
@@ -365,5 +371,34 @@ describe("score writes from any screen", () => {
     await done;
     expect(currentWrite(client, write)).toBe(false);
     expect(visible()[0]?.viewerHasPlayed).toBe(false);
+  });
+});
+
+describe("score acknowledgement", () => {
+  it("recognizes first plays even for a loss, and never celebrates an action on a score", () => {
+    const loss = {
+      ...post(0),
+      scoreRaw: "X/6",
+      extras: { ...post(0).extras, reading: { loss: true, value: null } },
+    };
+    expect(scoreAcknowledgement(client, loss)).toBe("added");
+    expect(scoreAcknowledgement(client, { ...post(1), kind: "fix" })).toBeNull();
+    expect(scoreAcknowledgement(client, { ...post(1), moveFrom: "b" })).toBeNull();
+    expect(scoreAcknowledgement(client, { ...post(1), kind: "clear" })).toBeNull();
+    expect(scoreAcknowledgement(client, { ...post(1), kind: "note", note: "hi" })).toBeNull();
+  });
+
+  it("identifies edits on a pending or saved board, including a share by URL", async () => {
+    vi.mocked(upsertGameScore).mockResolvedValueOnce(answer(11));
+    const saving = send(post(11));
+    expect(scoreAcknowledgement(client, post(11))).toBeNull();
+    expect(scoreAcknowledgement(client, post(12))).toBe("updated");
+    expect(scoreAcknowledgement(client, post(12, "b"))).toBe("added");
+    await saving;
+    expect(scoreAcknowledgement(client, post(12))).toBe("updated");
+    expect(
+      scoreAcknowledgement(client, { ...post(12), gameId: null, url: "https://a.example" }),
+    ).toBe("updated");
+    expect(scoreAcknowledgement(client, { ...post(12), periodKey: "2026-12-09" })).toBe("added");
   });
 });

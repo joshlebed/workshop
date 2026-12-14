@@ -623,7 +623,10 @@ both home queries (today and the viewed day) and on the board. Never put guesses
 cache. The shared `rankEntries` handles ties and losses. A successful write installs the server
 response before the overlay drops. A refusal drops only that write, even across a poll. Same-day
 edits to one game run in order via a mutation scope. Retry skips completed setup, and Edit uses
-the failed mutation ID so the pasted result stays out of the URL. Ordinary success is silent.
+the failed mutation ID so the pasted result stays out of the URL. A new post plays the 1.6s
+“Score added” check on tap. Edits use a plain pencil, notes and retries stay quiet, and ordinary
+server success never replays the toast. Edit/Retry hold the failed mutation in memory while the
+action is available. The toast provider owns the queue and motion clock across modal handoffs.
 A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 

@@ -29,6 +29,7 @@ export function InviteFriends() {
         void copyToClipboard(invite.data.url).then((copied) =>
           showToast({
             message: copied ? "Invite link copied" : "Couldn't copy the link. Try again.",
+            icon: copied ? "copy" : undefined,
             tone: copied ? "success" : "danger",
           }),
         );

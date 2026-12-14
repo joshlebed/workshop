@@ -21,7 +21,7 @@ describe("postedCheckNotice", () => {
     );
     expect(notice).toEqual({
       kind: "wrong_game",
-      message: "Posted. Looks like a Daily Tens score, though.",
+      message: "Looks like a Daily Tens score",
       actionLabel: "Move",
       other: { id: "g2", title: "Daily Tens" },
     });
@@ -32,12 +32,12 @@ describe("postedCheckNotice", () => {
       postedCheckNotice({ wrongGame: null, sameTextPeriodKey: "2026-10-24" }, "2026-10-25"),
     ).toMatchObject({
       kind: "same_text",
-      message: "Posted. You posted this same result yesterday.",
+      message: "Same result as yesterday.",
       actionLabel: "Undo",
     });
     expect(
       postedCheckNotice({ wrongGame: null, sameTextPeriodKey: "2026-09-30" }, "2026-10-25")
         ?.message,
-    ).toMatch(/^Posted\. You posted this same result on .+\.$/);
+    ).toMatch(/^Same result as on .+\.$/);
   });
 });

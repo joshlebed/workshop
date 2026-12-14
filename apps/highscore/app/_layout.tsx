@@ -427,8 +427,8 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <StatusBar style="light" />
           <QueryClientProvider client={queryClient}>
-            <ToastProvider>
-              <AuthProvider>
+            <AuthProvider>
+              <PlayerToasts>
                 <GamesRuntimeBridge>
                   <ViewDayProvider>
                     <PlayReminderPromptProvider>
@@ -438,11 +438,16 @@ export default function RootLayout() {
                     </PlayReminderPromptProvider>
                   </ViewDayProvider>
                 </GamesRuntimeBridge>
-              </AuthProvider>
-            </ToastProvider>
+              </PlayerToasts>
+            </AuthProvider>
           </QueryClientProvider>
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
+}
+
+function PlayerToasts({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <ToastProvider userId={user?.id}>{children}</ToastProvider>;
 }
