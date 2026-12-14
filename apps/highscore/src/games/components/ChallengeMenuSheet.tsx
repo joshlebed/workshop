@@ -135,16 +135,17 @@ export function ChallengeMenuSheet({
       onRequestClose={onRequestClose}
       onClosed={onClosed}
       testID="challenge-menu"
+      draggableHeader={
+        <View style={styles.header}>
+          <Text variant="title" accessibilityRole="header" testID="challenge-menu-title">
+            Challenge a friend
+          </Text>
+          <Text tone="secondary" numberOfLines={1} testID="challenge-menu-subtitle">
+            {subtitle}
+          </Text>
+        </View>
+      }
     >
-      <View style={styles.header}>
-        <Text variant="title" accessibilityRole="header" testID="challenge-menu-title">
-          Challenge a friend
-        </Text>
-        <Text tone="secondary" numberOfLines={1} testID="challenge-menu-subtitle">
-          {subtitle}
-        </Text>
-      </View>
-
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Send a challenge link for ${target?.gameTitle ?? "this game"}`}

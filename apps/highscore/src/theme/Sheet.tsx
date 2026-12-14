@@ -13,10 +13,12 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   runOnJS,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -29,6 +31,8 @@ export interface SheetProps {
   onRequestClose: () => void;
   /** Fires after the exit animation completes — chain follow-up Sheets here. */
   onClosed?: () => void;
+  /** Opt into swipe dismissal from the handle and this non-interactive header only. */
+  draggableHeader?: React.ReactNode;
   children: React.ReactNode;
   contentStyle?: ViewStyle;
   testID?: string;
@@ -42,6 +46,7 @@ export function Sheet({
   visible,
   onRequestClose,
   onClosed,
+  draggableHeader,
   children,
   contentStyle,
   testID,
@@ -103,7 +108,13 @@ export function Sheet({
           <ToastOverlay closing={!visible} />
           <Animated.View pointerEvents="box-none" style={sheetStyle}>
             <View style={[styles.sheet, contentStyle]}>
-              <View style={styles.handle} />
+              {draggableHeader ? (
+                <DragHeader progress={progress} visible={visible} onRequestClose={onRequestClose}>
+                  {draggableHeader}
+                </DragHeader>
+              ) : (
+                <View style={styles.handle} />
+              )}
               {children}
             </View>
           </Animated.View>
@@ -113,7 +124,49 @@ export function Sheet({
   );
 }
 
+function DragHeader({
+  progress,
+  visible,
+  onRequestClose,
+  children,
+}: Pick<SheetProps, "visible" | "onRequestClose" | "children"> & {
+  progress: SharedValue<number>;
+}) {
+  // Scrub the existing animation so a dismissal continues from the release point.
+  const drag = Gesture.Pan()
+    .enabled(visible)
+    .activeOffsetY(6)
+    .failOffsetX([-16, 16])
+    .onUpdate(({ translationY }) => {
+      progress.value = 1 - Math.min(1, Math.max(0, translationY) / SHEET_OFFSCREEN_PX);
+    })
+    .onEnd(({ translationY, velocityY }, success) => {
+      if (success && (translationY >= 80 || (translationY >= 20 && velocityY >= 800))) {
+        runOnJS(onRequestClose)();
+      } else if (visible) {
+        progress.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+      }
+    });
+
+  return (
+    <GestureDetector gesture={drag}>
+      <View style={styles.dragHeader}>
+        <View style={styles.handle} />
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
+
 const styles = StyleSheet.create({
+  // Include the sheet's top and side padding in the touch target.
+  dragHeader: {
+    marginHorizontal: -tokens.space.xl,
+    paddingHorizontal: tokens.space.xl,
+    marginTop: -tokens.space.md,
+    paddingTop: tokens.space.md,
+    gap: tokens.space.lg,
+  },
   modalRoot: {
     flex: 1,
   },

@@ -644,8 +644,9 @@ come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today th
 whether or not the viewer posted (the menu works before posting; its "Send a link" row mints a link with
 no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
 (`ChallengeMenuSheet`) is titled "Challenge a friend" with the game and what is left today on
-one line under it (`challengeMenuSubtitle`; never the game's name as the title), then a "Send a
-link" row, then one list with no headers (`challengeMenuRows`: friends with the game, then the
+one line under it (`challengeMenuSubtitle`). Pass that title block as `Sheet.draggableHeader`
+so the handle and heading share a swipe-down target. Keep "Send a link", search and the
+scrolling list outside the gesture. The list has no headers (`challengeMenuRows`: friends with the game, then the
 first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends" field sits above the list (`challengeMenuSearchRows`, never autofocused; the list keeps its height while typing and shrinks for the iOS keyboard). Each row's action is the hand drawn as a button (48x40,
 hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the v2 client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
