@@ -1,13 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@workshop/api-client/apiError";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button, Sheet, shareTextType, Text, tokens, useToast } from "../../theme";
-import { applyScorePick } from "../api/teach";
-import { askScoreDirection } from "../lib/askScoreDirection";
-import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
+import { Button, Sheet, shareTextType, Text, tokens } from "../../theme";
+import { useScoreWrite } from "../hooks/useScoreWrite";
 import { useScoreCheck } from "../lib/useScoreCheck";
-import { useGamesRuntime } from "../runtime";
 import { ScoreCheckPanel } from "./ScoreCheckPanel";
 
 /** The viewer's own posted score, as "Fix score" needs it. */
@@ -33,9 +28,7 @@ export function FixScoreSheet({
   today: string;
   onClose: () => void;
 }) {
-  const { token } = useGamesRuntime();
-  const queryClient = useQueryClient();
-  const { showToast } = useToast();
+  const submitScore = useScoreWrite();
   // Keeps the content rendered through the exit animation.
   const [snapshot, setSnapshot] = useState<FixScoreTarget | null>(target);
   useEffect(() => {
@@ -51,48 +44,7 @@ export function FixScoreSheet({
     fixing: true,
   });
 
-  const fix = useMutation({
-    mutationFn: async (fixing: FixScoreTarget) => {
-      const extras = check.extras();
-      const { pick, overrodeRole } = extras.body;
-      if (!pick) throw new Error("Pick your score first");
-      const applied = await applyScorePick(
-        fixing.gameId,
-        fixing.periodKey,
-        { pick, ...(overrodeRole ? { overrodeRole } : {}) },
-        token,
-      );
-      return { applied, extras, fixing };
-    },
-    onSuccess: async ({ applied, extras, fixing }) => {
-      onClose();
-      // The cached preview of this text says what the parser made of it and
-      // whether the game had one — both may just have changed.
-      const refresh = () =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["games"] }),
-          queryClient.invalidateQueries({ queryKey: ["game-score-check"] }),
-        ]);
-      await refresh();
-      showToast({ message: "Score fixed", tone: "success" });
-      const taught = await teachAfterPost({
-        gameId: fixing.gameId,
-        periodKey: fixing.periodKey,
-        hint: applied.teach,
-        scoreDirection: extras.scoreDirection,
-        askDirection: askScoreDirection(fixing.gameTitle),
-        token,
-      });
-      const message = teachOutcomeMessage(taught, fixing.gameTitle);
-      if (taught) await refresh();
-      if (message) showToast({ message, tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't fix score"), tone: "danger" });
-    },
-  });
-
-  const canSave = !!check.pick && !check.mismatch && !fix.isPending;
+  const canSave = !!check.pick && !check.mismatch;
   return (
     <Sheet
       visible={!!target}
@@ -117,12 +69,25 @@ export function FixScoreSheet({
           </View>
           <ScoreCheckPanel check={check} testID="fix-score-check" />
           <View style={styles.actions}>
-            <Button label="Cancel" variant="ghost" onPress={onClose} disabled={fix.isPending} />
+            <Button label="Cancel" variant="ghost" onPress={onClose} />
             <Button
               label="Save"
-              onPress={() => fix.mutate(snapshot)}
+              onPress={() => {
+                if (
+                  target &&
+                  canSave &&
+                  submitScore({
+                    kind: "fix",
+                    gameId: target.gameId,
+                    title: target.gameTitle,
+                    periodKey: target.periodKey,
+                    scoreRaw: target.scoreRaw,
+                    extras: check.extras(),
+                  })
+                )
+                  onClose();
+              }}
               disabled={!canSave}
-              loading={fix.isPending}
               testID="fix-score-save"
             />
           </View>

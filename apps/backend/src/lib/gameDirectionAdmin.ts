@@ -5,6 +5,7 @@
 // simply wrong, with a revision that says who changed it and why.
 
 import type { GameScoreDirection } from "@workshop/shared/games";
+import { rankEntries } from "@workshop/shared/ranking";
 import { and, eq } from "drizzle-orm";
 import {
   type DbGame,
@@ -14,7 +15,6 @@ import {
   games,
 } from "../db/schema.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
-import { rankEntries } from "./ranking.js";
 import type { DbClient } from "./sql.js";
 
 interface DirectionPlan {

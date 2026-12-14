@@ -323,8 +323,18 @@ export function useScoreCheck(input: {
     cancelMismatch: () => setMismatchId(null),
     setDirection: setDirectionChoice,
     dismissWrongGame: () => setWrongGameDismissed(true),
-    extras: () =>
-      buildPostExtras({
+    extras: () => ({
+      reading: {
+        value:
+          pickerOpen && live.pick
+            ? (picked?.value ?? null)
+            : view.kind === "score"
+              ? view.value
+              : null,
+        loss: pickerOpen && live.pick ? live.pick.kind === "no_result" : view.kind === "no_result",
+        ...(preview ? { summary: preview.scoreSummary } : {}),
+      },
+      ...buildPostExtras({
         pickerOpen,
         pick: live.pick,
         overrodeRole,
@@ -334,5 +344,6 @@ export function useScoreCheck(input: {
         postedHereDespite: preview?.teach?.wrongGame ? preview.teach.wrongGame.game.id : null,
         direction,
       }),
+    }),
   };
 }

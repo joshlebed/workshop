@@ -1,7 +1,7 @@
+import { rankEntries } from "@workshop/shared/ranking";
 import { specFromStoredRule } from "@workshop/shared/scoreParsing";
 import { describe, expect, it } from "vitest";
 import { parseScoreValue } from "../../lib/gameCatalog.js";
-import { rankEntries } from "../../lib/ranking.js";
 import { periodKeySchema, scoreRawSchema, upsertScoreSchema } from "../../lib/scoreSchemas.js";
 
 // Score helpers shared by the Games surface (`PUT /v1/games/:id/scores`,

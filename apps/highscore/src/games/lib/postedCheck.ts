@@ -1,7 +1,7 @@
 // What to tell the player about a score that was posted before (or without)
 // its preview: the server's post-hoc `check`, turned into the one toast the
 // post shows. A wrong-game match comes first — it is the one with a
-// consequence — then a same-text day. Pure; `usePostedScoreNotice` wires the
+// consequence — then a same-text day. Pure; `useScoreWrite` wires the
 // actions.
 
 import type { PostedScoreCheck } from "@workshop/shared/games";

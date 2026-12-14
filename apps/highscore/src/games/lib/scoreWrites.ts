@@ -1,0 +1,189 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@workshop/api-client/queryKeys";
+import type {
+  GameLeaderboardResponse,
+  GamesResponse,
+  UpsertGameScoreResponse,
+} from "@workshop/shared/games";
+import {
+  addGame,
+  clearGameScore,
+  setGameScoreSpec,
+  setScoreNote,
+  upsertGameScore,
+} from "../api/games";
+import { applyScorePick } from "../api/teach";
+import {
+  affects,
+  PENDING_SCORES,
+  type PendingScore,
+  SCORE_WRITES,
+  scoreScope,
+  targets,
+} from "./pendingScores";
+import { writeBoardStandings, writePostedScore } from "./postedScore";
+import { applyScoreNoteToBoard, applyScoreNoteToGames } from "./scoreNotes";
+
+// The first tap can know only the URL. Once the ID is known, keep using
+// the first mutation's lane so a correction cannot overtake that post.
+export function matchScoreScope(client: QueryClient, write: PendingScore): PendingScore {
+  if (!write.gameId) return write;
+  const { gameId, periodKey } = write;
+  const url = client
+    .getQueryData<GamesResponse>(queryKeys.games.mine(periodKey))
+    ?.games.find((g) => g.gameId === gameId)?.game.url;
+  const previous = client
+    .getMutationCache()
+    .findAll({ mutationKey: SCORE_WRITES })
+    .reverse()
+    .map((m) => m.state.variables as PendingScore)
+    .find((w) => w.periodKey === periodKey && targets(w, gameId, url));
+  return previous ? { ...write, scope: scoreScope(previous) } : write;
+}
+
+export function pendingConflict(client: QueryClient, write: PendingScore) {
+  for (const m of client.getMutationCache().findAll(PENDING_SCORES).reverse()) {
+    const other = m.state.variables as PendingScore;
+    if (other.periodKey !== write.periodKey) continue;
+    // A move owns its source until the destination has saved and the
+    // original has been cleared. Don't delete a newer post in the meantime.
+    if (
+      (other.kind === "post" && other.moveFrom && other.moveFrom === write.gameId) ||
+      (write.kind === "post" && write.moveFrom && affects(other, write.moveFrom))
+    )
+      return "moving";
+    if (scoreScope(other) !== scoreScope(write)) continue;
+    if (
+      write.kind === "post" &&
+      other.kind === "post" &&
+      other.scoreRaw === write.scoreRaw &&
+      other.note === write.note &&
+      !write.moveFrom &&
+      JSON.stringify(other.extras?.body.pick) === JSON.stringify(write.extras?.body.pick)
+    )
+      return "duplicate";
+    // A → B → A is an edit, not a double tap.
+    break;
+  }
+  return null;
+}
+
+// Build one mutation per tap. Its scope orders rapid edits of the same
+// result without blocking another game/day. It outlives the share route.
+export function executeWrite(
+  client: QueryClient,
+  write: PendingScore,
+  token: string,
+  onPrepared?: (gameId: string) => void,
+) {
+  const cache = client.getMutationCache();
+  const active = () => cache.findAll(PENDING_SCORES).some((m) => m.state.variables === write);
+  const { periodKey, viewer } = write;
+  const mine = queryKeys.games.mine(periodKey);
+  // Retire pre-write reads before applying the response. In particular a
+  // stale poll mustn't land between this write and the background refresh.
+  function prepare(gameId: string) {
+    const board = queryKeys.games.leaderboard(gameId, periodKey);
+    void client.cancelQueries({ queryKey: mine });
+    void client.cancelQueries({ queryKey: board });
+    return board;
+  }
+  async function clear(gameId: string) {
+    const { standings } = await clearGameScore(gameId, periodKey, token);
+    if (!active() || !standings) return;
+    prepare(gameId);
+    writeBoardStandings(client, gameId, standings);
+    client.setQueryData<GamesResponse>(
+      mine,
+      (list) =>
+        list && {
+          ...list,
+          games: list.games.map((g) => (g.gameId === gameId ? { ...g, standings } : g)),
+        },
+    );
+  }
+
+  async function save(): Promise<UpsertGameScoreResponse | undefined> {
+    if (!active()) return;
+    if (write.kind === "clear") {
+      await clear(write.gameId);
+      return;
+    }
+    if (write.kind === "note") {
+      const { gameId } = write;
+      const { note } = await setScoreNote(gameId, periodKey, write.note, token);
+      if (!active()) return;
+      const target = { gameId, periodKey, userId: viewer.id };
+      client.setQueryData<GameLeaderboardResponse>(prepare(gameId), (board) =>
+        applyScoreNoteToBoard(board, target, note),
+      );
+      client.setQueryData<GamesResponse>(mine, (list) => applyScoreNoteToGames(list, target, note));
+      return;
+    }
+    const added = write.gameId === null ? await addGame(write.url, token) : undefined;
+    const gameId = write.gameId ?? added?.game.id;
+    if (!gameId) throw new Error("No game for this score");
+    if (write.taught && active()) await setGameScoreSpec(gameId, write.taught, token);
+    if (!active()) return;
+    // Retrying the PUT must not attempt another first teach or game add.
+    onPrepared?.(gameId);
+    const body = write.extras?.body;
+    if (write.kind === "fix" && !body?.pick) throw new Error("Pick your score first");
+    const result =
+      write.kind === "fix" && body?.pick
+        ? await applyScorePick(
+            gameId,
+            periodKey,
+            { pick: body.pick, ...(body.overrodeRole ? { overrodeRole: body.overrodeRole } : {}) },
+            token,
+          )
+        : await upsertGameScore(
+            gameId,
+            {
+              scoreRaw: write.scoreRaw,
+              periodKey,
+              entrySource: write.entrySource ?? "paste",
+              ...body,
+              ...(write.note !== undefined ? { note: write.note } : {}),
+            },
+            token,
+          );
+    if (!active()) return;
+    prepare(gameId);
+    writePostedScore(client, added ? { ...result, added } : result, viewer);
+    if (write.moveFrom) {
+      try {
+        await clear(write.moveFrom);
+      } catch {
+        throw new PartialMoveError(`Saved to ${write.title}, but couldn't remove the original.`);
+      }
+    }
+    // The game may be entirely new. Keep its provisional card in place
+    // until we have the membership, without holding up the route change.
+    if (!client.getQueryData<GamesResponse>(mine)?.games.some((g) => g.gameId === gameId)) {
+      await client.invalidateQueries({ queryKey: mine });
+    }
+    return result;
+  }
+
+  return cache
+    .build(client, {
+      mutationKey: SCORE_WRITES,
+      scope: { id: scoreScope(write) },
+      networkMode: "always",
+      retry: false,
+      mutationFn: (_write: PendingScore) => save(),
+      onSettled: () => {
+        if (!active()) return;
+        void client.invalidateQueries({ queryKey: ["games"] });
+        if (write.kind === "fix" || write.kind === "post") {
+          void client.invalidateQueries({
+            queryKey: ["game-score-check", write.gameId, periodKey],
+          });
+        }
+      },
+    })
+    .execute(write);
+}
+
+export class PartialMoveError extends Error {}

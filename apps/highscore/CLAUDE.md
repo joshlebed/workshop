@@ -362,7 +362,7 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   token once per launch (`POST /v1/me/push-token`, device IANA zone — the reminder hour is
   interpreted in the latest token's zone server-side); never while impersonating. `signOut`
   DELETEs it best-effort (3s cap) before clearing credentials.
-- **Reminder prompt moment**: never on launch. `usePostedScoreNotice` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
+- **Reminder prompt moment**: never on launch. `useScoreWrite` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
   permission is `undetermined`, and `user_flags` `games.play-reminder-prompted` is unset. Any
   answer (incl. backdrop dismiss) writes the flag; we never re-ask automatically. "Turn on" →
   OS dialog (after the Sheet's `onClosed`) → token → `PUT` prefs at the stored hour else the
@@ -382,7 +382,7 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   in `@workshop/shared/constants` for stored rows and clients on old JS. **Clearing**: on every foreground and every
   refresh of today's games list (`useClearNotificationsOnForeground` in `_layout.tsx`; native
   HighScore refetches only the home badges on foreground, see "Every way out of an account") and after
-  every post (`usePostedScoreNotice`), delivered `nudge` and `reminder` pushes are dismissed, and
+  every post (`useScoreWrite`), delivered `nudge` and `reminder` pushes are dismissed, and
   `challenge` ones whose game the player posted today (from the cached `GET /v1/games`, never a
   request) or whose `periodKey` is an earlier day; everything else stays
   (`src/lib/notificationClearing.ts`). Notifications → "Pokes and challenges" writes
@@ -611,21 +611,21 @@ advice: "Checking…", a late preview and a wrong-game warning all leave Post en
 the server's own "nothing to post" refusal (a bare link or title) holds it — `blocksPosting` in
 `src/games/lib/scoreCheck.ts` is the one place that decides. A post made while a wrong-game
 warning is on screen is sent as `wrongGame.choice: "here"`; a wrong reading is one tap to fix
-from the row. On success every surface (home paste sheet, board, share flow) writes the returned
-score into the cached `GET /v1/games` list through `writePostedScore` (`src/games/lib/postedScore.ts`),
-toasts and navigates at once, and lets the list refetch re-rank in the background — never
-`await invalidateQueries(...)` before the toast or the navigation. The share flow asks for one
+from the row. The share flow asks for one
 preview (`POST /v1/games/score-preview`), which seeds the per-game check's cache inside its own
 `queryFn`; `useScoreCheck` on that screen gets no game id until that answer is in, so the
 registry's guess at the game can't send a second, identical `scores/preview`.
 
-Because Post never waits, a post can land before its preview said anything. The server then
-returns `check` on the post (`PostedScoreCheck`: the wrong-game match, the same-text day), and
-`usePostedScoreNotice` (`src/games/hooks/`) turns it into the one toast every post surface shows:
-plain "Score posted", or the advice with its action — **Move** (upsert to the named game with
-`wrongGame.choice: "there"`, then clear here) or **Undo** (clear). Copy lives in the pure
-`src/games/lib/postedCheck.ts`. A post that carried `previewSeen: true` has no `check`; the
-response's `standings` block, when present, replaces the card's block in the cache outright.
+All score writes go through `useScoreWrite`, including Move, Undo, Fix score and note edits.
+Close the composer or navigate on tap. The mutation outlives the screen and captures the player,
+game, day, result, note and pick. `pendingScores.ts` projects pending writes over server data in
+both home queries (today and the viewed day) and on the board. Never put guesses in the query
+cache. The shared `rankEntries` handles ties and losses. A successful write installs the server
+response before the overlay drops. A refusal drops only that write, even across a poll. Same-day
+edits to one game run in order via a mutation scope. Retry skips completed setup, and Edit uses
+the failed mutation ID so the pasted result stays out of the URL. Ordinary success is silent.
+A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
+confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
 ## Pokes v2 client (`usePokesV2()`, admins until `POKES_V2_PUBLIC`)
 

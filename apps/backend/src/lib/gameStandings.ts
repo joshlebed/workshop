@@ -9,6 +9,7 @@ import type {
   ScoreReactionSummary,
 } from "@workshop/shared/games";
 import { computeGameStreak, shiftPeriodKey } from "@workshop/shared/games";
+import { rankEntries } from "@workshop/shared/ranking";
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { type DbGame, gameScoreReactions, gameScores, users } from "../db/schema.js";
@@ -17,7 +18,6 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
-import { rankEntries } from "./ranking.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
 

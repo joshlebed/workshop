@@ -9,11 +9,11 @@ import type {
   HeadToHeadOutcome,
   HeadToHeadRange,
 } from "@workshop/shared/friends";
+import { rankEntries } from "@workshop/shared/ranking";
 import { and, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { gameScores, games } from "../db/schema.js";
 import { gameShapeColumns, toGameShape } from "./gameShapes.js";
-import { rankEntries } from "./ranking.js";
 import { executeRows } from "./sql.js";
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;

@@ -79,7 +79,7 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
   item: T | null;
   userName: string | null;
   userAvatarUrl?: string | null;
-  pending: boolean;
+
   /**
    * Parser for the target game (registry or user-taught); null/undefined =
    * none known. Drives the score preview under the input.
@@ -115,7 +115,6 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   item,
   userName,
   userAvatarUrl,
-  pending,
   spec,
   onTeach,
   canReteach,
@@ -260,10 +259,26 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   const blocked = (check.available && !check.canPost) || !scoreNoteFits(note);
   const noteToPost = draftScoreNote(note) ?? undefined;
   const submit = () => {
-    if (!snapshot || empty || pending || blocked) return;
+    if (!snapshot || empty || blocked) return;
     if (check.available) onSubmit(snapshot, draft.trim(), check.extras(), noteToPost);
     else if (taught && onTeach) onTeach(snapshot, draft.trim(), taught, noteToPost);
-    else onSubmit(snapshot, draft.trim(), undefined, noteToPost);
+    else
+      onSubmit(
+        snapshot,
+        draft.trim(),
+        serverPreview
+          ? {
+              body: {},
+              scoreDirection: null,
+              reading: {
+                value: serverPreview.scoreValue,
+                loss: serverPreview.parseStatus === "no_result",
+                summary: serverPreview.scoreSummary,
+              },
+            }
+          : undefined,
+        noteToPost,
+      );
   };
 
   // On web, Enter posts — results arrive via paste, so a newline keystroke is
@@ -404,25 +419,18 @@ export function GameScorePasteSheet<T extends PasteTarget>({
           ) : null}
           {/* Optional, and quiet until there is something to post. */}
           {empty ? null : (
-            <NoteField
-              value={note}
-              onChange={setNote}
-              onSubmit={submit}
-              editable={!pending}
-              testID="game-paste-note"
-            />
+            <NoteField value={note} onChange={setNote} onSubmit={submit} testID="game-paste-note" />
           )}
           {/* Guideline 5.1.2: say where the score goes before the upload. */}
           <Text variant="caption" tone="muted" testID="game-paste-consent">
             Posting uploads this result and shows it to your friends on HighScore.
           </Text>
           <View style={styles.actions}>
-            <Button label="Cancel" variant="ghost" onPress={onClose} disabled={pending} />
+            <Button label="Cancel" variant="ghost" onPress={onClose} />
             <Button
               label="Post score"
               onPress={submit}
-              disabled={empty || pending || blocked}
-              loading={pending}
+              disabled={empty || blocked}
               testID="game-paste-submit"
             />
           </View>

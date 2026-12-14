@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
     "./games": "./src/games.ts",
+    "./ranking": "./src/ranking.ts",
     "./gameRegistry": "./src/gameRegistry.ts",
     "./gameRecognition": "./src/gameRecognition.ts",
     "./gameCodeSandbox": "./src/gameCodeSandbox.ts",
