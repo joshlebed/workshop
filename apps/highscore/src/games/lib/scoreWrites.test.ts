@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { ApiError } from "@workshop/api-client/apiError";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type {
   GameLeaderboardResponse,
@@ -20,9 +21,12 @@ import {
 import {
   executeWrite,
   matchScoreScope,
+  observedRevision,
   PartialMoveError,
   pendingConflict,
   scoreAcknowledgement,
+  scoreConflict,
+  withScoreBasis,
 } from "./scoreWrites";
 
 vi.mock("../api/games", () => ({
@@ -151,6 +155,7 @@ describe("score writes from any screen", () => {
       {
         periodKey,
         scoreRaw: "Result 10",
+        expectedUpdatedAt: null,
         previewSeen: true,
         note: "No hints",
         entrySource: "share_extension",
@@ -400,5 +405,111 @@ describe("score acknowledgement", () => {
       scoreAcknowledgement(client, { ...post(12), gameId: null, url: "https://a.example" }),
     ).toBe("updated");
     expect(scoreAcknowledgement(client, { ...post(12), periodKey: "2026-12-09" })).toBe("added");
+  });
+});
+
+// The incident: 770 posted, corrected to 790, then a stale Retry of 770
+// replaced the correction. Posts now carry the revision they replace.
+describe("score revisions (expectedUpdatedAt)", () => {
+  const T1 = "2026-12-10T14:01:00.123Z";
+  const T2 = "2026-12-10T14:02:00.456Z";
+  const tap = (write: PendingScore) => withScoreBasis(client, matchScoreScope(client, write));
+  const landed = (value: number, updatedAt: string) => {
+    const result = answer(value);
+    result.score.updatedAt = updatedAt;
+    for (const e of result.standings?.entries ?? []) if (e.userId === "me") e.updatedAt = updatedAt;
+    return result;
+  };
+  const conflict = (scoreRaw: string | null, updatedAt = T2) =>
+    new ApiError(
+      "CONFLICT",
+      "Your a score changed somewhere else, so this one wasn't saved.",
+      409,
+      {
+        code: "SCORE_CONFLICT",
+        current: scoreRaw === null ? null : { ...answer(0).score, scoreRaw, updatedAt },
+      },
+    );
+  const sent = (call: number) => vi.mocked(upsertGameScore).mock.calls[call]?.[1];
+
+  it("sends the revision the player saw: null for no score, the row's time, create-only when unknown", async () => {
+    expect(observedRevision(client, post(770))).toBeNull();
+    vi.mocked(upsertGameScore).mockResolvedValue(landed(770, T1));
+    await send(tap(post(770)));
+    expect(sent(0)).toMatchObject({ expectedUpdatedAt: null });
+    // The response is installed, so the next edit is based on it.
+    expect(observedRevision(client, post(790))).toBe(T1);
+    await send(tap(post(790)));
+    expect(sent(1)).toMatchObject({ expectedUpdatedAt: T1 });
+    // A game no cached read covers (a share before the list loads) must never overwrite.
+    const unknown = tap({ ...post(5, "zzz"), title: "zzz" });
+    expect(unknown.kind === "post" && unknown.basis).toEqual({ updatedAt: null });
+    await send(unknown);
+    expect(sent(2)).toMatchObject({ expectedUpdatedAt: null });
+  });
+
+  it("the newer of the board and the games list wins", () => {
+    const mineRow = { ...friend, userId: "me", scoreRaw: "Result 1", updatedAt: T1 };
+    client.setQueryData(board, { gameId: "a", periodKey, entries: [mineRow] }, { updatedAt: 1 });
+    const fresher = {
+      ...game("a"),
+      standings: { ...game("a").standings, entries: [{ ...mineRow, updatedAt: T2 }] },
+    };
+    client.setQueryData(mine, { periodKey, games: [fresher] }, { updatedAt: 2 });
+    expect(observedRevision(client, post(9))).toBe(T2);
+  });
+
+  it("a stale Retry keeps its original basis and gets the server's conflict, not the correction's revision", async () => {
+    vi.mocked(upsertGameScore).mockRejectedValueOnce(new TypeError("Network request failed"));
+    const first = tap(post(770));
+    const retry = { ...first }; // what useScoreWrite keeps for Retry: basis included
+    await expect(send(first)).rejects.toThrow("Network request failed");
+    // The correction lands and is installed in the cache.
+    vi.mocked(upsertGameScore).mockResolvedValueOnce(landed(790, T2));
+    await send(tap(post(790)));
+    expect(sent(1)).toMatchObject({ expectedUpdatedAt: null, scoreRaw: "Result 790" });
+    // Retry: the basis is the one the first attempt sent, never the cache's T2.
+    vi.mocked(upsertGameScore).mockRejectedValueOnce(conflict("Result 790"));
+    const again = tap({ ...retry, timestamp });
+    const error = await send(again).catch((e: unknown) => e);
+    expect(sent(2)).toMatchObject({ expectedUpdatedAt: null, scoreRaw: "Result 770" });
+    expect(scoreConflict(error)).toBe(true);
+    expect(vi.mocked(upsertGameScore)).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([770, 800])(
+    "a lost predecessor never authorizes replacing a %i on conflict",
+    async (value) => {
+      const lost = Promise.withResolvers<UpsertGameScoreResponse>();
+      vi.mocked(upsertGameScore).mockReturnValueOnce(lost.promise);
+      const first = send(tap(post(770)));
+      vi.mocked(upsertGameScore).mockRejectedValueOnce(conflict(`Result ${value}`));
+      const second = send(tap(post(790)));
+      lost.reject(new TypeError("Network request failed"));
+      await expect(first).rejects.toThrow();
+      await expect(second).rejects.toBeInstanceOf(ApiError);
+      expect(sent(1)).toMatchObject({ expectedUpdatedAt: null });
+      expect(vi.mocked(upsertGameScore)).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("a queued edit after a successful predecessor sends that predecessor's revision", async () => {
+    const answered = Promise.withResolvers<UpsertGameScoreResponse>();
+    vi.mocked(upsertGameScore).mockReturnValueOnce(answered.promise);
+    const first = send(tap(post(770)));
+    vi.mocked(upsertGameScore).mockResolvedValueOnce(landed(790, T2));
+    const second = send(tap(post(790)));
+    answered.resolve(landed(770, T1));
+    await first;
+    await second;
+    expect(sent(1)).toMatchObject({ expectedUpdatedAt: T1 });
+  });
+
+  it("reads only the 409 the server marks as a score conflict", () => {
+    expect(scoreConflict(conflict(null))).toBe(true);
+    expect(scoreConflict(new ApiError("CONFLICT", "x", 409, { reason: "already_nudged" }))).toBe(
+      false,
+    );
+    expect(scoreConflict(new TypeError("offline"))).toBe(false);
   });
 });

@@ -24,6 +24,8 @@ import {
   PartialMoveError,
   pendingConflict,
   scoreAcknowledgement,
+  scoreConflict,
+  withScoreBasis,
 } from "../lib/scoreWrites";
 import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGamesRuntime } from "../runtime";
@@ -48,11 +50,14 @@ export function useScoreWrite() {
   return function submit(input: ScoreWrite, retrying = false): boolean {
     if (!token || !user) return false;
     const { id, displayName } = user;
-    const write = matchScoreScope(client, {
-      ...input,
-      viewer: { id, displayName },
-      timestamp: new Date().toISOString(),
-    });
+    const write = withScoreBasis(
+      client,
+      matchScoreScope(client, {
+        ...input,
+        viewer: { id, displayName },
+        timestamp: new Date().toISOString(),
+      }),
+    );
     const conflict = pendingConflict(client, write);
     if (conflict === "duplicate") return true;
     if (conflict) {
@@ -64,10 +69,10 @@ export function useScoreWrite() {
     const feedback = retrying ? null : scoreAcknowledgement(client, write);
     haptics.medium();
     let retry = input;
-    const request = executeWrite(client, write, token, (gameId) => {
+    const request = executeWrite(client, write, token, (gameId, expectedUpdatedAt) => {
       if (input.kind !== "post") return;
       const { taught, ...prepared } = input;
-      retry = { ...prepared, gameId };
+      retry = { ...prepared, gameId, basis: { updatedAt: expectedUpdatedAt } };
     });
     // executeWrite registers the mutation synchronously. Retire obsolete
     // actions before acknowledging the row, even when this tap is silent.
@@ -158,9 +163,12 @@ export function useScoreWrite() {
           .findAll({ mutationKey: SCORE_WRITES })
           .find((m) => m.state.variables === write);
         const gameId = retry.gameId;
+        // A conflict is final: the server's newer score is refetched (onSettled)
+        // and Review reopens this result over it, to post again or let go.
+        const conflict = scoreConflict(error);
         const editable =
           error instanceof ApiError &&
-          error.status === 400 &&
+          (error.status === 400 || conflict) &&
           gameId &&
           failed &&
           (write.kind === "post" || write.kind === "note");
@@ -182,7 +190,7 @@ export function useScoreWrite() {
             : {}),
           ...(editable
             ? {
-                actionLabel: "Edit",
+                actionLabel: conflict ? "Review" : "Edit",
                 onAction: () => {
                   // Only an opaque in-memory ID goes in navigation history.
                   if (current())

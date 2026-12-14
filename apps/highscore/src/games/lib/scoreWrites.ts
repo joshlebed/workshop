@@ -1,10 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { ApiError, apiErrorCode } from "@workshop/api-client/apiError";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type {
   GameLeaderboardResponse,
+  GameStandingsEntry,
   GamesResponse,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
+import { SCORE_CONFLICT_CODE } from "@workshop/shared/games";
 import {
   addGame,
   clearGameScore,
@@ -18,6 +21,7 @@ import {
   PENDING_SCORES,
   type PendingScore,
   SCORE_WRITES,
+  type ScoreBasis,
   scoreScope,
   targets,
 } from "./pendingScores";
@@ -91,13 +95,94 @@ export function scoreAcknowledgement(client: QueryClient, write: PendingScore) {
   return played ? "updated" : "added";
 }
 
+/**
+ * The player's own row for this game and day as the server last returned it
+ * (never the pending overlay): its `updatedAt`, null when they have no score,
+ * undefined when no cached read covers it. The newer of the board and the
+ * games list wins.
+ */
+export function observedRevision(
+  client: QueryClient,
+  write: PendingScore,
+): string | null | undefined {
+  const { periodKey, viewer } = write;
+  const reads: { entries: GameStandingsEntry[]; at: number }[] = [];
+  if (write.gameId) {
+    const key = queryKeys.games.leaderboard(write.gameId, periodKey);
+    const board = client.getQueryData<GameLeaderboardResponse>(key);
+    if (board)
+      reads.push({ entries: board.entries, at: client.getQueryState(key)?.dataUpdatedAt ?? 0 });
+  }
+  const mine = queryKeys.games.mine(periodKey);
+  const game = client
+    .getQueryData<GamesResponse>(mine)
+    ?.games.find((g) => targets(write, g.gameId, g.game.url));
+  if (game && game.standings.periodKey === periodKey) {
+    reads.push({
+      entries: game.standings.entries,
+      at: client.getQueryState(mine)?.dataUpdatedAt ?? 0,
+    });
+  }
+  const latest = reads.sort((a, b) => b.at - a.at)[0];
+  if (!latest) return undefined;
+  const own = latest.entries.find((e) => e.userId === viewer.id && !!e.scoreRaw);
+  return own ? (own.updatedAt ?? undefined) : null;
+}
+
+/**
+ * Pin the revision a post replaces on the tap. Retry passes the basis the
+ * first attempt sent, so a stale retry can never adopt a newer edit's
+ * revision. Behind a pending write to the same result the basis is that
+ * write's outcome, read when this one runs (the mutation scope orders them).
+ */
+export function withScoreBasis(client: QueryClient, write: PendingScore): PendingScore {
+  if (write.kind !== "post" || write.basis) return write;
+  const previous = client
+    .getMutationCache()
+    .findAll(PENDING_SCORES)
+    .reverse()
+    .find((m) => {
+      const other = m.state.variables as PendingScore;
+      return other.kind !== "note" && scoreScope(other) === scoreScope(write);
+    });
+  return {
+    ...write,
+    basis: {
+      // Without a cached read (e.g. a cold share), create only. An existing
+      // result must be reviewed before replacing it.
+      updatedAt: observedRevision(client, write) ?? null,
+      ...(previous ? { predecessorId: previous.mutationId } : {}),
+    },
+  };
+}
+
+export function scoreConflict(error: unknown): boolean {
+  return (
+    error instanceof ApiError && error.status === 409 && apiErrorCode(error) === SCORE_CONFLICT_CODE
+  );
+}
+
+// A later poll, a failed mutation or matching text cannot establish which
+// revision the player meant to replace. Trust only a confirmed local write.
+function sentBasis(client: QueryClient, basis?: ScoreBasis): string | null {
+  if (basis?.predecessorId === undefined) return basis?.updatedAt ?? null;
+  const previous = client
+    .getMutationCache()
+    .findAll({ mutationKey: SCORE_WRITES })
+    .find((m) => m.mutationId === basis.predecessorId);
+  if (previous?.state.status !== "success") return basis.updatedAt;
+  const result = previous.state.data as UpsertGameScoreResponse | undefined;
+  // A successful clear returns no score.
+  return result?.score.updatedAt ?? null;
+}
+
 // Build one mutation per tap. Its scope orders rapid edits of the same
 // result without blocking another game/day. It outlives the share route.
 export function executeWrite(
   client: QueryClient,
   write: PendingScore,
   token: string,
-  onPrepared?: (gameId: string) => void,
+  onPrepared?: (gameId: string, expectedUpdatedAt: string | null) => void,
 ) {
   const cache = client.getMutationCache();
   const active = () => cache.findAll(PENDING_SCORES).some((m) => m.state.variables === write);
@@ -148,8 +233,10 @@ export function executeWrite(
     if (!gameId) throw new Error("No game for this score");
     if (write.taught && active()) await setGameScoreSpec(gameId, write.taught, token);
     if (!active()) return;
-    // Retrying the PUT must not attempt another first teach or game add.
-    onPrepared?.(gameId);
+    const expected = write.kind === "post" ? sentBasis(client, write.basis) : null;
+    // Retrying the PUT must not attempt another first teach or game add, and
+    // must claim the same revision this attempt did.
+    onPrepared?.(gameId, expected);
     const body = write.extras?.body;
     if (write.kind === "fix" && !body?.pick) throw new Error("Pick your score first");
     const result =
@@ -168,6 +255,7 @@ export function executeWrite(
               entrySource: write.entrySource ?? "paste",
               ...body,
               ...(write.note !== undefined ? { note: write.note } : {}),
+              expectedUpdatedAt: expected,
             },
             token,
           );

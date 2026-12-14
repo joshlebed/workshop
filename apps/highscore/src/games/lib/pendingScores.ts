@@ -29,7 +29,10 @@ type Post = Target & {
   note?: string | null;
   /** Move is a post followed by a clear, in that order. */
   moveFrom?: string;
+  /** Pin the revision at tap time. A queued post may inherit its predecessor's confirmed revision. */
+  basis?: ScoreBasis;
 };
+export type ScoreBasis = { updatedAt: string | null; predecessorId?: number };
 export type ScoreWrite = { title: string; periodKey: string } & (
   | Post
   | { kind: "clear"; gameId: string }

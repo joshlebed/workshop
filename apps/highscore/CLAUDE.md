@@ -625,7 +625,10 @@ the failed mutation ID so the pasted result stays out of the URL. A new post pla
 “Score added” check on tap. Edits use a plain pencil, notes and retries stay quiet, and ordinary
 server success never replays the toast. Edit/Retry hold the failed mutation in memory while the
 action is available. The toast provider owns the queue and motion clock across modal handoffs.
-A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
+A post pins the server revision at the tap (`withScoreBasis` in `scoreWrites.ts`). Retry keeps it.
+Only a confirmed earlier local write can supply a newer revision to a queued post. Missing history
+means create only. On 409 `SCORE_CONFLICT` the board refetches and **Review** reopens the result
+as a draft. A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
 ## Pokes and challenges client
