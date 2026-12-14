@@ -60,6 +60,8 @@ describe("saveScore with the sandbox down", () => {
       game: wordle,
       periodKey: "2026-10-06",
       raw: "Wordle 1,573 4/6\n\n🟩🟩🟩🟩🟩",
+      entrySource: null,
+      note: { kind: "keep" },
     });
 
     expect(scoreWithGameCode).toHaveBeenCalledTimes(1);

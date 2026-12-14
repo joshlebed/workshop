@@ -88,7 +88,7 @@ export async function scoreShareWithinBudget(
 }
 
 /** What the score upsert writes for one post. */
-interface PostedScoreColumns {
+export interface PostedScoreColumns {
   scoreValue: number | null;
   /** NULL unless stored code was authoritative for this post. */
   parseStatus: ParseStatus | null;
