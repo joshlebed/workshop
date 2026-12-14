@@ -66,7 +66,7 @@ jobs:
       # Tarball instead of actions/checkout: ~2s vs 6–8s of git fetch on this
       # tree (measured 2026-11-03; merge ref, head sha and plain git CLI were
       # all 6–8s). No .git afterwards — nothing in a PR job needs one
-      # (dorny/paths-filter reads the PR file list from the API). Checks out
+      # (detect-changes reads the PR file list from the API). Checks out
       # the PR head, not the synthetic merge commit, same exposure as
       # `ref: head.sha`: a PR green on a stale head can break main if main
       # moved underneath it. Inline (not a composite action) because a local
@@ -101,6 +101,12 @@ jobs:
       - name: Prettier (markdown)
         if: steps.changes.outputs.code == 'true'
         run: pnpm run format:md:check
+
+      - name: Check workspace boundaries and guardrail fixtures
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          node --test scripts/check-architecture.test.mjs
+          node scripts/check-architecture.mjs
 
       - name: Check mobile build and release coverage
         if: steps.changes.outputs.code == 'true'
