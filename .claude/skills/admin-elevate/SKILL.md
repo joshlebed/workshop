@@ -34,7 +34,7 @@ if [ -z "$REPO_ROOT" ]; then
   exit 1
 fi
 ADMIN_ENV="$REPO_ROOT/.admin.env"
-source "$ADMIN_ENV" 2>/dev/null || { echo "FAIL: $ADMIN_ENV not found — see CLAUDE.md 'Admin runbook'"; exit 1; }
+source "$ADMIN_ENV" 2>/dev/null || { echo "FAIL: $ADMIN_ENV not found — see docs/admin-runbook.md"; exit 1; }
 
 echo "── admin-elevate health check ──"
 
@@ -86,7 +86,7 @@ active — CF ✓ GH ✓ Expo ✓ AWS ✓" (or list the ✗s explicitly).
 
 ## What's auto-allowed vs always-confirm
 
-This is in `CLAUDE.md` ("Admin actions: auto-allowed vs always-confirm")
+This is in `docs/admin-runbook.md` ("Authorization tiers")
 but worth re-reading before taking destructive action. The short version:
 
 - **Auto-allowed:** `terraform plan`, log reads, SSM `get-parameter`,

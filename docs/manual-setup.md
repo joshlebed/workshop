@@ -5,10 +5,9 @@ green deploy. Work through it top to bottom — each step depends on the ones ab
 
 ## 1. AWS account
 
-- [ ] Create IAM user for your laptop (not root) with "PowerUserAccess" or broader. This is for
-      your local `terraform apply` and ad-hoc AWS CLI work.
-- [ ] `aws configure` → paste access key, secret, region `us-east-1`.
-- [ ] `aws sts get-caller-identity` — confirm you're the expected account.
+- [ ] Configure AWS SSO for the `workshop-prod` profile and run `aws sso login --profile workshop-prod`.
+- [ ] Confirm the account with `aws sts get-caller-identity --profile workshop-prod`.
+
 - [ ] Enable **AWS Budgets** via console if it isn't already. (Terraform `aws_budgets_budget`
       doesn't auto-enable the service.)
 
@@ -42,7 +41,7 @@ In SES sandbox mode, you can only send mail to _verified_ addresses. So for solo
       `dev.josh.workshop`).
 - [ ] Sign up at <https://expo.dev> (free tier).
 - [ ] `npx eas-cli@latest login` — paste Expo credentials.
-- [ ] `cd apps/watchlist && npx eas-cli@latest init` — creates an EAS project and prints the
+- [ ] `cd apps/workshop && npx eas-cli@latest init` — creates an EAS project and prints the
       project ID.
 - [ ] Replace **both** instances of `REPLACE_WITH_EAS_PROJECT_ID` in `app.json` with the real ID.
 - [ ] Replace `REPLACE_WITH_APPSTORE_CONNECT_APP_ID` and `REPLACE_WITH_APPLE_TEAM_ID` in
@@ -149,9 +148,8 @@ In repo settings → **Branches** → Branch protection rules → Add rule for `
 
 ## 9. Paired phone
 
-- [ ] Install Expo Go on your iPhone.
-- [ ] `cd apps/watchlist && pnpm start` — scan QR with Camera app.
-- [ ] Sign in with your verified email. 6-digit code arrives via SES.
+- [ ] Install the matching Workshop TestFlight build on your iPhone.
+- [ ] Sign in with Apple or Google.
 - [ ] Add a movie. Success.
 
 ## 10. Rotation playbooks
@@ -230,7 +228,7 @@ Revoke the old key in App Store Connect once the new build is green.
 
 ### 10.4 Database connection string rotation
 
-**Careful** (see `CLAUDE.md` Risk tiers). In-flight requests may briefly fail.
+**Careful** (see [admin authorization](admin-runbook.md#authorization-tiers)). In-flight requests may briefly fail.
 
 ```bash
 AWS_PROFILE=workshop-prod aws ssm put-parameter \

@@ -78,7 +78,7 @@ the target enables daily builds that future simulators can preinstall.
 pnpm run typecheck     # all packages
 pnpm run lint          # biome (auto-fix on: pnpm run lint:fix)
 pnpm run test          # vitest
-pnpm run knip          # unused-code detection (non-blocking)
+pnpm run knip          # unused-code detection (required in CI)
 
 ./scripts/dev.sh                                          # local dev stack
 AWS_PROFILE=workshop-prod ./scripts/logs.sh               # tail prod Lambda logs
@@ -95,9 +95,7 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 ## First-time setup
 
 See [`docs/manual-setup.md`](./docs/manual-setup.md) for the ordered checklist of
-external accounts (AWS, Expo, Apple Dev) and one-time configuration.
-
-See [Manual setup](docs/manual-setup.md) for account provisioning and credential rotation.
+external accounts (AWS, Expo, Apple Dev), one-time configuration and credential rotation.
 
 ## Decisions
 
@@ -107,7 +105,7 @@ over EC2, why Neon over RDS, how this prototype stays on free tiers).
 ## For coding agents
 
 Start at [`CLAUDE.md`](./CLAUDE.md). It points at the area-specific guides
-(`apps/workshop/CLAUDE.md`, `apps/backend/CLAUDE.md`, `infra/CLAUDE.md`,
+(`apps/workshop/CLAUDE.md`, `apps/highscore/CLAUDE.md`, `apps/backend/CLAUDE.md`, `infra/CLAUDE.md`,
 `functions/CLAUDE.md`) and the reference docs in `docs/`.
 
 ## Contributing

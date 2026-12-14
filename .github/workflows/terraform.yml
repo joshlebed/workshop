@@ -18,7 +18,7 @@ name: Terraform
 #
 # Replaces the earlier .github/workflows/terraform-status.yml (which only
 # detected drift). The trust model, var-sourcing pattern, and recovery
-# are documented in CLAUDE.md under "Terraform deploy pipeline".
+# are documented in infra/CLAUDE.md and infra/README.md.
 #
 # Variables:
 #   - database_url, session_secret ← SSM via AWS OIDC

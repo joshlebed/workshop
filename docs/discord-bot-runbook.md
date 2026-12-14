@@ -92,7 +92,8 @@ a failed job. It runs again on its own schedule.
 API, which does not wake the database. It pings once per metric per billing period at each of:
 on pace to pass the limit (from day 5, at 30% or more), 70%, and 90%. The limits are 5 GB of
 network transfer and 100 compute-hours; Neon suspends the database past either. To see what a
-route costs, use the byte-counting proxy described in the root `CLAUDE.md`.
+route costs, measure bytes between the local backend and local Postgres with a counting TCP proxy.
+Prefer SQL aggregation and `gameShapeColumns` to fetching parser source on hot reads.
 
 The job is inert until its key exists:
 
