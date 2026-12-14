@@ -43,10 +43,10 @@ import { recognitionModeFor, recognizeGameForUser } from "../../lib/gameRecognit
 import { addedGameShape, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { loadGameStandings } from "../../lib/gameStandings.js";
 import { logger } from "../../lib/logger.js";
-import { recordScoreMilestones } from "../../lib/milestones.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { scoreNoteInputSchema, validateScoreNote } from "../../lib/scoreNotes.js";
+import { afterScorePosted } from "../../lib/scoreWrite.js";
 import { claimTeachLlmCall } from "../../lib/teach/budget.js";
 import { requestDirection } from "../../lib/teach/direction.js";
 import { FIND_TARGETS_TIMEOUT_MS, findTargets } from "../../lib/teach/findTargets.js";
@@ -65,8 +65,6 @@ import {
 } from "../../lib/teach/scores.js";
 import { simpleTargets } from "../../lib/teach/simpleScores.js";
 import { rollbackParser, teachFromPick } from "../../lib/teach/teach.js";
-import { recordShareExtensionScore } from "../../lib/userFlags.js";
-import { addToMyGames } from "../../lib/userGames.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 
 const uuidSchema = z.string().uuid();
@@ -187,6 +185,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
   const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
   if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
 
+  const entrySource = parsed.data.entrySource ?? null;
   let saved: Awaited<ReturnType<typeof saveScore>>;
   try {
     saved = await saveScore({
@@ -198,21 +197,16 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
       pick: parsed.data.pick,
       overrodeRole: parsed.data.overrodeRole,
       previewSeen: parsed.data.previewSeen,
-      entrySource: parsed.data.entrySource,
-      ...(note ? { note: note.note } : {}),
+      entrySource,
+      note: note ? { kind: "set", note: note.note } : { kind: "keep" },
     });
   } catch (error) {
     if (error instanceof InvalidPickError) return err(c, "VALIDATION", error.message);
     throw error;
   }
-  // Durable first-share-sheet marker — same as the legacy write path.
-  if (parsed.data.entrySource === "share_extension") {
-    await recordShareExtensionScore(db, userId, saved.row.updatedAt);
-  }
-  // First-score milestones — same as the legacy write path.
-  await recordScoreMilestones(userId, game.id, parsed.data.entrySource, db);
-
-  const membership = await addToMyGames(userId, game.id);
+  // Share-sheet marker, first-score milestones, My Games — the legacy path's
+  // own side effects (`lib/scoreWrite.ts`), insert-only so a retry is a no-op.
+  const { membership } = await afterScorePosted({ row: saved.row, entrySource });
   if (parsed.data.wrongGame) {
     logTeachEvent("game_recognition", context, {
       warned_game_id: parsed.data.wrongGame.gameId,

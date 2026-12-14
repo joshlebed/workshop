@@ -33,7 +33,12 @@ import { resolvePostedScore, scoreCodeFields, scoreShareWithinBudget } from "../
 import { matchByUrlOrLabel, RECOGNITION_SURFACE_THRESHOLD } from "../gameRecognition.js";
 import { recognitionModeFor, recognizeGameForUser } from "../gameRecognitionService.js";
 import { gameScoreUnit, todayPeriodKey, toGameShape } from "../gameShapes.js";
-import { requestOriginColumns } from "../requestContext.js";
+import {
+  persistScore,
+  type ScoreNoteChange,
+  type ScoreReading,
+  unpickedReading,
+} from "../scoreWrite.js";
 import type { DbClient } from "../sql.js";
 import { logTeachEvent, type TeachLogContext } from "./log.js";
 import type { StoredPick } from "./types.js";
@@ -443,10 +448,10 @@ export async function saveScore(input: {
   pick?: ScorePick | undefined;
   overrodeRole?: ScoreFeatureRole | undefined;
   previewSeen?: boolean | undefined;
-  /** The surface the post came from; absent (older client) stores NULL. */
-  entrySource?: GameScoreEntrySource | undefined;
-  /** A validated note (`lib/scoreNotes.ts`); absent leaves the stored one alone. */
-  note?: string | null | undefined;
+  /** The surface the post came from; NULL (an older client) is stored as NULL. */
+  entrySource: GameScoreEntrySource | null;
+  /** A validated note (`lib/scoreNotes.ts`), or keep the stored one. */
+  note: ScoreNoteChange;
   db?: DbClient;
 }): Promise<{ row: DbGameScore; teach: ScoreTeachHint | null }> {
   const { userId, game, periodKey, raw } = input;
@@ -487,65 +492,54 @@ export async function saveScore(input: {
         await resolvePostedScore({ userId, game, periodKey, scoreRaw: raw, scored })
       : null;
 
-  const values = fallback
-    ? {
-        scoreRaw: raw,
-        scoreValue: fallback.scoreValue === null ? null : String(fallback.scoreValue),
-        parseStatus: fallback.parseStatus,
-        scoreSummary: fallback.scoreSummary,
-        codeVersion: fallback.codeVersion,
-        scoreSource: fallback.scoreSource,
-        pick: null,
-        pickIsExample: false,
-        pickAdjusted: false,
-        updatedAt: new Date(),
-      }
-    : {
-        scoreRaw: raw,
-        scoreValue: pick
-          ? pick.value === null
-            ? null
-            : String(pick.value)
-          : scored.scoreValue === null
-            ? null
-            : String(scored.scoreValue),
-        parseStatus: pick ? pick.status : scored.parseStatus,
-        scoreSummary: scored.scoreSummary,
-        codeVersion: game.codeVersion,
-        scoreSource: pick ? "picked" : "parsed",
-        pick: pick ? pick.stored : null,
-        pickIsExample: pick?.isExample ?? false,
-        pickAdjusted: pick?.adjusted ?? false,
-        updatedAt: new Date(),
-      };
-  // Every write sets it, so a post without it does not keep an older surface.
-  const columns = {
-    ...values,
-    entrySource: input.entrySource ?? null,
-    ...(input.note !== undefined ? { note: input.note } : {}),
-    ...requestOriginColumns(),
-  };
-  const [row] = await db
-    .insert(gameScores)
-    .values({ gameId: game.id, userId, periodKey, ...columns })
-    .onConflictDoUpdate({
-      target: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
-      set: columns,
-    })
-    .returning();
-  if (!row) throw new Error("score upsert returned no row");
+  // The sandbox's own answer when there is no fallback; the pick, when there
+  // is one, on top of it. A pick always wins on the player's own row.
+  const reading: ScoreReading = fallback
+    ? unpickedReading(fallback)
+    : pick
+      ? {
+          scoreValue: pick.value,
+          parseStatus: pick.status,
+          scoreSummary: scored.scoreSummary,
+          codeVersion: game.codeVersion,
+          scoreSource: "picked",
+          pick: pick.stored,
+          pickIsExample: pick.isExample,
+          pickAdjusted: pick.adjusted,
+        }
+      : unpickedReading({
+          scoreValue: scored.scoreValue,
+          parseStatus: scored.parseStatus,
+          scoreSummary: scored.scoreSummary,
+          codeVersion: game.codeVersion,
+          scoreSource: "parsed",
+        });
+  // The same write as the legacy path (`lib/scoreWrite.ts`): every reading
+  // column, the entry surface, and the note only when the post sent one.
+  const row = await persistScore(
+    {
+      userId,
+      gameId: game.id,
+      periodKey,
+      scoreRaw: raw,
+      reading,
+      entrySource: input.entrySource,
+      note: input.note,
+    },
+    db,
+  );
 
   logTeachEvent("score_parse", context, {
-    status: values.parseStatus === "failed" ? "unread" : values.parseStatus,
-    value: values.scoreValue === null ? null : Number(values.scoreValue),
+    status: reading.parseStatus === "failed" ? "unread" : reading.parseStatus,
+    value: reading.scoreValue,
     unread_reason: scored.parse.kind === "failed" ? scored.parse.reason : null,
     unread_detail: scored.parse.kind === "failed" ? (scored.parse.detail ?? null) : null,
-    source: values.scoreSource,
+    source: reading.scoreSource,
     // What the registry / first-number parser would have stored, for comparison.
     legacy_value: parseScoreValue(raw, specForGame(game)),
     duration_ms: durationMs,
     preview_seen: input.previewSeen ?? null,
-    entry_source: input.entrySource ?? null,
+    entry_source: input.entrySource,
     raw,
   });
   const teach = pick ? teachHint(game, pick) : null;
