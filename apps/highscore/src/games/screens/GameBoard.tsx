@@ -11,7 +11,7 @@ import type {
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
-import { useLocalSearchParams } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -41,15 +41,7 @@ import {
   useToast,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
-import {
-  clearGameScore,
-  fetchGameLeaderboard,
-  fetchMyGames,
-  removeGame,
-  sendGameNudge,
-  setScoreNote,
-  upsertGameScore,
-} from "../api/games";
+import { fetchGameLeaderboard, fetchMyGames, removeGame, sendGameNudge } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
@@ -59,8 +51,7 @@ import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
-import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
-import { askScoreDirection } from "../lib/askScoreDirection";
+import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
 import { formatGameDateLabel, resolveRailDate } from "../lib/gameDate";
 import { gameDetailHeaderButtons } from "../lib/gameDetail";
 import { goBack } from "../lib/navigation";
@@ -80,21 +71,11 @@ import {
   withNudgeSent,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { writeBoardStandings, writePostedScore } from "../lib/postedScore";
+import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
-import {
-  applyScoreNoteToBoard,
-  applyScoreNoteToGames,
-  draftScoreNote,
-  noteForPost,
-  scoreNoteChanged,
-  scoreNoteErrorMessage,
-  scoreNoteFits,
-  scoreNoteSavedMessage,
-} from "../lib/scoreNotes";
+import { draftScoreNote, noteForPost, scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
 import { copyToClipboard } from "../lib/share";
-import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { type ScorePostExtras, useScoreCheck, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
@@ -131,7 +112,9 @@ export default function GameBoard() {
   const feedbackInset = Math.max(feedbackButtonInset(insets.bottom), tokens.space.xxl * 2);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const notifyPosted = usePostedScoreNotice();
+  const router = useRouter();
+  const submitScore = useScoreWrite();
+  const pendingScores = usePendingScores();
 
   const { today, viewDate: date, setViewDate } = useViewDay();
   // The selected day lives in the shared view-day state (state/viewDay.tsx),
@@ -162,6 +145,7 @@ export default function GameBoard() {
   const myGamesQuery = useQuery({
     queryKey: queryKeys.games.mine(today),
     queryFn: () => fetchMyGames(today, token),
+    select: (list) => withPendingScoresOnGames(list, pendingScores),
     enabled: !!token,
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
@@ -171,8 +155,21 @@ export default function GameBoard() {
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
-    // A poke still out shows as sent (`lib/pendingNudges.ts`).
-    select: (board) => withPendingNudgesOnBoard(board, pendingNudges),
+    // Opening a just-posted game should not wait on a cold board read.
+    placeholderData: () => {
+      const standings = queryClient
+        .getQueryData<GamesResponse>(queryKeys.games.mine(date))
+        ?.games.find((g) => g.gameId === gameId)?.standings;
+      return gameId && standings
+        ? { gameId, periodKey: date, entries: standings.entries }
+        : undefined;
+    },
+    select: (board) =>
+      withPendingScoresOnBoard(
+        withPendingNudgesOnBoard(board, pendingNudges),
+        myGame?.game,
+        pendingScores,
+      ),
   });
 
   // Pokes v2: a game outside My Games, and the challenge a link opened.
@@ -189,148 +186,6 @@ export default function GameBoard() {
   });
   const game = myGame?.game ?? extras.detailGame;
   const inLibrary = extras.inLibrary;
-
-  const upsertMutation = useMutation({
-    mutationFn: ({
-      scoreRaw,
-      periodKey,
-      extras,
-      postTo,
-      note,
-    }: {
-      scoreRaw: string;
-      periodKey: string;
-      isEdit: boolean;
-      /** Teach v2: the pick and what the user answered about the preview. */
-      extras?: ScorePostExtras;
-      /** Teach v2: "Post to <other game>" on a wrong-game warning. */
-      postTo?: { id: string; title: string };
-      /** The note to store with the score; undefined keeps the stored one. */
-      note?: string | null;
-    }) => {
-      const target = postTo?.id ?? gameId;
-      if (!target) throw new Error("missing game id");
-      return upsertGameScore(
-        target,
-        {
-          periodKey,
-          scoreRaw,
-          entrySource: "paste",
-          ...extras?.body,
-          ...(note !== undefined ? { note } : {}),
-        },
-        token,
-      );
-    },
-    onSuccess: async (data, variables) => {
-      haptics.medium();
-      setDraft("");
-      setNoteDraft("");
-      setEditingScore(false);
-      // The home card + streak ride on today's My Games query even when the
-      // score landed on a past day, so both get refreshed.
-      const refresh = () =>
-        Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.games.leaderboard(gameId ?? "", variables.periodKey),
-          }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) }),
-        ]);
-      // The board and the home card show the server's standings from the
-      // response at once (a past day's post is not on the home card); the
-      // refetch behind the toast only confirms them.
-      writePostedScore(queryClient, data, user);
-      void refresh();
-      notifyPosted({
-        result: data,
-        gameId: variables.postTo?.id ?? gameId ?? "",
-        periodKey: variables.periodKey,
-        scoreRaw: variables.scoreRaw,
-        today,
-        posted: variables.postTo
-          ? `Posted to ${variables.postTo.title}`
-          : variables.isEdit
-            ? "Score updated"
-            : "Score posted",
-      });
-      // A pick that can teach the game does so once the post has landed.
-      const taughtGameId = variables.postTo?.id ?? gameId;
-      if (!taughtGameId) return;
-      const taught = await teachAfterPost({
-        gameId: taughtGameId,
-        periodKey: variables.periodKey,
-        hint: data.teach,
-        scoreDirection: variables.extras?.scoreDirection ?? null,
-        askDirection: askScoreDirection(variables.postTo?.title ?? game?.title ?? "this game"),
-        token,
-      });
-      if (taught) {
-        // A taught game reads texts differently: cached previews are stale.
-        await Promise.all([
-          refresh(),
-          queryClient.invalidateQueries({ queryKey: ["game-score-check"] }),
-        ]);
-      }
-      const message = teachOutcomeMessage(taught, variables.postTo?.title ?? game?.title ?? "");
-      if (message) showToast({ message, tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't save score"), tone: "danger" });
-    },
-  });
-
-  const clearMutation = useMutation({
-    mutationFn: (periodKey: string) => {
-      if (!gameId) throw new Error("missing game id");
-      return clearGameScore(gameId, periodKey, token);
-    },
-    onSuccess: (data, periodKey) => {
-      haptics.medium();
-      setDraft("");
-      setNoteDraft("");
-      setEditingScore(false);
-      // The board shows the server's standings from the response at once; the
-      // refetch behind the toast only confirms them.
-      if (gameId && data.standings) writeBoardStandings(queryClient, gameId, data.standings);
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.games.leaderboard(gameId ?? "", periodKey),
-      });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
-      showToast({ message: "Score cleared", tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't clear score"), tone: "danger" });
-    },
-  });
-
-  // An edit that changes only the note: the score is left exactly as it was
-  // (no re-read, and "posted 3h ago" stays), so it goes to the note route.
-  const noteMutation = useMutation({
-    mutationFn: ({ note }: { note: string | null; previous: string | null; periodKey: string }) => {
-      if (!gameId) throw new Error("missing game id");
-      return setScoreNote(gameId, date, note, token);
-    },
-    onSuccess: (data, { previous, periodKey }) => {
-      haptics.medium();
-      setDraft("");
-      setNoteDraft("");
-      setEditingScore(false);
-      if (gameId && user) {
-        const target = { gameId, periodKey, userId: user.id };
-        queryClient.setQueryData<GameLeaderboardResponse>(
-          queryKeys.games.leaderboard(gameId, periodKey),
-          (board) => applyScoreNoteToBoard(board, target, data.note),
-        );
-        queryClient.setQueriesData<GamesResponse>({ queryKey: ["games", "mine"] }, (list) =>
-          applyScoreNoteToGames(list, target, data.note),
-        );
-      }
-      showToast({ message: scoreNoteSavedMessage(data.note, previous), tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: scoreNoteErrorMessage(e), tone: "danger" });
-    },
-  });
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => removeGame(id, token),
@@ -509,7 +364,7 @@ export default function GameBoard() {
     );
   }
 
-  if (myGamesQuery.isError) {
+  if (myGamesQuery.isError && !myGamesQuery.data) {
     return (
       <Screen style={styles.center}>
         <EmptyState
@@ -606,29 +461,34 @@ export default function GameBoard() {
 
   const onDate = (key: string) => {
     setViewDate(key);
-    setDraft("");
-    setEditingScore(false);
+    resetComposer();
   };
 
+  function resetComposer() {
+    setDraft("");
+    setNoteDraft("");
+    setEditingScore(false);
+  }
   const onSubmit = (extras?: ScorePostExtras) => {
-    const trimmed = draft.trim();
-    if (trimmed.length === 0) return;
-    const storedNote = myEntry?.note ?? null;
-    const note = noteForPost(noteDraft, storedNote, editingScore);
-    // Only the note changed: save it without re-posting the score.
-    if (editingScore && trimmed === (myScore ?? "").trim()) {
-      if (note !== undefined) {
-        noteMutation.mutate({ note, previous: storedNote, periodKey: date });
-      }
+    const scoreRaw = draft.trim();
+    if (!scoreRaw) return;
+    const note = noteForPost(noteDraft, myEntry?.note ?? null, editingScore);
+    const target = { gameId: game.id, title: game.title, periodKey: date };
+    // A note-only edit keeps the original posting time and parser choice.
+    if (editingScore && scoreRaw === myScore?.trim()) {
+      if (note !== undefined && submitScore({ ...target, kind: "note", note })) resetComposer();
       return;
     }
-    upsertMutation.mutate({
-      scoreRaw: trimmed,
-      periodKey: date,
-      isEdit: editingScore,
-      ...(extras ? { extras } : {}),
-      ...(note !== undefined ? { note } : {}),
-    });
+    if (
+      submitScore({
+        ...target,
+        kind: "post",
+        scoreRaw,
+        ...(extras ? { extras } : {}),
+        ...(note !== undefined ? { note } : {}),
+      })
+    )
+      resetComposer();
   };
 
   // The paste/edit slot: leads the board before I've posted, replaces my
@@ -651,23 +511,26 @@ export default function GameBoard() {
       onPostToOther={(other) => {
         const trimmed = draft.trim();
         if (trimmed.length === 0) return;
-        upsertMutation.mutate({
-          scoreRaw: trimmed,
-          periodKey: date,
-          isEdit: false,
-          postTo: other,
-          ...(draftScoreNote(noteDraft) ? { note: draftScoreNote(noteDraft) } : {}),
-          extras: {
-            body: { wrongGame: { gameId: gameId ?? other.id, choice: "there" } },
-            scoreDirection: null,
-          },
-        });
+        const note = draftScoreNote(noteDraft);
+        if (
+          submitScore({
+            kind: "post",
+            gameId: other.id,
+            title: other.title,
+            scoreRaw: trimmed,
+            periodKey: date,
+            ...(note ? { note } : {}),
+            extras: {
+              body: { wrongGame: { gameId: game.id, choice: "there" } },
+              scoreDirection: null,
+            },
+          })
+        ) {
+          resetComposer();
+          router.replace(routes.game(other.id, date) as Href);
+        }
       }}
-      onCancel={() => {
-        setDraft("");
-        setNoteDraft("");
-        setEditingScore(false);
-      }}
+      onCancel={resetComposer}
       onClear={async () => {
         const ok = await confirm({
           title: isToday ? "Clear your score for today?" : `Clear your score for ${dateLabel}?`,
@@ -675,9 +538,12 @@ export default function GameBoard() {
           confirmLabel: "Clear",
           destructive: true,
         });
-        if (ok) clearMutation.mutate(date);
+        if (
+          ok &&
+          submitScore({ kind: "clear", gameId: game.id, title: game.title, periodKey: date })
+        )
+          resetComposer();
       }}
-      pending={upsertMutation.isPending || clearMutation.isPending || noteMutation.isPending}
       userName={user?.displayName ?? null}
       userAvatarUrl={user?.avatarUrl ?? null}
     />
@@ -849,7 +715,7 @@ export default function GameBoard() {
             <View style={styles.center}>
               <ActivityIndicator color={tokens.accent.default} />
             </View>
-          ) : boardQuery.isError ? (
+          ) : boardQuery.isError && !boardQuery.data ? (
             <View style={styles.scoresErrorBlock}>
               <Text tone="danger" style={styles.helper}>
                 Couldn't load scores.
@@ -882,6 +748,7 @@ export default function GameBoard() {
                       game={game}
                       teachAvailable={teachAvailable}
                       isMe
+                      myAvatarUrl={user.avatarUrl}
                       pokeV2={pokesV2}
                       handSlot={pokesV2 && !!nudgeState}
                       onPressPlayer={openProfile}
@@ -995,6 +862,7 @@ interface EntryRowProps {
   /** Teach v2 is on for the viewer: every read row states its score. */
   teachAvailable: boolean;
   isMe: boolean;
+  myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
@@ -1018,6 +886,7 @@ function EntryRow({
   game,
   teachAvailable,
   isMe,
+  myAvatarUrl,
   onEdit,
   onReport,
   onPressPlayer,
@@ -1124,7 +993,7 @@ function EntryRow({
               >
                 <Avatar
                   name={entry.displayName}
-                  imageUrl={userAvatarImageUrl(entry.userId, entry.avatarVersion)}
+                  imageUrl={myAvatarUrl ?? userAvatarImageUrl(entry.userId, entry.avatarVersion)}
                   size="sm"
                 />
               </Pressable>
@@ -1253,7 +1122,6 @@ interface ScoreComposerProps {
   onCancel: () => void;
   /** Edit mode: remove my score for this day. */
   onClear: () => void;
-  pending: boolean;
   userName: string | null;
   userAvatarUrl?: string | null;
 }
@@ -1279,7 +1147,6 @@ function ScoreComposer({
   onPostToOther,
   onCancel,
   onClear,
-  pending,
   userName,
   userAvatarUrl,
 }: ScoreComposerProps) {
@@ -1292,7 +1159,7 @@ function ScoreComposer({
   // Off (and silent) for an account without the capability.
   const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
   const blocked = check.available && !check.canPost;
-  const canSubmit = !empty && !unchanged && !pending && !blocked && scoreNoteFits(note);
+  const canSubmit = !empty && !unchanged && !blocked && scoreNoteFits(note);
   const submit = () => onSubmit(check.available ? check.extras() : undefined);
   // On web, Enter posts — results arrive via paste, so a newline keystroke is
   // almost never intentional (Shift+Enter still inserts one). RN-Web's
@@ -1349,7 +1216,6 @@ function ScoreComposer({
           onSubmit={() => {
             if (canSubmit) submit();
           }}
-          editable={!pending}
           testID="game-board-note-input"
         />
       ) : null}
@@ -1360,7 +1226,6 @@ function ScoreComposer({
             variant="secondary"
             size="md"
             onPress={onCancel}
-            disabled={pending}
             testID="game-board-edit-cancel"
           />
         ) : null}
@@ -1370,7 +1235,6 @@ function ScoreComposer({
             variant="secondary"
             size="md"
             onPress={onClear}
-            disabled={pending}
             testID="game-board-clear-score"
           />
         ) : null}
@@ -1380,7 +1244,6 @@ function ScoreComposer({
             size="md"
             onPress={submit}
             disabled={!canSubmit}
-            loading={pending}
             testID="game-board-paste-submit"
           />
         ) : null}

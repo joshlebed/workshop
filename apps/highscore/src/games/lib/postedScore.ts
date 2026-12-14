@@ -22,6 +22,36 @@ export interface PostedScoreViewer {
   displayName: string | null;
 }
 
+export function replaceScore(
+  entries: GameStandingsEntry[],
+  score: GameScore,
+  viewer: PostedScoreViewer,
+  fallback?: GameStandingsEntry,
+): GameStandingsEntry[] {
+  const previous = entries.find((e) => e.userId === viewer.id);
+  // The picture version is server-authored; on a first post of the day
+  // borrow it from any other row of the viewer's so the new row doesn't
+  // flash initials before the refetch settles.
+  const viewerRow = previous ?? fallback;
+  const entry: GameStandingsEntry = {
+    userId: viewer.id,
+    displayName: viewer.displayName,
+    avatarVersion: viewerRow?.avatarVersion ?? null,
+    rank: previous?.rank ?? null,
+    reactions: previous?.reactions ?? [],
+    scoreRaw: score.scoreRaw,
+    scoreValue: score.scoreValue,
+    updatedAt: score.updatedAt,
+    ...("parseStatus" in score ? { parseStatus: score.parseStatus } : {}),
+    ...("scoreSummary" in score ? { scoreSummary: score.scoreSummary } : {}),
+    ...("scoreSource" in score ? { scoreSource: score.scoreSource } : {}),
+    ...("adjusted" in score ? { adjusted: score.adjusted } : {}),
+    // A re-post keeps the note on the server; an older server omits it.
+    note: "note" in score ? (score.note ?? null) : (previous?.note ?? null),
+  };
+  return previous ? entries.map((e) => (e.userId === viewer.id ? entry : e)) : [...entries, entry];
+}
+
 /**
  * The list with the game's block for `score.gameId` brought up to date:
  * the server's `standings` when the post returned them, else the viewer's
@@ -43,32 +73,12 @@ export function applyPostedScore(
     games: data.games.map((mg) => {
       if (mg.gameId !== score.gameId) return mg;
       if (standings && standings.periodKey === score.periodKey) return { ...mg, standings };
-      const previous = mg.standings.entries.find((e) => e.userId === viewer.id);
-      // The picture version is server-authored; on a first post of the day
-      // borrow it from any other row of the viewer's so the new row doesn't
-      // flash initials before the refetch settles.
-      const viewerRow =
-        previous ??
-        data.games.flatMap((g) => g.standings.entries).find((e) => e.userId === viewer.id);
-      const entry: GameStandingsEntry = {
-        userId: viewer.id,
-        displayName: viewer.displayName,
-        avatarVersion: viewerRow?.avatarVersion ?? null,
-        rank: previous?.rank ?? null,
-        reactions: previous?.reactions ?? [],
-        scoreRaw: score.scoreRaw,
-        scoreValue: score.scoreValue,
-        updatedAt: score.updatedAt,
-        ...("parseStatus" in score ? { parseStatus: score.parseStatus } : {}),
-        ...("scoreSummary" in score ? { scoreSummary: score.scoreSummary } : {}),
-        ...("scoreSource" in score ? { scoreSource: score.scoreSource } : {}),
-        ...("adjusted" in score ? { adjusted: score.adjusted } : {}),
-        // A re-post keeps the note on the server; an older server omits it.
-        note: "note" in score ? (score.note ?? null) : (previous?.note ?? null),
-      };
-      const entries = previous
-        ? mg.standings.entries.map((e) => (e.userId === viewer.id ? entry : e))
-        : [...mg.standings.entries, entry];
+      const entries = replaceScore(
+        mg.standings.entries,
+        score,
+        viewer,
+        data.games.flatMap((g) => g.standings.entries).find((e) => e.userId === viewer.id),
+      );
       return { ...mg, standings: { ...mg.standings, entries, viewerHasPlayed: true } };
     }),
   };
@@ -111,6 +121,13 @@ export function writePostedScore(
 ): void {
   if (posted.standings) writeBoardStandings(queryClient, posted.score.gameId, posted.standings);
   if (!viewer) return;
+  if (!posted.standings) {
+    const { score } = posted;
+    queryClient.setQueryData<GameLeaderboardResponse>(
+      queryKeys.games.leaderboard(score.gameId, score.periodKey),
+      (board) => board && { ...board, entries: replaceScore(board.entries, score, viewer) },
+    );
+  }
   queryClient.setQueryData<GamesResponse>(queryKeys.games.mine(posted.score.periodKey), (data) =>
     applyPostedScore(data, posted.score, viewer, posted.standings),
   );

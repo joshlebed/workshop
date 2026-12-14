@@ -29,6 +29,7 @@ import type {
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
 import { isReactionEmoji, normalizeGameUrl, unwrapLinkShim } from "@workshop/shared/games";
+import { rankEntries } from "@workshop/shared/ranking";
 import { parseScoreWithSpec, scoreSpecSchema } from "@workshop/shared/scoreParsing";
 import { evaluateSummarySpec, summarySpecSchema } from "@workshop/shared/summarySpec";
 import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
@@ -96,7 +97,6 @@ import {
 } from "../../lib/nudges.js";
 import { notifyScoreSpecTaught } from "../../lib/opsNotifications.js";
 import { pokesV2Enabled } from "../../lib/pokesV2.js";
-import { rankEntries } from "../../lib/ranking.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";

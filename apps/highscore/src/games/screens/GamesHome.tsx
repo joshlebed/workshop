@@ -60,8 +60,6 @@ import {
   fetchGameDiscovery,
   fetchMyGames,
   moveGame,
-  setGameScoreSpec,
-  upsertGameScore,
 } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
@@ -74,20 +72,18 @@ import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
-import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
-import { askScoreDirection } from "../lib/askScoreDirection";
+import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
 import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { withPendingNudgesOnGames } from "../lib/pendingNudges";
-import { writePostedScore } from "../lib/postedScore";
+import { pendingAdditions, scoreScope, withPendingScoresOnGames } from "../lib/pendingScores";
 import { prewarmGameShareCard } from "../lib/prewarmShareCard";
 import { neighborsForOrderedReorder } from "../lib/reorder";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import { isGameReteachable, specForGame } from "../lib/scoreSpecs";
 import { buildTodaysGameScoresSummary, summarizeGameScoreBody } from "../lib/scoresSummary";
 import { copyToClipboard, shareOrCopyLink } from "../lib/share";
-import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
@@ -112,7 +108,8 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast, registerBottomInset } = useToast();
-  const notifyPosted = usePostedScoreNotice();
+  const submitScore = useScoreWrite();
+  const pendingScores = usePendingScores();
   const livePoll = useLivePollingInterval();
   // The root SafeAreaView only pads the top edge; the action bar clears the
   // home indicator itself.
@@ -154,10 +151,12 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     enabled: !!token,
     refetchInterval: livePoll,
     // A poke still out shows as sent (`lib/pendingNudges.ts`).
-    select: (list) => withPendingNudgesOnGames(list, pendingNudges),
+    select: (list) =>
+      withPendingScoresOnGames(withPendingNudgesOnGames(list, pendingNudges), pendingScores),
   });
   const myGames = gamesQuery.data?.games ?? [];
-  const isEmpty = !gamesQuery.isPending && !gamesQuery.isError && myGames.length === 0;
+  const additions = pendingAdditions(myGames, viewDate, pendingScores);
+  const isEmpty = !gamesQuery.isPending && !!gamesQuery.data && myGames.length === 0;
   const openAddGame = () => router.push(routes.addGame as Href);
   // Keeps this device's recognizers fresh, so the next share — often a cold
   // start straight into the share flow — is recognized with no request.
@@ -183,6 +182,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
     queryFn: () => fetchMyGames(viewDate, token),
     enabled: !!token,
     refetchInterval: viewingToday ? livePoll : false,
+    select: (list) => withPendingScoresOnGames(list, pendingScores),
   });
   const viewStandings = useMemo(() => {
     const byGameId = new Map<string, MyGame["standings"]>();
@@ -354,83 +354,29 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
   const pasteTarget: Game | null =
     (promptItemId ? myGames.find((g) => g.gameId === promptItemId)?.game : null) ?? null;
 
-  const upsertMutation = useMutation({
-    // `taught` (the tap-the-score flow, see GameScorePasteSheet) stores the
-    // learned parser on the game first, so this very post parses with it.
-    // `extras` is the teach v2 equivalent: the pick rides on the post itself.
-    mutationFn: async ({
-      game,
-      scoreRaw,
-      taught,
-      extras,
-      note,
-    }: {
-      game: Pick<Game, "id" | "title">;
-      scoreRaw: string;
-      taught?: TaughtScoreSpec;
-      extras?: ScorePostExtras;
-      /** The optional note from the paste sheet's note field. */
-      note?: string;
-    }) => {
-      if (taught) await setGameScoreSpec(game.id, taught, token);
-      return upsertGameScore(
-        game.id,
-        {
-          periodKey: todayKey,
-          scoreRaw,
-          entrySource: "paste",
-          ...extras?.body,
-          ...(note ? { note } : {}),
-        },
-        token,
-      );
-    },
-    onSuccess: async (data, { game, scoreRaw, extras }) => {
-      haptics.medium();
+  const post = ({
+    game,
+    ...draft
+  }: {
+    game: Pick<Game, "id" | "title">;
+    scoreRaw: string;
+    taught?: TaughtScoreSpec;
+    extras?: ScorePostExtras;
+    note?: string;
+  }) => {
+    if (
+      submitScore({
+        kind: "post",
+        gameId: game.id,
+        title: game.title,
+        periodKey: todayKey,
+        ...draft,
+      })
+    ) {
+      setViewDate(todayKey);
       dismiss();
-      // The card shows the server's standings from the response at once; the
-      // refetch behind it only confirms them.
-      writePostedScore(queryClient, data, user);
-      notifyPosted({
-        result: data,
-        gameId: game.id,
-        periodKey: todayKey,
-        scoreRaw,
-        today: todayKey,
-        posted: "Score posted",
-      });
-      const refresh = () =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: gamesKey }),
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.games.leaderboard(game.id, todayKey),
-          }),
-        ]);
-      void refresh();
-      // A pick that can teach the game does so after the post has landed:
-      // the score is already saved whatever comes of it.
-      const taught = await teachAfterPost({
-        gameId: game.id,
-        periodKey: todayKey,
-        hint: data.teach,
-        scoreDirection: extras?.scoreDirection ?? null,
-        askDirection: askScoreDirection(game.title),
-        token,
-      });
-      if (taught) {
-        // A taught game reads texts differently: cached previews are stale.
-        await Promise.all([
-          refresh(),
-          queryClient.invalidateQueries({ queryKey: ["game-score-check"] }),
-        ]);
-      }
-      const message = teachOutcomeMessage(taught, game.title);
-      if (message) showToast({ message, tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't save score"), tone: "danger" });
-    },
-  });
+    }
+  };
 
   const onReorder = ({ fromIndex, toIndex }: GameReorderEvent) => {
     const neighbors = neighborsForOrderedReorder(myGames, fromIndex, toIndex);
@@ -466,7 +412,10 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         return {
           userId: entry.userId,
           displayName: entry.displayName,
-          avatarUrl: userAvatarImageUrl(entry.userId, entry.avatarVersion),
+          avatarUrl:
+            entry.userId === user?.id
+              ? user.avatarUrl
+              : userAvatarImageUrl(entry.userId, entry.avatarVersion),
           rank: entry.rank,
           body: summarizeGameScoreBody(mg.game, entry),
           scoreValue: entry.scoreValue,
@@ -560,6 +509,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       gamesQuery.data?.nudges,
       todayKey,
       user?.id,
+      user?.avatarUrl,
       teachAvailable,
       router,
       markPlaying,
@@ -625,11 +575,34 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
       <ShareAnnouncementCard hasGames={gamesQuery.data ? myGames.length > 0 : undefined} />
 
       <View style={styles.body}>
-        {gamesQuery.isPending ? (
+        {additions.map(({ write, entry }) => (
+          <StandingsCard
+            key={scoreScope(write)}
+            cardId={scoreScope(write)}
+            title={write.title}
+            coverGameId={write.gameId}
+            coverGlyph="🎮"
+            accent={tokens.accent.default}
+            isDragging={false}
+            selfId={write.viewer.id}
+            emptyFaces={[]}
+            showCta={false}
+            played
+            onPlay={() => {}}
+            rows={[
+              {
+                ...entry,
+                body: summarizeGameScoreBody({ title: write.title, url: null }, entry),
+                avatarUrl: user?.avatarUrl ?? null,
+              },
+            ]}
+          />
+        ))}
+        {additions.length && !myGames.length ? null : gamesQuery.isPending ? (
           <View style={styles.center}>
             <ActivityIndicator color={tokens.accent.default} />
           </View>
-        ) : gamesQuery.isError ? (
+        ) : gamesQuery.isError && !gamesQuery.data ? (
           <View style={styles.center}>
             <EmptyState
               title="Couldn't load your games"
@@ -689,7 +662,6 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         item={pasteTarget}
         userName={user?.displayName ?? null}
         userAvatarUrl={user?.avatarUrl ?? null}
-        pending={upsertMutation.isPending}
         spec={pasteTarget ? specForGame(pasteTarget) : null}
         // Admins can re-teach a game that already parses; everyone else only
         // gets the teach chips on a game's first paste (no spec yet). Registry
@@ -701,12 +673,12 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         {...(pasteTarget && (!pasteTarget.hasParser || user?.isAdmin)
           ? {
               onTeach: (game: Game, scoreRaw: string, taught: TaughtScoreSpec, note?: string) =>
-                upsertMutation.mutate({ game, scoreRaw, taught, ...(note ? { note } : {}) }),
+                post({ game, scoreRaw, taught, ...(note ? { note } : {}) }),
             }
           : {})}
         periodKey={todayKey}
         onSubmit={(game, scoreRaw, extras, note) =>
-          upsertMutation.mutate({
+          post({
             game,
             scoreRaw,
             ...(extras ? { extras } : {}),
@@ -716,7 +688,7 @@ export function GamesHome({ headerLeft = null, headerTrailing = null }: GamesHom
         onPostToOther={(other, scoreRaw, note) => {
           // The warning named a game; post there instead. A game outside My
           // Games is added by the post itself.
-          upsertMutation.mutate({
+          post({
             game: other,
             scoreRaw,
             ...(note ? { note } : {}),

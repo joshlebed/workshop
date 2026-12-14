@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
-import { haptics } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
@@ -25,14 +24,12 @@ import {
   tokens,
   useToast,
 } from "../../theme";
-import { addGame, fetchMyGames, upsertGameScore } from "../api/games";
+import { fetchMyGames } from "../api/games";
 import { GameIcon } from "../components/GameIcon";
 import { NoteField } from "../components/NoteField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
-import { usePostedScoreNotice } from "../hooks/usePostedScoreNotice";
-import { askScoreDirection } from "../lib/askScoreDirection";
+import { useScoreWrite } from "../hooks/useScoreWrite";
 import { recognizeLocally } from "../lib/localRecognition";
-import { writePostedScore } from "../lib/postedScore";
 import { recognizedGameLabel, recognizedGameTarget } from "../lib/recognition";
 import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import {
@@ -41,7 +38,6 @@ import {
   pickSuggestedGameTarget,
   type ShareGameTarget,
 } from "../lib/shareScoreDetection";
-import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { useLocalScoreRead } from "../lib/useLocalScoreRead";
 import { useRecognizedGame } from "../lib/useRecognizedGame";
@@ -53,7 +49,7 @@ import {
 } from "../lib/useScoreCheck";
 import { useSharePreview } from "../lib/useSharePreview";
 import { useGamesRuntime } from "../runtime";
-import { useToday } from "../state/viewDay";
+import { useViewDay } from "../state/viewDay";
 
 // The Games-surface score picker for the share flow (the leaderboard-list
 // picker's successor): a detected-score card with a one-tap Post button, a
@@ -70,10 +66,10 @@ export default function PickGame() {
   // The optional note under the paste box.
   const [noteDraft, setNoteDraft] = useState("");
   const router = useRouter();
-  const { token, user, routes } = useGamesRuntime();
-  const queryClient = useQueryClient();
+  const { token, routes } = useGamesRuntime();
+
   const { showToast } = useToast();
-  const notifyPosted = usePostedScoreNotice();
+  const submitScore = useScoreWrite();
 
   // Detect against the live draft, not the frozen share payload: the paste box
   // lives on this screen, so filling in a result the iOS share sheet dropped
@@ -84,7 +80,7 @@ export default function PickGame() {
   // matches the game's text pattern, so `detectedScore` is non-null, but there
   // is no result to post — one-tap posting would store a bare link.
   const resultlessDraft = isResultlessShare(scoreDraft);
-  const today = useToday();
+  const { today, setViewDate } = useViewDay();
 
   const myGamesQuery = useQuery({
     queryKey: queryKeys.games.mine(today),
@@ -159,61 +155,6 @@ export default function PickGame() {
   // The server refused the text (a link or a title with no result in it).
   const serverResultless = shared?.kind === "rejected" || check.view.kind === "no_result_text";
 
-  const submitScore = useMutation({
-    mutationFn: async (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
-      const gameId = target.gameId ?? (await addGame(target.url, token)).game.id;
-      const note = draftScoreNote(noteDraft);
-      const result = await upsertGameScore(
-        gameId,
-        {
-          periodKey: today,
-          scoreRaw: scoreDraft.trim(),
-          entrySource,
-          ...target.extras?.body,
-          ...(note ? { note } : {}),
-        },
-        token,
-      );
-      return { result, gameId };
-    },
-    onSuccess: async ({ result, gameId }, target) => {
-      haptics.medium();
-      // Home shows the posted row from the cache at once; the refetch that
-      // re-ranks it runs behind the navigation, not in front of it.
-      writePostedScore(queryClient, result, user);
-      notifyPosted({
-        result,
-        gameId,
-        periodKey: today,
-        scoreRaw: scoreDraft.trim(),
-        today,
-        posted: "Score posted",
-      });
-      router.replace(routes.home as Href);
-      void queryClient.invalidateQueries({ queryKey: ["games"] });
-      // A pick that can teach the game does so after the post has landed.
-      const taught = await teachAfterPost({
-        gameId,
-        periodKey: today,
-        hint: result.teach,
-        scoreDirection: target.extras?.scoreDirection ?? null,
-        askDirection: askScoreDirection(target.title),
-        token,
-      });
-      if (taught) {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["games"] }),
-          queryClient.invalidateQueries({ queryKey: ["game-score-check"] }),
-        ]);
-      }
-      const message = teachOutcomeMessage(taught, target.title);
-      if (message) showToast({ message, tone: "success" });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't post score"), tone: "danger" });
-    },
-  });
-
   const postScore = (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
     if (isResultlessShare(scoreDraft) || serverResultless) {
       showToast({
@@ -222,7 +163,26 @@ export default function PickGame() {
       });
       return;
     }
-    submitScore.mutate(target);
+    const note = draftScoreNote(noteDraft);
+    // Posting by ID already adds the game. Only a registry-only match
+    // needs a find-or-create request before the score can be sent.
+    const gameId = target.gameId ?? recognized?.game.id ?? null;
+    if (
+      submitScore({
+        kind: "post",
+        gameId,
+        url: target.url,
+        title: target.title,
+        scoreRaw: scoreDraft.trim(),
+        periodKey: today,
+        entrySource,
+        ...(target.extras ? { extras: target.extras } : {}),
+        ...(note ? { note } : {}),
+      })
+    ) {
+      setViewDate(today);
+      router.replace(routes.home as Href);
+    }
   };
 
   const onCancel = () => {
@@ -233,13 +193,7 @@ export default function PickGame() {
     }
   };
 
-  const canPost =
-    scoreDraft.trim().length > 0 && !submitScore.isPending && scoreNoteFits(noteDraft);
-  const pendingKey = submitScore.isPending ? targetKey(submitScore.variables) : null;
-  const rowState = (target: ShareGameTarget) => ({
-    disabled: !canPost || (pendingKey !== null && pendingKey !== targetKey(target)),
-    loading: pendingKey === targetKey(target),
-  });
+  const canPost = scoreDraft.trim().length > 0 && scoreNoteFits(noteDraft);
 
   return (
     <Screen style={styles.root} testID="share-pick-game">
@@ -284,12 +238,7 @@ export default function PickGame() {
         </View>
         {/* Optional, and quiet until there is something to post. */}
         {scoreDraft.trim().length > 0 ? (
-          <NoteField
-            value={noteDraft}
-            onChange={setNoteDraft}
-            editable={!submitScore.isPending}
-            testID="share-game-note"
-          />
+          <NoteField value={noteDraft} onChange={setNoteDraft} testID="share-game-note" />
         ) : null}
 
         {detected ? (
@@ -297,7 +246,7 @@ export default function PickGame() {
             label={detected.gameLabel}
             suggestion={suggestion}
             loading={suggestionLoading}
-            pending={submitScore.isPending}
+            canPost={canPost}
             resultless={resultlessDraft || serverResultless}
             check={check}
             onPost={() => {
@@ -361,8 +310,14 @@ export default function PickGame() {
                   subtitle={shortHost(mg.game.url) ?? "Game"}
                   gameId={mg.gameId}
                   testID={`share-game-row-${mg.gameId}`}
-                  {...rowState(target)}
-                  onPress={() => postScore(target)}
+                  disabled={!canPost}
+                  onPress={() =>
+                    postScore(
+                      target.gameId === suggestion?.gameId && check.available
+                        ? { ...target, extras: check.extras() }
+                        : target,
+                    )
+                  }
                 />
               );
             })}
@@ -381,7 +336,7 @@ function DetectedScoreSuggestion({
   label,
   suggestion,
   loading,
-  pending,
+  canPost,
   resultless,
   check,
   onPost,
@@ -389,7 +344,7 @@ function DetectedScoreSuggestion({
   label: string;
   suggestion: ShareGameTarget | null;
   loading: boolean;
-  pending: boolean;
+  canPost: boolean;
   resultless: boolean;
   /** Teach v2: the dry run of this post and the picker. Renders nothing without it. */
   check: ScoreCheck;
@@ -452,8 +407,7 @@ function DetectedScoreSuggestion({
         <Button
           label="Post"
           size="md"
-          disabled={pending || (check.available && !check.canPost)}
-          loading={pending}
+          disabled={!canPost || (check.available && !check.canPost)}
           onPress={onPost}
           testID="share-game-post-suggestion"
         />
@@ -477,17 +431,11 @@ function myGameTarget(mg: MyGame): ShareGameTarget {
   return { gameId: mg.gameId, title: mg.game.title, url: mg.game.url };
 }
 
-function targetKey(target: ShareGameTarget | undefined): string | null {
-  if (!target) return null;
-  return target.gameId ?? `url:${target.url}`;
-}
-
 function GameRow({
   title,
   subtitle,
   gameId,
   disabled,
-  loading,
   onPress,
   testID,
 }: {
@@ -495,7 +443,6 @@ function GameRow({
   subtitle: string;
   gameId: string;
   disabled: boolean;
-  loading: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -503,14 +450,13 @@ function GameRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Post score to ${title}`}
-      accessibilityState={{ disabled, busy: loading }}
+      accessibilityState={{ disabled }}
       onPress={disabled ? undefined : onPress}
       testID={testID}
       style={({ pressed }) => [
         styles.gameRow,
         pressed && !disabled && styles.gameRowPressed,
-        loading && styles.gameRowSelected,
-        disabled && !loading && styles.disabledRow,
+        disabled && styles.disabledRow,
       ]}
     >
       <GameIcon
@@ -530,11 +476,7 @@ function GameRow({
           {subtitle}
         </Text>
       </View>
-      {loading ? (
-        <ActivityIndicator color={tokens.accent.default} size="small" />
-      ) : (
-        <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
-      )}
+      <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
     </Pressable>
   );
 }
@@ -666,7 +608,7 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   gameRowPressed: { backgroundColor: tokens.bg.surface },
-  gameRowSelected: { borderColor: tokens.neon.pink, backgroundColor: tokens.accent.muted },
+
   disabledRow: { opacity: 0.55 },
   rowBody: { flex: 1, minWidth: 0, gap: 2 },
   rowTitle: { color: tokens.text.primary },

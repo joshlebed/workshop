@@ -18,6 +18,8 @@ import type { ScoreCheckView } from "./scoreCheck";
 
 /** What the caller adds to the score post, and keeps for the teach call after it. */
 export interface ScorePostExtras {
+  /** Local display only. Only body goes over the wire. */
+  reading?: { value: number | null; summary?: string | null; loss: boolean };
   body: Partial<Omit<UpsertGameScoreRequest, "periodKey" | "scoreRaw">>;
   /** Confirmed by the user for a first teach; passed to `parser/teach` when the post says to. */
   scoreDirection: GameScoreDirection | null;

@@ -1,6 +1,6 @@
 // The one-time "daily nudge?" pre-prompt. Offered right after the first
 // successful score post of a session (every post surface calls
-// `usePlayReminderOffer()` via `usePostedScoreNotice`), never on launch, and
+// `usePlayReminderOffer()` via `useScoreWrite`), never on launch, and
 // only when push works on this binary, the OS permission is still
 // undetermined, and the user hasn't answered before (`user_flags`
 // `USER_FLAG_KEYS.playReminderPrompted` — once answered, never re-asked
@@ -20,9 +20,8 @@ import { getPermissionStatus, isPushSupported } from "../lib/pushNotifications";
 import { enablePlayReminder, formatReminderHour } from "../lib/pushRegistration";
 import { Button, Sheet, Text, tokens, useToast } from "../theme";
 
-// Post surfaces close a Sheet (paste sheet) or navigate on success; wait past
-// the Sheet's 220ms exit so two Modals never stack (root CLAUDE.md), and let
-// the "Score posted" toast land first.
+// Post surfaces close a Sheet or navigate on tap. Even a fast response
+// must allow the Sheet's 220ms exit so two Modals never stack.
 const OFFER_DELAY_MS = 1200;
 
 type Choice = "turn_on" | "not_now";

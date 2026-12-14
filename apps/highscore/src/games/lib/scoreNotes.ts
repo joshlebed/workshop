@@ -58,12 +58,6 @@ export function scoreNoteCounter(draft: string): { label: string; over: boolean 
   return { label: `${length}/${SCORE_NOTE_MAX_LENGTH}`, over: length > SCORE_NOTE_MAX_LENGTH };
 }
 
-/** The toast after a note-only save. */
-export function scoreNoteSavedMessage(note: string | null, previous: string | null): string {
-  if (note === null) return "Note removed";
-  return previous ? "Note updated" : "Note added";
-}
-
 /** A refused or failed note-only save, in a few words. */
 export function scoreNoteErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);

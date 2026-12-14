@@ -14,7 +14,6 @@ import {
   scoreNoteCounter,
   scoreNoteErrorMessage,
   scoreNoteFits,
-  scoreNoteSavedMessage,
 } from "./scoreNotes";
 
 describe("scoreNoteErrorMessage", () => {
@@ -84,14 +83,6 @@ describe("scoreNoteCounter", () => {
     expect(scoreNoteCounter("a".repeat(60))).toBeNull();
     expect(scoreNoteCounter("a".repeat(72))).toEqual({ label: "72/80", over: false });
     expect(scoreNoteCounter("a".repeat(82))).toEqual({ label: "82/80", over: true });
-  });
-});
-
-describe("scoreNoteSavedMessage", () => {
-  it("names what happened", () => {
-    expect(scoreNoteSavedMessage("x", null)).toBe("Note added");
-    expect(scoreNoteSavedMessage("x", "y")).toBe("Note updated");
-    expect(scoreNoteSavedMessage(null, "y")).toBe("Note removed");
   });
 });
 
