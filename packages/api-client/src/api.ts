@@ -2,13 +2,14 @@ import type { ApiErrorResponse } from "@workshop/shared";
 import type { WorkshopClient } from "@workshop/shared/constants";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { ApiError } from "./apiError";
+import type { z } from "zod";
+import { ApiError, ApiResponseShapeError } from "./apiError";
 import { API_URL } from "./config";
 
 const PLATFORM = Platform.OS;
 const APP_VERSION = Constants.expoConfig?.version ?? "unknown";
 
-export { ApiError, apiErrorCode, errorMessage } from "./apiError";
+export { ApiError, ApiResponseShapeError, apiErrorCode, errorMessage } from "./apiError";
 
 interface ApiRequest {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -54,14 +55,18 @@ function isApiError(value: unknown): value is ApiErrorResponse {
   return typeof v.error === "string" && typeof v.code === "string";
 }
 
-export async function apiRequest<T>({
+/**
+ * The response body, untyped. Owns the headers, the single-flight managed-session
+ * refresh + one-shot retry on 401, and the v1 error envelope → `ApiError`.
+ */
+async function requestBody({
   method,
   path,
   body,
   token,
   signal,
   authRetry = true,
-}: ApiRequest): Promise<T> {
+}: ApiRequest): Promise<{ status: number; body: unknown }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Workshop-Platform": PLATFORM,
@@ -83,7 +88,7 @@ export async function apiRequest<T>({
     if (res.status === 401 && token && authRetry) {
       const refreshedToken = await refreshAccessToken(token);
       if (refreshedToken) {
-        return apiRequest<T>({
+        return requestBody({
           method,
           path,
           body,
@@ -98,5 +103,31 @@ export async function apiRequest<T>({
     }
     throw new ApiError("INTERNAL", `http ${res.status}`, res.status);
   }
-  return parsed as T;
+  return { status: res.status, body: parsed };
+}
+
+/**
+ * Unchecked: `T` is the caller's claim about the body, not verified. Prefer
+ * `apiRequestParsed` with a schema for anything the app keeps (auth does).
+ */
+export async function apiRequest<T>(request: ApiRequest): Promise<T> {
+  const { body } = await requestBody(request);
+  return body as T;
+}
+
+/**
+ * `apiRequest` that checks the 2xx body against `schema` and returns the
+ * schema's output type, so no cast is involved. A body that doesn't match
+ * throws `ApiResponseShapeError` (an `ApiError` carrying the 2xx status, so a
+ * caller that treats only 401/404 as "signed out" keeps the credentials).
+ * Error responses throw `ApiError` exactly as `apiRequest` does.
+ */
+export async function apiRequestParsed<Schema extends z.ZodType>({
+  schema,
+  ...request
+}: ApiRequest & { schema: Schema }): Promise<z.output<Schema>> {
+  const { status, body } = await requestBody(request);
+  const result = schema.safeParse(body);
+  if (!result.success) throw new ApiResponseShapeError(request.path, status, result.error.issues);
+  return result.data;
 }

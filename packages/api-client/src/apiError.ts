@@ -22,6 +22,33 @@ export class ApiError extends Error {
   }
 }
 
+/** `details.code` of an `ApiResponseShapeError`. */
+export const INVALID_RESPONSE_CODE = "INVALID_RESPONSE";
+
+/**
+ * A 2xx response whose body failed its schema (`apiRequestParsed`). Carries the
+ * real status (2xx), so status-based auth decisions never read it as a
+ * rejection. `details.issues` names paths and zod issue codes only — never the
+ * received values, which can be session tokens.
+ */
+export class ApiResponseShapeError extends ApiError {
+  constructor(
+    path: string,
+    status: number,
+    issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; code: string }>,
+  ) {
+    super("INTERNAL", "Unexpected response from the server.", status, {
+      code: INVALID_RESPONSE_CODE,
+      path,
+      issues: issues.map((issue) => ({
+        path: issue.path.map((part) => (typeof part === "symbol" ? String(part) : part)).join("."),
+        code: issue.code,
+      })),
+    });
+    this.name = "ApiResponseShapeError";
+  }
+}
+
 /**
  * `details.code` carried by an `ApiError`, when the server returned one. The
  * v1 envelope's `details` is `unknown`; routes use it to attach structured

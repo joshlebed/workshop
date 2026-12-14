@@ -68,6 +68,7 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
 - Use `lib/displayName.ts` for all names. Preserve the nameless session lock,
   block checks on every new connection or content path, report controls and the
   [moderation process](docs/moderation-runbook.md). Keep system Apple sign-in.
+- Validate session responses with `apiRequestParsed` and [auth schemas](packages/shared/src/auth.ts).
 - Hono owns CORS. Update the API method union and backend allow-list together.
   Use `callerIp(c)` for rate limits, structured logging for failures and
   `runJob` for scheduled jobs. Refresh reminder slots when preferences or push tokens change.
