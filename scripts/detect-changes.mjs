@@ -6,6 +6,8 @@ const filters = {
   code: /^(?!.*\.md$|docs\/|\.prettierrc\.json$|\.prettierignore$)/,
   mobile: /^(apps\/workshop\/|packages\/|pnpm-lock\.yaml$)/,
   highscore_mobile: /^(apps\/highscore\/|packages\/|pnpm-lock\.yaml$)/,
+  smoke:
+    /^(apps\/|packages\/|tests\/|playwright.*\.ts$|scripts\/smoke\.mjs$|pnpm-lock\.yaml$|package\.json$|\.github\/workflows\/ci\.yml$)/,
   migrations: /^(apps\/backend\/drizzle\/|apps\/backend\/src\/db\/|pnpm-lock\.yaml$)/,
   infra: /^infra\//,
   workflows: /^\.github\//,

@@ -3,10 +3,12 @@
   "ignore": [".agents/**", ".claude/skills/**"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.{sh,ts,mjs,js}", "functions/**/*.ts"],
+      "entry": ["scripts/*.{sh,ts,mjs,js}", "functions/**/*.ts", "playwright.smoke.config.ts"],
       // eas-cli: scripts/eas-sync-ios-capabilities.mjs resolves it from the app
       // dir it is given (apps/*/devDependencies), not the root.
-      "ignoreDependencies": ["concurrently", "eas-cli"]
+      // postgres: scripts/smoke.mjs and tests/smoke/support.ts load the
+      // backend's driver from apps/backend (createRequire), not the root.
+      "ignoreDependencies": ["concurrently", "eas-cli", "postgres"]
     },
     "apps/backend": {
       "entry": [

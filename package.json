@@ -24,6 +24,7 @@
     "dev": "./scripts/dev.sh",
     "e2e": "./scripts/e2e.sh",
     "e2e:ui": "playwright test --ui",
+    "smoke": "node scripts/smoke.mjs",
     "deploy:backend": "./scripts/deploy.sh",
     "deploy:pages": "./scripts/deploy-pages.sh",
     "deploy:pages:preview": "./scripts/deploy-pages.sh --preview",

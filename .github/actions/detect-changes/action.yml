@@ -22,6 +22,9 @@ outputs:
   highscore_mobile:
     description: HighScore app / any package / lockfile changed.
     value: ${{ steps.filter.outputs.highscore_mobile }}
+  smoke:
+    description: Apps, shared code, tests or browser runner changed.
+    value: ${{ steps.filter.outputs.smoke }}
   migrations:
     description: Drizzle migrations / db schema / lockfile changed.
     value: ${{ steps.filter.outputs.migrations }}
