@@ -9,6 +9,7 @@ import {
   Platform,
   Pressable,
   Modal as RNModal,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewStyle,
@@ -16,10 +17,13 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
+  type AnimatedRef,
   Easing,
+  measure,
   runOnJS,
   type SharedValue,
   useAnimatedStyle,
+  useScrollOffset,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -31,8 +35,11 @@ export interface SheetProps {
   onRequestClose: () => void;
   /** Fires after the exit animation completes — chain follow-up Sheets here. */
   onClosed?: () => void;
-  /** Opt into swipe dismissal from the handle and this non-interactive header only. */
-  draggableHeader?: React.ReactNode;
+  /** Allow swiping anywhere, yielding to the list when it can scroll toward the top. */
+  swipeToDismiss?: {
+    listRef: AnimatedRef<ScrollViewInstance>;
+    listGesture: ReturnType<typeof Gesture.Native>;
+  };
   children: React.ReactNode;
   contentStyle?: ViewStyle;
   testID?: string;
@@ -46,7 +53,7 @@ export function Sheet({
   visible,
   onRequestClose,
   onClosed,
-  draggableHeader,
+  swipeToDismiss,
   children,
   contentStyle,
   testID,
@@ -84,6 +91,13 @@ export function Sheet({
     transform: [{ translateY: (1 - progress.value) * SHEET_OFFSCREEN_PX }],
   }));
 
+  const card = (
+    <View style={[styles.sheet, contentStyle]}>
+      <View style={styles.handle} />
+      {children}
+    </View>
+  );
+
   return (
     <RNModal
       visible={rendered}
@@ -107,16 +121,18 @@ export function Sheet({
         >
           <ToastOverlay closing={!visible} />
           <Animated.View pointerEvents="box-none" style={sheetStyle}>
-            <View style={[styles.sheet, contentStyle]}>
-              {draggableHeader ? (
-                <DragHeader progress={progress} visible={visible} onRequestClose={onRequestClose}>
-                  {draggableHeader}
-                </DragHeader>
-              ) : (
-                <View style={styles.handle} />
-              )}
-              {children}
-            </View>
+            {swipeToDismiss ? (
+              <DraggableSheet
+                {...swipeToDismiss}
+                progress={progress}
+                visible={visible}
+                onRequestClose={onRequestClose}
+              >
+                {card}
+              </DraggableSheet>
+            ) : (
+              card
+            )}
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
@@ -124,19 +140,47 @@ export function Sheet({
   );
 }
 
-function DragHeader({
+function DraggableSheet({
+  listRef,
+  listGesture,
   progress,
   visible,
   onRequestClose,
   children,
-}: Pick<SheetProps, "visible" | "onRequestClose" | "children"> & {
-  progress: SharedValue<number>;
-}) {
+}: Pick<SheetProps, "visible" | "onRequestClose" | "children"> &
+  NonNullable<SheetProps["swipeToDismiss"]> & {
+    progress: SharedValue<number>;
+  }) {
+  const offset = useScrollOffset(listRef);
+  const scrolling = useSharedValue(false);
+  const dragged = useSharedValue(false);
   // Scrub the existing animation so a dismissal continues from the release point.
   const drag = Gesture.Pan()
     .enabled(visible)
+    .blocksExternalGesture(listGesture)
+    .onTouchesDown(({ allTouches }) => {
+      // Decide once at touch-down. Scrolling back to the first row must never
+      // turn into a dismissal midway through that same gesture.
+      const list = offset.value > 0 ? measure(listRef) : null;
+      const touch = allTouches[0];
+      scrolling.value = !!(
+        list &&
+        touch &&
+        touch.absoluteY >= list.pageY &&
+        touch.absoluteY < list.pageY + list.height &&
+        touch.absoluteX >= list.pageX &&
+        touch.absoluteX < list.pageX + list.width
+      );
+    })
+    .onTouchesMove((_, manager) => {
+      if (scrolling.value) manager.fail();
+    })
     .activeOffsetY(6)
+    .failOffsetY(-6)
     .failOffsetX([-16, 16])
+    .onStart(() => {
+      dragged.value = true;
+    })
     .onUpdate(({ translationY }) => {
       progress.value = 1 - Math.min(1, Math.max(0, translationY) / SHEET_OFFSCREEN_PX);
     })
@@ -148,25 +192,30 @@ function DragHeader({
       }
     });
 
+  const sheet = <GestureDetector gesture={drag}>{children}</GestureDetector>;
+  if (Platform.OS !== "web") return sheet;
+
+  // Browsers can click the button that moved along with the pointer. Native
+  // press handlers already cancel when the pan takes over.
   return (
-    <GestureDetector gesture={drag}>
-      <View style={styles.dragHeader}>
-        <View style={styles.handle} />
-        {children}
-      </View>
-    </GestureDetector>
+    <div
+      style={{ display: "contents" }}
+      onPointerDownCapture={() => {
+        dragged.value = false;
+      }}
+      onClickCapture={(event) => {
+        if (dragged.value && event.detail > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      {sheet}
+    </div>
   );
 }
 
 const styles = StyleSheet.create({
-  // Include the sheet's top and side padding in the touch target.
-  dragHeader: {
-    marginHorizontal: -tokens.space.xl,
-    paddingHorizontal: tokens.space.xl,
-    marginTop: -tokens.space.md,
-    paddingTop: tokens.space.md,
-    gap: tokens.space.lg,
-  },
   modalRoot: {
     flex: 1,
   },
