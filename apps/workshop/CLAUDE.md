@@ -22,6 +22,10 @@ binaries that never took the OTA. `EXPO_PUBLIC_ENABLE_GAMES` is no longer read; 
 `"1"` in `eas.json` (an `@expo/fingerprint` input) and the `deploy-mobile.yml` /
 `testflight.yml` env blocks are no-ops — drop them with the next native bump.
 
+## Account changes
+
+`AccountQueries` in the root layout owns the query client and toast lifetime. Cache keys are scoped to the authenticated subject, including impersonation. Keep share intent handling outside the keyed provider so a pending share survives sign-in. Exercise the transition with `tests/e2e/account-switch.spec.ts`.
+
 ## App shell: a one-tab `Tabs` shell via route groups
 
 The root is an expo-router `Tabs` shell holding a single tab, `app/(tabs)/(lists)/` (home, lists,

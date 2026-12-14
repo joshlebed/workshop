@@ -1,9 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
-import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
+import type { Persister, PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 import { SHARED_TYPES_VERSION } from "@workshop/shared/constants";
 import { createPersister } from "./persister";
 
-const PERSIST_STORAGE_KEY = "workshop.query-cache.v1";
+// The v1 payload has no subject, so it can never be safely migrated.
+export async function removeLegacyCache() {
+  await createPersister("workshop.query-cache.v1").removeClient();
+}
 
 export const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -34,9 +37,9 @@ export function createQueryClient(): QueryClient {
   });
 }
 
-export function getPersistOptions(): Omit<PersistQueryClientOptions, "queryClient"> {
+function getPersistOptions(persister: Persister): Omit<PersistQueryClientOptions, "queryClient"> {
   return {
-    persister: createPersister(PERSIST_STORAGE_KEY),
+    persister,
     maxAge: PERSIST_MAX_AGE_MS,
     buster: getPersistBusterKey(),
     dehydrateOptions: {
@@ -60,4 +63,23 @@ export function getPersistOptions(): Omit<PersistQueryClientOptions, "queryClien
  */
 export function refreshRestoredCache(client: QueryClient): Promise<void> {
   return client.invalidateQueries();
+}
+
+// Never share a client across identities. In-flight promises and mutation callbacks
+// can outlive a screen. Even a late setQueryData then only touches a retired client.
+export function createAccountCache(userId: string | null) {
+  const client = createQueryClient();
+  let retired = false;
+  const persister = userId
+    ? createPersister(`workshop.query-cache.v2.${userId}`, () => !retired)
+    : null;
+  return {
+    client,
+    persistOptions: persister && getPersistOptions(persister),
+    async retire() {
+      retired = true;
+      client.clear();
+      await persister?.removeClient();
+    },
+  };
 }

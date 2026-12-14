@@ -1,6 +1,11 @@
 import { SHARED_TYPES_VERSION } from "@workshop/shared/constants";
-import { describe, expect, it } from "vitest";
-import { createQueryClient, getPersistBusterKey, refreshRestoredCache } from "./query";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createAccountCache,
+  createQueryClient,
+  getPersistBusterKey,
+  refreshRestoredCache,
+} from "./query";
 
 describe("getPersistBusterKey", () => {
   it("derives a stable key from a types version", () => {
@@ -26,4 +31,19 @@ describe("refreshRestoredCache", () => {
     expect(client.getQueryState(["lists"])?.isInvalidated).toBe(true);
     expect(client.getQueryData(["lists"])).toEqual({ lists: [] });
   });
+});
+
+it("isolates late updates and never persists anonymous queries", async () => {
+  const a = createAccountCache("a");
+  const b = createAccountCache("b");
+  expect(createAccountCache(null).persistOptions).toBeNull();
+  a.client.setQueryData(["lists"], "private");
+  const remove = vi.fn();
+  if (!a.persistOptions) throw new Error("missing signed-in cache");
+  a.persistOptions.persister.removeClient = remove;
+  await a.retire();
+  expect(remove).toHaveBeenCalledOnce();
+  expect(a.client.getQueryData(["lists"])).toBeUndefined();
+  a.client.setQueryData(["lists"], "late");
+  expect(b.client.getQueryData(["lists"])).toBeUndefined();
 });

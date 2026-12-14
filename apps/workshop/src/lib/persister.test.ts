@@ -63,3 +63,26 @@ describe("createPersister (web)", () => {
     expect(persister).toBeDefined();
   });
 });
+
+it("does not flush a throttled write after the account retires", async () => {
+  vi.useFakeTimers();
+  try {
+    const setItem = vi.fn();
+    vi.stubGlobal("window", { localStorage: { setItem, removeItem: vi.fn() } });
+    const { createPersister } = await importPersister();
+    let active = true;
+    const store = createPersister("first", () => active);
+    await store.persistClient({
+      buster: "1",
+      timestamp: 1,
+      clientState: { mutations: [], queries: [] },
+    });
+    active = false;
+    await store.removeClient();
+    await vi.runAllTimersAsync();
+    expect(setItem).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
