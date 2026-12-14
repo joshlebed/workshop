@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { configureApiClient } from "@workshop/api-client/api";
 import { stashSignupLanding } from "@workshop/api-client/signupAcquisition";
@@ -24,7 +25,7 @@ import {
 import { useShareIntent } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -34,7 +35,7 @@ import { AuthProvider, type AuthStatus, useAuth } from "../src/hooks/useAuth";
 import { type NavState, registerNavigationState } from "../src/lib/goBack";
 import { PENDING_INVITE_TOKEN_KEY } from "../src/lib/inviteStash";
 import { OfflineRetryWatcher } from "../src/lib/OfflineRetryWatcher";
-import { createQueryClient, getPersistOptions, refreshRestoredCache } from "../src/lib/query";
+import { createAccountCache, refreshRestoredCache, removeLegacyCache } from "../src/lib/query";
 import { PENDING_RETURN_PATH_KEY, safeReturnPath } from "../src/lib/returnPath";
 import {
   normalizeSharePayload,
@@ -154,7 +155,7 @@ function useShareIntentRedirect(status: AuthStatus) {
 
 function AuthGate() {
   const { status, refresh } = useAuth();
-  useShareIntentRedirect(status);
+
   // Widen to `string[]` so segments[1] typechecks without the typed-routes
   // augmentation (`.expo/types/router.d.ts`), which is gitignored and not
   // generated in CI. Group segments (`(tabs)`, `(lists)`) are stripped so
@@ -369,8 +370,7 @@ export default function RootLayout() {
       navigationRef.isReady() ? (navigationRef.getRootState() as NavState | undefined) : undefined,
     );
   }, [navigationRef]);
-  const queryClient = useMemo(() => createQueryClient(), []);
-  const persistOptions = useMemo(() => getPersistOptions(), []);
+
   // Light mode is off for now (UX pass decision, 2026-11-11): every screen
   // paints the dark tokens, so the navigation theme and the status bar are
   // pinned dark too. Following the system put dark glyphs over a dark app on
@@ -382,27 +382,56 @@ export default function RootLayout() {
           <ThemeProvider forceScheme="dark">
             <NavigationThemeProvider value={DarkTheme}>
               <StatusBar style="light" />
-              <PersistQueryClientProvider
-                client={queryClient}
-                persistOptions={persistOptions}
-                onSuccess={() => void refreshRestoredCache(queryClient)}
-              >
-                <ToastProvider>
-                  <OfflineRetryWatcher />
-                  <ToastNavigationRule />
-                  <ScreenHeadingFocus />
-                  <AuthProvider>
-                    <AuthGate />
-                    <GlobalShortcuts />
-                  </AuthProvider>
-                  {/* Backs `confirm()` on web with the in-app dialog. */}
-                  <ConfirmDialogHost />
-                </ToastProvider>
-              </PersistQueryClientProvider>
+              <AuthProvider>
+                <AccountQueries />
+              </AuthProvider>
             </NavigationThemeProvider>
           </ThemeProvider>
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function AccountQueries() {
+  const { user, status } = useAuth();
+  // Share telemetry must survive the signed-out → signed-in transition.
+  useShareIntentRedirect(status);
+  const subject = user?.id ?? null;
+  const cache = useMemo(() => createAccountCache(subject), [subject]);
+  const previous = useRef(cache);
+  useEffect(() => {
+    void removeLegacyCache().catch(() => {});
+  }, []);
+  useLayoutEffect(() => {
+    if (previous.current !== cache) {
+      // Persistence is best-effort even when the browser denies storage.
+      void previous.current.retire().catch(() => {});
+      previous.current = cache;
+    }
+  }, [cache]);
+
+  const screens = (
+    <ToastProvider>
+      <OfflineRetryWatcher />
+      <ToastNavigationRule />
+      <ScreenHeadingFocus />
+      <AuthGate />
+      <GlobalShortcuts />
+      <ConfirmDialogHost />
+    </ToastProvider>
+  );
+  if (!cache.persistOptions) {
+    return <QueryClientProvider client={cache.client}>{screens}</QueryClientProvider>;
+  }
+  return (
+    <PersistQueryClientProvider
+      key={subject}
+      client={cache.client}
+      persistOptions={cache.persistOptions}
+      onSuccess={() => void refreshRestoredCache(cache.client)}
+    >
+      {screens}
+    </PersistQueryClientProvider>
   );
 }

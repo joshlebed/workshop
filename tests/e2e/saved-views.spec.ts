@@ -65,15 +65,10 @@ test("save filter as a view → reload → apply → delete", async ({ page }) =
 
   // Reload: the saved view survives (shared, server-stored), but the live
   // filter resets — exactly the "reopening applies the filter" contract.
-  // Wait for the query-cache persister (1s throttle) to write the new view:
-  // a reload before that restores the pre-save views, fresh for 30s, and the
-  // chip stays hidden until they go stale.
+  // Exercise rehydration from this user's persisted cache.
+  const key = `workshop.query-cache.v2.${user.user.id}`;
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        localStorage.getItem("workshop.query-cache.v1")?.includes('"name":"Burgers"'),
-      ),
-    )
+    .poll(() => page.evaluate((k) => localStorage.getItem(k)?.includes('"name":"Burgers"'), key))
     .toBe(true);
   await page.reload();
   await expect(page.getByTestId("saved-view-burgers")).toBeVisible();
