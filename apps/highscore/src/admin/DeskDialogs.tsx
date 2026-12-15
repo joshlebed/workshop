@@ -248,11 +248,7 @@ export function MoveDialog({
             {target !== "open" && reports.some((r) => r.state !== "closed") && (
               <Option
                 title="Close"
-                detail={
-                  reports.some((r) => r.state === "open" && r.fromAdmin === null)
-                    ? "No message sent. Players can’t follow up here until the team replies."
-                    : "No message sent."
-                }
+                detail="Only admins see this status. No message is sent. Players can still reply, which reopens the thread."
                 choose={() => move(reports, "closed", done)}
               />
             )}
