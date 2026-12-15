@@ -164,16 +164,25 @@ export function nudgeRefusalMessage(reason: unknown, fallback: string): string {
   return fallback;
 }
 
-/**
- * The viewer's score as the challenge link's share text prints it: the text
- * their row shows (the game's formatter output, `summarizeGameScoreBody`),
- * or the bare formatted value when the row has no text. Null = no score.
- */
+// Messages can skip the preview when it detects a second link. Even bare
+// hosts like proddown.io count. A letter-only suffix keeps 99.999% intact.
+const SHARE_LINK = /\b(?:https?:\/\/\S+|(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?::\d+)?(?:[/?#]\S*)?)/gi;
+
+/** Share the player's row without links, or the formatted value if nothing remains. */
 export function challengeShareScore(
   rowText: string | null,
   formattedValue: string | null,
 ): string | null {
-  return rowText?.trim() || formattedValue;
+  const score = rowText
+    ?.split(/\r?\n/)
+    .map((line) => {
+      const clean = line.replace(SHARE_LINK, "");
+      // Preserve intentional line breaks and spacing in the game's grid.
+      return clean === line ? line : clean.trim() || null;
+    })
+    .filter((line) => line !== null)
+    .join("\n");
+  return score?.trim() || formattedValue;
 }
 
 /**
@@ -189,10 +198,14 @@ export function challengeShareText(input: {
   /** The viewer's own score for that day (`challengeShareScore`). */
   score: string | null;
 }): string {
+  // Some games use their domain as their display name.
+  const title = input.gameTitle.replace(SHARE_LINK, (link) =>
+    link.replace(/^https?:\/\//i, "").replace(/\./g, " · "),
+  );
   if (input.score) {
-    return `See if you can beat my ${input.gameTitle} score:\n\n${input.score}\n${input.url}`;
+    return `See if you can beat my ${title} score:\n\n${input.score}\n${input.url}`;
   }
-  return `Play ${input.gameTitle} with me: ${input.url}`;
+  return `Play ${title} with me: ${input.url}`;
 }
 
 /**
