@@ -14,7 +14,7 @@
 //     Adds the OG/AASA step outcomes and the OTA platforms and runtimes published
 //     for the same commit, then writes the job summary.
 //   node scripts/pages-delivery.mjs replay [--limit 40] [--out replay.json] [--from replay.json]
-//     Shadow mode: replays the last verification runs against the proposed path
+//     Replays the last verification runs against the path
 //     classifier and checks every skip against the deployed build markers.
 //
 // Build marker: sha256 of the root HTML (it names the hashed Expo entry bundle)
@@ -24,11 +24,8 @@
 // specific commit. When a commit's marker equals its predecessor's, the change
 // was not observable at those URLs and the result says "equivalent".
 //
-// Rollout: Cloudflare watch paths stay broad while this observes. After the
-// replay holds, set one project's WATCH_MODE to "classified" in the same change
-// that narrows that project's watch paths (PROPOSED_WATCH_PATHS), then the
-// other. On a missing or incorrect build, restore broad watch paths first, then
-// revert this verifier.
+// WATCH_PATHS is the source for Cloudflare's project settings. Roll back by
+// restoring broad paths in Cloudflare before switching WATCH_MODE to broad.
 //
 // Output is allow-listed: commit SHAs, timestamps, check conclusions, preview
 // hosts, hashes and validated OTA runtime/platform strings. Raw logs, check-run
@@ -54,7 +51,7 @@ export const PROJECTS = {
 
 // "broad": Cloudflare builds every pushed commit, so both projects are expected.
 // "classified": only projects the classifier marks as affected are expected.
-export const WATCH_MODE = { workshop: "broad", highscore: "broad" };
+export const WATCH_MODE = { workshop: "classified", highscore: "classified" };
 
 // Inputs every web build reads.
 const SHARED = [
@@ -82,7 +79,23 @@ const NO_BUILD = [
   ".niteshift/",
   ".superset/",
   ".vscode/",
-  "*.md",
+  // Keep public assets and arbitrary new files in scope, including Markdown.
+  "README.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "PRODUCT.md",
+  "DESIGN.md",
+  "CONTRIBUTING.md",
+  "AGENT-REFLECTIONS.md",
+  "apps/highscore/README.md",
+  "apps/highscore/CLAUDE.md",
+  "apps/highscore/PRODUCT.md",
+  "apps/highscore/DESIGN.md",
+  "apps/workshop/README.md",
+  "apps/workshop/CLAUDE.md",
+  "functions/CLAUDE.md",
+  "*.test.ts",
+  "*.test.tsx",
   "biome.json",
   "knip.jsonc",
   "lefthook.yml",
@@ -99,15 +112,15 @@ const NO_BUILD = [
 ];
 
 const matches = (path, entry) =>
-  entry === "*.md"
-    ? path.endsWith(".md")
+  entry.startsWith("*")
+    ? path.endsWith(entry.slice(1))
     : entry.endsWith("/")
       ? path.startsWith(entry)
       : path === entry;
 
 // The same lists as Cloudflare build watch paths ("*" spans directories).
 const glob = (entry) => (entry.endsWith("/") ? `${entry}*` : entry);
-export const PROPOSED_WATCH_PATHS = Object.fromEntries(
+export const WATCH_PATHS = Object.fromEntries(
   Object.keys(PROJECTS).map((name) => [
     name,
     {
@@ -124,18 +137,19 @@ export const PROPOSED_WATCH_PATHS = Object.fromEntries(
 
 /** Which projects a path affects, and why. */
 export function classifyPath(path) {
+  // Pages applies exclusions before checking any included path.
+  if (NO_BUILD.some((entry) => matches(path, entry))) return { projects: [], reason: "no-build" };
   for (const [name, project] of Object.entries(PROJECTS)) {
     if (project.own.some((entry) => matches(path, entry)))
       return { projects: [name], reason: name };
   }
   const all = Object.keys(PROJECTS);
   if (SHARED.some((entry) => matches(path, entry))) return { projects: all, reason: "shared" };
-  if (NO_BUILD.some((entry) => matches(path, entry))) return { projects: [], reason: "no-build" };
   return { projects: all, reason: "uncertain" };
 }
 
 /**
- * Shadow classifier for one push. `files` are GitHub file entries; a rename
+ * Classifier for one push. `files` are GitHub file entries; a rename
  * counts both names. A partial or missing listing affects every project.
  */
 export function classifyChange(files, { complete = true } = {}) {
@@ -323,6 +337,7 @@ async function newerCommits(github, sha) {
 export async function verify({
   github,
   sha,
+  before,
   timeoutMs,
   pollMs = 10_000,
   log = console.log,
@@ -341,12 +356,21 @@ export async function verify({
     return markerCache.get(host);
   };
   const commit = await github.request(`/repos/${github.repo}/commits/${sha}`);
-  const listing = commit.files ?? [];
+  const parent = commit.parents?.length === 1 ? commit.parents[0].sha : null;
+  // A push may contain more than its tip. Compare the entire range. Both
+  // GitHub endpoints cap the first file list at 300, so don't infer skips
+  // from a potentially truncated list. Pages builds both at 20+ commits.
+  const range =
+    before && before !== parent
+      ? await github.request(`/repos/${github.repo}/compare/${before}...${sha}`)
+      : null;
+  const listing = (range ?? commit).files ?? [];
   const classified = classifyChange(listing, {
-    complete: commit.parents?.length === 1 && listing.length < 300,
+    complete:
+      listing.length < 300 &&
+      (range ? range.status === "ahead" && range.total_commits < 20 : !!parent),
   });
   const expected = expectedProjects(classified);
-  const parent = commit.parents?.length === 1 ? commit.parents[0].sha : null;
   const projects = {};
   for (const name of Object.keys(PROJECTS)) {
     projects[name] = {
@@ -361,6 +385,11 @@ export async function verify({
     for (const [name, project] of Object.entries(PROJECTS)) {
       const entry = projects[name];
       if (entry.result?.terminal) continue;
+      if (!entry.expected) {
+        entry.result = decide({ expected: false });
+        log(`attempt ${attempt}: ${name} not affected`);
+        continue;
+      }
       const own = ownRuns[name]
         ? { ...ownRuns[name], marker: await marker(ownRuns[name].previewHost) }
         : null;
@@ -493,13 +522,15 @@ export function renderMarkdown(summary) {
     "",
   );
   lines.push(
-    "| Project | Cloudflare check | Deployed (s after push) | Live revision | Evidence | Shadow classifier | OG | AASA |",
+    "| Project | Cloudflare check | Deployed (s after push) | Live revision | Evidence | Watch paths | OG | AASA |",
   );
   lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const [name, entry] of Object.entries(summary.projects ?? {})) {
     const check = entry.check
       ? `${entry.check.status}/${entry.check.conclusion ?? "-"}`
-      : "missing";
+      : entry.expected === false
+        ? "not required"
+        : "missing";
     const live = entry.result
       ? entry.result.state === "live-via-newer"
         ? `superseded, live via \`${entry.supersededBy.slice(0, 7)}\``
@@ -688,7 +719,7 @@ async function replay({ github, limit, log = console.log }) {
     generatedAt: new Date().toISOString(),
     commits,
     verifications,
-    proposedWatchPaths: PROPOSED_WATCH_PATHS,
+    proposedWatchPaths: WATCH_PATHS,
     ...evaluateReplay(commits, verifications),
   };
 }
@@ -714,10 +745,13 @@ async function main() {
     // Only an explicit --sha; without one, verify current main (manual runs).
     let sha = option(args, "sha");
     if (!sha) sha = (await github.request(`/repos/${github.repo}/commits/main`)).sha;
+    if (process.env.PUSH_BEFORE && !/^[0-9a-f]{40}$/.test(process.env.PUSH_BEFORE))
+      throw new Error("Invalid push base");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("--sha must be a full commit SHA");
     const result = await verify({
       github,
       sha,
+      before: process.env.PUSH_BEFORE,
       timeoutMs: Number(option(args, "timeout", "600")) * 1000,
     });
     write(result);
@@ -764,7 +798,7 @@ async function main() {
     const result = saved
       ? {
           ...saved,
-          proposedWatchPaths: PROPOSED_WATCH_PATHS,
+          proposedWatchPaths: WATCH_PATHS,
           ...evaluateReplay(saved.commits, saved.verifications),
         }
       : await replay({ github, limit: Number(option(args, "limit", "40")) });
