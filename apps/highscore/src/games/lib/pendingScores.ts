@@ -13,10 +13,9 @@ import type {
 } from "@workshop/shared/games";
 import { normalizeGameUrl } from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
-import type { TaughtScoreSpec } from "../screens/GameScorePasteSheet";
 import { type PostedScoreViewer, replaceScore } from "./postedScore";
 import type { ScorePostExtras } from "./scorePicker";
-import { previewScore, specForGame } from "./scoreSpecs";
+import { previewScore, specForGame, type TaughtScoreSpec } from "./scoreSpecs";
 import { summarizeGameScoreBody } from "./scoresSummary";
 
 type Target = { gameId: string; url?: string } | { gameId: null; url: string };

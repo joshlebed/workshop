@@ -5,7 +5,7 @@
 // specifier problem), but app code can import both subpaths.
 
 import { gameDefinitionForKey } from "@workshop/shared/gameRegistry";
-import type { GameScorePreview } from "@workshop/shared/games";
+import type { GameScoreDirection, GameScorePreview } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import {
   evaluateScoreSpec,
@@ -13,6 +13,7 @@ import {
   type ScoreSpec,
   safeParseScoreSpec,
 } from "@workshop/shared/scoreParsing";
+import type { SummarySpec } from "@workshop/shared/summarySpec";
 
 /** Registry spec (by game_key) → user-taught `games.score_spec` → null. */
 export function specForGame(game: {
@@ -34,6 +35,16 @@ export function specForGame(game: {
  */
 export function isGameReteachable(game: { gameKey: string | null }): boolean {
   return !gameDefinitionForKey(game.gameKey)?.catalog;
+}
+
+/** A learned parser (+ optional recap formatter), ready for `PUT /v1/games/:id/score-spec`. */
+export interface TaughtScoreSpec {
+  spec: ScoreSpec;
+  exampleRaw: string;
+  expectedValue: number;
+  scoreDirection: GameScoreDirection;
+  /** Null = no trim learned; recaps show the cleaned full text. */
+  summarySpec: SummarySpec | null;
 }
 
 export interface ScorePreview {

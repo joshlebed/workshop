@@ -68,11 +68,15 @@ test("a stale Retry cannot replace a newer correction; Review reapplies it on pu
     );
     const seen = stored.entries.find((e) => e.userId === player.user.id)?.updatedAt;
     expect(seen).toBeTruthy();
-    await api(player, "PUT", `/v1/games/${game.id}/scores`, {
-      periodKey: today,
-      scoreRaw: share(790),
-      expectedUpdatedAt: seen,
-    });
+    const corrected = await api<{ score: { updatedAt: string } }>(
+      player,
+      "PUT",
+      `/v1/games/${game.id}/scores`,
+      { periodKey: today, scoreRaw: share(790), expectedUpdatedAt: seen },
+    );
+    const revision790 = corrected.score.updatedAt;
+    expect(revision790).toBeTruthy();
+    expect(revision790).not.toBe(seen);
 
     // The stale Retry is refused with a final message, and the board refetches 790.
     await failure.getByRole("button", { name: "Retry" }).click();
@@ -82,6 +86,14 @@ test("a stale Retry cannot replace a newer correction; Review reapplies it on pu
     expect(sent[1]).toEqual({ expectedUpdatedAt: null, status: 409 });
     const value = page.getByTestId(`game-board-value-${player.user.id}`);
     await expect(value).toContainText("790");
+    // Nothing retried on its own, and the server still has 790.
+    expect(sent).toHaveLength(2);
+    const after409 = await api<{ entries: { userId: string; scoreRaw: string | null }[] }>(
+      player,
+      "GET",
+      `/v1/games/${game.id}/leaderboard?period=${today}`,
+    );
+    expect(after409.entries.find((e) => e.userId === player.user.id)?.scoreRaw).toBe(share(790));
 
     // Review reopens the refused 770 over the 790; posting it is a deliberate edit.
     await conflict.getByRole("button", { name: "Review" }).click();
@@ -91,7 +103,8 @@ test("a stale Retry cannot replace a newer correction; Review reapplies it on pu
     await expect(value.last()).toContainText("770");
     await expect.poll(() => sent.length).toBe(3);
     expect(sent[2]?.status).toBe(200);
-    expect(sent[2]?.expectedUpdatedAt).toEqual(expect.any(String));
+    // Review replaces exactly the 790 the player was shown, never a guess.
+    expect(sent[2]?.expectedUpdatedAt).toBe(revision790);
   } finally {
     await deleteScratchUsers(users);
   }
