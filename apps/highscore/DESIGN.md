@@ -121,7 +121,7 @@ Rules:
 
 ## Brand assets
 
-> The brand mark and app icon are **frozen** (`UX-DECISIONS.md` entry 9): an external
+> The brand mark and app icon are **frozen** (see `CLAUDE.md` → Theme): an external
 > contractor owns the new mark, and it lands as its own PR. The wordmark below is type,
 > not the mark, and ships with the theme; the icon description is the target for that
 > later PR, not something the theme PRs touch.

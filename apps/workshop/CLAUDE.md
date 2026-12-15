@@ -22,6 +22,12 @@ binaries that never took the OTA. `EXPO_PUBLIC_ENABLE_GAMES` is no longer read; 
 `"1"` in `eas.json` (an `@expo/fingerprint` input) and the `deploy-mobile.yml` /
 `testflight.yml` env blocks are no-ops — drop them with the next native bump.
 
+## Design context
+
+Workshop's briefs are the root [`PRODUCT.md`](../../PRODUCT.md) and [`DESIGN.md`](../../DESIGN.md).
+Before impeccable or other design work, run `node scripts/design-context.mjs workshop` from the
+repo root. It pins `IMPECCABLE_CONTEXT_DIR` so the skill never loads HighScore's briefs.
+
 ## Account changes
 
 `AccountQueries` in the root layout owns the query client and toast lifetime. Cache keys are scoped to the authenticated subject, including impersonation. Keep share intent handling outside the keyed provider so a pending share survives sign-in. Exercise the transition with `tests/e2e/account-switch.spec.ts`.
@@ -142,7 +148,7 @@ retry it once. Pass the original session back when applying a profile or changin
 An explicit account change reloads other tabs on the same origin, discarding unsaved edits.
 
 All API calls advertise session protocol v2 and include cookies. Keep
-platform storage behind `sessionCredentials.ts` / `.web.ts`: native persists access + rotating refresh
+platform storage behind `@workshop/api-client` `sessionCredentials/impl.ts` / `impl.web.ts`: native persists access + rotating refresh
 tokens in SecureStore; web persists neither managed bearer nor refresh token (the refresh token is an
 HttpOnly cookie) and keeps only non-sensitive managed-session-presence / explicit-signed-out markers
 so a new visitor does not probe refresh and an offline signout cannot be undone by a stale cookie on

@@ -34,6 +34,9 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
   The local database can contain a sanitized production snapshot. Use scratch
   users and synthetic lists. Never experiment with the auto-signed-in owner.
   Keep local pushes on the recorder. Preview requests use same-origin `/api`.
+- Before design work, load the app's briefs from the root with
+  `node scripts/design-context.mjs workshop` or `node scripts/design-context.mjs highscore`.
+  The vendored impeccable loader guesses from the working directory.
 - Run `pnpm exec vitest run <file>` for focused tests. Use Playwright for
   navigation and account transitions. Use a simulator or device for native behavior.
 - Before deploy run `pnpm run typecheck && pnpm run test && pnpm run lint`.
