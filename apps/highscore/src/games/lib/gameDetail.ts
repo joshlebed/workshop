@@ -187,18 +187,18 @@ export function addMoreGamesButtonLabel(size: Exclude<AddMoreGamesSize, "row">):
 
 /** Which buttons the game detail's header shows, right of the title. */
 export interface GameDetailHeaderButtons {
-  /** Play (open the game). */
-  play: boolean;
+  /** Give Play a visible label when it's the only action. */
+  play: "label" | "icon";
   dayPicker: boolean;
   /** The poke button, which opens the challenge menu. */
   poke: boolean;
-  /** Remove from My Games; false means Add takes its place. */
+  /** Remove from My Games; otherwise Add lives below the board. */
   remove: boolean;
 }
 
 /**
- * The game detail header. A game outside My Games: Play and Add (Back, the icon
- * and the title stay). In My Games: Play, the day picker, the poke button on
+ * The game detail header. Outside My Games, Play stands alone.
+ * In My Games: Play, the day picker, the poke button on
  * a current day whether or not the viewer has posted, and Remove. No Copy:
  * the challenge menu's link row is the one place a link is made.
  */
@@ -208,7 +208,7 @@ export function gameDetailHeaderButtons(input: {
   isToday: boolean;
 }): GameDetailHeaderButtons {
   if (!input.inLibrary) {
-    return { play: true, dayPicker: false, poke: false, remove: false };
+    return { play: "label", dayPicker: false, poke: false, remove: false };
   }
-  return { play: true, dayPicker: true, poke: input.isToday, remove: true };
+  return { play: "icon", dayPicker: true, poke: input.isToday, remove: true };
 }
