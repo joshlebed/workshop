@@ -3,12 +3,12 @@ name: Verify Pages Deploy
 # Production web is deployed by two Cloudflare Pages native Git integrations:
 # `workshop` builds apps/workshop with the repo-root functions/, while
 # `highscore` uses root_dir=apps/highscore and that app's functions/. Both
-# projects build main and post separate check runs (app:
+# projects build relevant changes on main and post separate check runs (app:
 # cloudflare-workers-and-pages) back to the pushed commit, so a failed build
 # is visible on the PR/commit — not silent.
 #
 # This workflow therefore does NOT deploy. scripts/pages-delivery.mjs waits for
-# each project's Cloudflare check run on the pushed commit, then requires the
+# each affected project's Cloudflare check run on the pushed commit, then requires the
 # production domain to serve the same no-store build marker as that commit's
 # own deployment (its preview host), or as a newer main commit's successful
 # deployment of the same project. A newer commit never excuses a failed,
@@ -44,6 +44,12 @@ on:
       - "functions/**"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "patches/**"
+      - ".npmrc"
+      - ".nvmrc"
+      - ".mise.toml"
+      - "tsconfig.base.json"
       - "scripts/check-og.mjs"
       - "scripts/pages-delivery.mjs"
       - ".github/workflows/deploy-pages.yml"
@@ -81,6 +87,7 @@ jobs:
       # rather than racing CF's build. Surfaces a CF build failure here too.
       - name: Wait for Cloudflare Pages deploy to go live
         env:
+          PUSH_BEFORE: ${{ github.event.before }}
           DISPATCH_SHA: ${{ inputs.sha }}
           EVENT: ${{ github.event_name }}
         run: |

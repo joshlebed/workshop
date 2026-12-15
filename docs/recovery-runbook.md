@@ -249,10 +249,33 @@ AWS_PROFILE=workshop-prod aws lambda get-function-configuration \
 
 If they differ, follow the rotation playbook in `docs/manual-setup.md` §10.1.
 
-### Symptom: Cloudflare Pages preview check on a PR shows "pass 0s"
+### A Pages check finishes immediately or a deployment is missing
 
-**Not actually broken** — CF detected the changes as web-build-irrelevant (e.g. md-only,
-.claude-only) and marked the check pass without rebuilding. Treat as informational.
+Cloudflare builds each app from Git. A change confined to HighScore should skip
+Workshop and vice versa. Shared packages, lockfiles and unknown inputs trigger both.
+The delivery workflow still checks both production domains for raster OG images
+and Apple association files when it runs.
+
+Compare each project's **Settings → Build → Build watch paths** with the verifier's
+rules. Paths are relative to the repository root even for HighScore. A single
+`*` spans nested directories and exclusions take precedence.
+
+```bash
+node --input-type=module -e 'import { WATCH_PATHS } from "./scripts/pages-delivery.mjs"; console.log(JSON.stringify(WATCH_PATHS, null, 2))'
+node scripts/pages-delivery.mjs replay --limit 40
+```
+
+Investigate any marker mismatch before narrowing paths. A missing historical
+marker gives no evidence either way. Deploy the verifier change before narrowing
+the matching project's paths. To roll back, restore include `*` and clear exclusions
+in Pages first, then switch that project's `WATCH_MODE` to `broad`. Verify the next
+affected push against its production domain.
+
+Both build commands start with `pnpm install --frozen-lockfile`. Keep
+`SKIP_DEPENDENCY_INSTALL=1` in preview and production to skip Pages' automatic
+install. If that explicit install is ever removed, remove the variable first.
+The web export runs with `EXPO_OFFLINE=1` and `EXPO_NO_TELEMETRY=1`. These flags
+apply to Expo CLI during export. The frozen install still fetches packages.
 
 ---
 
