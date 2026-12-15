@@ -8,6 +8,14 @@
 # (scripts/check-devenv-parity.mjs keeps them in step).
 #
 # Safe to re-run by hand from an agent shell.
+#
+# Profiles (scripts/devenv/profile.sh): the default `snapshot` profile is the
+# behavior described below. WORKSHOP_DEVENV_PROFILE=synthetic (or
+# scripts/devenv/use-profile.sh synthetic) uses its own database, image
+# directory and session secret, seeds synthetic data only, and makes no cloud
+# calls: no prod snapshot, image sync, SSM, model keys or webhooks.
+# WORKSHOP_PRESERVE_DB=1 keeps an existing profile database as it is (no
+# snapshot, no seed) — use-profile.sh sets it when switching back.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -30,13 +38,21 @@ for entry in "apps/backend/.env" ".claude/"; do
 done
 
 # 3) Database: always the local `workshop-pg` container (any injected Neon
-#    DATABASE_URL is ignored — see db.sh).
+#    DATABASE_URL is ignored — see db.sh), in the active profile's database.
 # shellcheck disable=SC1091
 source "$REPO_DIR/scripts/devenv/db.sh"
 workshop_resolve_database_url
+workshop_profile_persist
+log "profile: $WORKSHOP_DEVENV_PROFILE (database $WORKSHOP_DB_NAME)"
 log "starting local postgres"
 workshop_ensure_local_postgres
-log "scrubbing push tokens in the existing local database"
+workshop_ensure_profile_database
+PRESERVED=0
+if [ "${WORKSHOP_PRESERVE_DB:-0}" = "1" ] && workshop_profile_database_populated; then
+  PRESERVED=1
+  log "keeping the existing $WORKSHOP_DB_NAME database (WORKSHOP_PRESERVE_DB=1)"
+fi
+log "scrubbing push tokens in $WORKSHOP_DB_NAME"
 workshop_scrub_push_tokens
 
 # 4) Dependencies.
@@ -54,11 +70,13 @@ pnpm exec playwright install chromium
 #    STAGE is pinned to local: the DB is a prod copy, and a local stage sends
 #    pushes to the push-recorder instead of Expo.
 #    Dev auth is on: the web bundle auto-signs-in as joshlebed@gmail.com.
-existing_secret="$(sed -n 's/^SESSION_SECRET=//p' apps/backend/.env 2>/dev/null || true)"
-session_secret="${SESSION_SECRET:-${existing_secret:-$(openssl rand -hex 32)}}"
+#    The synthetic profile pins the push recorder and blanks every webhook,
+#    so nothing reaches a phone or a channel even if one is injected.
+session_secret="$(workshop_profile_session_secret)"
 log "writing apps/backend/.env"
 umask 077
-cat >apps/backend/.env <<ENV
+cat >apps/backend/.env.tmp <<ENV
+WORKSHOP_DEVENV_PROFILE=${WORKSHOP_DEVENV_PROFILE}
 STAGE=local
 DATABASE_URL=${DATABASE_URL}
 SESSION_SECRET=${session_secret}
@@ -67,8 +85,21 @@ AWS_REGION=us-east-1
 LOG_LEVEL=debug
 PORT=8787
 DEV_AUTH_ENABLED=1
+IMAGE_STORAGE_DIR=${WORKSHOP_IMAGE_DIR}
 ENV
+if workshop_profile_is_synthetic; then
+  cat >>apps/backend/.env.tmp <<'ENV'
+EXPO_PUSH_URL=http://127.0.0.1:9911/push
+OPENAI_API_KEY=
+TYPESAFE_API_KEY=
+DISCORD_NOTIFY_WEBHOOK_URL=
+DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL=
+DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL=
+ENV
+fi
+mv apps/backend/.env.tmp apps/backend/.env
 umask 022
+mkdir -p "apps/backend/$WORKSHOP_IMAGE_DIR"
 # Migrations and the seed read config from the process env, not the file.
 set -a
 # shellcheck disable=SC1091
@@ -79,7 +110,11 @@ set +a
 #    the sandbox's AWS role. PROD_SNAPSHOT=0 skips it; without AWS it falls
 #    back to the synthetic dev seed. Re-copy later with snapshot-prod.sh.
 SNAPSHOTTED=0
-if [ "${PROD_SNAPSHOT:-1}" = "1" ]; then
+if workshop_profile_is_synthetic; then
+  log "synthetic profile: no prod snapshot or image sync"
+elif [ "$PRESERVED" = "1" ]; then
+  SNAPSHOTTED=1
+elif [ "${PROD_SNAPSHOT:-1}" = "1" ]; then
   log "copying prod database into local postgres"
   if workshop_snapshot_prod_into_local; then
     SNAPSHOTTED=1
@@ -96,13 +131,19 @@ log "running db migrations"
 pnpm --filter @workshop/backend run db:migrate
 
 # 8) Synthetic dev seed, only when there's no prod copy (idempotent;
-#    SEED_DEV_DATA=0 skips it, SEED_DEV_DATA=1 forces it).
+#    SEED_DEV_DATA=0 skips it, SEED_DEV_DATA=1 forces it). The synthetic
+#    profile always seeds its own database.
 SEED_DEFAULT=$((1 - SNAPSHOTTED))
-if [ "${SEED_DEV_DATA:-$SEED_DEFAULT}" = "1" ]; then
+if workshop_profile_is_synthetic; then
+  log "seeding synthetic data"
+  pnpm --filter @workshop/backend run db:seed
+elif [ "$PRESERVED" = "1" ]; then
+  log "skipping dev seed (kept existing database)"
+elif [ "${SEED_DEV_DATA:-$SEED_DEFAULT}" = "1" ]; then
   log "seeding dev data"
   pnpm --filter @workshop/backend run db:seed
 else
   log "skipping synthetic dev seed (prod copy present or SEED_DEV_DATA=0)"
 fi
 
-log "setup complete in ${SECONDS}s"
+log "setup complete in ${SECONDS}s (profile $WORKSHOP_DEVENV_PROFILE)"

@@ -9,10 +9,20 @@
 # workshop_snapshot_prod_into_local), which gives a realistic repro without
 # per-task Neon branches.
 #
-# Exports DATABASE_URL (always the local URL).
+# The database name comes from the dev environment profile (profile.sh):
+# `workshop` for the default snapshot profile, `workshop_synthetic` for the
+# opt-in synthetic one. Both live in the same container; the synthetic profile
+# never reads, restores over or scrubs the snapshot database.
+#
+# Exports DATABASE_URL (always a local URL).
 
 WORKSHOP_DEVENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORKSHOP_LOCAL_DB_URL="postgres://postgres:postgres@localhost:5432/workshop"
+# shellcheck disable=SC1091
+source "$WORKSHOP_DEVENV_DIR/profile.sh"
+WORKSHOP_LOCAL_DB_SERVER_URL="postgres://postgres:postgres@localhost:5432"
+# The snapshot database. Only the snapshot profile restores into it.
+WORKSHOP_SNAPSHOT_DB_NAME="workshop"
+WORKSHOP_LOCAL_DB_URL="$WORKSHOP_LOCAL_DB_SERVER_URL/$WORKSHOP_SNAPSHOT_DB_NAME"
 WORKSHOP_PG_IMAGE="postgres:17"
 WORKSHOP_PROD_DB_SSM_PARAM="/workshop-prod/db/url"
 # Buckets from infra/images.tf, named `<prefix>-<purpose>-<account id>`.
@@ -21,9 +31,19 @@ WORKSHOP_BUCKET_PREFIX="workshop-prod"
 WORKSHOP_SNAPSHOT_MAX_AGE_SECONDS=$((24 * 60 * 60))
 # The legacy prod.dump can contain live push tokens. Never read or refresh it.
 WORKSHOP_SNAPSHOT_KEY="prod-sanitized-v1.dump"
-# Where the backend's local image driver reads and writes (IMAGE_STORAGE_DIR
-# default, relative to apps/backend).
+# Where the backend's local image driver reads and writes for the snapshot
+# profile (IMAGE_STORAGE_DIR default). workshop_resolve_database_url points it
+# at the active profile's directory.
 WORKSHOP_LOCAL_IMAGE_DIR="apps/backend/.data/images"
+
+# The snapshot paths below copy prod. The synthetic profile must never reach
+# them, whatever the caller.
+workshop_refuse_synthetic() {
+  if workshop_profile_is_synthetic; then
+    echo "the synthetic profile never copies prod ($1 refused); switch with scripts/devenv/use-profile.sh snapshot" >&2
+    return 1
+  fi
+}
 
 workshop_bucket() {
   local account
@@ -60,6 +80,7 @@ workshop_fetch_cached_dump() {
 # without it those rows show initials, and local uploads still work.
 workshop_sync_prod_images() {
   local bucket
+  workshop_refuse_synthetic "image sync" || return 1
   bucket="$(workshop_bucket images)" || {
     echo "no AWS identity; skipping image sync" >&2
     return 0
@@ -74,8 +95,31 @@ workshop_sync_prod_images() {
 }
 
 workshop_resolve_database_url() {
-  DATABASE_URL="$WORKSHOP_LOCAL_DB_URL"
+  workshop_profile_resolve || return 1
+  DATABASE_URL="$WORKSHOP_LOCAL_DB_SERVER_URL/$WORKSHOP_DB_NAME"
+  WORKSHOP_LOCAL_IMAGE_DIR="apps/backend/$WORKSHOP_IMAGE_DIR"
   export DATABASE_URL
+}
+
+# Create the active profile's database when it doesn't exist yet. Never drops
+# or restores anything, so an existing database is always kept as it is.
+workshop_ensure_profile_database() {
+  local exists
+  exists="$(docker exec workshop-pg psql -X -U postgres -d postgres -Atq \
+    -c "SELECT 1 FROM pg_database WHERE datname = '$WORKSHOP_DB_NAME'")" || return 1
+  if [ "$exists" != "1" ]; then
+    echo "creating local database $WORKSHOP_DB_NAME"
+    docker exec workshop-pg createdb -U postgres "$WORKSHOP_DB_NAME" || return 1
+  fi
+}
+
+# True when the active profile's database already has the app schema (a prior
+# snapshot or seed). Used to switch back to a profile without replacing it.
+workshop_profile_database_populated() {
+  local has
+  has="$(docker exec workshop-pg psql -X -U postgres -d "$WORKSHOP_DB_NAME" -Atq \
+    -c "SELECT to_regclass('public.users') IS NOT NULL" 2>/dev/null)" || return 1
+  [ "$has" = "t" ]
 }
 
 # Start the `workshop-pg` container (idempotent, see postgres.sh) and block
@@ -109,6 +153,7 @@ workshop_ensure_local_postgres() {
 # locally). Returns 1 (without touching the local DB) when no dump is to be had.
 workshop_snapshot_prod_into_local() (
   local dir dump
+  workshop_refuse_synthetic "prod snapshot" || return 1
   umask 077
   dir="$(mktemp -d)" || return 1
   trap 'rm -rf -- "$dir"' EXIT
@@ -119,10 +164,11 @@ workshop_snapshot_prod_into_local() (
   workshop_restore_dump "$dir"
 )
 
-# Only update the local cluster. Existing sandboxes may predate push_tokens
-# (or be empty before setup runs migrations), so only that path allows absence.
+# Only update the local cluster, and by default only the active profile's
+# database. Existing sandboxes may predate push_tokens (or be empty before
+# setup runs migrations), so only that path allows absence.
 workshop_scrub_push_tokens() {
-  local database="${1:-workshop}" allow_missing="${2:-true}"
+  local database="${1:-${WORKSHOP_DB_NAME:-workshop}}" allow_missing="${2:-true}"
   docker exec -i workshop-pg psql -X -U postgres -d "$database" -q \
     -v ON_ERROR_STOP=1 -v allow_missing="$allow_missing" <<'SQL'
 \if :allow_missing
@@ -163,6 +209,7 @@ workshop_sanitize_dump() (
 # Dump prod, sanitize the archive, and refresh the shared cache.
 workshop_dump_prod() {
   local dir="$1" prod_url dump bucket
+  workshop_refuse_synthetic "prod dump" || return 1
   prod_url="$(aws ssm get-parameter --name "$WORKSHOP_PROD_DB_SSM_PARAM" \
     --with-decryption --query Parameter.Value --output text 2>/dev/null)" || prod_url=""
   if [ -z "$prod_url" ] || [ "$prod_url" = "None" ]; then
@@ -206,9 +253,11 @@ workshop_dump_prod() {
 # Restore the sanitized $1/prod.dump over the local `workshop` database.
 workshop_restore_dump() {
   local dir="$1"
+  workshop_refuse_synthetic "snapshot restore" || return 1
   echo "restoring into local workshop db"
   docker exec workshop-pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
-    -c "DROP DATABASE IF EXISTS workshop WITH (FORCE);" -c "CREATE DATABASE workshop;" || return 1
+    -c "DROP DATABASE IF EXISTS $WORKSHOP_SNAPSHOT_DB_NAME WITH (FORCE);" \
+    -c "CREATE DATABASE $WORKSHOP_SNAPSHOT_DB_NAME;" || return 1
   if ! docker run --rm --network=host -v "$dir:/out" "$WORKSHOP_PG_IMAGE" \
     pg_restore --no-owner --no-privileges --exit-on-error \
     --dbname="$WORKSHOP_LOCAL_DB_URL" /out/prod.dump; then

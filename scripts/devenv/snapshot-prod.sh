@@ -4,6 +4,8 @@
 # Run from an agent shell:
 #   scripts/devenv/snapshot-prod.sh                  # cached dump if < 24h old
 #   SNAPSHOT_FRESH=1 scripts/devenv/snapshot-prod.sh # dump prod now
+# Refused in the synthetic profile (scripts/devenv/profile.sh): switch with
+# scripts/devenv/use-profile.sh snapshot first.
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
@@ -17,6 +19,11 @@ set -a
 source apps/backend/.env
 set +a
 workshop_resolve_database_url
+if workshop_profile_is_synthetic; then
+  echo "snapshot-prod.sh: the synthetic profile never copies prod." >&2
+  echo "Switch first: scripts/devenv/use-profile.sh snapshot" >&2
+  exit 1
+fi
 workshop_ensure_local_postgres
 workshop_snapshot_prod_into_local
 pnpm --filter @workshop/backend run db:migrate
