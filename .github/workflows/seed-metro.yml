@@ -1,0 +1,44 @@
+name: Seed Metro caches
+
+# Separate from releases. Manual dispatch also covers eviction between input changes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/seed-metro.yml
+      - .github/actions/metro-ios/action.yml
+      - .github/actions/setup-pnpm/action.yml
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .npmrc
+      - .nvmrc
+      - .mise.toml
+      - patches/**
+      - package.json
+      - packages/*/package.json
+      - apps/*/package.json
+      - apps/*/metro.config.*
+      - apps/*/babel.config.*
+      - apps/*/app.config.*
+      - apps/*/dev-api-proxy.js
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [workshop, highscore]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.github/actions/metro-ios
+        with:
+          app: ${{ matrix.app }}

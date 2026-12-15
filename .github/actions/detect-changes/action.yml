@@ -17,10 +17,10 @@ outputs:
     description: Anything but docs changed (gates checks + tests).
     value: ${{ steps.filter.outputs.code }}
   mobile:
-    description: Workshop app / any package / lockfile changed.
+    description: Workshop app / shared package or Metro input changed.
     value: ${{ steps.filter.outputs.mobile }}
   highscore_mobile:
-    description: HighScore app / any package / lockfile changed.
+    description: HighScore app / shared package or Metro input changed.
     value: ${{ steps.filter.outputs.highscore_mobile }}
   smoke:
     description: Apps, shared code, tests or browser runner changed.
