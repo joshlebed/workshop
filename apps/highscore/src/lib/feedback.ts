@@ -7,7 +7,11 @@
 // one before the message that names them.
 
 import { ApiError, apiErrorCode } from "@workshop/api-client/apiError";
-import { FEEDBACK_BUILD_ERROR_CODES, FEEDBACK_MAX_LENGTH } from "@workshop/shared/feedback";
+import {
+  FEEDBACK_BUILD_ERROR_CODES,
+  FEEDBACK_MAX_LENGTH,
+  type FeedbackBuildRequest,
+} from "@workshop/shared/feedback";
 
 /** What a screen knows about itself when it opens the sheet. */
 export interface FeedbackScreenContext {
@@ -92,9 +96,19 @@ export function feedbackSendErrorMessage(error: unknown): string {
   return "Couldn't send. Check your connection.";
 }
 
-/**
- * Used with intent to reuse an idempotency key for an unchanged send.
- */
+// Only the operator's input can replace this instruction. The server loads
+// the reports separately and fences them as untrusted data.
+export function feedbackBuildRequest(feedbackIds: string[], comment: string): FeedbackBuildRequest {
+  return {
+    feedbackIds,
+    intent: "fix",
+    comment:
+      comment.trim() ||
+      "Investigate the reported issue. If a fix is warranted, implement it, verify it, and open a PR. Otherwise, explain your findings. Do not merge until the operator explicitly approves it in this task after the PR opens.",
+  };
+}
+
+/** Reuse an idempotency key for an unchanged send. */
 export function buildRequestKey(feedbackIds: readonly string[], comment: string): string {
   return JSON.stringify([feedbackIds, comment.trim()]);
 }

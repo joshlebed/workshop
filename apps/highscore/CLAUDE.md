@@ -727,9 +727,10 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   attached silently; the privacy page lists it. The operator asked for a bare box.
 
 `src/admin/FeedbackBuildCard.tsx` sends selected reports directly to Niteshift.
-**Operator only, by hand. Agents never start one.** With no custom instruction, the
-selected intent supplies a fixed instruction. Keep the request key stable across retries
-and block uncertain sends. See `docs/feedback-build-runbook.md`.
+**Operator only, by hand. Agents never start one.** Link task → Start new task defaults to
+investigating and opening a verified fix PR if warranted. Merging requires a separate
+operator instruction in the task after the PR opens. Keep the request key stable across
+retries and block uncertain sends. See `docs/feedback-build-runbook.md`.
 
 **Threads with the team** (root CLAUDE.md → "The admin answers players in the app"): the player
 reads and answers at `/feedback` (`MyFeedbackScreen.tsx`, rules in the pure, tested
