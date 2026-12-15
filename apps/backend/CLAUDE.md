@@ -143,17 +143,16 @@ apply the same first-teach-vs-admin-reteach gate. The client mirrors the gate: a
 spec exists (`canReteach` on `GameScorePasteSheet`); non-admins only see chips on first paste.
 
 A leaderboard item's `game_id` was set by migrations 0027/0029 for historical rows and
-still self-heals on item create/edit (`routes/v1/items.ts`). Daily-game scores are now
-**Games-only** (`/v1/games/:id/scores`): the legacy Lists-side score bridge
-(`/v1/items/:id/scores` + `/v1/lists/:id/scores`, the old `routes/v1/scores.ts`) and its
-structured-log monitoring (`lib/legacyGameLists.ts`, the `legacy_game_list_access` /
-`legacy_game_list_retired_rejected` events) were **removed** once prod usage hit zero — see
-`docs/legacy-games-cleanup-audit.md`. New leaderboard-list creation stays blocked: list
-create/duplicate/config changes that introduce `leaderboard` or old `item_kind='game'` get a
-400 `legacy_game_lists_retired` (`isRetiredGameListConfig` in `routes/v1/lists.ts`), and the
-lone legacy "Geo games" row is hidden from `GET /v1/lists`. The legacy `item_scores` table
-was **dropped** (migration `0038`, applied to prod) once it was proven 100% mirrored into
-`game_scores`; `rescore-game.ts` now operates on `game_scores` only.
+still self-heals on item create/edit (`routes/v1/items.ts`). Post daily scores to
+`/v1/games/:id/scores`. [PR #356](https://github.com/joshlebed/workshop/pull/356) retired
+the Lists score bridge. [PR #357](https://github.com/joshlebed/workshop/pull/357) dropped
+`item_scores` in migration `0038` after confirming the scores existed in `game_scores`.
+Keep `rescore-game.ts` on `game_scores` only.
+
+Keep `isRetiredGameListConfig` in `routes/v1/lists.ts`. Creating, duplicating or changing
+a list to introduce `leaderboard` or `item_kind='game'` returns HTTP 400 with
+`legacy_game_lists_retired`. Keep the legacy "Geo games" row hidden from `GET /v1/lists`.
+
 **Changing a game's scoring rule only fixes new posts** unless you also run
 `scripts/rescore-game.ts` (`--game-key=<key>` / `--game-id=<uuid>` / `--all`; `--dry` first;
 it rewrites only rows the legacy parser wrote and skips any row with a `parse_status`)
