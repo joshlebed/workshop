@@ -35,8 +35,9 @@ HIGHSCORE=1 pnpm dev    # …plus the HighScore web app on :8082
 ```
 
 Open <http://localhost:8083> (or <http://localhost:8082> for HighScore). Web is the primary dev surface — fast iteration,
-agent-browser can drive the real UI. The web app auto-signs in as a seeded dev user
-(`joshlebed@gmail.com`) with sample lists already populated, so it opens lived-in.
+agent-browser can drive the real UI. The web app auto-signs in as the backend's configured
+dev user (`DEV_AUTH_EMAIL`, default `joshlebed@gmail.com`) with sample lists already
+populated, so it opens lived-in. The dev sign-in buttons and the seed use the same account.
 
 Niteshift starts the local push recorder automatically. See the [push runbook](docs/push-runbook.md#local--sandbox-testing) for shell inspection and how to start it in a regular checkout.
 
@@ -44,7 +45,8 @@ Cloud sandboxes default to the `snapshot` profile: a sanitized prod copy in the 
 `workshop` database. The opt-in `synthetic` profile uses its own `workshop_synthetic`
 database, image directory and session secret, seeds synthetic data only, and makes no
 cloud calls (no snapshot, image sync, SSM, model keys or webhooks; pushes stay on the
-recorder). See [profile.sh](scripts/devenv/profile.sh).
+recorder). Both apps sign in as the synthetic non-admin `preview@workshop.local`. See
+[profile.sh](scripts/devenv/profile.sh).
 
 ```bash
 scripts/devenv/use-profile.sh synthetic   # switch; keeps an existing database

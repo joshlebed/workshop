@@ -4,7 +4,7 @@ import { disableAutoDevSignIn, expect, redirectDevSignIn, scratchEmail, test } f
 //
 // Relies on `DEV_AUTH_ENABLED=1` (backend) + `EXPO_PUBLIC_DEV_AUTH=1` (web),
 // which make the dev sign-in button visible and `POST /v1/auth/dev` reachable.
-// The button hardcodes the real owner account, so the request is rewritten to
+// The button signs in as the configured dev identity, so the request is rewritten to
 // a brand-new scratch email: same button, same route, no owner data touched.
 // A new account has no lists, so home is the teaching empty state.
 

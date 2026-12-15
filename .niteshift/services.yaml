@@ -8,8 +8,10 @@
 services:
   # HighScore web (:8082). Primary preview surface — first in the manifest and
   # on the lowest port, so the panel defaults to it either way. With
-  # EXPO_PUBLIC_DEV_AUTH=1 the bundle auto-signs-in as the
-  # seeded joshlebed@gmail.com user on boot, so no preview `auth` block is needed.
+  # EXPO_PUBLIC_DEV_AUTH=1 the bundle auto-signs-in on boot as the backend's
+  # configured dev identity (DEV_AUTH_EMAIL; the seeded joshlebed@gmail.com by
+  # default, preview@workshop.local in the synthetic profile), so no preview
+  # `auth` block is needed. Signing out opts this browser out until sign-in.
   - name: highscore
     command: scripts/devenv/expo-web.sh highscore-app
     port: 8082

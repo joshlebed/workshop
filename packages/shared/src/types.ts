@@ -79,7 +79,13 @@ export type ActivityEventType =
 // `User`, `AuthImpersonation`, `Me` and `AuthResponse` are inferred from the
 // runtime schemas in `./auth.ts` (`@workshop/shared/auth`), which clients use
 // to check what the auth endpoints return.
-export type { AuthImpersonation, AuthResponse, Me, User } from "./auth.js";
+export type {
+  AuthImpersonation,
+  AuthResponse,
+  DevSignInRequest,
+  Me,
+  User,
+} from "./auth.js";
 
 export type ErrorCode =
   | "UNAUTHORIZED"

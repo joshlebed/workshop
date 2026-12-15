@@ -50,6 +50,9 @@ const openaiEffort = z
 
 const DEFAULT_EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
+const DEFAULT_DEV_AUTH_EMAIL = "joshlebed@gmail.com";
+const DEFAULT_DEV_AUTH_DISPLAY_NAME = "Josh";
+
 const configSchema = z.object({
   stage: z.enum(["local", "prod"]).default("local"),
   databaseUrl: z.string().min(1),
@@ -103,6 +106,21 @@ const configSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "1" || v === "true"),
+  // The account `{ identity: "configured" }` dev sign-ins and the dev seed use.
+  // Unset keeps the historical owner account (laptop `pnpm dev`, snapshot
+  // sandboxes); the synthetic sandbox profile sets a synthetic non-admin one.
+  devAuthEmail: z
+    .string()
+    .trim()
+    .email()
+    .default(DEFAULT_DEV_AUTH_EMAIL)
+    .catch(DEFAULT_DEV_AUTH_EMAIL),
+  devAuthDisplayName: z
+    .string()
+    .trim()
+    .min(1)
+    .default(DEFAULT_DEV_AUTH_DISPLAY_NAME)
+    .catch(DEFAULT_DEV_AUTH_DISPLAY_NAME),
   // Games surface flag (spec §3). The /v1/games routes 404 unless enabled —
   // on automatically when STAGE=local (dev/sandbox/e2e); prod stays off until
   // ENABLE_GAMES=1 lands in the Lambda env. Mirrors the client's
@@ -194,6 +212,8 @@ export function getConfig(): Config {
     openaiTeachTargetsEffort: process.env.OPENAI_TEACH_TARGETS_EFFORT,
     openaiTeachCodegenEffort: process.env.OPENAI_TEACH_CODEGEN_EFFORT,
     devAuthEnabled: process.env.DEV_AUTH_ENABLED,
+    devAuthEmail: process.env.DEV_AUTH_EMAIL,
+    devAuthDisplayName: process.env.DEV_AUTH_DISPLAY_NAME,
     gamesEnabled: process.env.ENABLE_GAMES,
     gameRecognition: process.env.GAME_RECOGNITION,
     gameCodeParsing: process.env.GAME_CODE_PARSING,

@@ -1,5 +1,5 @@
 import type { AuthImpersonation, AuthResponse, Me, User } from "@workshop/shared";
-import { authResponseSchema, meSchema } from "@workshop/shared/auth";
+import { authResponseSchema, DEV_SIGN_IN_CONFIGURED, meSchema } from "@workshop/shared/auth";
 import { ApiError, apiRequestParsed } from "./api";
 import { resolveBootstrapSession } from "./authBootstrap";
 import { installSession, RequestSession, sessionChanged } from "./requestSession";
@@ -240,7 +240,7 @@ export class AuthSession {
           schema: authResponseSchema,
           method: "POST",
           path: "/v1/auth/dev",
-          body: { email: "joshlebed@gmail.com", displayName: "Josh" },
+          body: DEV_SIGN_IN_CONFIGURED,
           signal,
         }).catch(() => null);
         if (dev) {

@@ -1,4 +1,5 @@
 import { useAppleSignIn } from "@workshop/api-client/oauth/apple";
+import { DEV_SIGN_IN_CONFIGURED } from "@workshop/shared/auth";
 import { GoogleSignInButton } from "@workshop/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -52,7 +53,7 @@ export default function SignIn() {
     try {
       setBusy("dev");
       setError(null);
-      await signInDev({ email: "joshlebed@gmail.com", displayName: "Josh" });
+      await signInDev(DEV_SIGN_IN_CONFIGURED);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign in failed");
     } finally {
