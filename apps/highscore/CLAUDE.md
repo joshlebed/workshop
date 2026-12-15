@@ -634,7 +634,9 @@ action is available. The toast provider owns the queue and motion clock across m
 A post pins the server revision at the tap (`withScoreBasis` in `scoreWrites.ts`). Retry keeps it.
 Only a confirmed earlier local write can supply a newer revision to a queued post. Missing history
 means create only. On 409 `SCORE_CONFLICT` the board refetches and **Review** reopens the result
-as a draft. A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
+as a draft. Which draft the board opens with and what a tap submits are pure in
+`src/games/lib/scoreDraft.ts`; `GameBoard` reads it once on mount and `components/ScoreComposer`
+only renders. A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
 ## Pokes and challenges client

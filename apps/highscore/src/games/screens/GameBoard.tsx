@@ -12,15 +12,7 @@ import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
@@ -43,8 +35,7 @@ import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
-import { NoteField } from "../components/NoteField";
-import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { ScoreComposer } from "../components/ScoreComposer";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
@@ -61,17 +52,18 @@ import {
   pokeRowStatus,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import {
-  type PendingScore,
-  SCORE_WRITES,
-  targets,
-  withPendingScoresOnBoard,
-  withPendingScoresOnGames,
-} from "../lib/pendingScores";
+import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
-import { draftScoreNote, noteForPost, scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
+import {
+  composerScoreWrite,
+  EMPTY_SCORE_DRAFT,
+  failedScoreWrites,
+  postToOtherScoreWrite,
+  restoreScoreDraft,
+  type ScoreDraft,
+} from "../lib/scoreDraft";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
-import { type ScorePostExtras, useScoreCheck, useTeachAvailable } from "../lib/useScoreCheck";
+import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import {
@@ -125,38 +117,22 @@ export default function GameBoard() {
       setViewDate(resolveRailDate(params.date, today, DAY_PICKER_LENGTH));
     }
   }, []);
-  // A server rejection can be corrected without pasting again. Read once:
-  // a later response or route change must never replace an active draft.
-  const [rejected] = useState(() => {
-    if (!params.draft) return;
-    const failed = queryClient
-      .getMutationCache()
-      .findAll({ mutationKey: SCORE_WRITES, status: "error" })
-      .find((m) => String(m.mutationId) === params.draft)?.state.variables as
-      | PendingScore
-      | undefined;
-    if (
-      !failed ||
-      failed.viewer.id !== user?.id ||
-      failed.periodKey !== params.date ||
-      (failed.gameId && failed.gameId !== gameId)
-    )
-      return;
-    const cached = queryClient
-      .getQueryData<GameLeaderboardResponse>(
-        queryKeys.games.leaderboard(gameId ?? "", failed.periodKey),
-      )
-      ?.entries.find((e) => e.userId === user.id);
-    if (failed.kind === "post" || failed.kind === "note")
-      return {
-        scoreRaw: failed.kind === "post" ? failed.scoreRaw : cached?.scoreRaw,
-        note: failed.note === undefined ? cached?.note : failed.note,
-      };
-  });
-  const [draft, setDraft] = useState(rejected?.scoreRaw ?? "");
-  // The optional note under the paste box; on an edit it starts as the stored one.
-  const [noteDraft, setNoteDraft] = useState(rejected?.note ?? "");
-  const [editingScore, setEditingScore] = useState(!!rejected);
+  // Edit (a 400) and Review (a 409) reopen the failed write by its opaque
+  // mutation ID. Read once on mount: a later poll, response or route change
+  // must never replace a draft the player is holding.
+  const [composerDraft, setComposerDraft] = useState<ScoreDraft>(() =>
+    restoreScoreDraft({
+      draftId: params.draft,
+      failed: failedScoreWrites(queryClient),
+      viewerId: user?.id,
+      gameId,
+      periodKey: params.date,
+      board: queryClient.getQueryData<GameLeaderboardResponse>(
+        queryKeys.games.leaderboard(gameId ?? "", params.date ?? ""),
+      ),
+    }),
+  );
+  const { scoreRaw: draft, note: noteDraft, editing: editingScore } = composerDraft;
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
   // Row hands, the header's poke button and the challenge menu.
@@ -388,51 +364,20 @@ export default function GameBoard() {
   };
 
   function resetComposer() {
-    setDraft("");
-    setNoteDraft("");
-    setEditingScore(false);
+    setComposerDraft(EMPTY_SCORE_DRAFT);
   }
   const onSubmit = (extras?: ScorePostExtras) => {
-    const scoreRaw = draft.trim();
-    if (!scoreRaw) return;
-    const note = noteForPost(noteDraft, myEntry?.note ?? null, editingScore);
-    const target = { gameId: game.id, title: game.title, periodKey: date };
-    // Editing a pending result must preserve the whole intended result
-    // even if the preceding PUT fails. A note alone could hit the old row.
-    const pending = [...pendingScores]
-      .reverse()
-      .find((w) => w.periodKey === date && targets(w, game.id, game.url));
-    if (editingScore && pending?.kind === "post") {
-      const same = scoreRaw === pending.scoreRaw;
-      const reading = same ? pending.extras : extras;
-      if (
-        submitScore({
-          ...target,
-          kind: "post",
-          scoreRaw,
-          note: draftScoreNote(noteDraft),
-          entrySource: pending.entrySource,
-          ...(reading ? { extras: reading } : {}),
-        })
-      )
-        resetComposer();
-      return;
-    }
-    // A note-only edit keeps the original posting time and parser choice.
-    if (editingScore && scoreRaw === myScore?.trim()) {
-      if (note !== undefined && submitScore({ ...target, kind: "note", note })) resetComposer();
-      return;
-    }
-    if (
-      submitScore({
-        ...target,
-        kind: "post",
-        scoreRaw,
-        ...(extras ? { extras } : {}),
-        ...(note !== undefined ? { note } : {}),
-      })
-    )
-      resetComposer();
+    if (!user) return;
+    const write = composerScoreWrite({
+      draft: composerDraft,
+      stored: myEntry,
+      pending: pendingScores,
+      viewerId: user.id,
+      game,
+      periodKey: date,
+      ...(extras ? { extras } : {}),
+    });
+    if (write && submitScore(write)) resetComposer();
   };
 
   // The paste/edit slot: leads the board before I've posted, replaces my
@@ -444,32 +389,22 @@ export default function GameBoard() {
       dateLabel={dateLabel}
       draft={draft}
       baseline={myScore ?? ""}
-      onChangeDraft={setDraft}
+      onChangeDraft={(scoreRaw) => setComposerDraft((d) => ({ ...d, scoreRaw }))}
       note={noteDraft}
       baselineNote={myEntry?.note ?? null}
-      onChangeNote={setNoteDraft}
+      onChangeNote={(note) => setComposerDraft((d) => ({ ...d, note }))}
       gameId={gameId ?? null}
       periodKey={date}
       today={today}
       onSubmit={onSubmit}
       onPostToOther={(other) => {
-        const trimmed = draft.trim();
-        if (trimmed.length === 0) return;
-        const note = draftScoreNote(noteDraft);
-        if (
-          submitScore({
-            kind: "post",
-            gameId: other.id,
-            title: other.title,
-            scoreRaw: trimmed,
-            periodKey: date,
-            ...(note ? { note } : {}),
-            extras: {
-              body: { wrongGame: { gameId: game.id, choice: "there" } },
-              scoreDirection: null,
-            },
-          })
-        ) {
+        const write = postToOtherScoreWrite({
+          draft: composerDraft,
+          fromGameId: game.id,
+          other,
+          periodKey: date,
+        });
+        if (write && submitScore(write)) {
           resetComposer();
           router.replace(routes.game(other.id, date) as Href);
         }
@@ -662,9 +597,11 @@ export default function GameBoard() {
                       handSlot={!!nudgeState}
                       onPressPlayer={openProfile}
                       onEdit={() => {
-                        setDraft(entry.scoreRaw ?? "");
-                        setNoteDraft(entry.note ?? "");
-                        setEditingScore(true);
+                        setComposerDraft({
+                          scoreRaw: entry.scoreRaw ?? "",
+                          note: entry.note ?? "",
+                          editing: true,
+                        });
                       }}
                     />
                   );
@@ -982,163 +919,6 @@ function EntryRow({
   );
 }
 
-interface ScoreComposerProps {
-  mode: "new" | "edit";
-  /** Whether the board is showing today; past days get a dated caption. */
-  isToday: boolean;
-  /** "Today" / "Yesterday" / "Sep 4" — the day the paste will be filed under. */
-  dateLabel: string;
-  draft: string;
-  baseline: string;
-  onChangeDraft: (v: string) => void;
-  /** The optional note field; on an edit it starts as the stored note. */
-  note: string;
-  baselineNote: string | null;
-  onChangeNote: (v: string) => void;
-  gameId: string | null;
-  /** The day the paste is filed under. */
-  periodKey: string;
-  today: string;
-  /** `extras` is set for a teach v2 account. */
-  onSubmit: (extras?: ScorePostExtras) => void;
-  onPostToOther: (other: { id: string; title: string }) => void;
-  onCancel: () => void;
-  /** Edit mode: remove my score for this day. */
-  onClear: () => void;
-  userName: string | null;
-  userAvatarUrl?: string | null;
-}
-
-// The my-slot in compose mode — posting a first result ("new") or fixing a
-// botched paste in place ("edit"). Edit pre-fills the field and disables Save
-// until the text actually changes. Clearing a posted score lives on the row's
-// Edit/Clear pair (DELETE /v1/games/:id/scores/:periodKey), not in here.
-function ScoreComposer({
-  mode,
-  isToday,
-  dateLabel,
-  draft,
-  baseline,
-  onChangeDraft,
-  note,
-  baselineNote,
-  onChangeNote,
-  gameId,
-  periodKey,
-  today,
-  onSubmit,
-  onPostToOther,
-  onCancel,
-  onClear,
-  userName,
-  userAvatarUrl,
-}: ScoreComposerProps) {
-  const isEdit = mode === "edit";
-  const trimmed = draft.trim();
-  const empty = trimmed.length === 0;
-  // An edit can change the text, the note, or both.
-  const unchanged = isEdit && trimmed === baseline.trim() && !scoreNoteChanged(note, baselineNote);
-  // Teach v2: what the post will record, and the picker when nothing read it.
-  // Off (and silent) for an account without the capability.
-  const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
-  const blocked = check.available && !check.canPost;
-  const canSubmit = !empty && !unchanged && !blocked && scoreNoteFits(note);
-  const submit = () => onSubmit(check.available ? check.extras() : undefined);
-  // On web, Enter posts — results arrive via paste, so a newline keystroke is
-  // almost never intentional (Shift+Enter still inserts one). RN-Web's
-  // TextInput overwrites any custom onKeyDown with its own handler, which only
-  // routes Enter to onSubmitEditing when blurOnSubmit is set on a multiline.
-  const webProps =
-    Platform.OS === "web"
-      ? {
-          blurOnSubmit: true,
-          onSubmitEditing: () => {
-            if (canSubmit) submit();
-          },
-        }
-      : {};
-  return (
-    <View style={styles.composer} testID="game-board-paste-slot">
-      <View style={styles.entryHeader}>
-        <Avatar name={userName} imageUrl={userAvatarUrl} size="md" />
-        <View style={styles.entryNameWrap}>
-          <View style={styles.entryNameRow}>
-            <Text variant="label" style={styles.entryName}>
-              {userName?.trim() || "You"}
-            </Text>
-          </View>
-          {isEdit ? (
-            <Text variant="caption" tone="muted">
-              {isToday ? "Edit your result" : `Edit your result for ${dateLabel}`}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      <TextInput
-        testID="game-board-paste-input"
-        value={draft}
-        onChangeText={onChangeDraft}
-        placeholder={"Paste your result here"}
-        placeholderTextColor={tokens.text.secondary}
-        multiline
-        autoFocus={isEdit}
-        maxLength={2000}
-        style={styles.pasteInput}
-        {...webProps}
-      />
-      <ScoreCheckPanel
-        check={check}
-        testID="game-board-check"
-        onPostToOther={(id, title) => onPostToOther({ id, title })}
-      />
-      {/* Optional, and quiet until there is something to post. */}
-      {isEdit || !empty ? (
-        <NoteField
-          value={note}
-          onChange={onChangeNote}
-          onSubmit={() => {
-            if (canSubmit) submit();
-          }}
-          testID="game-board-note-input"
-        />
-      ) : null}
-      <View style={styles.pasteActions}>
-        {isEdit ? (
-          <Button
-            label="Cancel"
-            variant="secondary"
-            size="md"
-            onPress={onCancel}
-            testID="game-board-edit-cancel"
-          />
-        ) : null}
-        {isEdit ? (
-          <Button
-            label="Clear"
-            variant="secondary"
-            size="md"
-            onPress={onClear}
-            testID="game-board-clear-score"
-          />
-        ) : null}
-        {isEdit || !empty ? (
-          <Button
-            label={isEdit ? "Save" : "Post score"}
-            size="md"
-            onPress={submit}
-            disabled={!canSubmit}
-            testID="game-board-paste-submit"
-          />
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-// iOS Safari zooms the page when a focused input's font-size is under 16px,
-// and never zooms back out on blur. Inputs are ≥16px everywhere (DESIGN.md).
-const PASTE_INPUT_FONT_SIZE = tokens.font.size.md;
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.bg.canvas, paddingTop: tokens.space.xl },
   adjustedLabel: { fontStyle: "italic", textDecorationLine: "underline" },
@@ -1231,10 +1011,6 @@ const styles = StyleSheet.create({
   noteSlot: { paddingLeft: 20 + tokens.space.sm },
   entryLineMe: { backgroundColor: tokens.accent.muted },
   entryAvatar: { borderRadius: tokens.radius.sm },
-  // The paste composer (my slot before I've posted, or while editing).
-  composer: { gap: tokens.space.sm, paddingVertical: tokens.space.md },
-  entryHeader: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  entryNameWrap: { flex: 1, minWidth: 0, gap: 2 },
   entryIdentityPressed: { opacity: 0.6 },
   entryMain: { flex: 1, minWidth: 0, gap: tokens.space.sm },
   entryHead: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
@@ -1247,7 +1023,6 @@ const styles = StyleSheet.create({
   },
   // Indent = rank slot + gap: the text starts flush with the avatar's left edge.
   entryBody: { minWidth: 0, gap: 2, paddingLeft: 20 + tokens.space.sm },
-  entryNameRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
   entryNamePress: { flexShrink: 1, minWidth: 0 },
   entryName: { fontSize: tokens.font.size.sm, color: tokens.text.primary },
   entryAgo: { flexShrink: 0 },
@@ -1290,26 +1065,6 @@ const styles = StyleSheet.create({
   scoreTextMuted: {
     color: tokens.text.muted,
     fontStyle: "italic",
-  },
-  pasteInput: {
-    minHeight: 110,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.md,
-    color: tokens.text.primary,
-    fontSize: PASTE_INPUT_FONT_SIZE,
-    backgroundColor: tokens.bg.elevated,
-    textAlignVertical: "top",
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    lineHeight: PASTE_INPUT_FONT_SIZE + 6,
-  },
-  pasteActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: tokens.space.md,
   },
   center: {
     flex: 1,
