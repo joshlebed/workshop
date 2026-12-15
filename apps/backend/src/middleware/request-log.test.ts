@@ -24,6 +24,10 @@ function buildAppForTest() {
     await Promise.resolve();
     return c.json(getRequestClientContext());
   });
+  app.post("/v1/challenge-links/:token/join", (c) => c.json({ ok: true }));
+  app.get("/v1/challenge-links/:token/boom", () => {
+    throw new Error("kaboom");
+  });
   app.onError((_e, c) => c.json({ error: "INTERNAL" }, 500));
   return app;
 }
@@ -142,5 +146,65 @@ describe("requestLog middleware", () => {
     });
     expect(await res.json()).toEqual({ client: "highscore", platform: "ios", appVersion: "1.4.0" });
     expect(getRequestClientContext()).toBeNull();
+  });
+
+  describe("challenge-link tokens", () => {
+    const token = "MarkerTok3n";
+
+    function allLoggedText() {
+      return logSpy.mock.calls.map((call: unknown[]) => call.join(" ")).join("\n");
+    }
+
+    it("logs the join path in its route shape, never the token", async () => {
+      const res = await buildAppForTest().request(`/v1/challenge-links/${token}/join`, {
+        method: "POST",
+        headers: { Referer: `https://highscore.live/c/${token}?utm_source=x` },
+      });
+      expect(res.status).toBe(200);
+      expect(lastInfoEntry(logSpy)).toMatchObject({
+        path: "/v1/challenge-links/:token/join",
+        status: 200,
+        referer: "https://highscore.live/c/:token?utm_source=x",
+      });
+      expect(allLoggedText()).not.toContain(token);
+    });
+
+    it("redacts unmatched and failing token paths and the board referrer", async () => {
+      const app = buildAppForTest();
+      const notFound = await app.request(`/v1/challenge-links/${token}/nope`, {
+        headers: { Referer: `https://highscore.live/games/g1?date=2026-12-15&challenge=${token}` },
+      });
+      expect(notFound.status).toBe(404);
+      expect(lastInfoEntry(logSpy)).toMatchObject({
+        path: "/v1/challenge-links/:token/nope",
+        status: 404,
+        referer: "https://highscore.live/games/g1?date=2026-12-15&challenge=:token",
+      });
+      const failed = await app.request(`/v1/challenge-links/${token}/boom`);
+      expect(failed.status).toBe(500);
+      expect(lastInfoEntry(logSpy)).toMatchObject({
+        path: "/v1/challenge-links/:token/boom",
+        status: 500,
+      });
+      expect(allLoggedText()).not.toContain(token);
+    });
+
+    it("redacts before truncating a long referrer", async () => {
+      const long = `https://highscore.live/games/g1?${"p=1&".repeat(45)}challenge=${token}`;
+      await buildAppForTest().request("/ping", { headers: { Referer: long } });
+      const entry = lastInfoEntry(logSpy);
+      expect(String(entry.referer)).toHaveLength(200);
+      expect(allLoggedText()).not.toContain(token.slice(0, 4));
+    });
+
+    it("leaves other paths and referrers unchanged", async () => {
+      await buildAppForTest().request("/ping", {
+        headers: { Referer: "https://highscore.live/games/g1?date=2026-12-15" },
+      });
+      expect(lastInfoEntry(logSpy)).toMatchObject({
+        path: "/ping",
+        referer: "https://highscore.live/games/g1?date=2026-12-15",
+      });
+    });
   });
 });

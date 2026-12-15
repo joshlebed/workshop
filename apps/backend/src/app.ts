@@ -5,6 +5,7 @@ import { logger as honoLogger } from "hono/logger";
 import { callerIpKey } from "./lib/clientIp.js";
 import { installLogAlerts } from "./lib/logAlerts.js";
 import { logger } from "./lib/logger.js";
+import { redactTokenUrl } from "./lib/logRedaction.js";
 import { err } from "./lib/response.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { requestLog } from "./middleware/request-log.js";
@@ -113,7 +114,7 @@ export function buildApp() {
 
   app.use(
     "*",
-    honoLogger((msg) => logger.debug(msg)),
+    honoLogger((msg) => logger.debug(redactTokenUrl(msg))),
   );
 
   app.onError((e, c) => {
@@ -126,7 +127,7 @@ export function buildApp() {
     logger.error("unhandled error", {
       error: e,
       root_error: unwrapRootError(e),
-      path: c.req.path,
+      path: redactTokenUrl(c.req.path),
       request_id: requestId,
     });
     return err(c, "INTERNAL", "internal server error", { requestId });

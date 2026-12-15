@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp, isAllowedOrigin } from "./app.js";
 import { resetConfigForTesting } from "./lib/config.js";
 
@@ -124,6 +124,41 @@ describe("global onError handler", () => {
     expect(body.error).not.toContain("SELECT");
     expect(body.details?.requestId).toBeTypeOf("string");
     expect(body.details?.requestId?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("challenge-link tokens in logs", () => {
+  beforeEach(setEnv);
+
+  it("keeps the token out of the debug, request and error lines", async () => {
+    process.env.LOG_LEVEL = "debug";
+    resetConfigForTesting();
+    const token = "MarkerTok3n";
+    const lines: string[] = [];
+    const capture = (...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    };
+    const logSpy = vi.spyOn(console, "log").mockImplementation(capture);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(capture);
+    try {
+      const app = buildApp();
+      app.get("/__boom/v1/challenge-links/:token", () => {
+        throw new Error("kaboom");
+      });
+      const res = await app.request(`/__boom/v1/challenge-links/${token}?src=landing`, {
+        headers: { Referer: `https://highscore.live/c/${token}` },
+      });
+      expect(res.status).toBe(500);
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+    const text = lines.join("\n");
+    expect(text).toContain("<-- GET /__boom/v1/challenge-links/:token?src=landing");
+    expect(text).toContain('"msg":"unhandled error"');
+    expect(text).toContain('"path":"/__boom/v1/challenge-links/:token"');
+    expect(text).toContain('"referer":"https://highscore.live/c/:token"');
+    expect(text).not.toContain(token);
   });
 });
 
