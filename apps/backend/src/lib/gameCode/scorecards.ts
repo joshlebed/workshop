@@ -469,23 +469,118 @@ export const SCORECARDS = [
     ["265/100", "801/800"],
   ),
   card(
+    // Four daily levels (Easy, Medium, Hard, bonus Master), up to three stars
+    // each. The share lists one line per level ("—" when unsolved; Master only
+    // when solved). The score is the stars earned that day, of 12, higher wins.
     "blamenick.com/crease",
     "Crease",
     String.raw`
   const n = get(/^(\d|1[0-2])\/12$/);
-  if (n) return result(+n,s+" stars");`,
-    [example("10/12", 10, "10/12 stars")],
-    ["13/12", "10 folds"],
+  if (n) return result(+n,s+" stars");
+  if (!/^[^\n]*\bCrease · \d{1,2} \S+$/mu.test(s)) return;
+  const rows = s.split("\n").map(l => l.trim().replace(/ {2,}/g," "))
+    .filter(l => /^(?:Easy|Medium|Hard|Master) (?:[★☆]{3}(?: \d+ folds?)?|—)$/u.test(l));
+  if (rows.length) return result((rows.join("").match(/★/gu) || []).length,rows.join("\n"));`,
+    [
+      example("10/12", 10, "10/12 stars"),
+      example(
+        "📄 Crease · 15 Dec\nEasy   ★★★  2 folds\nMedium ★★☆  4 folds\nHard   ★☆☆  7 folds\nblamenick.com/crease",
+        6,
+        "Easy ★★★ 2 folds\nMedium ★★☆ 4 folds\nHard ★☆☆ 7 folds",
+      ),
+      example(
+        "🎃 Crease · 31 Oct\nEasy   ★★★  2 folds\nMedium ★★★  3 folds\nHard   —\nMaster ★★☆  7 folds\nblamenick.com/crease",
+        8,
+        "Easy ★★★ 2 folds\nMedium ★★★ 3 folds\nHard —\nMaster ★★☆ 7 folds",
+      ),
+    ],
+    ["13/12", "10 folds", "📄 Crease · 15 Dec\nblamenick.com/crease"],
   ),
   card(
+    // Rebuild a scrambled song as fast as you can: the score is the time,
+    // lower wins. The share names the song (dropped: it is the answer) and
+    // marks the harder "by ear" mode. Players also paste the time alone.
     "spotle.io/unshuffle",
     "Spotle Unshuffle",
     String.raw`
   const time = s.match(/^(\d+):([0-5]\d)$/);
-  if (time) return result(+time[1]*60 + Number(time[2]),s);`,
-    [example("4:57", 297, "4:57"), example("0:39", 39, "0:39")],
-    ["0:60", "297"],
+  if (time) return result(+time[1]*60 + Number(time[2]),s);
+  if (!/^(?:Spotle )?Unshuffle #\d+\b/i.test(s)) return;
+  const m = s.match(/^Unshuffled( by ear)? in ⏱️? *(\d+):([0-5]\d)$/imu);
+  if (m) return result(+m[2]*60 + Number(m[3]),m[2]+":"+m[3]+(m[1] || ""),get(/^((?:\d+s|\d+:[0-5]\d) faster than average)\b/im));`,
+    [
+      example("4:57", 297, "4:57"),
+      example("0:39", 39, "0:39"),
+      example(
+        "Unshuffle #67\nSong Title by Some Artist\n\nUnshuffled in ⏱ 2:41\n42s faster than average ⚡\n\nhttps://spotle.io/unshuffle",
+        161,
+        "2:41\n42s faster than average",
+      ),
+      example(
+        "Unshuffle #66\n\nUnshuffled by ear in ⏱ 5:03\nCan you beat me?\n\nhttps://spotle.io/unshuffle",
+        303,
+        "5:03 by ear",
+      ),
+    ],
+    [
+      "0:60",
+      "297",
+      "Unshuffle #66\n\nUnshuffled\nCan you beat me?",
+      "Spotle #66\nUnshuffled in ⏱ 2:41",
+    ],
     "seconds",
+  ),
+  card(
+    // Guess the redacted Wikipedia article. The score is the guesses it took,
+    // lower wins. Shares seen in public posts: "I solved today's Redactle (#53)
+    // in 73 guesses with an accuracy of 67.12%." (2022) and "I solved Redactle
+    // #529 in 84 guesses with an accuracy of 46.4% and a time of 00:09:40." (2023).
+    // Today's wording is assumed to match the French edition's ("J'ai résolu
+    // Redactle #1685 en 23 essais !"); no stored score yet. The French edition (redactle.net/fr) is its own game.
+    "redactle.net",
+    "Redactle",
+    String.raw`
+  const n = get(/^I solved (?:today['’]s )?Redactle \(?#[\d,]+\)? in (\d+) guess(?:es)?\b/im);
+  if (n && +n > 0) return result(+n,get(/\b(accuracy of [\d.]+%)/i),get(/\btime of (\d+:\d\d:\d\d)\b/i));`,
+    [
+      example(
+        "I solved today’s Redactle (#53) in 73 guesses with an accuracy of 67.12%.",
+        73,
+        "accuracy of 67.12%",
+      ),
+      example(
+        "I solved Redactle #529 in 84 guesses with an accuracy of 46.4% and a time of 00:09:40. Play at https://redactle.net/",
+        84,
+        "accuracy of 46.4%\n00:09:40",
+      ),
+      example("I solved Redactle #1713 in 23 guesses!", 23, null),
+    ],
+    ["J'ai résolu Redactle #1685 en 23 essais !", "Redactle #529", "I solved Redactle #529"],
+  ),
+  card(
+    // Estimate how many things are in each of five jars; each round scores up
+    // to about 100 (🎯 dead on … 🔴 far off). The daily share's second line is
+    // the five round marks and the total points, higher wins. Archive replays
+    // and the other modes ("(fill)", "· 412 pts" headers) are not the daily.
+    "amountle.dev",
+    "Amountle",
+    String.raw`
+  if (/^[^\n]*\(archive\)/i.test(s)) return;
+  const m = s.match(/^\S+ #\d+(?: \([^)\n]*\))? · how many are inside\?\n([🎯🟢🟡🟠🔴]{5}) (\d{1,4}) pts$/imu);
+  if (m) return result(+m[2],m[1],get(/^(top \d+% today)$/im));`,
+    [
+      example(
+        "amountle #350 · how many are inside?\n🎯🟢🟡🟠🔴 312 pts\ntop 20% today\n🔥 3-day streak\ncan you beat my 312?\nhttps://amountle.dev",
+        312,
+        "🎯🟢🟡🟠🔴\ntop 20% today",
+      ),
+      example("amountle #351 (sun) · how many are inside?\n🟢🟢🟡🟢🎯 402 pts", 402, "🟢🟢🟡🟢🎯"),
+    ],
+    [
+      "amountle #350 (archive) · how many are inside?\n🎯🟢🟡🟠🔴 312 pts",
+      "amountle #350 (fill) · 412 pts\n🎯🟢🟡🟠🔴",
+      "312 pts",
+    ],
   ),
   card(
     "bandle.app",

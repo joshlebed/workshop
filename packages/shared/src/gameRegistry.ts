@@ -672,13 +672,18 @@ export const REVIEWED_SEPARATE_GAMES: ReadonlyArray<string> = [
  * `docs/catalog-ops-runbook.md`. Keep sorted by title.
  */
 export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
+  { normalizedUrl: "amountle.dev", title: "Amountle", category: "puzzles" },
   { normalizedUrl: "anythinggrid.com", title: "Anything Grid", category: "trivia" },
   { normalizedUrl: "bandle.app", title: "Bandle", category: "music-movies" },
   { normalizedUrl: "canucklegame.ca", title: "Canuckle", category: "words" },
+  { normalizedUrl: "chainle.io", title: "Chainle", category: "words" },
   { normalizedUrl: "city2city.goldfishwatercooler.com", title: "City2City", category: "geography" },
   { normalizedUrl: "cliffle.net", title: "Cliffle", category: "trivia" },
   { normalizedUrl: "cosmillion.com", title: "Cosmillion", category: "trivia" },
   { normalizedUrl: "costcodle.com", title: "COSTCODLE", category: "trivia" },
+  { normalizedUrl: "cppdle.com", title: "Cppdle", category: "trivia" },
+  { normalizedUrl: "blamenick.com/crease", title: "Crease", category: "puzzles" },
+  { normalizedUrl: "lnkd.in/crossclimb", title: "Crossclimb", category: "words" },
   { normalizedUrl: "geodle.me/daily", title: "Daily Geodle", category: "geography" },
   { normalizedUrl: "dartle.net", title: "Dartle", category: "trivia" },
   { normalizedUrl: "qbdimes.io", title: "Dimes", category: "sports" },
@@ -691,6 +696,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "gerrymandle.com", title: "Gerrymandle", category: "puzzles" },
   { normalizedUrl: "goatle.io", title: "Goatle", category: "trivia" },
   { normalizedUrl: "headcountgame.com", title: "Headcount", category: "trivia" },
+  { normalizedUrl: "hookeddailygame.com", title: "Hooked", category: "trivia" },
   { normalizedUrl: "howsurequiz.com", title: "How Sure?", category: "trivia" },
   { normalizedUrl: "kabloom.io/play/daily", title: "Kabloom", category: "trivia" },
   { normalizedUrl: "krillion.io", title: "Krillion", category: "trivia" },
@@ -704,14 +710,20 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "perceptle.com", title: "Perceptle", category: "puzzles" },
   { normalizedUrl: "playplain.app", title: "Plain", category: "trivia" },
   { normalizedUrl: "polygonle.com", title: "Polygonle", category: "words" },
+  { normalizedUrl: "redactle.net", title: "Redactle", category: "words" },
   { normalizedUrl: "redactle.net/fr", title: "Redactle (French)", category: "words" },
   { normalizedUrl: "playseldom.com", title: "Seldom", category: "trivia" },
   { normalizedUrl: "magnitudle.com/size-it-up", title: "Size It Up", category: "puzzles" },
   { normalizedUrl: "dailysortie.com", title: "Sortie!", category: "trivia" },
   { normalizedUrl: "spotle.io", title: "Spotle", category: "music-movies" },
   { normalizedUrl: "spotle.movie", title: "Spotle Movies", category: "music-movies" },
+  { normalizedUrl: "spotle.io/unshuffle", title: "Spotle Unshuffle", category: "music-movies" },
+  { normalizedUrl: "termo.pt", title: "TERMO", category: "words" },
+  { normalizedUrl: "britannica.com/games/loop", title: "The Loop", category: "puzzles" },
   { normalizedUrl: "timeguessr.com", title: "TimeGuessr", category: "geography" },
   { normalizedUrl: "angledle.com", title: "Today's Angle", category: "puzzles" },
+  { normalizedUrl: "wordgrid.clevergoat.com", title: "Word Grid", category: "trivia" },
+  { normalizedUrl: "playzebra.io", title: "Zebra", category: "trivia" },
 ];
 
 /**
@@ -727,20 +739,14 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
 export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = {
   "alldle.net/game/dartle": "trivia", // Dartle: name answers that sum to 100
   "alldle.net/game/krillion-but-endless": "trivia",
-  "amountle.dev": "puzzles", // visual count estimation
   "bandle.app/menu": "music-movies",
-  "blamenick.com/crease": "puzzles", // Crease: origami folding
   "catfishing.net": "trivia", // guess the Wikipedia article from its categories
-  "chainle.io": "words", // Chainle: find the word that links the clues
   "chainle.org": "words", // word association
-  "cppdle.com": "trivia", // guess the C++ feature from its attributes
   "crowdict.com": "trivia", // Crowdict (formerly Noillirk): most common answer
   "gamefinity.io/game/uncommet": "trivia", // rare-answer prompts
   "geoslice.net": "geography",
   "geozee.earth/usa": "geography",
-  "hookeddailygame.com": "trivia", // every answer is a fish
   "linxicon.com": "words", // link two words by meaning
-  "lnkd.in/crossclimb": "words",
   "lnkd.in/minisudoku": "puzzles",
   "lnkd.in/patches": "puzzles",
   "lnkd.in/pinpoint": "words",
@@ -751,18 +757,13 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "lnkd.in/zip": "puzzles",
   "originle.io": "geography", // guess a person's country
   "peakle.net": "trivia",
-  "playzebra.io": "trivia", // medical Krillion: rarer answers score more
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
-  "redactle.net": "words", // uncover a redacted Wikipedia article
   "semantle.com": "words", // guess the word by meaning
-  "spotle.io/unshuffle": "music-movies",
   "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
   "term.ooo": "words", // Termo: Portuguese Wordle
-  "termo.pt": "words", // Portuguese Wordle
   "thegravityreport.com/longshot": "sports", // Long Shot: NBA trivia
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
   "wonderhop.io/en": "trivia", // survey trivia: most common / rarest answer
-  "wordgrid.clevergoat.com": "trivia", // category grid, rarity scored
   "wordle.com": "words",
 };
 
