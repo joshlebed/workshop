@@ -8,8 +8,8 @@ name: CI
 #     required-check list doesn't change. It passes when its needs succeeded
 #     OR were skipped and fails on any failure/cancellation. It costs ~5s
 #     (pick-up + 3s); requiring the real jobs instead would remove it.
-#   - Metro bundle jobs restore Metro's transform cache from actions/cache
-#     (warm export ~10s vs ~33s cold). `migrate-smoke` runs on in-memory
+#   - Metro jobs share transform caches seeded on main by seed-metro.yml.
+#   - `migrate-smoke` runs on in-memory
 #     PGlite (apps/backend/scripts/migrate-smoke.mjs) — no postgres service container.
 #   - `gitleaks` only runs on push-to-main and a weekly schedule (pre-commit
 #     lefthook is the PR-time guard; CI is the safety net).
@@ -351,23 +351,10 @@ jobs:
         if: steps.changes.outputs.mobile == 'true'
         run: node scripts/check-expo-sdk-deps.mjs
 
-      # Metro's transform cache. Keyed on the lockfile with a per-run suffix so
-      # every run saves a fresh entry and the next one restores the newest
-      # matching prefix (actions/cache entries are immutable).
-      - name: Restore Metro cache
+      - uses: ./.github/actions/metro-ios
         if: steps.changes.outputs.mobile == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/metro-cache
-          key: metro-workshop-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.run_id }}
-          restore-keys: |
-            metro-workshop-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            metro-workshop-${{ runner.os }}-
-
-      - name: Bundle iOS (Metro codegen smoke)
-        if: steps.changes.outputs.mobile == 'true'
-        working-directory: apps/workshop
-        run: pnpm exec expo export --platform ios --output-dir dist-ci
+          app: workshop
 
   # HighScore counterpart to the Workshop Metro smoke above. It has a distinct
   # check name so each app can be independently required and path-filtered.
@@ -399,20 +386,10 @@ jobs:
         if: steps.changes.outputs.highscore_mobile == 'true'
         run: node scripts/check-expo-sdk-deps.mjs apps/highscore
 
-      - name: Restore Metro cache
+      - uses: ./.github/actions/metro-ios
         if: steps.changes.outputs.highscore_mobile == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/metro-cache
-          key: metro-highscore-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.run_id }}
-          restore-keys: |
-            metro-highscore-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            metro-highscore-${{ runner.os }}-
-
-      - name: Bundle iOS (Metro codegen smoke)
-        if: steps.changes.outputs.highscore_mobile == 'true'
-        working-directory: apps/highscore
-        run: pnpm exec expo export --platform ios --output-dir dist-ci
+          app: highscore
 
   # Guards against the migration-drift bug class: journal ↔ files, fresh
   # apply, idempotent re-apply, bookkeeping row count — on in-memory PGlite

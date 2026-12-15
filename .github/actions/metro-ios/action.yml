@@ -1,0 +1,33 @@
+name: Bundle iOS with cached Metro transforms
+description: Share a transform cache between main and PRs. Always export the current source.
+inputs:
+  app:
+    description: Directory under apps (workshop or highscore)
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: runtime
+      shell: bash
+      run: echo "node=$(node -p 'process.versions.node.split(".")[0]')" >> "$GITHUB_OUTPUT"
+
+    # An exact key keeps the main seed reusable without creating a new entry
+    # for every PR run. Metro itself invalidates individual source changes.
+    - name: Restore Metro transforms
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /tmp/metro-cache
+        key: >-
+          metro-v2-${{ inputs.app }}-ios-${{ runner.os }}-node${{ steps.runtime.outputs.node }}-${{
+            hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.nvmrc', '.mise.toml',
+              'patches/**', 'package.json', 'packages/*/package.json',
+              'apps/*/package.json', 'apps/*/metro.config.*', 'apps/*/babel.config.*',
+              'apps/*/app.config.*', 'apps/*/dev-api-proxy.js',
+              '.github/actions/setup-pnpm/action.yml', '.github/actions/metro-ios/action.yml') }}
+
+    - name: Bundle iOS (Metro codegen smoke)
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        TMPDIR: /tmp
+      run: pnpm --filter "${APP}-app" --fail-if-no-match exec expo export --platform ios --output-dir dist-ci

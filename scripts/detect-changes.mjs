@@ -3,10 +3,13 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { annotate } from "./review-changes.mjs";
 
+// Both apps depend on the root toolchain and the shared Metro action.
+const metroInputs =
+  /^(packages\/|patches\/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|\.(npmrc|nvmrc|mise\.toml)$|\.github\/(actions\/(metro-ios|setup-pnpm)\/|workflows\/seed-metro\.yml$))/;
 const filters = {
   code: /^(?!.*\.md$|docs\/|\.prettierrc\.json$|\.prettierignore$)/,
-  mobile: /^(apps\/workshop\/|packages\/|pnpm-lock\.yaml$)/,
-  highscore_mobile: /^(apps\/highscore\/|packages\/|pnpm-lock\.yaml$)/,
+  mobile: /^apps\/workshop\//,
+  highscore_mobile: /^apps\/highscore\//,
   smoke:
     /^(apps\/|packages\/|tests\/|playwright.*\.ts$|scripts\/smoke\.mjs$|pnpm-lock\.yaml$|package\.json$|\.github\/workflows\/ci\.yml$)/,
   migrations: /^(apps\/backend\/drizzle\/|apps\/backend\/src\/db\/|pnpm-lock\.yaml$)/,
@@ -20,10 +23,13 @@ export function classify(files, expected) {
   const paths = files.flatMap(({ filename, previous_filename }) =>
     previous_filename ? [filename, previous_filename] : [filename],
   );
+  const sharedMetroChanged = paths.some((path) => metroInputs.test(path));
   return Object.fromEntries(
     Object.entries(filters).map(([name, pattern]) => [
       name,
-      incomplete || paths.some((path) => pattern.test(path)),
+      incomplete ||
+        (sharedMetroChanged && (name === "mobile" || name === "highscore_mobile")) ||
+        paths.some((path) => pattern.test(path)),
     ]),
   );
 }

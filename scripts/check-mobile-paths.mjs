@@ -7,6 +7,24 @@ import { parse } from "yaml";
 import { classify } from "./detect-changes.mjs";
 
 const read = (path) => parse(readFileSync(path, "utf8"));
+// A seed for a different key cannot warm the first PR build. Exercise the
+// actual action, triggers and PR routing together when adding a new input.
+const action = "./.github/actions/metro-ios";
+const seed = read(".github/workflows/seed-metro.yml");
+const ci = read(".github/workflows/ci.yml");
+const cache = read(`${action}/action.yml`).runs.steps.find((step) =>
+  step.uses?.startsWith("actions/cache@"),
+).with;
+assert.equal(cache.path, "/tmp/metro-cache");
+assert.equal(cache["restore-keys"], undefined, "Do not restore across configuration changes");
+assert.match(cache.key, /inputs\.app/);
+assert.deepEqual(seed.on.push.branches, ["main"]);
+assert.equal(seed.jobs.seed.if, "github.ref == 'refs/heads/main'");
+assert(seed.jobs.seed.steps.some((step) => step.uses === action));
+const inputs = [...cache.key.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+for (const input of inputs)
+  assert(seed.on.push.paths.includes(input), `Seed the Metro cache when ${input} changes`);
+
 const packages = new Map(
   readdirSync("packages", { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -21,6 +39,26 @@ for (const [app, flag, suffix] of [
   ["highscore", "highscore_mobile", "-highscore"],
 ]) {
   const root = `apps/${app}`;
+  const job = ci.jobs[`mobile-bundle${suffix}`];
+  assert(job.steps.some((step) => step.uses === action && step.with.app === app));
+  assert(seed.jobs.seed.strategy.matrix.app.includes(app));
+  for (const file of [
+    "pnpm-lock.yaml",
+    "patches/probe.patch",
+    ".nvmrc",
+    "pnpm-workspace.yaml",
+    "packages/shared/package.json",
+    ".github/actions/metro-ios/action.yml",
+    `${root}/metro.config.js`,
+    `${root}/babel.config.js`,
+    `${root}/app.config.ts`,
+  ]) {
+    assert(change(file)[flag], `Run the ${app} Metro check for ${file}`);
+    assert(
+      inputs.some((pattern) => matchesGlob(file, pattern)),
+      `Hash ${file} in the Metro key`,
+    );
+  }
   const { dependencies } = read(`${root}/package.json`);
   const files = [`${root}/app/_layout.tsx`, "pnpm-lock.yaml"];
   for (const [dep, version] of Object.entries(dependencies)) {
