@@ -11,12 +11,8 @@ import type { GameStandingsEntry } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../../../theme";
-import {
-  fetchChallengeLinkPreview,
-  fetchGameDetail,
-  gameDetailKeys,
-  joinChallengeLink,
-} from "../../api/gameDetail";
+import { joinChallengeLink } from "../../api/challengeLinkJoin";
+import { fetchChallengeLinkPreview, fetchGameDetail, gameDetailKeys } from "../../api/gameDetail";
 import { addGame } from "../../api/games";
 import {
   alsoPlayLine,

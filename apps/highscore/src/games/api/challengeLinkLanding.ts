@@ -1,5 +1,5 @@
-// The challenge-link landing's two calls (`/c/:token`): resolve the link and
-// join it. Types: `@workshop/shared/challengeLinks`. The resolve steers
+// The challenge-link landing's resolve (`/c/:token`); its join is the shared
+// `challengeLinkJoin.ts`. Types: `@workshop/shared/challengeLinks`. The resolve steers
 // navigation, so it is zod-validated (only the fields the landings read) and
 // a malformed body is a clean error, never a crash.
 
@@ -31,12 +31,6 @@ const challengeLinkPreviewSchema = z.object({
 
 export type ChallengeLinkLanding = z.infer<typeof challengeLinkPreviewSchema>;
 
-const joinResponseSchema = z.object({
-  status: z.enum(["accepted", "pending"]),
-  friend: z.object({ userId: z.string(), displayName: z.string().nullable() }).nullable(),
-  instant: z.boolean(),
-});
-
 /** Query key: kept outside `["games"]` so a games invalidation never re-runs the landing's one-shot decision. */
 export const challengeLinkQueryKey = (linkToken: string, signedIn: boolean, today: string) =>
   ["challengeLink", linkToken, signedIn ? "viewer" : "public", today] as const;
@@ -62,17 +56,4 @@ export async function fetchChallengeLink(
     token,
   });
   return challengeLinkPreviewSchema.parse(raw);
-}
-
-/**
- * `POST /v1/challenge-links/:token/join` — the landing's Add. `accepted` =
- * friends now; `pending` = an ordinary friend request was sent. Never adds the game.
- */
-export async function joinChallengeLink(linkToken: string, token: string | null) {
-  const raw = await apiRequest<unknown>({
-    method: "POST",
-    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}/join`,
-    token,
-  });
-  return joinResponseSchema.parse(raw);
 }

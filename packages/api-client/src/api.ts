@@ -147,16 +147,20 @@ export async function apiRequest<T>(request: ApiRequest): Promise<T> {
  * throws `ApiResponseShapeError` (an `ApiError` carrying the 2xx status, so a
  * caller that treats only 401/404 as "signed out" keeps the credentials).
  * Error responses throw `ApiError` exactly as `apiRequest` does.
+ *
+ * `errorPath` replaces `path` in the shape error's details. Pass the route
+ * pattern (`/v1/challenge-links/:token/join`) when the path carries a secret.
  */
 export async function apiRequestParsed<Schema extends z.ZodType>({
   schema,
+  errorPath,
   ...request
-}: ApiRequest & { schema: Schema }): Promise<z.output<Schema>> {
+}: ApiRequest & { schema: Schema; errorPath?: string }): Promise<z.output<Schema>> {
   const { status, body } = await requestBody(request);
   const result = schema.safeParse(body);
   if (!result.success) {
     recordClientDiagnostic("invalid_response", clientIdentity);
-    throw new ApiResponseShapeError(request.path, status, result.error.issues);
+    throw new ApiResponseShapeError(errorPath ?? request.path, status, result.error.issues);
   }
   return result.data;
 }
