@@ -8,11 +8,11 @@ import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-r
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { Button, Text, tokens, useToast } from "../../../theme";
+import { joinChallengeLink } from "../../api/challengeLinkJoin";
 import {
   type ChallengeLinkLanding,
   challengeLinkQueryKey,
   fetchChallengeLink,
-  joinChallengeLink,
 } from "../../api/challengeLinkLanding";
 import { OpenInAppCard } from "../../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../../hooks/useInAppBrowserPrompt";

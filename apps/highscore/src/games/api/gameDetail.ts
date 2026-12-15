@@ -1,14 +1,11 @@
 // Reads for the game detail (apps/highscore/CLAUDE.md → "Game detail for any
-// game"): one game
-// whether or not it is in My Games, and the challenge a `?challenge=` token
-// names. Query keys sit under "games" so a broad `["games"]` invalidation
-// refreshes them too.
+// game"): one game whether or not it is in My Games, and the challenge a
+// `?challenge=` token names (its join is the shared `challengeLinkJoin.ts`).
+// Query keys sit under "games" so a broad `["games"]` invalidation refreshes
+// them too.
 
 import { apiRequest } from "@workshop/api-client/api";
-import type {
-  ChallengeLinkPreview,
-  JoinChallengeLinkResponse,
-} from "@workshop/shared/challengeLinks";
+import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
 import type { GameDetailResponse } from "@workshop/shared/games";
 
 /**
@@ -54,18 +51,6 @@ export function fetchChallengeLinkPreview(
   return apiRequest<ChallengeLinkPreview>({
     method: "GET",
     path: `/v1/challenge-links/${encodeURIComponent(linkToken)}?${params.toString()}`,
-    token,
-  });
-}
-
-/** `POST /v1/challenge-links/:token/join` — Add the challenger: friends now, or a request sent. */
-export function joinChallengeLink(
-  linkToken: string,
-  token: string | null,
-): Promise<JoinChallengeLinkResponse> {
-  return apiRequest<JoinChallengeLinkResponse>({
-    method: "POST",
-    path: `/v1/challenge-links/${encodeURIComponent(linkToken)}/join`,
     token,
   });
 }

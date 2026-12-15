@@ -1,4 +1,5 @@
 import { authResponseSchema, meSchema } from "@workshop/shared/auth";
+import { joinChallengeLinkResponseSchema } from "@workshop/shared/challengeLinks";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, ApiResponseShapeError, INVALID_RESPONSE_CODE } from "./apiError";
 import { recordClientDiagnostic } from "./clientDiagnostics";
@@ -210,6 +211,31 @@ describe("apiRequestParsed", () => {
       },
     });
     expect(JSON.stringify((error as ApiError).details)).not.toContain("secret-refresh");
+  });
+
+  it("names errorPath, not a token-bearing path, and sends the POST once", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(json({ status: "accepted", friend: null, instant: true }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const error = await apiRequestParsed({
+      schema: joinChallengeLinkResponseSchema,
+      method: "POST",
+      path: "/v1/challenge-links/secret-link-token/join",
+      errorPath: "/v1/challenge-links/:token/join",
+      token: "access",
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiResponseShapeError);
+    expect(error).toMatchObject({
+      status: 201,
+      details: { code: INVALID_RESPONSE_CODE, path: "/v1/challenge-links/:token/join" },
+    });
+    expect(JSON.stringify(error)).not.toContain("secret-link-token");
+    expect(String((error as Error).message)).not.toContain("secret-link-token");
+    expect(recordClientDiagnostic).toHaveBeenCalledExactlyOnceWith("invalid_response", "workshop");
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("rejects an empty 2xx body", async () => {
