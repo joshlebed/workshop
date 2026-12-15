@@ -2,11 +2,12 @@ import { FEEDBACK_BUILD_MAX_ITEMS } from "@workshop/shared/feedback";
 import { parseTaskId, type TaskSelection } from "@workshop/shared/feedbackDesk";
 import { formatRelative, openExternalUrl } from "@workshop/ui";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { Button, Text, useToast } from "../theme";
+import { ScrollView, TextInput, View } from "react-native";
+import { ProfileName } from "../components/ProfileName";
+import { Button, Text, tokens, useToast } from "../theme";
 import { TaskPicker } from "./DeskDialogs";
-import { Action, Bar, Choices, Failure, Field, Loading, quantity, s, sender } from "./deskParts";
-import { FeedbackBuildCard } from "./FeedbackBuildCard";
+import { Action, Bar, Failure, Field, Loading, quantity, s, sender } from "./deskParts";
+import { BuildStarted, FeedbackBuildCard, useFeedbackBuild } from "./FeedbackBuildCard";
 import { useAction, useSelection, useTaskGroups } from "./feedbackQuery";
 import { useAdminRoute } from "./useAdminRoute";
 
@@ -32,12 +33,11 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
   const [label, setLabel] = useState("");
   const [picker, setPicker] = useState(false);
   const { go, params, up } = useAdminRoute();
-  const adding = params.panel === "link";
-  const create =
-    params.panel === "create" && !pendingBuilds.length && ids.length <= FEEDBACK_BUILD_MAX_ITEMS;
+  // Old bookmarks for the separate create page now open the combined form.
+  const adding = params.panel === "link" || params.panel === "create";
   const backToTasks = () => up({ panel: "tasks" });
   const [buildIds, setBuildIds] = useState(ids);
-  const [intent, setIntent] = useState<"investigate" | "fix">("investigate");
+  const build = useFeedbackBuild();
   const [check, setCheck] = useState(false);
   const action = useAction();
   const taskId = parseTaskId(input);
@@ -47,36 +47,40 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
   const targets = pending?.ids ?? ids;
   const only = reports.length === 1 ? reports[0] : null;
   const linked = tasks.some((task) => task.taskId === taskId && task.count === ids.length);
+  const managing = !!only && tasks.length > 0 && !pending && !adding;
+  const pasting = !!input.trim();
+  const tooMany = ids.length > FEEDBACK_BUILD_MAX_ITEMS;
+  const showBuild = !pending && !tooMany && !pasting;
+
+  if (build.started) {
+    return (
+      <ScrollView contentContainerStyle={s.pad}>
+        <BuildStarted started={build.started} done={done} />
+      </ScrollView>
+    );
+  }
+
   return (
     <View style={s.flex}>
-      <Bar back={create || adding ? backToTasks : back}>
+      <Bar back={adding ? backToTasks : back}>
         <Text variant="heading">
-          {create
-            ? "New task"
-            : pending
-              ? "Check task"
-              : tasks.length
-                ? "Linked tasks"
-                : "Link task"}
+          {pending ? "Check task" : managing ? "Linked tasks" : "Link task"}
         </Text>
-        <Text tone="secondary" variant="caption" numberOfLines={1}>
-          {only ? sender(only) : quantity(ids.length, "report")}
-        </Text>
+        {only ? (
+          <ProfileName userId={only.user.id} tone="secondary" variant="caption">
+            {sender(only)}
+          </ProfileName>
+        ) : (
+          <Text tone="secondary" variant="caption">
+            {quantity(showBuild ? buildIds.length : targets.length, "report")}
+          </Text>
+        )}
       </Bar>
       <ScrollView
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.pad}
       >
-        {!only && !create && (
-          <View style={s.tight}>
-            {reports.map((r) => (
-              <Text key={r.id} numberOfLines={1} variant="label">
-                {sender(r)} / {r.body}
-              </Text>
-            ))}
-          </View>
-        )}
         {tasks.map((task) => (
           <View key={task.taskId} style={s.line}>
             {!only && (
@@ -117,7 +121,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                   openExternalUrl(`https://niteshift.dev/t/${encodeURIComponent(task.taskId)}`)
                 }
               />
-              {!create && only && !adding && (
+              {only && !adding && (
                 <>
                   <Action label="View threads" onPress={() => browse(task)} />
                   <Action
@@ -134,11 +138,11 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                   />
                 </>
               )}
-              {only && !create ? (
+              {only ? (
                 <Action
                   quiet
                   label="Unlink"
-                  disabled={action.isPending}
+                  disabled={action.isPending || build.sending}
                   onPress={() =>
                     action.mutate({ kind: "unlink", id: only.id, taskId: task.taskId })
                   }
@@ -147,47 +151,12 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
             </View>
           </View>
         ))}
-        {only && tasks.length && !pending && !adding && !create ? (
+        {managing ? (
           <Button
             variant="secondary"
             label="Link another task"
             onPress={() => go({ panel: "link" })}
           />
-        ) : create ? (
-          <View style={s.body}>
-            {buildIds.length > 0 && (
-              <Text variant="label" tone="secondary">
-                Only the original reports and attachments below go to Niteshift. Replies and private
-                notes stay here.
-              </Text>
-            )}
-            {buildIds.length > 0 && (
-              <>
-                <Choices
-                  options={{ investigate: "Investigate", fix: "Request change" }}
-                  value={intent}
-                  onChange={setIntent}
-                />
-                <Text tone="secondary">
-                  {intent === "investigate"
-                    ? "Ask for findings without code changes."
-                    : "Request a code change for review."}
-                </Text>
-              </>
-            )}
-            <FeedbackBuildCard
-              selected={reports.filter((r) => buildIds.includes(r.id))}
-              intent={intent}
-              available={data.buildAvailable}
-              onRemove={(id) =>
-                buildIds.length === 1
-                  ? backToTasks()
-                  : setBuildIds(buildIds.filter((x) => x !== id))
-              }
-              onClear={backToTasks}
-              onStarted={() => setBuildIds([])}
-            />
-          </View>
         ) : (
           <>
             {pending && (
@@ -203,12 +172,6 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 />
               </View>
             )}
-            {!pending && only && !tasks.length && (
-              <Text tone="secondary" numberOfLines={3}>
-                {only.body}
-              </Text>
-            )}
-            {!pending && <Action label="Browse linked tasks" onPress={() => setPicker(true)} />}
             {picker && (
               <TaskPicker
                 close={() => setPicker(false)}
@@ -219,17 +182,34 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 }}
               />
             )}
-            <Field
-              label="Niteshift task"
-              value={input}
-              set={(value) => {
-                if (taskId && parseTaskId(value) !== taskId) setLabel("");
-                setInput(value);
-              }}
-              placeholder="Paste a task link or ID"
-              limit={1000}
-            />
-            {!!input.trim() && !taskId && (
+            <View style={s.tight}>
+              <View style={s.apart}>
+                <Text variant="heading">Existing task</Text>
+                {!pending && (
+                  <Action
+                    label="Browse linked tasks"
+                    disabled={build.sending}
+                    onPress={() => setPicker(true)}
+                  />
+                )}
+              </View>
+              <TextInput
+                accessibilityLabel="Existing task"
+                value={input}
+                editable={!build.sending}
+                onChangeText={(value) => {
+                  if (taskId && parseTaskId(value) !== taskId) setLabel("");
+                  setInput(value);
+                }}
+                placeholder="Paste a task link or ID"
+                placeholderTextColor={tokens.text.muted}
+                autoCorrect={false}
+                autoCapitalize="none"
+                style={s.input}
+                maxLength={1000}
+              />
+            </View>
+            {pasting && !taskId && (
               <Text tone="danger">Use a niteshift.dev task link or a task ID.</Text>
             )}
             {savedName ? (
@@ -245,7 +225,23 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                 />
               )
             )}
-            {(input.trim() || pending) && (
+            {!showBuild && (!only || pasting) && (
+              <View style={s.tight}>
+                {reports.map((r) => (
+                  <View key={r.id}>
+                    {!only && (
+                      <ProfileName userId={r.user.id} variant="label">
+                        {sender(r)}
+                      </ProfileName>
+                    )}
+                    <Text numberOfLines={2} variant="label" tone="secondary">
+                      {r.body}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {(pasting || pending) && (
               <Button
                 label={
                   linked && !pending
@@ -254,7 +250,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                       ? `Link ${targets.length} reports`
                       : "Link task"
                 }
-                disabled={!taskId || (!pending && linked)}
+                disabled={!taskId || build.sending || (!pending && linked)}
                 loading={action.isPending}
                 onPress={() =>
                   taskId &&
@@ -279,7 +275,7 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
             {pending ? (
               <Action
                 label={check ? "Confirm no task was created" : "I checked and found no task"}
-                disabled={action.isPending}
+                disabled={action.isPending || build.sending}
                 onPress={() =>
                   check
                     ? action.mutate(
@@ -289,19 +285,19 @@ function Tasks({ browse, ids, back, done, data }: Props & { data: TaskSelection 
                     : setCheck(true)
                 }
               />
-            ) : ids.length <= FEEDBACK_BUILD_MAX_ITEMS ? (
-              <Button
-                variant="secondary"
-                label="Create new task"
-                onPress={() => {
-                  setBuildIds(ids);
-                  go({ panel: "create" });
-                }}
-              />
-            ) : (
+            ) : tooMany && !pasting ? (
               <Text tone="secondary">
                 Select up to {FEEDBACK_BUILD_MAX_ITEMS} reports to create a new task.
               </Text>
+            ) : null}
+            {showBuild && (
+              <FeedbackBuildCard
+                selected={reports.filter((r) => buildIds.includes(r.id))}
+                build={build}
+                available={data.buildAvailable}
+                disabled={action.isPending}
+                onRemove={(id) => setBuildIds(buildIds.filter((x) => x !== id))}
+              />
             )}
           </>
         )}

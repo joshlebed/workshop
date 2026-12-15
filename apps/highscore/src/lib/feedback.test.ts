@@ -5,6 +5,7 @@ import {
   buildRequestKey,
   buildSendFailure,
   canSendFeedback,
+  feedbackBuildRequest,
   feedbackCounter,
   feedbackImageErrorMessage,
   feedbackScreen,
@@ -72,6 +73,30 @@ describe("feedbackSendErrorMessage", () => {
     expect(feedbackSendErrorMessage(new ApiError("INTERNAL", "boom", 500))).toBe(
       "Couldn't send. Check your connection.",
     );
+  });
+});
+
+describe("feedbackBuildRequest", () => {
+  it("allows a verified fix PR by default and reserves merging for later approval", () => {
+    const request = feedbackBuildRequest(["a"], "");
+    expect(feedbackBuildRequest(["a"], "  \n ")).toEqual(request);
+    expect(request.intent).toBe("fix");
+    expect(request.comment).toContain("Investigate the reported issue");
+    expect(request.comment).toContain(
+      "If a fix is warranted, implement it, verify it, and open a PR",
+    );
+    expect(request.comment).toContain("Otherwise, explain your findings");
+    expect(request.comment).toContain(
+      "Do not merge until the operator explicitly approves it in this task after the PR opens",
+    );
+  });
+
+  it("passes an operator's instruction and only the selected IDs", () => {
+    expect(feedbackBuildRequest(["b", "a"], "  Check the recap.  ")).toEqual({
+      feedbackIds: ["b", "a"],
+      intent: "fix",
+      comment: "Check the recap.",
+    });
   });
 });
 

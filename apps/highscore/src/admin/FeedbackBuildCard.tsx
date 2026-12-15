@@ -6,32 +6,20 @@ import type {
   StartFeedbackBuildRequest,
   StartFeedbackBuildResponse,
 } from "@workshop/shared/feedback";
-import { FEEDBACK_BUILD_COMMENT_MAX, FEEDBACK_BUILD_MAX_ITEMS } from "@workshop/shared/feedback";
+import { FEEDBACK_BUILD_COMMENT_MAX } from "@workshop/shared/feedback";
 import type { TaskSelection } from "@workshop/shared/feedbackDesk";
 import { openExternalUrl } from "@workshop/ui";
 import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { adminFeedbackQueryKey, startFeedbackBuild } from "../api/feedback";
+import { ProfileName } from "../components/ProfileName";
 import { useAuth } from "../hooks/useAuth";
-import { buildRequestKey, buildSendFailure } from "../lib/feedback";
+import { buildRequestKey, buildSendFailure, feedbackBuildRequest } from "../lib/feedback";
 import { Button, bodyType, Card, IconButton, PixelIcon, Text, tokens, useToast } from "../theme";
+import { s, sender } from "./deskParts";
 
-export function FeedbackBuildCard({
-  selected,
-  intent,
-  available,
-  onRemove,
-  onClear,
-  onStarted,
-}: {
-  selected: TaskSelection["reports"];
-  intent: "investigate" | "fix";
-  /** Whether the backend has the Niteshift webhook configured. */
-  available: boolean;
-  onRemove: (id: string) => void;
-  onClear: () => void;
-  onStarted: () => void;
-}) {
+// Keep the send and its retry key alive when switching between paste and start.
+export function useFeedbackBuild() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -39,14 +27,10 @@ export function FeedbackBuildCard({
   // Reuse the key on retry. A ref also guards taps before the pending render.
   const lastSend = useRef<{ key: string; requestKey: string } | null>(null);
   const sending = useRef(false);
-  const [started, setStarted] = useState<StartFeedbackBuildResponse | null>(null);
-  const [uncertain, setUncertain] = useState<string | null>(null);
 
   const startMutation = useMutation({
     mutationFn: (input: StartFeedbackBuildRequest) => startFeedbackBuild(token, input),
     onSuccess: (data) => {
-      setStarted(data);
-      onStarted();
       void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
       showToast({
         message: data.replayed ? "Already started: same task" : "Niteshift task started",
@@ -54,71 +38,96 @@ export function FeedbackBuildCard({
       });
     },
     onError: (e) => {
-      sending.current = false;
       const failure = buildSendFailure(e);
       if (failure === "uncertain") {
-        setUncertain(
-          errorMessage(e, "No answer from the server. Niteshift may have started the task."),
-        );
         // The rows' build list now shows the uncertain build.
         void queryClient.invalidateQueries({ queryKey: adminFeedbackQueryKey });
         return;
       }
+      sending.current = false;
       if (failure === "stale") lastSend.current = null;
-      showToast({ message: errorMessage(e, "Couldn't start the task."), tone: "danger" });
     },
   });
 
-  if (selected.length === 0) {
-    if (!started) return null;
-    // An older backend sends only `taskUrl`.
-    const taskUrls = started.taskUrls ?? (started.taskUrl ? [started.taskUrl] : []);
-    return (
-      <Card style={styles.card} testID="admin-feedback-build-started">
-        <Text variant="label">
-          {taskUrls.length > 1 ? `${taskUrls.length} tasks started` : "Task started"}
-        </Text>
-        <Text variant="caption" tone="muted">
-          Check progress in Niteshift. Starting a task leaves thread status unchanged.
-        </Text>
-        <View style={styles.actions}>
-          <Button label="Dismiss" variant="ghost" onPress={onClear} />
-          {taskUrls.map((url, i) => (
-            <Button
-              key={url}
-              label={taskUrls.length > 1 ? `Open task ${i + 1}` : "Open the task"}
-              onPress={() => openExternalUrl(url)}
-              testID="admin-feedback-build-open-task"
-            />
-          ))}
-        </View>
-      </Card>
-    );
-  }
-
-  const canSend = available && !uncertain && !startMutation.isPending;
-  function send() {
-    if (!canSend || sending.current) return;
-    const feedbackIds = selected.map((item) => item.id);
-    const instruction =
-      comment.trim() ||
-      (intent === "investigate"
-        ? "Investigate this feedback and summarize your findings."
-        : "Review this feedback and open a PR with a focused change if warranted.");
-    const key = intent + buildRequestKey(feedbackIds, instruction);
+  const error = startMutation.error;
+  const uncertain = error && buildSendFailure(error) === "uncertain";
+  function send(ids: string[]) {
+    if (uncertain || sending.current) return;
+    const request = feedbackBuildRequest(ids, comment);
+    const key = buildRequestKey(request.feedbackIds, request.comment);
     if (lastSend.current?.key !== key) lastSend.current = { key, requestKey: newIdempotencyKey() };
     sending.current = true;
-    startMutation.mutate({
-      feedbackIds,
-      intent,
-      comment: instruction,
-      requestKey: lastSend.current.requestKey,
-    });
+    startMutation.mutate({ ...request, requestKey: lastSend.current.requestKey });
   }
 
+  return {
+    comment,
+    setComment,
+    send,
+    uncertain,
+    error,
+    started: startMutation.data,
+    sending: startMutation.isPending,
+  };
+}
+
+export function BuildStarted({
+  started,
+  done,
+}: {
+  started: StartFeedbackBuildResponse;
+  done: () => void;
+}) {
+  // An older backend sends only `taskUrl`.
+  const taskUrls = started.taskUrls ?? (started.taskUrl ? [started.taskUrl] : []);
   return (
-    <Card style={styles.card} testID="admin-feedback-build">
-      <View style={styles.list}>
+    <Card style={styles.card} testID="admin-feedback-build-started">
+      <Text variant="heading">
+        {taskUrls.length > 1 ? `${taskUrls.length} tasks started` : "Task started"}
+      </Text>
+      <Text variant="label" tone="secondary">
+        If Niteshift opens a PR, review it and say “ship it” in the task to approve the merge.
+      </Text>
+      <View style={styles.actions}>
+        <Button label="Done" variant="ghost" onPress={done} />
+        {taskUrls.map((url, i) => (
+          <Button
+            key={url}
+            label={taskUrls.length > 1 ? `Open task ${i + 1}` : "Open the task"}
+            onPress={() => openExternalUrl(url)}
+            testID="admin-feedback-build-open-task"
+          />
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+export function FeedbackBuildCard({
+  selected,
+  build,
+  available,
+  disabled,
+  onRemove,
+}: {
+  selected: TaskSelection["reports"];
+  build: ReturnType<typeof useFeedbackBuild>;
+  available: boolean;
+  disabled: boolean;
+  onRemove: (id: string) => void;
+}) {
+  const { comment, setComment, uncertain, sending, send } = build;
+  const canSend = available && !disabled && !uncertain && !sending && selected.length > 0;
+  return (
+    <View style={s.block} testID="admin-feedback-build">
+      <View style={s.tight}>
+        <Text variant="heading">New task</Text>
+        <Text variant="label" tone="secondary">
+          Only original reports and attachments go to Niteshift. Replies and private notes stay
+          here.
+        </Text>
+      </View>
+      <View style={s.inset}>
         {selected.map((item, index) => (
           <View
             key={item.id}
@@ -126,6 +135,11 @@ export function FeedbackBuildCard({
             testID={`admin-feedback-build-item-${item.id}`}
           >
             <View style={styles.itemText}>
+              {selected.length > 1 && (
+                <ProfileName userId={item.user.id} variant="label" tone="secondary">
+                  {sender(item)}
+                </ProfileName>
+              )}
               <Text>{item.body}</Text>
               {item.images.length > 0 ? (
                 <View style={styles.images}>
@@ -156,31 +170,31 @@ export function FeedbackBuildCard({
                 </Text>
               ))}
             </View>
-            <IconButton
-              accessibilityLabel="Remove report"
-              disabled={startMutation.isPending}
-              onPress={() => onRemove(item.id)}
-            >
-              <PixelIcon name="close" size={16} color={tokens.text.secondary} />
-            </IconButton>
+            {selected.length > 1 && (
+              <IconButton
+                accessibilityLabel="Remove report from new task"
+                disabled={sending || !!uncertain}
+                onPress={() => onRemove(item.id)}
+              >
+                <PixelIcon name="close" size={16} color={tokens.text.secondary} />
+              </IconButton>
+            )}
           </View>
         ))}
       </View>
 
-      <View style={styles.field}>
-        <TextInput
-          value={comment}
-          onChangeText={setComment}
-          placeholder="Additional instructions (optional)"
-          editable={!startMutation.isPending}
-          placeholderTextColor={tokens.text.secondary}
-          accessibilityLabel="Additional instructions (optional)"
-          multiline
-          maxLength={FEEDBACK_BUILD_COMMENT_MAX}
-          style={styles.input}
-          testID="admin-feedback-build-comment"
-        />
-      </View>
+      <TextInput
+        value={comment}
+        onChangeText={setComment}
+        placeholder="Custom instructions (optional)"
+        editable={!sending && !uncertain}
+        placeholderTextColor={tokens.text.secondary}
+        accessibilityLabel="Custom instructions (optional)"
+        multiline
+        maxLength={FEEDBACK_BUILD_COMMENT_MAX}
+        style={styles.input}
+        testID="admin-feedback-build-comment"
+      />
 
       {!available ? (
         <Text variant="caption" style={styles.warning} testID="admin-feedback-build-unavailable">
@@ -194,7 +208,10 @@ export function FeedbackBuildCard({
             Check before sending again
           </Text>
           <Text variant="caption" style={styles.warning}>
-            {uncertain}
+            {errorMessage(
+              build.error,
+              "No answer from the server. Niteshift may have started the task.",
+            )}
           </Text>
           <Text variant="caption" tone="muted">
             Find the task on niteshift.dev. Sending again is locked so a second task can't start.
@@ -208,29 +225,29 @@ export function FeedbackBuildCard({
             />
           </View>
         </View>
-      ) : null}
-
-      <View style={styles.actions}>
-        <Button
-          label="Send to Niteshift"
-          onPress={send}
-          disabled={!canSend}
-          loading={startMutation.isPending}
-          testID="admin-feedback-build-send"
-        />
-      </View>
-      {selected.length >= FEEDBACK_BUILD_MAX_ITEMS ? (
-        <Text variant="caption" tone="muted">
-          {FEEDBACK_BUILD_MAX_ITEMS} rows max per task.
+      ) : build.error ? (
+        <Text tone="danger" accessibilityRole="alert">
+          {errorMessage(build.error, "Couldn't start the task.")}
         </Text>
       ) : null}
-    </Card>
+
+      <Text variant="label" tone="secondary">
+        {!comment.trim() && "Niteshift investigates and opens a PR if a fix is needed. "}
+        Merging requires your approval in the task.
+      </Text>
+      <Button
+        label="Start new task"
+        onPress={() => canSend && send(selected.map((item) => item.id))}
+        disabled={!canSend}
+        loading={sending}
+        testID="admin-feedback-build-send"
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: tokens.space.md },
-  list: { gap: tokens.space.xs },
   item: {
     flexDirection: "row",
     alignItems: "flex-start",

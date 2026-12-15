@@ -43,36 +43,6 @@ export function Action({
     </Pressable>
   );
 }
-export function Choices<T extends string>({
-  options,
-  value,
-  onChange,
-  disabled = false,
-}: {
-  disabled?: boolean;
-  options: Partial<Record<T, string>>;
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <View style={s.wrap}>
-      {(Object.keys(options) as T[]).map((key) => (
-        <Pressable
-          key={key}
-          accessibilityRole="button"
-          disabled={disabled}
-          accessibilityState={{ selected: key === value, disabled }}
-          onPress={() => onChange(key)}
-          style={({ pressed }) => [s.choice, key === value && s.on, pressed && s.faded]}
-        >
-          <Text variant="label" tone={key === value ? "link" : "secondary"}>
-            {options[key]}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 
 export function Field({
   label,
@@ -206,14 +176,6 @@ export const s = StyleSheet.create({
   block: { borderTopColor: tokens.border.subtle, borderTopWidth: 1, paddingTop: 12, gap: 10 },
   line: { borderBottomWidth: 1, borderColor: tokens.border.subtle, paddingVertical: 14, gap: 6 },
   action: { minHeight: 40, justifyContent: "center", alignSelf: "center", flexShrink: 1 },
-  choice: {
-    minHeight: 38,
-    paddingHorizontal: 10,
-    justifyContent: "center",
-    backgroundColor: tokens.bg.surface,
-    borderRadius: tokens.radius.sm,
-  },
-  on: { backgroundColor: tokens.accent.muted },
   faded: { opacity: 0.55 },
   inset: {
     backgroundColor: tokens.bg.surface,
