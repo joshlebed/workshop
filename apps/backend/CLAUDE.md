@@ -50,6 +50,17 @@ only as an HttpOnly cookie, and reach the API through the Pages `/api/*` proxy. 
 builds that cannot consume refresh credentials. `/v1/auth/session` upgrades a valid legacy token;
 managed access tokens must never be allowed to mint a replacement refresh session.
 
+## Installed-client contracts (`src/legacyClients/`)
+
+`highscore-1.3.test.ts` replays what HighScore 1.3.0 and 1.3.1 send, from the
+OTA JS at e9b0e2b, through the real app on PGlite. It covers refresh rotation,
+score posts, invites, play links, pokes and blocks. Its schemas in
+`highscore-1.3.ts` are copied from that commit, not imported from
+`@workshop/shared`. A failure there means an installed binary breaks. Keep the
+change compatible, for example with optional new fields and lenient parsing.
+Change the pinned shape only after those binaries stop being supported. Add a
+new pair of files for the next release that freezes its own JS.
+
 ## Postgres pool: `postgres({ max: 1 })`
 
 Correct for Lambda — each container has its own client. Don't raise it.
