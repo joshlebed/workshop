@@ -7,22 +7,25 @@
 // greedily by weight (longest-processing-time first) and prints the files for
 // shard K, one per line, for Vitest.
 //
-// Weights come from scripts/test-weights.json (ms per file; regenerate with
-// `node scripts/ci-test-shards.mjs --regen` after a local `vitest run`, which
-// reads vitest's own per-file duration cache). A file missing from the map
-// gets a default so new tests are never dropped — the glob here is the source
-// of truth for *which* files run, the map only orders them.
+// Run --regen on four cores when possible (Linux: taskset -c 0-3).
+// It runs the whole suite with four workers. Weights only affect order.
 //
 //   node scripts/ci-test-shards.mjs <K> <N>        # list files for shard K of N
 //   node scripts/ci-test-shards.mjs --plan <N>     # show every shard + its weight
-//   node scripts/ci-test-shards.mjs --regen        # refresh test-weights.json from the last run
+//   node scripts/ci-test-shards.mjs --regen        # run Vitest and refresh test-weights.json
+import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const weightsPath = join(root, "scripts/test-weights.json");
-const DEFAULT_MS = 300;
+// A new database suite includes a PGlite boot and migrations (~3s).
+function estimate(file) {
+  if (!file.startsWith("apps/backend/")) return 300;
+  const source = readFileSync(join(root, file), "utf8");
+  return /\b(?:new PGlite|createTestDb)\s*\(/.test(source) ? 3000 : 300;
+}
 
 // Plain readdir rather than fs.globSync (still experimental).
 function testFiles(dir = "") {
@@ -48,7 +51,7 @@ function loadWeights() {
 export function plan(n, paths = testFiles(), weights = loadWeights()) {
   if (!Number.isSafeInteger(n) || n < 1 || n > paths.length)
     throw new Error(`Expected 1 to ${paths.length} nonempty shards, got ${n}`);
-  const files = paths.map((f) => ({ f, w: weights[f] ?? DEFAULT_MS }));
+  const files = paths.map((f) => ({ f, w: weights[f] ?? estimate(f) }));
   files.sort((a, b) => b.w - a.w || a.f.localeCompare(b.f));
   const shards = Array.from({ length: n }, () => ({ files: [], w: 0 }));
   for (const file of files) {
@@ -60,29 +63,55 @@ export function plan(n, paths = testFiles(), weights = loadWeights()) {
   return shards;
 }
 
-function main(args) {
-  if (args[0] === "--regen") {
-    // vitest's own sequencing cache: full per-file wall time including
-    // beforeAll (where the PGlite boot lives), unlike the JSON reporter.
-    // Run the suite first (ideally pinned to 4 cores: `taskset -c 0-3`).
-    const cacheFile = readdirSync(join(root, "node_modules/.vite/vitest"), { recursive: true })
-      .map(String)
-      .find((f) => f.endsWith("results.json"));
-    if (!cacheFile)
-      throw new Error("no node_modules/.vite/vitest/**/results.json — run vitest first");
-    const cache = JSON.parse(
-      readFileSync(join(root, "node_modules/.vite/vitest", cacheFile), "utf8"),
+// Read diagnostics directly from this run. Vitest's persistent cache also
+// contains results of previous runs and can mix partial and full runs.
+export function measuredWeights(files, modules) {
+  const weights = new Map();
+  for (const { file, state, duration } of modules) {
+    if (weights.has(file)) throw new Error(`Duplicate timing for ${file}`);
+    if (!["passed", "skipped"].includes(state) || !Number.isFinite(duration) || duration < 0)
+      throw new Error(`Invalid result for ${file}: ${state}, ${duration}ms`);
+    weights.set(file, Math.max(1, Math.round(duration)));
+  }
+  assert.deepEqual(
+    [...weights.keys()].sort(),
+    files,
+    "Timings must cover exactly the current suite",
+  );
+  return Object.fromEntries(files.map((file) => [file, weights.get(file)]));
+}
+
+async function regenerate() {
+  const { createVitest } = await import("vitest/node");
+  const ctx = await createVitest({
+    root,
+    watch: false,
+    cache: false,
+    fsModuleCache: false,
+    maxWorkers: 4,
+  });
+  try {
+    const { testModules, unhandledErrors } = await ctx.start();
+    if (process.exitCode || unhandledErrors.length)
+      throw new Error("Vitest failed, keeping previous weights");
+    const weights = measuredWeights(
+      testFiles(),
+      testModules.map((mod) => ({
+        file: relative(root, mod.moduleId),
+        state: mod.state(),
+        duration: mod.diagnostic().duration,
+      })),
     );
-    // vitest 5: { version, projects: { <name>: { files: { <path>: { duration } } } } }.
-    // vitest 4 and older: { results: [["<project>:<path>", { duration }], ...] }.
-    const entries = cache.projects
-      ? Object.values(cache.projects).flatMap((p) => Object.entries(p.files ?? {}))
-      : cache.results.map(([k, v]) => [k.includes(":") ? k.slice(k.indexOf(":") + 1) : k, v]);
-    const measured = new Map(entries.map(([k, v]) => [k, Math.round(v.duration)]));
-    const out = {};
-    for (const f of testFiles()) out[f] = measured.get(f) ?? DEFAULT_MS;
-    writeFileSync(weightsPath, `${JSON.stringify(out, null, 2)}\n`);
-    console.log(`wrote ${Object.keys(out).length} weights (${measured.size} measured)`);
+    writeFileSync(weightsPath, `${JSON.stringify(weights, null, 2)}\n`);
+    console.log(`Wrote ${testModules.length} fresh weights`);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function main(args) {
+  if (args[0] === "--regen") {
+    await regenerate();
   } else if (args[0] === "--plan") {
     const n = Number(args[1]);
     plan(n).forEach((s, i) => {
@@ -99,5 +128,5 @@ function main(args) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 }
