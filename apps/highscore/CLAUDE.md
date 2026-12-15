@@ -9,6 +9,12 @@ Shared boundaries are contracts and primitives only: `@workshop/api-client`, `@w
 `@workshop/ui`.
 Workshop has had no Games UI since 2026-11-06 (it only forwards old `/g/:token` links here).
 
+## Design context
+
+HighScore's briefs are [`PRODUCT.md`](PRODUCT.md) and [`DESIGN.md`](DESIGN.md) in this directory.
+Before impeccable or other design work, run `node scripts/design-context.mjs highscore` from the
+repo root. The vendored loader alone falls back to Workshop's root briefs.
+
 ## Theme (`src/theme/`) — the only source of visual tokens
 
 HighScore is dark-only and app-themed per `DESIGN.md`. Every visual import — `tokens`, `Text`,

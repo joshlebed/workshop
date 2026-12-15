@@ -8,7 +8,7 @@ Hono app. Runs both as a Lambda handler (`src/lambda.ts`) and a local Node serve
 1. Handler at `src/routes/<area>.ts`.
 2. Mount in `src/app.ts` (`app.route("/area", areaRoutes)`).
 3. If auth is required, put `app.use("*", requireAuth)` at the top of the sub-router
-   (see `routes/watchlist.ts`) — **only if the router is mounted under its own prefix**.
+   (see `routes/v1/inbox.ts`) — **only if the router is mounted under its own prefix**.
    A router mounted at bare `/v1` (`moderationRoutes`, `publicListRoutes`, `webhookRoutes`,
    `inviteRoutes`) shares that prefix with every router registered after it, so a blanket
    `use("*", requireAuth)` there 401s the anonymous crawler routes too (share-link previews,
@@ -646,7 +646,7 @@ default feed omits games I already added; `?includeOwned=1` keeps them in the li
 `inMyGames`, rendered non-addable client-side, sorted after every addable game) so the +
 add-game sheet shows the full "what my friends play" picture instead of an empty section
 when I already play everything my friends do. All ranking reads `user_games` (people's lists), never scores. `games.test.ts` and
-`scores.integration.test.ts` run actual `drizzle/` migrations against in-memory PGlite
+`lib/milestones.integration.test.ts` run actual `drizzle/` migrations against in-memory PGlite
 (`@electric-sql/pglite`) with `getDb` mocked — copy that pattern when a route's acceptance
 criteria are DB behaviors, not just schema validation.
 
