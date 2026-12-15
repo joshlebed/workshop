@@ -11,18 +11,16 @@
 // stays inside one test.
 
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
 import type { FriendProfileResponse } from "@workshop/shared/friends";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { findOrCreateGameShareLink } from "../../lib/gameShareLinks.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Never reach Expo from tests: the friend-request push goes through this mock.
@@ -51,10 +49,8 @@ function authHeaders(asUser: string): Record<string, string> {
   };
 }
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
+function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
+  return testDb.rows<T>(query, params);
 }
 
 /** A fresh user nobody else in the file knows about. */
@@ -191,10 +187,10 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("POST /v1/friends/invite", () => {
   it("defaults an absent client header to a Workshop invite URL", async () => {
