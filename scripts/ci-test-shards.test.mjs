@@ -5,7 +5,7 @@ import { relative } from "node:path";
 import test from "node:test";
 import { createVitest } from "vitest/node";
 import { parse } from "yaml";
-import { plan } from "./ci-test-shards.mjs";
+import { measuredWeights, plan } from "./ci-test-shards.mjs";
 
 const jobs = parse(readFileSync(".github/workflows/ci.yml", "utf8")).jobs;
 const matrix = jobs.test.strategy.matrix.shard;
@@ -81,4 +81,22 @@ test("Quality rejects a failed or cancelled shard", () => {
     const env = { LINT: "success", INFRA_LINT: "skipped", TYPECHECK: "success", TEST };
     assert.throws(() => execFileSync("bash", ["-c", script], { env }), /Command failed/);
   }
+});
+
+test("regeneration requires one completed result per current file", () => {
+  const a = { file: "a", state: "passed", duration: 19.8 };
+  const b = { file: "b", state: "skipped", duration: 0 };
+  const measure = (results) => measuredWeights(["a", "b"], results);
+  assert.deepEqual(measure([b, a]), { a: 20, b: 1 });
+  assert.throws(() => measure([a]), /current suite/);
+  assert.throws(() => measure([a, b, { ...b, file: "removed" }]), /current suite/);
+  assert.throws(() => measure([a, a]), /Duplicate/);
+  assert.throws(() => measure([a, { ...b, state: "failed" }]), /Invalid/);
+  assert.throws(() => measure([a, { ...b, duration: NaN }]), /Invalid/);
+});
+
+test("unmeasured database suites get a boot allowance", () => {
+  const [db] = plan(1, ["apps/backend/src/jobs/requestRollups.test.ts"], {});
+  const [ordinary] = plan(1, ["packages/shared/src/auth.test.ts"], {});
+  assert(db.w > ordinary.w);
 });
