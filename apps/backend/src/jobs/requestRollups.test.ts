@@ -1,11 +1,9 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../lib/config.js";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import {
   parseInsightsTimestamp,
@@ -14,20 +12,16 @@ import {
   toRollupRows,
 } from "./requestRollups.js";
 
-async function rows(query: string) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query(query)).rows as Record<string, unknown>[];
-}
-
 describe("request rollups job", () => {
   beforeAll(async () => {
     process.env.STAGE = "local";
     process.env.DATABASE_URL = "postgres://test";
     process.env.SESSION_SECRET = "x".repeat(32);
     resetConfigForTesting();
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
   }, 60_000);
+
+  afterAll(() => testDb?.close());
 
   it("computes the last complete hours as the window", () => {
     const { start, end } = rollupWindow(new Date("2026-10-29T18:42:11Z"), 3);
@@ -128,7 +122,7 @@ describe("request rollups job", () => {
       },
     ]);
     await runRequestRollupJob({ now, query });
-    const stored = await rows("SELECT requests, errors FROM request_rollups");
+    const stored = await testDb.rows("SELECT requests, errors FROM request_rollups");
     expect(stored).toEqual([{ requests: 7, errors: 0 }]);
   });
 });

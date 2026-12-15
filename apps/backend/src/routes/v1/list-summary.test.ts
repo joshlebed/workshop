@@ -2,17 +2,15 @@
 // `openItemCount` (live, not completed) and `memberPreview` (up to three
 // members other than the viewer, earliest joined first). Real SQL on PGlite.
 
-import { PGlite } from "@electric-sql/pglite";
 import type { ListSummary } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { listRoutes } from "./lists.js";
@@ -23,25 +21,19 @@ const sharedListId = "00000000-0000-4000-8000-0000000000c1";
 const soloListId = "00000000-0000-4000-8000-0000000000c2";
 const blankListId = "00000000-0000-4000-8000-0000000000c3";
 
-async function rows(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query(query, params)).rows;
-}
-
 beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'v@example.com', 'Viewer'), ($2, 'a@example.com', 'Ada'),
        ($3, 'b@example.com', 'Bo'), ($4, 'c@example.com', NULL), ($5, 'd@example.com', 'Dee')`,
     ids,
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO lists (id, name, emoji, color, share_slug, owner_id, modules, item_kind) VALUES
        ($1, 'Shared', '🎬', 'sunset', 'shared', $3, '{todo}', 'movie'),
        ($2, 'Solo', '📝', 'ocean', 'solo', $3, '{}', 'plain'),
@@ -49,7 +41,7 @@ beforeAll(async () => {
     [sharedListId, soloListId, viewer, blankListId],
   );
   // Joined in the order d, a, b, c (viewer first) so the preview order is checked.
-  await rows(
+  await testDb.rows(
     `INSERT INTO list_members (list_id, user_id, role, joined_at) VALUES
        ($1, $2, 'owner', now() - interval '5 days'),
        ($1, $6, 'member', now() - interval '4 days'),
@@ -60,7 +52,7 @@ beforeAll(async () => {
        ($8, $2, 'owner', now())`,
     [sharedListId, viewer, a, b, c, d, soloListId, blankListId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO items (list_id, title, kind, added_by, completed, archived_at) VALUES
        ($1, 'Open one', 'movie', $2, false, NULL),
        ($1, 'Open two', 'movie', $2, false, NULL),
@@ -69,6 +61,8 @@ beforeAll(async () => {
     [sharedListId, viewer],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("GET /v1/lists home-row fields", () => {
   it("counts open items and previews three other members, earliest first", async () => {

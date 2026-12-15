@@ -648,7 +648,11 @@ add-game sheet shows the full "what my friends play" picture instead of an empty
 when I already play everything my friends do. All ranking reads `user_games` (people's lists), never scores. `games.test.ts` and
 `lib/milestones.integration.test.ts` run actual `drizzle/` migrations against in-memory PGlite
 (`@electric-sql/pglite`) with `getDb` mocked — copy that pattern when a route's acceptance
-criteria are DB behaviors, not just schema validation.
+criteria are DB behaviors, not just schema validation. New files get that database from
+`createTestDb()` (`src/test/createTestDb.ts`: `db`, `client`, `rows`, `close`; close it in
+`afterAll`). It is piloted in `friends.test.ts`, `list-summary.test.ts` and
+`requestRollups.test.ts`; convert other files a few at a time, one revertable change each.
+Give each test its own people (random ids) so it passes alone and under `--sequence.shuffle`.
 
 **Play links (`game_share_links`, `routes/v1/gameShare.ts`)** are the Games-tab copy-scores
 CTA — a per-(user, UTC-day) short link (`/g/:token`). Mounted at `/v1/game-share` (a
