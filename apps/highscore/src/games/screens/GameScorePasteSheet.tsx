@@ -43,7 +43,6 @@ import {
   tokenizeScoreCandidates,
 } from "@workshop/shared/scoreParsing";
 import {
-  type SummarySpec,
   suggestSummaryLineIndexes,
   summaryShareLines,
   synthesizeSummarySpec,
@@ -56,19 +55,9 @@ import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { WrongGameNotice } from "../components/WrongGameNotice";
 import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import { pasteSheetCaption } from "../lib/scorePreview";
-import { previewScore } from "../lib/scoreSpecs";
+import { previewScore, type TaughtScoreSpec } from "../lib/scoreSpecs";
 import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
 import { useScorePreview } from "../lib/useScorePreview";
-
-/** A learned parser (+ optional recap formatter), ready for `PUT /v1/games/:id/score-spec`. */
-export interface TaughtScoreSpec {
-  spec: ScoreSpec;
-  exampleRaw: string;
-  expectedValue: number;
-  scoreDirection: GameScoreDirection;
-  /** Null = no trim learned; recaps show the cleaned full text. */
-  summarySpec: SummarySpec | null;
-}
 
 // `id` is optional so non-catalog targets still fit; with one, the sheet can
 // warn when the pasted text is recognizably another game's score.
