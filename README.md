@@ -40,6 +40,18 @@ agent-browser can drive the real UI. The web app auto-signs in as a seeded dev u
 
 Niteshift starts the local push recorder automatically. See the [push runbook](docs/push-runbook.md#local--sandbox-testing) for shell inspection and how to start it in a regular checkout.
 
+Cloud sandboxes default to the `snapshot` profile: a sanitized prod copy in the local
+`workshop` database. The opt-in `synthetic` profile uses its own `workshop_synthetic`
+database, image directory and session secret, seeds synthetic data only, and makes no
+cloud calls (no snapshot, image sync, SSM, model keys or webhooks; pushes stay on the
+recorder). See [profile.sh](scripts/devenv/profile.sh).
+
+```bash
+scripts/devenv/use-profile.sh synthetic   # switch; keeps an existing database
+scripts/devenv/use-profile.sh snapshot    # switch back without re-copying prod
+ns services restart backend               # pick up the new apps/backend/.env
+```
+
 In HighScore, open **Profile → Help → Feedback** to send feedback or revisit a conversation.
 You can follow up immediately, even before the team replies. New reports and replies from
 either side can include text, up to three images, or both. Send becomes available when all
