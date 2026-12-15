@@ -7,13 +7,22 @@ name: Verify Pages Deploy
 # cloudflare-workers-and-pages) back to the pushed commit, so a failed build
 # is visible on the PR/commit — not silent.
 #
-# This workflow therefore does NOT deploy. It waits for CF's deploy of the
-# pushed commit to finish in both projects, then verifies the *runtime*
-# behaviour CF's "build succeeded" status can't: that both production domains
-# still serve a raster OG image and the expected AASA document. That's the
+# This workflow therefore does NOT deploy. scripts/pages-delivery.mjs waits for
+# each project's Cloudflare check run on the pushed commit, then requires the
+# production domain to serve the same no-store build marker as that commit's
+# own deployment (its preview host), or as a newer main commit's successful
+# deployment of the same project. A newer commit never excuses a failed,
+# missing or unpromoted build. The steps after it verify the *runtime*
+# behaviour CF's "build succeeded" status can't: both production domains still
+# serve a raster OG image and the expected AASA document. That's the
 # regression class that bit us before (a build succeeded but served an SVG
 # og:image / dropped the AASA dotfile route, with zero signal until someone
-# noticed in the wild).
+# noticed in the wild). A final step writes a delivery summary (push, CF
+# result, supersession, endpoint checks, OTA platform/runtime) to the job
+# summary and a redaction-safe artifact.
+#
+# Rollback: on missing or incorrect builds after narrowing watch paths, restore
+# broad Cloudflare watch paths first, then revert this verifier.
 #
 # History: this used to run `wrangler pages deploy` from CI as a *second*
 # deployer. It was redundant with the Git integration above and failed on
@@ -36,14 +45,21 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "scripts/check-og.mjs"
+      - "scripts/pages-delivery.mjs"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full main commit SHA to verify (default: current main)"
+        required: false
+        type: string
 
 concurrency:
   group: verify-pages
   cancel-in-progress: false
 
 permissions:
+  actions: read # OTA runs for the delivery summary
   contents: read
   checks: read
 
@@ -57,83 +73,25 @@ jobs:
       SHA: ${{ github.sha }}
       REPO: ${{ github.repository }}
     steps:
-      # Wait for Cloudflare Pages' Git-integration build of THIS commit to
-      # finish, so the smoke checks below run against the new deploy rather
-      # than racing CF's build and verifying stale (but still-valid) content.
-      # Surfaces a CF build failure here too, instead of only on CF's own check.
-      - name: Wait for Cloudflare Pages deploy
-        run: |
-          set -euo pipefail
-          PROJECTS=(workshop highscore)
-          declare -A STATUS_BY_PROJECT=(
-            [workshop]="missing"
-            [highscore]="missing"
-          )
-          declare -A CONCLUSION_BY_PROJECT=(
-            [workshop]=""
-            [highscore]=""
-          )
-
-          echo "Waiting for both Cloudflare Pages builds of ${SHA} ..."
-          for i in $(seq 1 60); do
-            runs="$(gh api "repos/${REPO}/commits/${SHA}/check-runs?per_page=100" 2>/dev/null || true)"
-            [ -z "$runs" ] && runs='{"check_runs":[]}'
-            all_succeeded=1
-
-            for project in "${PROJECTS[@]}"; do
-              run="$(jq -c --arg project "$project" '
-                [.check_runs[]
-                  | select(.app.slug == "cloudflare-workers-and-pages")
-                  | select((.details_url // "") | contains("/pages/view/" + $project + "/"))]
-                | sort_by(.id)
-                | last // {}
-              ' <<<"$runs")"
-              status="$(jq -r '.status // "missing"' <<<"$run")"
-              conclusion="$(jq -r '.conclusion // ""' <<<"$run")"
-              STATUS_BY_PROJECT["$project"]="$status"
-              CONCLUSION_BY_PROJECT["$project"]="$conclusion"
-              echo "attempt $i: project=$project status=$status conclusion=$conclusion"
-
-              if [ "$status" != "completed" ]; then
-                all_succeeded=0
-                continue
-              fi
-
-              if [ "$conclusion" != "success" ]; then
-                echo "✗ Cloudflare Pages project '$project' concluded '$conclusion'"
-                jq -r '"  details: " + (.details_url // "n/a")' <<<"$run"
-                exit 1
-              fi
-            done
-
-            if [ "$all_succeeded" -eq 1 ]; then
-              echo "✓ Both Cloudflare Pages builds succeeded"
-              exit 0
-            fi
-
-            # Cloudflare only builds the newest queued commit of a production
-            # branch: when several merges land within minutes, the older
-            # commits' check runs sit at in_progress forever. Once main has
-            # moved past this SHA the newer commit's build owns the deploy, so
-            # stop waiting and smoke-test what production serves now.
-            head="$(gh api "repos/${REPO}/commits/main" --jq .sha 2>/dev/null || true)"
-            if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
-              echo "↷ main moved to ${head}; Cloudflare superseded this commit's pending build(s)"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "✗ Timed out waiting for both Cloudflare Pages builds of ${SHA}"
-          for project in "${PROJECTS[@]}"; do
-            echo "  $project: status=${STATUS_BY_PROJECT[$project]} conclusion=${CONCLUSION_BY_PROJECT[$project]}"
-          done
-          echo "  Are both Pages Git integrations still connected? dash.cloudflare.com → Pages"
-          exit 1
-
       - name: Checkout validator
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Wait for each Cloudflare Pages build of THIS commit and for production
+      # to serve it, so the smoke checks below run against the new deploy
+      # rather than racing CF's build. Surfaces a CF build failure here too.
+      - name: Wait for Cloudflare Pages deploy to go live
+        env:
+          DISPATCH_SHA: ${{ inputs.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          target="$SHA"
+          # A manual run verifies main (or the given commit), never a branch tip.
+          if [ "$EVENT" = "workflow_dispatch" ]; then target="$DISPATCH_SHA"; fi
+          node scripts/pages-delivery.mjs verify ${target:+--sha "$target"} --out delivery.json --timeout 600
+
       - name: Verify production OG endpoint serves PNG
+        id: og
         run: |
           set -euo pipefail
           URLS=(
@@ -166,6 +124,7 @@ jobs:
       # /.well-known/apple-app-site-association — verify the dotfile directory
       # wasn't dropped by either function bundler.
       - name: Verify production AASA endpoint
+        id: aasa
         run: |
           set -euo pipefail
           DOMAINS=(
@@ -211,13 +170,34 @@ jobs:
             exit 1
           done
 
+      # Allow-listed fields only (SHAs, times, conclusions, hosts, hashes,
+      # OTA runtime and platform). Never raw logs or response bodies.
+      - name: Delivery summary
+        if: always()
+        env:
+          # Epoch seconds of this push; empty for manual runs.
+          PUSHED_AT: ${{ github.event_name == 'push' && github.event.repository.pushed_at || '' }}
+          OG_OUTCOME: ${{ steps.og.outcome }}
+          AASA_OUTCOME: ${{ steps.aasa.outcome }}
+        run: node scripts/pages-delivery.mjs summarize --in delivery.json --out delivery-summary.json
+
+      - name: Upload delivery summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-summary
+          path: delivery-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
+
   # Ping #workshop-admin when a production check fails. One ping per run of
   # failures, the same way the TestFlight workflows do it. The webhook secret
   # missing degrades to a warning: the red run is the source of truth.
   notify:
     name: Notify on failure
     needs: [verify]
-    if: always() && needs.verify.result == 'failure'
+    # Manual runs from a branch only test this workflow; don't page anyone.
+    if: always() && needs.verify.result == 'failure' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: read # look up the previous run's conclusion
