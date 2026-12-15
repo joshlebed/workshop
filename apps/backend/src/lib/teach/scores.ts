@@ -16,7 +16,6 @@ import {
   computeScoreFeatures,
   derivationForValue,
   findScoreFeature,
-  type ScoreFeature,
   type ScoreFeatureRole,
   type ScorePick,
   suggestDirectionForFeature,
@@ -35,6 +34,7 @@ import { recognitionModeFor, recognizeGameForUser } from "../gameRecognitionServ
 import { gameScoreUnit, todayPeriodKey, toGameShape } from "../gameShapes.js";
 import {
   persistScore,
+  type ScoreGuard,
   type ScoreNoteChange,
   type ScoreReading,
   unpickedReading,
@@ -42,7 +42,7 @@ import {
 import type { DbClient } from "../sql.js";
 import { logTeachEvent, type TeachLogContext } from "./log.js";
 import type { StoredPick } from "./types.js";
-import { pickValue } from "./types.js";
+import { pickValue, storedPickOf } from "./types.js";
 
 /** How far back confirmed picks and read scores constrain new parser code. */
 const TEACH_WINDOW_DAYS = 30;
@@ -78,19 +78,6 @@ export function toScoreShape(row: DbGameScore): GameScore {
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt),
   };
-}
-
-/** Read a `game_scores.pick` jsonb value back into a pick. Null when absent or malformed. */
-export function storedPickOf(value: unknown): StoredPick | null {
-  if (typeof value !== "object" || value === null) return null;
-  const pick = value as { kind?: unknown; feature?: unknown };
-  if (pick.kind === "no_result") return { kind: "no_result" };
-  if (pick.kind !== "feature" || typeof pick.feature !== "object" || pick.feature === null) {
-    return null;
-  }
-  const feature = pick.feature as Partial<ScoreFeature>;
-  if (typeof feature.id !== "string" || typeof feature.value !== "number") return null;
-  return { kind: "feature", feature: feature as ScoreFeature };
 }
 
 /** Whether the text positively names this game by its link or its title — never the classifier. */
@@ -452,6 +439,8 @@ export async function saveScore(input: {
   entrySource: GameScoreEntrySource | null;
   /** A validated note (`lib/scoreNotes.ts`), or keep the stored one. */
   note: ScoreNoteChange;
+  /** The post's precondition (`writeScoreIfCurrent`); the write throws `ScoreConflictError` past it. */
+  guard?: ScoreGuard | undefined;
   db?: DbClient;
 }): Promise<{ row: DbGameScore; teach: ScoreTeachHint | null }> {
   const { userId, game, periodKey, raw } = input;
@@ -466,6 +455,10 @@ export async function saveScore(input: {
   if (scored.format) logSandboxFailure(context, scored.format, "formatter", durationMs);
 
   const pick = input.pick ? await resolvePick(game, raw, input.pick, scored.parse, db) : null;
+  if (input.guard && "replay" in input.guard) {
+    // Reconstruct the teaching offer without rewriting the score or logging a second pick.
+    return { row: input.guard.replay, teach: pick ? teachHint(game, pick) : null };
+  }
   const [previous] = pick
     ? await db
         .select()
@@ -527,6 +520,7 @@ export async function saveScore(input: {
       note: input.note,
     },
     db,
+    input.guard,
   );
 
   logTeachEvent("score_parse", context, {

@@ -595,6 +595,23 @@ export interface UpsertGameScoreRequest {
   entrySource?: GameScoreEntrySource;
   /** The player's note (`SCORE_NOTE_MAX_LENGTH`). Absent keeps the stored one; null clears it. */
   note?: string | null;
+  /**
+   * Optimistic concurrency: the `updatedAt` of the caller's row the player
+   * saw, or null when they saw none. The post lands only while the row is
+   * still that revision, or already holds this post (a retry whose response
+   * was lost); otherwise it is refused with a 409 whose `details` are
+   * `ScoreConflictDetails`. Absent = unconditional, as older clients post.
+   */
+  expectedUpdatedAt?: string | null;
+}
+
+/** `details.code` of the 409 a post with a stale `expectedUpdatedAt` gets. */
+export const SCORE_CONFLICT_CODE = "SCORE_CONFLICT";
+
+/** `details` of that 409: what is stored now (null = no score), for the client to show. */
+export interface ScoreConflictDetails {
+  code: typeof SCORE_CONFLICT_CODE;
+  current: GameScore | null;
 }
 
 /** `POST /v1/games/:id/scores/:periodKey/pick` — "Fix score" on the caller's own row. */

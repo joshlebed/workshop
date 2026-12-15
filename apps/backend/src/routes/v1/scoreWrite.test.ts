@@ -12,6 +12,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
+import { persistScore, ScoreConflictError } from "../../lib/scoreWrite.js";
 import { signSession } from "../../lib/session.js";
 
 let testDb: ReturnType<typeof drizzle>;
@@ -402,4 +403,302 @@ describe("My Games membership and retries", () => {
       await count(`user_milestones WHERE user_id = $1 AND key = 'first_score'`, [player]),
     ).toBe(1);
   });
+});
+
+// The incident: a player posted 770, corrected it to 790, then a stale Retry
+// of the 770 post replaced the correction. A post that names the revision it
+// was based on (`expectedUpdatedAt`) now lands only on that revision, or on
+// its own earlier landing (a lost response); old clients send none and keep
+// the unconditional upsert.
+describe("optimistic concurrency (expectedUpdatedAt)", () => {
+  const sideEffects = async (player: string) => ({
+    games: await count(`user_games WHERE user_id = $1`, [player]),
+    flags: await count(`user_flags WHERE user_id = $1`, [player]),
+    milestones: await count(`user_milestones WHERE user_id = $1`, [player]),
+  });
+
+  it.each<Mode>(["legacy", "code", "teach"])(
+    "%s: a stale retry of 770 cannot replace the 790 correction, and changes nothing",
+    async (mode) => {
+      const player = await newPlayer();
+      const gameId = await newGame();
+      setMode(mode);
+      const periodKey = day(10);
+      const base = { periodKey, previewSeen: true, entrySource: "share_extension" };
+      const first = { ...base, scoreRaw: krillion(81, 770), expectedUpdatedAt: null };
+
+      const posted = await post(player, gameId, first);
+      expect(posted.status).toBe(200);
+      const corrected = await post(player, gameId, {
+        ...base,
+        scoreRaw: krillion(81, 790),
+        expectedUpdatedAt: posted.body.score.updatedAt,
+      });
+      expect(corrected.status).toBe(200);
+      const stored = await scoreRow(gameId, player, periodKey);
+      const effects = await sideEffects(player);
+      const pings = milestonePings().length;
+
+      const stale = await post(player, gameId, first);
+      expect(stale.status).toBe(409);
+      expect(stale.body).toMatchObject({
+        code: "CONFLICT",
+        error: expect.stringMatching(/Krillion score changed somewhere else/),
+        details: {
+          code: "SCORE_CONFLICT",
+          current: { scoreRaw: krillion(81, 790), updatedAt: corrected.body.score.updatedAt },
+        },
+      });
+      // Nothing moved: not the row (its timestamps included), not a side effect.
+      expect(await scoreRow(gameId, player, periodKey)).toEqual(stored);
+      expect(await sideEffects(player)).toEqual(effects);
+      expect(milestonePings()).toHaveLength(pings);
+
+      // The same stale base from an older revision is refused the same way.
+      const staleEdit = await post(player, gameId, {
+        ...base,
+        scoreRaw: krillion(81, 700),
+        expectedUpdatedAt: posted.body.score.updatedAt,
+      });
+      expect(staleEdit.status).toBe(409);
+      expect(await scoreRow(gameId, player, periodKey)).toEqual(stored);
+    },
+  );
+
+  it.each<Mode>(["legacy", "code", "teach"])(
+    "%s: a retry after a lost response still succeeds, once, with the same side effects",
+    async (mode) => {
+      const player = await newPlayer();
+      const gameId = await newGame();
+      setMode(mode);
+      const periodKey = day(11);
+      // An earlier score the client saw, then a post based on it whose response is lost.
+      const earlier = await post(player, gameId, {
+        periodKey,
+        scoreRaw: krillion(81, 700),
+        expectedUpdatedAt: null,
+      });
+      expect(earlier.status).toBe(200);
+      const body = {
+        periodKey,
+        scoreRaw: krillion(81, 770),
+        note: "second go",
+        previewSeen: true,
+        expectedUpdatedAt: earlier.body.score.updatedAt,
+        ...(mode === "teach" ? { pick: scorePick } : {}),
+      };
+      const lost = await post(player, gameId, body);
+      expect(lost.status).toBe(200);
+      const stored = reading(await scoreRow(gameId, player, periodKey));
+      const effects = await sideEffects(player);
+
+      const retry = await post(player, gameId, body);
+      expect(retry.status).toBe(200);
+      expect(retry.body.score.scoreRaw).toBe(krillion(81, 770));
+      expect(retry.body.score.note).toBe("second go");
+      expect(retry.body.score.updatedAt).toBe(lost.body.score.updatedAt);
+      expect(reading(await scoreRow(gameId, player, periodKey))).toEqual(stored);
+      expect(await sideEffects(player)).toEqual(effects);
+      if (mode === "teach") expect(retry.body.teach).toBeDefined();
+    },
+  );
+
+  it("a retry is only its own landing: another pick or note on the same text is a conflict", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    setMode("teach");
+    const periodKey = day(12);
+    const body = { periodKey, scoreRaw: krillion(81, 770), expectedUpdatedAt: null };
+    expect((await post(player, gameId, { ...body, pick: scorePick })).status).toBe(200);
+    // Same text without the pick would undo the player's pick.
+    expect((await post(player, gameId, body)).status).toBe(409);
+    expect((await post(player, gameId, { ...body, pick: scorePick, note: "x" })).status).toBe(409);
+    // A note the post did not send is not part of its intent.
+    expect((await post(player, gameId, { ...body, pick: scorePick })).status).toBe(200);
+    expect((await scoreRow(gameId, player, periodKey)).score_source).toBe("picked");
+  });
+
+  it("old clients (no precondition) keep the unconditional upsert", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    for (const mode of ["legacy", "teach"] as const) {
+      setMode(mode);
+      const periodKey = mode === "legacy" ? day(13) : day(14);
+      await post(player, gameId, { periodKey, scoreRaw: krillion(81, 770) });
+      await post(player, gameId, { periodKey, scoreRaw: krillion(81, 790) });
+      const stale = await post(player, gameId, { periodKey, scoreRaw: krillion(81, 770) });
+      expect(stale.status).toBe(200);
+      expect((await scoreRow(gameId, player, periodKey)).score_raw).toBe(krillion(81, 770));
+    }
+  });
+
+  it("create-only refuses an existing different score and allows a first one", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    const periodKey = day(15);
+    await post(player, gameId, { periodKey, scoreRaw: krillion(81, 790) });
+    const res = await post(player, gameId, {
+      periodKey,
+      scoreRaw: krillion(81, 770),
+      expectedUpdatedAt: null,
+    });
+    expect(res.status).toBe(409);
+    expect((await scoreRow(gameId, player, periodKey)).score_raw).toBe(krillion(81, 790));
+    // A revision the row never had (deleted and re-posted elsewhere) is also stale.
+    const other = await post(player, gameId, {
+      periodKey: day(16),
+      scoreRaw: krillion(81, 770),
+      expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(other.status).toBe(409);
+    expect(other.body).toMatchObject({ details: { current: null } });
+    expect(
+      await count(`game_scores WHERE user_id = $1 AND period_key = $2`, [player, day(16)]),
+    ).toBe(0);
+  });
+
+  it("compares at the millisecond the API returns, whatever precision is stored", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    const periodKey = day(17);
+    await post(player, gameId, { periodKey, scoreRaw: krillion(81, 770) });
+    // A job that writes with now() stores microseconds; the API shows milliseconds.
+    await rows(
+      `UPDATE game_scores SET updated_at = '2026-12-01T10:00:00.123987Z' WHERE user_id = $1`,
+      [player],
+    );
+    const shown = "2026-12-01T10:00:00.123Z";
+    const offByOne = await post(player, gameId, {
+      periodKey,
+      scoreRaw: krillion(81, 790),
+      expectedUpdatedAt: "2026-12-01T10:00:00.124Z",
+    });
+    expect(offByOne.status).toBe(409);
+    expect(offByOne.body).toMatchObject({ details: { current: { updatedAt: shown } } });
+    // Any offset spelling of the same instant matches.
+    const ok = await post(player, gameId, {
+      periodKey,
+      scoreRaw: krillion(81, 790),
+      expectedUpdatedAt: "2026-12-01T11:00:00.123+01:00",
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it("the guard is enforced by the upsert itself, not only by the pre-check", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    const periodKey = day(20);
+    const write = (scoreRaw: string) => ({
+      userId: player,
+      gameId,
+      periodKey,
+      scoreRaw,
+      reading: {
+        scoreValue: null,
+        parseStatus: null,
+        scoreSummary: null,
+        codeVersion: null,
+        scoreSource: null,
+        pick: null,
+        pickIsExample: false,
+        pickAdjusted: false,
+      } as const,
+      entrySource: null,
+      note: { kind: "keep" } as const,
+    });
+    const first = await persistScore(write("a"), undefined, { absent: true });
+    await expect(persistScore(write("b"), undefined, { absent: true })).rejects.toBeInstanceOf(
+      ScoreConflictError,
+    );
+    await expect(
+      persistScore(write("b"), undefined, { updatedAt: "2026-01-01T00:00:00.000Z" }),
+    ).rejects.toBeInstanceOf(ScoreConflictError);
+    const second = await persistScore(write("b"), undefined, {
+      updatedAt: first.updatedAt.toISOString(),
+    });
+    expect(second.updatedAt.getTime()).toBeGreaterThan(first.updatedAt.getTime());
+    expect(second.scoreRaw).toBe("b");
+    expect((await scoreRow(gameId, player, periodKey)).score_raw).toBe("b");
+    // The user cleared the row while the parser was running.
+    await rows("DELETE FROM game_scores WHERE user_id = $1", [player]);
+    await expect(
+      persistScore(write("c"), undefined, {
+        updatedAt: second.updatedAt.toISOString(),
+      }),
+    ).rejects.toBeInstanceOf(ScoreConflictError);
+    expect(await count("game_scores WHERE user_id = $1", [player])).toBe(0);
+  });
+
+  it("repairs an interrupted membership insert without moving the score or duplicating milestones", async () => {
+    const player = await newPlayer();
+    const gameId = await newGame();
+    const body = {
+      periodKey: day(21),
+      scoreRaw: krillion(81, 770),
+      entrySource: "share_extension",
+      expectedUpdatedAt: null,
+    };
+    // Inject the failure after score and first-score milestones are durable.
+    await rows("ALTER TABLE user_games ADD CONSTRAINT simulate_failure CHECK (false) NOT VALID");
+    try {
+      const response = await gameRoutes.request(`/${gameId}/scores`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${signSession(player)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(500);
+    } finally {
+      await rows("ALTER TABLE user_games DROP CONSTRAINT simulate_failure");
+    }
+    const stored = await scoreRow(gameId, player, body.periodKey);
+    expect(await sideEffects(player)).toMatchObject({ games: 0, flags: 1 });
+    const retry = await post(player, gameId, body);
+    expect(retry.status).toBe(200);
+    expect(retry.body.added).toBeDefined();
+    expect(await scoreRow(gameId, player, body.periodKey)).toEqual(stored);
+    expect(await sideEffects(player)).toEqual({ games: 1, flags: 1, milestones: 3 });
+    expect(milestonePings()).toHaveLength(2);
+  });
+
+  it("400s a malformed revision", async () => {
+    const player = await newPlayer();
+    for (const mode of ["legacy", "teach"] as const) {
+      setMode(mode);
+      const res = await post(player, wordleId, {
+        periodKey: day(18),
+        scoreRaw: WORDLE,
+        expectedUpdatedAt: "yesterday",
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(await count(`game_scores WHERE user_id = $1`, [player])).toBe(0);
+  });
+
+  it.each<Mode>(["legacy", "teach"])(
+    "%s: two edits racing from one revision — one lands, the other gets a conflict",
+    async (mode) => {
+      const player = await newPlayer();
+      const gameId = await newGame();
+      setMode(mode);
+      const periodKey = day(19);
+      const seen = await post(player, gameId, { periodKey, scoreRaw: krillion(81, 700) });
+      const results = await Promise.all(
+        [770, 790].map((score) =>
+          post(player, gameId, {
+            periodKey,
+            scoreRaw: krillion(81, score),
+            expectedUpdatedAt: seen.body.score.updatedAt,
+          }),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = results.find((r) => r.status === 200);
+      expect((await scoreRow(gameId, player, periodKey)).score_raw).toBe(
+        winner?.body.score.scoreRaw,
+      );
+    },
+  );
 });

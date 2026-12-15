@@ -6,6 +6,19 @@ import type { ScoreFeature } from "@workshop/shared/scoreCandidates";
 /** What a user picked, as stored on their score row (`game_scores.pick`). */
 export type StoredPick = { kind: "feature"; feature: ScoreFeature } | { kind: "no_result" };
 
+/** Read a `game_scores.pick` jsonb value back into a pick. Null when absent or malformed. */
+export function storedPickOf(value: unknown): StoredPick | null {
+  if (typeof value !== "object" || value === null) return null;
+  const pick = value as { kind?: unknown; feature?: unknown };
+  if (pick.kind === "no_result") return { kind: "no_result" };
+  if (pick.kind !== "feature" || typeof pick.feature !== "object" || pick.feature === null) {
+    return null;
+  }
+  const feature = pick.feature as Partial<ScoreFeature>;
+  if (typeof feature.id !== "string" || typeof feature.value !== "number") return null;
+  return { kind: "feature", feature: feature as ScoreFeature };
+}
+
 /** The value a pick stands for: a number, or null for "I didn't finish". */
 export function pickValue(pick: StoredPick): number | null {
   return pick.kind === "feature" ? pick.feature.value : null;

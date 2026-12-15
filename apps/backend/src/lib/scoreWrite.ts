@@ -2,16 +2,25 @@
 // Otherwise a teach pick could train the parser on a later, unrelated re-post.
 // Only an omitted note survives a re-post. The first-use markers and membership
 // are insert-only so a retry cannot duplicate their side effects.
+//
+// A post may name the revision it replaces (`expectedUpdatedAt`, see
+// `writeScoreIfCurrent`): the write then lands only while the row is still
+// that revision, so a stale retry cannot undo a newer edit. Without one the
+// post is the unconditional upsert old binaries rely on.
 
 import type { GameScoreEntrySource } from "@workshop/shared/constants";
+import type { ScorePick } from "@workshop/shared/scoreCandidates";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { type DbGameScore, gameScores } from "../db/schema.js";
+import { toIsoString } from "./dates.js";
 import type { ParseStatus } from "./gameCode/scoring.js";
 import type { PostedScoreColumns } from "./gameCodeService.js";
+import { logger } from "./logger.js";
 import { recordScoreMilestones } from "./milestones.js";
 import { requestOriginColumns } from "./requestContext.js";
 import type { DbClient } from "./sql.js";
-import type { StoredPick } from "./teach/types.js";
+import { type StoredPick, storedPickOf } from "./teach/types.js";
 import { recordShareExtensionScore } from "./userFlags.js";
 import { addToMyGames } from "./userGames.js";
 
@@ -88,19 +97,142 @@ function scorePostColumns(post: ScorePost, now: Date) {
   };
 }
 
-/** Upsert the caller's row for that game and day. */
-export async function persistScore(post: ScorePost, db: DbClient = getDb()): Promise<DbGameScore> {
+/**
+ * The revision a conditional post may replace: the row's `updated_at` as the
+ * API returned it, or no row at all. Compared at millisecond precision, the
+ * precision of every `updatedAt` a client has seen (`toIsoString`).
+ */
+type ExpectedScore = { updatedAt: string } | { absent: true };
+export type ScoreGuard = ExpectedScore | { replay: DbGameScore };
+
+/** The row is no longer the revision the post was based on. `current` is what is there now. */
+export class ScoreConflictError extends Error {
+  constructor(readonly current: DbGameScore | null) {
+    super("score changed since the client read it");
+    this.name = "ScoreConflictError";
+  }
+}
+
+/** The 409's message, shown to the player as is: final, not something to retry. */
+export function scoreConflictMessage(gameTitle: string): string {
+  return `Your ${gameTitle} score changed somewhere else, so this one wasn't saved. Check it and post again.`;
+}
+
+function guardHolds(row: DbGameScore | null, guard: ExpectedScore): boolean {
+  if ("absent" in guard) return row === null;
+  return row !== null && toIsoString(row.updatedAt) === guard.updatedAt;
+}
+
+function scoreKey(key: Pick<ScorePost, "userId" | "gameId" | "periodKey">) {
+  return and(
+    eq(gameScores.gameId, key.gameId),
+    eq(gameScores.userId, key.userId),
+    eq(gameScores.periodKey, key.periodKey),
+  );
+}
+
+/** Conditional updates must never reinsert a score cleared during parsing. */
+export async function persistScore(
+  post: ScorePost,
+  db: DbClient = getDb(),
+  guard?: ExpectedScore,
+): Promise<DbGameScore> {
   const columns = scorePostColumns(post, new Date());
-  const [row] = await db
+  // The API exposes milliseconds. Guarantee a distinct revision even for
+  // two writes within one tick or a Lambda clock behind the previous writer.
+  const changes = {
+    ...columns,
+    updatedAt: sql`greatest(${columns.updatedAt.toISOString()}::timestamptz,
+      date_trunc('milliseconds', ${gameScores.updatedAt}) + interval '1 millisecond')`,
+  };
+  if (guard && "updatedAt" in guard) {
+    const [updated] = await db
+      .update(gameScores)
+      .set(changes)
+      .where(
+        and(
+          scoreKey(post),
+          sql`date_trunc('milliseconds', ${gameScores.updatedAt}) = ${guard.updatedAt}::timestamptz`,
+        ),
+      )
+      .returning();
+    if (!updated) throw new ScoreConflictError(null);
+    return updated;
+  }
+  const insert = db
     .insert(gameScores)
-    .values({ gameId: post.gameId, userId: post.userId, periodKey: post.periodKey, ...columns })
-    .onConflictDoUpdate({
-      target: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
-      set: columns,
-    })
-    .returning();
+    .values({ gameId: post.gameId, userId: post.userId, periodKey: post.periodKey, ...columns });
+  const target = [gameScores.gameId, gameScores.userId, gameScores.periodKey];
+  const [row] = await (guard
+    ? insert.onConflictDoNothing({ target })
+    : insert.onConflictDoUpdate({ target, set: changes })
+  ).returning();
+  if (!row && guard) throw new ScoreConflictError(null);
   if (!row) throw new Error("score upsert returned no row");
   return row;
+}
+
+/** What a post asks for, to recognise its own earlier landing. */
+interface ScoreIntent {
+  scoreRaw: string;
+  note: ScoreNoteChange;
+  pick?: ScorePick | undefined;
+}
+
+/** The row already holds exactly what this post would write (the reading aside). */
+function rowMatchesIntent(row: DbGameScore, intent: ScoreIntent): boolean {
+  if (row.scoreRaw !== intent.scoreRaw) return false;
+  if (intent.note.kind === "set" && (row.note ?? null) !== intent.note.note) return false;
+  if (!intent.pick) return row.scoreSource !== "picked";
+  const stored = row.scoreSource === "picked" ? storedPickOf(row.pick) : null;
+  if (intent.pick.kind === "no_result") return stored?.kind === "no_result";
+  return stored?.kind === "feature" && stored.feature?.id === intent.pick.featureId;
+}
+
+async function loadScoreRow(
+  key: { userId: string; gameId: string; periodKey: string },
+  db: DbClient,
+): Promise<DbGameScore | null> {
+  const [row] = await db.select().from(gameScores).where(scoreKey(key)).limit(1);
+  return row ?? null;
+}
+
+/** Check before parsing, then enforce the same revision in SQL. A
+ * duplicate after a lost response may finish missing side effects without
+ * rewriting the stored score or changing its revision. */
+export async function writeScoreIfCurrent<T>(
+  input: {
+    userId: string;
+    gameId: string;
+    periodKey: string;
+    expectedUpdatedAt: string | null | undefined;
+    intent: ScoreIntent;
+  },
+  write: (guard: ScoreGuard | undefined) => Promise<T>,
+  db: DbClient = getDb(),
+): Promise<T> {
+  if (input.expectedUpdatedAt === undefined) return write(undefined);
+  const guard: ExpectedScore =
+    input.expectedUpdatedAt === null
+      ? { absent: true }
+      : { updatedAt: toIsoString(input.expectedUpdatedAt) };
+  let current = await loadScoreRow(input, db);
+  if (guardHolds(current, guard)) {
+    try {
+      return await write(guard);
+    } catch (error) {
+      if (!(error instanceof ScoreConflictError)) throw error;
+      // A competing post or clear landed between the read and the SQL write.
+      current = await loadScoreRow(input, db);
+    }
+  }
+  const replay = current && rowMatchesIntent(current, input.intent);
+  logger.info("score_precondition", {
+    outcome: replay ? "replay" : "conflict",
+    ...requestOriginColumns(),
+  });
+  if (!current || !replay) throw new ScoreConflictError(current);
+  return write({ replay: current });
 }
 
 /**
@@ -117,10 +249,15 @@ export async function afterScorePosted(input: {
   const { row, entrySource } = input;
   // Never inside a transaction: the milestone ping looks names up on `getDb()`.
   const db = getDb();
-  if (entrySource === "share_extension") {
-    await recordShareExtensionScore(db, row.userId, row.updatedAt);
+  try {
+    if (entrySource === "share_extension") {
+      await recordShareExtensionScore(db, row.userId, row.updatedAt);
+    }
+    await recordScoreMilestones(row.userId, row.gameId, entrySource, db);
+    const membership = await addToMyGames(row.userId, row.gameId, db);
+    return { membership };
+  } catch (error) {
+    logger.info("score_followup_failed", requestOriginColumns());
+    throw error;
   }
-  await recordScoreMilestones(row.userId, row.gameId, entrySource, db);
-  const membership = await addToMyGames(row.userId, row.gameId, db);
-  return { membership };
 }

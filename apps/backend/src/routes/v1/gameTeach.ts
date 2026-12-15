@@ -20,6 +20,7 @@ import type {
   PostedScoreCheck,
   PreviewGameScoreResponse,
   ScoreCandidatesResponse,
+  ScoreConflictDetails,
   ScoreInputRejectedDetails,
   ScoreInputRejection,
   SetScoreDirectionResponse,
@@ -27,6 +28,7 @@ import type {
   TeachParserResponse,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
+import { SCORE_CONFLICT_CODE } from "@workshop/shared/games";
 import { computeScoreFeatures, SCORE_FEATURE_ROLES } from "@workshop/shared/scoreCandidates";
 import { eq } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
@@ -46,7 +48,13 @@ import { logger } from "../../lib/logger.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { scoreNoteInputSchema, validateScoreNote } from "../../lib/scoreNotes.js";
-import { afterScorePosted } from "../../lib/scoreWrite.js";
+import { expectedUpdatedAtSchema } from "../../lib/scoreSchemas.js";
+import {
+  afterScorePosted,
+  ScoreConflictError,
+  scoreConflictMessage,
+  writeScoreIfCurrent,
+} from "../../lib/scoreWrite.js";
 import { claimTeachLlmCall } from "../../lib/teach/budget.js";
 import { requestDirection } from "../../lib/teach/direction.js";
 import { FIND_TARGETS_TIMEOUT_MS, findTargets } from "../../lib/teach/findTargets.js";
@@ -100,6 +108,8 @@ const upsertSchema = z.object({
   entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
   // Same optional note as the legacy `upsertScoreSchema`.
   note: scoreNoteInputSchema.optional(),
+  // Same optional precondition as the legacy `upsertScoreSchema`.
+  expectedUpdatedAt: expectedUpdatedAtSchema,
 });
 const applyPickSchema = z.object({ pick: pickSchema, overrodeRole: roleSchema.optional() });
 const teachSchema = z.object({
@@ -186,22 +196,45 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
   if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
 
   const entrySource = parsed.data.entrySource ?? null;
+  const noteChange = note
+    ? ({ kind: "set", note: note.note } as const)
+    : ({ kind: "keep" } as const);
   let saved: Awaited<ReturnType<typeof saveScore>>;
   try {
-    saved = await saveScore({
-      context,
-      userId,
-      game,
-      periodKey,
-      raw: scoreRaw,
-      pick: parsed.data.pick,
-      overrodeRole: parsed.data.overrodeRole,
-      previewSeen: parsed.data.previewSeen,
-      entrySource,
-      note: note ? { kind: "set", note: note.note } : { kind: "keep" },
-    });
+    // Same precondition as the legacy path (`writeScoreIfCurrent`): a refused
+    // post runs no parser and logs no parse or pick.
+    saved = await writeScoreIfCurrent(
+      {
+        userId,
+        gameId: game.id,
+        periodKey,
+        expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+        intent: { scoreRaw, note: noteChange, pick: parsed.data.pick },
+      },
+      (guard) =>
+        saveScore({
+          context,
+          userId,
+          game,
+          periodKey,
+          raw: scoreRaw,
+          pick: parsed.data.pick,
+          overrodeRole: parsed.data.overrodeRole,
+          previewSeen: parsed.data.previewSeen,
+          entrySource,
+          note: noteChange,
+          guard,
+        }),
+    );
   } catch (error) {
     if (error instanceof InvalidPickError) return err(c, "VALIDATION", error.message);
+    if (error instanceof ScoreConflictError) {
+      const details: ScoreConflictDetails = {
+        code: SCORE_CONFLICT_CODE,
+        current: error.current ? toScoreShape(error.current) : null,
+      };
+      return err(c, "CONFLICT", scoreConflictMessage(game.title), details);
+    }
     throw error;
   }
   // Share-sheet marker, first-score milestones, My Games — the legacy path's
