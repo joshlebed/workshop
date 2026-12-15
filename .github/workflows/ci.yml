@@ -1,25 +1,8 @@
 name: CI
 
-# Target: a PR is green in under ~30s wall-clock. This repo is public, so
-# Actions minutes are free and concurrency is 20 jobs — fan-out is the cheap
-# dimension, serial time is the expensive one. Shape, and why:
-#   - Every PR job pays ~13s before its first real step: runner pick-up ~2s,
-#     tarball checkout ~2s, path filter ~1s, Node 24 from the runner's
-#     toolcache ~1s, pnpm binary ~1s, node_modules cache restore ~6s. So each
-#     job gets ~12s of real work: anything bigger is split.
-#   - No separate `changes` job: every job runs the shared
-#     .github/actions/detect-changes composite after checkout and gates its
-#     own steps on the outputs. The old `needs: changes` hop was ~17s of
-#     serial latency on every PR.
-#   - `lint` (biome, knip, prettier-md), `typecheck` (tsgo)
-#     and `infra-lint` (actionlint + terraform fmt/validate, path-gated to
-#     `.github/**` / `infra/**`) are separate jobs so none is longer than a
-#     test shard.
-#   - `test` is ten duration-balanced shards (scripts/ci-test-shards.mjs,
-#     weights in scripts/test-weights.json) over the vitest workspace (root
-#     vitest.config.ts). The suite is ~120s of CPU, dominated by 28 backend
-#     files that each boot an in-memory PGlite (~2.5s) and the QuickJS
-#     game-code parity file (~9s on its own — the floor of its shard).
+# Each PR job detects changes after checkout so no serial setup job delays the others.
+#   - Ten test jobs share one planner. Lint checks that Vitest resolves every
+#     project/file pair exactly once across the matrix.
 #   - `quality` is a zero-work gate that waits for lint + typecheck + the
 #     shards and carries the name branch protection requires, so the
 #     required-check list doesn't change. It passes when its needs succeeded
@@ -105,7 +88,7 @@ jobs:
       - name: Check workspace boundaries and guardrail fixtures
         if: steps.changes.outputs.code == 'true'
         run: |
-          node --test scripts/check-architecture.test.mjs
+          node --test scripts/*.test.mjs
           node scripts/check-architecture.mjs
 
       - name: Check mobile build and release coverage
@@ -210,14 +193,9 @@ jobs:
           terraform init -backend=false
           terraform validate
 
-  # Ten duration-balanced shards; ~8–10s of work each on 4 cores. The
-  # script is the source of truth for which files run (it globs *.test.ts),
-  # the weights only order them — a new test file is never dropped. Change
-  # the matrix and the `/10` together. Concurrency on the free plan is 20
-  # jobs; a PR run is 10 shards + 6 other jobs + terraform plan + the
-  # runtime-version guard = 18, so this is the ceiling without queueing.
+  # Weights affect order only. Keep the shard numbers consecutive from 1.
   test:
-    name: Test (shard ${{ matrix.shard }}/10)
+    name: Test (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
@@ -248,9 +226,13 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         env:
           SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(node scripts/ci-test-shards.mjs "$SHARD" 10)
+          # Process substitution would hide a planner failure and run the full suite.
+          plan="$(node scripts/ci-test-shards.mjs "$SHARD" "$SHARD_COUNT")"
+          [[ -n "$plan" ]] || { echo "::error::Empty shard"; exit 1; }
+          mapfile -t files <<< "$plan"
           echo "${#files[@]} files in this shard"
           pnpm exec vitest run "${files[@]}"
 
