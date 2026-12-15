@@ -1,10 +1,10 @@
 // Challenge links (`/c/:token`, pokes v2) and friend-request news: shared
 // types for `POST /v1/games/:id/challenge-link`, `GET /v1/challenge-links/:token`
-// and `POST /v1/challenge-links/:token/join`. Types and pure constants only, so
-// the client can import this subpath under Metro (no sibling value imports).
+// and `POST /v1/challenge-links/:token/join`. Imported by Metro: keep runtime
+// dependencies limited to Zod and import siblings as types only.
 // Product rules: root CLAUDE.md → "Challenge links".
 
-import type { FriendSummary } from "./friends.js";
+import { z } from "zod";
 import type { Game } from "./games.js";
 
 /**
@@ -104,12 +104,24 @@ export function isChallengeDayCurrent(periodKey: string, viewerToday: string): b
   return periodKey === viewerToday;
 }
 
-/** `POST /v1/challenge-links/:token/join` — the landing's Add button. */
-export interface JoinChallengeLinkResponse {
-  /** `accepted`: friends now (or already). `pending`: an ordinary friend request was sent. */
-  status: "accepted" | "pending";
-  /** The challenger, when `accepted`. */
-  friend: FriendSummary | null;
-  /** This tap made the friendship through the link (one of its instant uses). */
-  instant: boolean;
-}
+/** The challenger in an `accepted` join reply: a `FriendSummary`. */
+const joinedFriendSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().nullable(),
+  /** Optional: the join reply has never sent it; other friend shapes do. */
+  avatarVersion: z.string().nullable().optional(),
+  friendsSince: z.string(),
+});
+
+/**
+ * `POST /v1/challenge-links/:token/join` — the Add on the landing and on the
+ * game detail's pinned score. `accepted`: friends now (or already: a replay is
+ * `accepted` with `instant: false`). `pending`: an ordinary friend request was
+ * sent, with `friend: null`. `instant`: this tap made the friendship through
+ * one of the link's instant uses. Clients call it through `apiRequestParsed`.
+ */
+export const joinChallengeLinkResponseSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("accepted"), friend: joinedFriendSchema, instant: z.boolean() }),
+  z.object({ status: z.literal("pending"), friend: z.null(), instant: z.boolean() }),
+]);
+export type JoinChallengeLinkResponse = z.infer<typeof joinChallengeLinkResponseSchema>;

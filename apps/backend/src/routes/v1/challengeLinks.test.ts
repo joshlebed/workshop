@@ -11,6 +11,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
+import { joinChallengeLinkResponseSchema } from "@workshop/shared/challengeLinks";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -334,6 +335,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
 
     const res = await join(token, joiner);
     expect(res.status).toBe(201);
+    expect(joinChallengeLinkResponseSchema.parse(res.body)).toEqual(res.body);
     expect(res.body).toMatchObject({
       status: "accepted",
       instant: true,
@@ -377,6 +379,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     sendExpoPushMessages.mockClear();
     const again = await join(token, joiner);
     expect(again.status).toBe(200);
+    expect(joinChallengeLinkResponseSchema.parse(again.body)).toEqual(again.body);
     expect(again.body).toMatchObject({ status: "accepted", instant: false });
     expect(
       await rows("SELECT 1 FROM challenge_link_joins WHERE user_id = $1", [joiner]),
@@ -408,6 +411,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const res = await join(token, joiner);
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ status: "pending", friend: null, instant: false });
+    expect(joinChallengeLinkResponseSchema.parse(res.body)).toEqual(res.body);
     expect(await edge(challenger, joiner)).toBeNull();
     expect(
       await rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
