@@ -1,8 +1,10 @@
 import { authResponseSchema, meSchema } from "@workshop/shared/auth";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, ApiResponseShapeError, INVALID_RESPONSE_CODE } from "./apiError";
+import { recordClientDiagnostic } from "./clientDiagnostics";
 import { installSession, RequestSession } from "./requestSession";
 
+vi.mock("./clientDiagnostics", () => ({ recordClientDiagnostic: vi.fn() }));
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { version: "1.2.3" } },
 }));
@@ -30,9 +32,35 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(recordClientDiagnostic).mockClear();
 });
 
 describe("apiRequest managed-session retry", () => {
+  it("counts a retired retry once without passing its token or body", async () => {
+    const held = Promise.withResolvers<Response>();
+    const retry = Promise.withResolvers<void>();
+    const mock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+      .mockImplementationOnce(async () => {
+        retry.resolve();
+        return held.promise;
+      });
+    vi.stubGlobal("fetch", mock);
+    const leave = installTestSession("expired", async () => "rotated");
+    const post = apiRequest({
+      method: "PUT",
+      path: "/private",
+      body: { personal: true },
+      token: "expired",
+    });
+    await retry.promise;
+    leave();
+    held.resolve(Response.json({}));
+    await expect(post).rejects.toMatchObject({ name: "AbortError" });
+    expect(recordClientDiagnostic).toHaveBeenCalledExactlyOnceWith("stale_request", "workshop");
+  });
+
   it("refreshes once after a 401 and retries with the new access token", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -166,6 +194,7 @@ describe("apiRequestParsed", () => {
     }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiResponseShapeError);
+    expect(recordClientDiagnostic).toHaveBeenCalledExactlyOnceWith("invalid_response", "workshop");
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({
       status: 200,

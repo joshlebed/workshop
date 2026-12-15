@@ -4,8 +4,9 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import type { z } from "zod";
 import { ApiError, ApiResponseShapeError } from "./apiError";
+import { recordClientDiagnostic } from "./clientDiagnostics";
 import { API_URL } from "./config";
-import { currentSession } from "./requestSession";
+import { currentSession, SessionChangedError } from "./requestSession";
 
 const PLATFORM = Platform.OS;
 const APP_VERSION = Constants.expoConfig?.version ?? "unknown";
@@ -66,13 +67,27 @@ async function readResponse(url: string, init: RequestInit, account?: AbortSigna
   }
 }
 
+// Count at the logical request boundary, so a cancelled refresh or retry
+// contributes once and ordinary caller cancellations do not count.
+async function requestBody(request: ApiRequest) {
+  const session = request.token && request.authRetry !== false ? currentSession() : null;
+  try {
+    return await send(request, session);
+  } catch (error) {
+    if (session && (session.signal.aborted || error instanceof SessionChangedError)) {
+      recordClientDiagnostic("stale_request", clientIdentity);
+    }
+    throw error;
+  }
+}
+
 /**
  * The response body, untyped. Owns the headers, the single-flight managed-session
  * refresh + one-shot retry on 401, and the v1 error envelope → `ApiError`.
  */
-async function requestBody(
+async function send(
   { method, path, body, token, signal, authRetry = true }: ApiRequest,
-  session = token && authRetry ? currentSession() : null,
+  session: ReturnType<typeof currentSession>,
 ): Promise<{ status: number; body: unknown }> {
   if (session && token) token = session.bearer(token);
   const headers: Record<string, string> = {
@@ -96,7 +111,7 @@ async function requestBody(
     if (res.status === 401 && token && authRetry && session) {
       const refreshedToken = await session.retryToken(token);
       if (refreshedToken) {
-        return requestBody(
+        return send(
           {
             method,
             path,
@@ -139,6 +154,9 @@ export async function apiRequestParsed<Schema extends z.ZodType>({
 }: ApiRequest & { schema: Schema }): Promise<z.output<Schema>> {
   const { status, body } = await requestBody(request);
   const result = schema.safeParse(body);
-  if (!result.success) throw new ApiResponseShapeError(request.path, status, result.error.issues);
+  if (!result.success) {
+    recordClientDiagnostic("invalid_response", clientIdentity);
+    throw new ApiResponseShapeError(request.path, status, result.error.issues);
+  }
   return result.data;
 }

@@ -83,6 +83,14 @@ export const CLIENT_CRASH_LIMITS = {
   batch: 5,
 } as const;
 
+// Client diagnostics (`POST /v1/client/diagnostics`, public, counters only).
+// `stale_request` = a bearer request discarded because the active session changed;
+// `invalid_response` = a 2xx body the client's schema rejected (the contract side).
+export const CLIENT_DIAGNOSTIC_KINDS = ["stale_request", "invalid_response"] as const;
+export type ClientDiagnosticKind = (typeof CLIENT_DIAGNOSTIC_KINDS)[number];
+/** Highest count one report may carry per kind; the client clamps to it. */
+export const CLIENT_DIAGNOSTIC_MAX_COUNT = 1000;
+
 // Which surface a game-score write arrived from at PUT /v1/games/:id/scores
 // (`entrySource`). Optional on the wire (older clients omit it → NULL in
 // `game_scores.entry_source`). Not to be confused with `score_source`
