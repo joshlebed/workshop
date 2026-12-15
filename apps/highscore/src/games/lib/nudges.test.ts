@@ -144,6 +144,22 @@ describe("pokes: copy", () => {
     ).toBe(`See if you can beat my MapTap score:\n\n${row}\nhttps://highscore.live/c/abc`);
   });
 
+  it("quotes a points recap whole, so a Newyorkcillion challenge shows the points", () => {
+    // The server's Newyorkcillion recap (apps/backend/src/lib/gameCode/scorecards.ts).
+    const row = "165 pts · top 52% · niche 52/100\n📸⭐📦🧳📸🚇🧳";
+    const text = challengeShareText({
+      gameTitle: "Newyorkcillion",
+      url: "https://highscore.live/c/abc",
+      score: challengeShareScore(row, "165"),
+    });
+    expect(text).toBe(
+      `See if you can beat my Newyorkcillion score:\n\n${row}\nhttps://highscore.live/c/abc`,
+    );
+    for (const part of ["165 pts", "top 52%", "niche 52/100", "📸⭐📦🧳📸🚇🧳"]) {
+      expect(text).toContain(part);
+    }
+  });
+
   it("asks a sender without push to turn it on, or to open Settings once denied", () => {
     expect(pushForPokesCopy("undetermined")).toEqual({
       message: "Pokes go both ways. Turn on notifications to send them.",

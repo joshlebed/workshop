@@ -261,6 +261,31 @@ Blocking a _person_ is `admin:eject` (`docs/moderation-runbook.md`), which also 
 `user_games` rows. Titles: new rows get `cleanGameTitle` (`lib/gameCatalog.ts`), a heuristic, so
 the audit flags what slips through (`tagline-title`) with the cleaned name.
 
+## Refreshing recaps after a formatter fix
+
+A formatter change only affects new posts. Old rows keep the stored `score_summary`. Boards and
+challenge messages show that summary verbatim. The refresh rewrites display text only and never
+moves a value, status, source, `code_version`, rank or streak. Agents run only the dry runs
+against production, with a read-only connection. The operator runs every `--apply`.
+
+1. **Install the formatter.** `admin:handwritten-formatters --game=<url>` is a dry run. It
+   must say `ok against N stored scores`. A refusal means stop. The operator then adds
+   `--apply --by=<admin email> --note="<PR>"`. Parse code is untouched.
+2. **Preview history.** `admin:reformat-scores --game=<url>` is a dry run. It prints old → new
+   summaries and a count. Every change should be the intended one.
+3. **Apply.** The operator adds `--apply`. Each write is guarded on the row's text and old
+   summary, so a re-post in between is skipped. A second dry run must report
+   `0 summaries would change`.
+4. **Legacy rows** (no `parse_status`) are not touched. Clients format those locally.
+
+Run each command as `pnpm --filter @workshop/backend run <command> -- <flags>`. Rollback is
+`admin:game-code --game=<url> --revert=<previous version>`, then steps 2 and 3.
+
+**Pending: Newyorkcillion (`newyorkcillion.com`).** Owner: operator. Remove this paragraph after
+the run. The recap now leads with points (`165 pts · top 52% · niche 52/100` plus the emoji row).
+Run steps 1–3 with `--game=newyorkcillion.com` after the fix merges. On the local snapshot, step 1
+passed against 3 stored scores, step 2 changed 3 summaries, and the second dry run changed 0.
+
 ## Running it by hand
 
 ```bash
