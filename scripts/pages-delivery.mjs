@@ -360,13 +360,15 @@ export async function verify({
   // A push may contain more than its tip. Compare the entire range. Both
   // GitHub endpoints cap the first file list at 300, so don't infer skips
   // from a potentially truncated list. Pages builds both at 20+ commits.
+  const created = before === "0".repeat(40);
   const range =
-    before && before !== parent
+    before && !created && before !== parent
       ? await github.request(`/repos/${github.repo}/compare/${before}...${sha}`)
       : null;
   const listing = (range ?? commit).files ?? [];
   const classified = classifyChange(listing, {
     complete:
+      !created &&
       listing.length < 300 &&
       (range ? range.status === "ahead" && range.total_commits < 20 : !!parent),
   });
@@ -377,19 +379,19 @@ export async function verify({
       expected: expected.includes(name),
       shadowAffected: classified.projects[name],
     };
+    if (!projects[name].expected) {
+      projects[name].result = decide({ expected: false });
+      log(`${name} not affected`);
+    }
   }
 
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1; expected.length; attempt++) {
     const newer = await newerCommits(github, sha).catch(() => []);
     const ownRuns = await github.checkRuns(sha);
-    for (const [name, project] of Object.entries(PROJECTS)) {
+    for (const name of expected) {
+      const project = PROJECTS[name];
       const entry = projects[name];
       if (entry.result?.terminal) continue;
-      if (!entry.expected) {
-        entry.result = decide({ expected: false });
-        log(`attempt ${attempt}: ${name} not affected`);
-        continue;
-      }
       const own = ownRuns[name]
         ? { ...ownRuns[name], marker: await marker(ownRuns[name].previewHost) }
         : null;
@@ -410,7 +412,7 @@ export async function verify({
         previous = prior?.conclusion === "success" ? await marker(prior.previewHost) : null;
       }
       const live = await markerOf(project.domain);
-      const result = decide({ own, newer: newerRuns, live, previous, expected: entry.expected });
+      const result = decide({ own, newer: newerRuns, live, previous });
       Object.assign(entry, {
         result,
         check: own && {
@@ -798,7 +800,6 @@ async function main() {
     const result = saved
       ? {
           ...saved,
-          proposedWatchPaths: WATCH_PATHS,
           ...evaluateReplay(saved.commits, saved.verifications),
         }
       : await replay({ github, limit: Number(option(args, "limit", "40")) });

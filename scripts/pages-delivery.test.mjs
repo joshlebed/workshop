@@ -286,6 +286,18 @@ test("verify: an app-only push needs no check or marker for the other app", asyn
   assert.equal(result.projects.highscore.result.state, "live");
 });
 
+test("verify: a docs-only push never waits for Cloudflare", async () => {
+  const github = fakeGitHub({
+    head: SHA,
+    chain: [],
+    files: ["docs/recovery-runbook.md"],
+    runs: () => assert.fail("unexpected check lookup"),
+  });
+  const result = await verify({ github, sha: SHA, timeoutMs: 0, log: () => {} });
+  assert.equal(result.ok, true);
+  assert.match(renderMarkdown(result), /workshop \| not required \| - \| not-expected/);
+});
+
 test("verify: compare a multi-commit push even when its tip is docs only", async () => {
   const before = "c".repeat(40);
   const github = fakeGitHub({ head: SHA, chain: [], files: ["README.md"], runs: () => ({}) });
@@ -305,6 +317,39 @@ test("verify: compare a multi-commit push even when its tip is docs only", async
   assert.equal(result.ok, false);
   assert.equal(result.projects.workshop.result.state, "pending");
   assert.equal(result.projects.highscore.result.state, "not-expected");
+});
+
+test("verify: require both projects on new branches, large pushes and truncated ranges", async () => {
+  const base = "c".repeat(40);
+  for (const [before, count, size] of [
+    ["0".repeat(40), 1, 1],
+    [base, 20, 1],
+    [base, 2, 300],
+  ]) {
+    const github = fakeGitHub({ head: SHA, chain: [], files: ["README.md"], runs: () => ({}) });
+    const request = github.request;
+    github.request = async (path) => {
+      assert(!path.includes("0".repeat(40)));
+      return path.endsWith(`/compare/${base}...${SHA}`)
+        ? {
+            status: "ahead",
+            total_commits: count,
+            files: Array(size).fill({ filename: "README.md" }),
+          }
+        : request(path);
+    };
+    const result = await verify({
+      github,
+      sha: SHA,
+      before,
+      timeoutMs: 0,
+      log: () => {},
+      markerOf: async () => null,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.projects.workshop.expected, true);
+    assert.equal(result.projects.highscore.expected, true);
+  }
 });
 
 test("verify: both projects live, superseded project covered by its newer build", async () => {
@@ -516,6 +561,7 @@ test("deploy-pages keeps both raster OG and AASA checks and the live-revision ve
     "Q65U6C65ZZ.dev.josh.workshop",
     "Q65U6C65ZZ.live.highscore.app",
     "node scripts/pages-delivery.mjs verify",
+    "github.event.before",
     "node scripts/pages-delivery.mjs summarize",
   ]) {
     assert(workflow.includes(needle), needle);
