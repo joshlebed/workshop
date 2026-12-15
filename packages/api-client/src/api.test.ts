@@ -1,6 +1,7 @@
 import { authResponseSchema, meSchema } from "@workshop/shared/auth";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, ApiResponseShapeError, INVALID_RESPONSE_CODE } from "./apiError";
+import { installSession, RequestSession } from "./requestSession";
 
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { version: "1.2.3" } },
@@ -9,13 +10,21 @@ vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
 
 let apiRequest: typeof import("./api").apiRequest;
 let configureApiClient: typeof import("./api").configureApiClient;
-let registerSessionRefreshHandler: typeof import("./api").registerSessionRefreshHandler;
 let apiRequestParsed: typeof import("./api").apiRequestParsed;
+
+function installTestSession(token: string, refresh: () => Promise<string | null>) {
+  const session = new RequestSession(token, async () => {
+    const next = await refresh();
+    if (next) session.rotate(next);
+    return next;
+  });
+  installSession(session);
+  return () => session.retire();
+}
 
 beforeAll(async () => {
   process.env.EXPO_PUBLIC_API_URL = "https://api.example.test";
-  ({ apiRequest, apiRequestParsed, configureApiClient, registerSessionRefreshHandler } =
-    await import("./api"));
+  ({ apiRequest, apiRequestParsed, configureApiClient } = await import("./api"));
   configureApiClient({ client: "workshop" });
 });
 
@@ -33,7 +42,7 @@ describe("apiRequest managed-session retry", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const refresh = vi.fn(async () => "fresh-access");
-    const unregister = registerSessionRefreshHandler(refresh);
+    const unregister = installTestSession("expired-access", refresh);
 
     await expect(
       apiRequest<{ ok: boolean }>({ method: "GET", path: "/v1/example", token: "expired-access" }),
@@ -72,7 +81,7 @@ describe("apiRequest managed-session retry", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
     const refresh = vi.fn(async () => "fresh-access");
-    const unregister = registerSessionRefreshHandler(refresh);
+    const unregister = installTestSession("expired-access", refresh);
 
     await expect(
       apiRequest({
@@ -209,7 +218,7 @@ describe("apiRequestParsed", () => {
       .mockResolvedValueOnce(json({ user }));
     vi.stubGlobal("fetch", fetchMock);
     const refresh = vi.fn(async () => "fresh-access");
-    const unregister = registerSessionRefreshHandler(refresh);
+    const unregister = installTestSession("old", refresh);
 
     await expect(
       apiRequestParsed({ schema: meSchema, method: "GET", path: "/v1/auth/me", token: "old" }),

@@ -67,20 +67,9 @@ describe("forgetAccountData", () => {
   });
 });
 
-describe("useAuth's ways out of an account", () => {
-  it("all go through leaveAccount (sign-out, deletion, a refused refresh)", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../hooks/useAuth.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/const leaveAccount = useCallback\(\s*\(\) => forgetAccountData\(/);
-    const signOut = src.slice(src.indexOf("const signOut"), src.indexOf("const deleteAccount"));
-    const deletion = src.slice(
-      src.indexOf("const deleteAccount"),
-      src.indexOf("const updateProfile"),
-    );
-    const refused = src.slice(
-      src.indexOf("hasApiStatus(error, 401)"),
-      src.indexOf("registerSessionRefreshHandler(refreshAccessToken)"),
-    );
-    for (const path of [signOut, deletion, refused]) expect(path).toContain("await leaveAccount()");
-  });
+// The lifecycle paths themselves run in the shared AuthSession tests.
+it("wires the HighScore device cleanup into the shared session", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../hooks/useAuth.tsx", import.meta.url), "utf8");
+  expect(src).toContain("leaveAccount: () => forgetAccountData(queryClient, ACCOUNT_DEVICE_STATE)");
 });

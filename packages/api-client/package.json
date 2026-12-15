@@ -7,7 +7,7 @@
     "./api": "./src/api.ts",
     "./apiError": "./src/apiError.ts",
     "./avatar": "./src/avatar.ts",
-    "./authBootstrap": "./src/authBootstrap.ts",
+    "./authSession": "./src/authSession.ts",
     "./config": "./src/config.ts",
     "./friends": "./src/friends.ts",
     "./idempotencyKey": "./src/idempotencyKey.ts",

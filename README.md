@@ -90,7 +90,9 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
 Install Chromium with `pnpm exec playwright install chromium`. Run `pnpm smoke all`
 or replace `all` with `workshop` or `highscore`. The runner checks the API and web
 bundles, reuses running services and starts missing ones. A missing or skipped
-test fails the run.
+test fails the run. Account checks include switching users in two Workshop tabs and
+stopping HighScore impersonation while a profile save is in flight. The impersonation
+responses are simulated with scratch users, so the tests need no admin privileges.
 
 - Use `--reuse` to require the running dev stack. Tests create and remove scratch
   users. Set `SMOKE_DATABASE_URL` if the API uses a different DB from `apps/backend/.env`.

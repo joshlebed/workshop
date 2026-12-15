@@ -136,8 +136,12 @@ Re-check when adding a new native module.
 
 ## Managed auth credentials
 
-All API calls advertise session protocol v2 and include cookies. `api.ts` owns a single-flight 401
-refresh + one-shot retry, while `useAuth.tsx` owns bootstrap and installs the refresh handler. Keep
+Both apps use `@workshop/api-client/authSession` for bootstrap, credential writes and account
+changes. A bearer request belongs to one `RequestSession`. Only that session can refresh and
+retry it once. Pass the original session back when applying a profile or changing accounts.
+An explicit account change reloads other tabs on the same origin, discarding unsaved edits.
+
+All API calls advertise session protocol v2 and include cookies. Keep
 platform storage behind `sessionCredentials.ts` / `.web.ts`: native persists access + rotating refresh
 tokens in SecureStore; web persists neither managed bearer nor refresh token (the refresh token is an
 HttpOnly cookie) and keeps only non-sensitive managed-session-presence / explicit-signed-out markers

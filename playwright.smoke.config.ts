@@ -40,7 +40,7 @@ export default defineConfig({
     },
     {
       name: "highscore",
-      testMatch: /\/smoke\/highscore\.spec\.ts$/,
+      testMatch: /\/smoke\/(highscore|impersonation)\.spec\.ts$/,
       use: { baseURL: "http://localhost:8082" },
     },
   ],
