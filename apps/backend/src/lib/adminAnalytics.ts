@@ -56,6 +56,7 @@ import {
 } from "./adminActivation.js";
 import { utcDay } from "./userActivity.js";
 
+const WAU_WINDOW = 7;
 const MAU_WINDOW = 30;
 const DAY_MS = 86_400_000;
 
@@ -405,13 +406,18 @@ export function versionAdoptionSegments(
 
 /**
  * Active-user series for one client: users who took an action per bucket,
- * rolling-30-day actives (end-of-bucket snapshot), and first-seen (new)
+ * rolling 7- and 30-day actives (end-of-bucket snapshot), and first-seen (new)
  * users — all from `actionRows`, each user counted once per day no matter
  * how many actions or platforms. The version-adoption chart is the one
  * number still read from `user_activity_days` (it is the only place the app
  * version is recorded).
  */
-async function activeUserSeries(db: Db, client: WorkshopClient, buckets: Bucket[]) {
+async function activeUserSeries(
+  db: Db,
+  client: WorkshopClient,
+  buckets: Bucket[],
+  bucket: AdminAnalyticsBucket,
+) {
   const days = buckets.flatMap((b) => b.days);
   const first = days[0] ?? utcDay(new Date());
   const last = days[days.length - 1] ?? first;
@@ -420,13 +426,17 @@ async function activeUserSeries(db: Db, client: WorkshopClient, buckets: Bucket[
   const usersByDay = usersByDayOf(actions);
 
   const active = distinctSeries(buckets, usersByDay);
-  const mau = buckets.map((b) => {
-    const end = b.days[b.days.length - 1] ?? b.start;
-    return {
-      day: b.start,
-      value: distinctOver(dayRange(addDays(end, -(MAU_WINDOW - 1)), end), usersByDay),
-    };
-  });
+  const rolling = (windowDays: number) =>
+    buckets.map((b) => {
+      const end = b.days.at(-1) ?? b.start;
+      return {
+        day: b.start,
+        value: distinctOver(dayRange(addDays(end, 1 - windowDays), end), usersByDay),
+      };
+    });
+  // Weekly buckets already count distinct users for the week ending today.
+  const wau = bucket === "week" ? active : rolling(WAU_WINDOW);
+  const mau = rolling(MAU_WINDOW);
 
   // "New" = first day this user ever took an action in this app, computed
   // over the whole history so returning users never re-count.
@@ -440,9 +450,6 @@ async function activeUserSeries(db: Db, client: WorkshopClient, buckets: Bucket[
   }
   const newByDay = new Map<string, number>();
   for (const day of firstDayByUser.values()) newByDay.set(day, (newByDay.get(day) ?? 0) + 1);
-
-  const activeWithin = (n: number) =>
-    distinctOver(dayRange(addDays(last, -(n - 1)), last), usersByDay);
 
   // Version adoption: distinct users per (platform, version) per bucket. A
   // user is counted once per platform per bucket, on the highest version they
@@ -462,11 +469,12 @@ async function activeUserSeries(db: Db, client: WorkshopClient, buckets: Bucket[
   return {
     active,
     versions,
+    wau,
     mau,
     newUsers: sumSeries(buckets, newByDay),
     activeToday: usersByDay.get(last)?.size ?? 0,
-    active7: activeWithin(7),
-    active30: activeWithin(30),
+    active7: wau.at(-1)?.value ?? 0,
+    active30: mau.at(-1)?.value ?? 0,
     totalUsers: firstDayByUser.size,
     lastDayByUser,
   };
@@ -650,7 +658,7 @@ export async function buildAdminAnalytics(
   const bucket = bucketFor(rangeDays);
   const buckets = bucketDays(days, bucket === "week" ? 7 : 1);
   const per = bucket === "week" ? "week" : "day";
-  const active = await activeUserSeries(db, client, buckets);
+  const active = await activeUserSeries(db, client, buckets, bucket);
 
   const actionsNoun =
     client === "highscore"
@@ -671,13 +679,22 @@ export async function buildAdminAnalytics(
       }. Each person counts once, however many actions or devices. Opening the app without doing anything doesn't count.`,
       points: active.active,
     },
-    {
-      key: "mau",
-      label: "Monthly active users",
-      description: `Distinct users who took an action in the 30 days ending on each ${per} (rolling).`,
-      points: active.mau,
-    },
   ];
+  if (bucket === "day") {
+    series.push({
+      key: "wau",
+      label: "Weekly active users",
+      description:
+        "Distinct users who took an action in the 7 days ending on each UTC day (rolling).",
+      points: active.wau,
+    });
+  }
+  series.push({
+    key: "mau",
+    label: "Monthly active users",
+    description: `Distinct users who took an action in the 30 days ending on each ${per} (rolling).`,
+    points: active.mau,
+  });
 
   let activation: AdminAnalyticsResponse["activation"];
   let pushFunnel: AdminAnalyticsResponse["pushFunnel"];

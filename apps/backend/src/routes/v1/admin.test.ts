@@ -72,7 +72,8 @@ describe("GET /v1/admin/analytics", () => {
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, created_at, platform) VALUES
        ($1, $2, 'p1', 'Wordle 1 3/6', now(), 'ios'),
        ($1, $3, 'p1', 'Wordle 1 4/6', now(), 'web'),
-       ($1, $2, 'p0', 'Wordle 0 5/6', now() - interval '2 days', NULL)`,
+       ($1, $2, 'p0', 'Wordle 0 5/6', now() - interval '2 days', NULL),
+       ($1, $2, 'older', 'Older score', now() - interval '12 days', 'ios')`,
       [gameId, playerId, lurkerId],
     );
     // Admin ↔ lurker became friends yesterday: counts both, in both apps.
@@ -170,12 +171,19 @@ describe("GET /v1/admin/analytics", () => {
       { day: today, value: 2 },
     ]);
     expect(adoption.map((s) => s.points.at(-2)?.value)).toEqual([0, 0]);
+    // The score 12 days ago counts on the first chart day only. Later, repeat
+    // actions by the player and lurker each count once across the whole week.
+    expect(series(body, "wau").points.map((p) => p.value)).toEqual([1, 0, 0, 0, 1, 3, 3]);
+    expect(series(body, "wau").points.at(-1)).toEqual({
+      day: today,
+      value: stat(body, "active_7d"),
+    });
     // Admin, player, lurker acted in the last 30 days; browser never did.
     expect(series(body, "mau").points.at(-1)?.value).toBe(3);
     expect(series(body, "scores").points.at(-1)?.value).toBe(2);
     expect(series(body, "scores").points.reduce((a, p) => a + p.value, 0)).toBe(3);
     expect(series(body, "scorers").points.at(-1)?.value).toBe(2);
-    // Player's first action was two days ago, admin's and lurker's yesterday: nobody is new today.
+    // Player's first action was 12 days ago, admin's and lurker's yesterday: nobody is new today.
     expect(series(body, "new_users").points.at(-1)?.value).toBe(0);
     expect(series(body, "new_users").points.at(-2)?.value).toBe(2);
     expect(stat(body, "active_today")).toBe(2);
@@ -212,6 +220,12 @@ describe("GET /v1/admin/analytics", () => {
     const body = (await res.json()) as AdminAnalyticsResponse;
     expect(body.rangeDays).toBe(30);
     expect(series(body, "dau").points).toHaveLength(30);
+    expect(series(body, "wau").points).toHaveLength(30);
+    expect(
+      series(body, "wau")
+        .points.slice(-3)
+        .map((p) => p.value),
+    ).toEqual([0, 2, 3]);
     // Player added items + created a list today; the friendship counts here too.
     expect(stat(body, "active_today")).toBe(1);
     expect(series(body, "dau").points.at(-2)?.value).toBe(2);
@@ -237,6 +251,7 @@ describe("GET /v1/admin/analytics", () => {
     // 365 days → 52 full weeks + one 1-day bucket at the start.
     expect(series(body, "dau").points).toHaveLength(53);
     expect(series(body, "dau").label).toBe("Weekly active users");
+    expect(body.series.some((s) => s.key === "wau")).toBe(false);
     const lastWeek = series(body, "dau").points.at(-1);
     expect(lastWeek?.value).toBe(3);
     // Scores: 3 in the last 7 days (2 today + 1 two days ago) summed into one bar.
