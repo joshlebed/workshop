@@ -1099,11 +1099,11 @@ AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 720h --filter '?"new signup"
 
 ## Request analytics
 
-In-app dashboards: `GET /v1/admin/analytics` (admin-only; see the root CLAUDE.md bullet)
-serves DAU/MAU as distinct users who took an action that day (scores, games added,
-reactions, pokes, feedback, friendships for HighScore; items, lists, activity events, friendships for Workshop —
-`actionRows` in `lib/adminAnalytics.ts`), plus per-app content series; `user_activity_days`
-(any request) only feeds the version-adoption chart. The CloudWatch log
+`GET /v1/admin/analytics` (admin-only) counts distinct users who took an action over
+1, 7 or 30 UTC days for DAU, WAU and MAU. The one-year view already groups activity
+by week, so only daily views add a separate rolling WAU chart. See `actionRows` in
+`lib/adminAnalytics.ts` for each app's qualifying actions. The version-adoption
+chart alone uses `user_activity_days` (any request). The CloudWatch log
 below remains the source for request-level questions (latency, paths, errors).
 
 Every Lambda request emits one structured JSON line (`kind: "request"`) with
