@@ -197,7 +197,7 @@ export interface GameDetailHeaderButtons {
 }
 
 /**
- * The game detail header. A game outside My Games: only Add (Back, the icon
+ * The game detail header. A game outside My Games: Play and Add (Back, the icon
  * and the title stay). In My Games: Play, the day picker, the poke button on
  * a current day whether or not the viewer has posted, and Remove. No Copy:
  * the challenge menu's link row is the one place a link is made.
@@ -208,7 +208,7 @@ export function gameDetailHeaderButtons(input: {
   isToday: boolean;
 }): GameDetailHeaderButtons {
   if (!input.inLibrary) {
-    return { play: false, dayPicker: false, poke: false, remove: false };
+    return { play: true, dayPicker: false, poke: false, remove: false };
   }
   return { play: true, dayPicker: true, poke: input.isToday, remove: true };
 }

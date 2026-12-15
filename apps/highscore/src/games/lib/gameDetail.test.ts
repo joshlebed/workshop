@@ -250,10 +250,10 @@ describe("addMoreGamesButtonLabel", () => {
 });
 
 describe("gameDetailHeaderButtons", () => {
-  it("shows only Add for a game outside My Games", () => {
-    const none = { play: false, dayPicker: false, poke: false, remove: false };
-    expect(gameDetailHeaderButtons({ inLibrary: false, isToday: true })).toEqual(none);
-    expect(gameDetailHeaderButtons({ inLibrary: false, isToday: false })).toEqual(none);
+  it("shows Play and Add for a game outside My Games", () => {
+    const unadded = { play: true, dayPicker: false, poke: false, remove: false };
+    expect(gameDetailHeaderButtons({ inLibrary: false, isToday: true })).toEqual(unadded);
+    expect(gameDetailHeaderButtons({ inLibrary: false, isToday: false })).toEqual(unadded);
   });
 
   it("shows the poke button on the current day only, and never a Copy", () => {

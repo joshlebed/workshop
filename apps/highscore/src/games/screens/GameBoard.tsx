@@ -343,9 +343,6 @@ export default function GameBoard() {
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
-  // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; otherwise the poke button on the current day, posted
-  // or not.
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
@@ -435,7 +432,7 @@ export default function GameBoard() {
     >
       <Screen testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            poke · remove; Add alone for a game outside My Games. */}
+            poke · remove; Play and Add for a game outside My Games. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
