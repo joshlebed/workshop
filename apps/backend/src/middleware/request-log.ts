@@ -3,6 +3,7 @@ import { routePath } from "hono/route";
 import { callerIp } from "../lib/clientIp.js";
 import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
+import { redactTokenUrl } from "../lib/logRedaction.js";
 import {
   requestClientContextFromHeaders,
   runWithRequestClientContext,
@@ -77,7 +78,8 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       kind: "request",
       request_id: requestId,
       method: c.req.method,
-      path: c.req.path,
+      // Challenge tokens are credentials: logged as `:token` (lib/logRedaction.ts).
+      path: redactTokenUrl(c.req.path),
       route: routePath(c),
       status,
       duration_ms: Date.now() - start,
@@ -87,7 +89,7 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       app_version: truncate(appVersion, MAX_VERSION),
       ip: callerIp(c) ?? "unknown",
       origin: truncate(c.req.header("origin"), MAX_URL),
-      referer: truncate(c.req.header("referer"), MAX_URL),
+      referer: truncate(redactTokenUrl(c.req.header("referer")), MAX_URL),
       user_agent: truncate(userAgent, MAX_UA),
     });
     // Watched failures this request logged and swallowed (lib/logAlerts.ts),
