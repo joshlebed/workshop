@@ -1,24 +1,42 @@
 // Inspect TypeScript syntax so comments, formatting and aliased imports don't
 // change the outcome. Run from the repo root, including CI's gitless tarball.
+// Every failure names the replacement at the offending line. To silence a
+// noisy rule, disable only that rule and keep its failing fixture in
+// check-architecture.test.mjs (marked `todo`) until the rule returns.
 import { globSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
-const workspaces = new Map(
-  globSync("{apps,packages}/*/package.json").map((file) => [
-    JSON.parse(readFileSync(file, "utf8")).name,
-    path.dirname(file.replaceAll("\\", "/")),
-  ]),
+const packageFiles = globSync("{apps,packages}/*/package.json").map((file) => ({
+  root: path.dirname(file.replaceAll("\\", "/")),
+  manifest: JSON.parse(readFileSync(file, "utf8")),
+}));
+const workspaces = new Map(packageFiles.map(({ root, manifest }) => [manifest.name, root]));
+const exportMaps = new Map(
+  packageFiles.map(({ root, manifest }) => [root, manifest.exports ?? {}]),
 );
 
-function destination(file, specifier) {
-  if (specifier.startsWith(".")) return path.join(path.dirname(file), specifier);
-  for (const [name, root] of workspaces) {
-    if (specifier === name || specifier.startsWith(`${name}/`)) return root;
-  }
-  return specifier;
-}
+const SHARED = "packages/shared";
+const UI = "packages/ui";
+const CLIENT = "packages/api-client";
+const SHARED_BARREL = new Set(["", "src", "src/index", "src/index.ts", "src/index.js"]);
+
+// apps/highscore/CLAUDE.md: visuals come from src/theme; @workshop/ui supplies
+// behavior only. Keep both lists in step with that guide.
+const HIGHSCORE_UI_NAMES = new Set([
+  "haptics",
+  "confirm",
+  "openExternalUrl",
+  "formatRelative",
+  "goBack",
+  "REORDER_ACTIVATION",
+  "REORDER_AUTOSCROLL",
+  "GoogleSignInButton",
+]);
+const HIGHSCORE_UI_SUBPATHS = new Set(["clipboard", "navigation", "reorder", "share"]);
+const HIGHSCORE_UI_HINT =
+  "@workshop/ui supplies only behavior helpers to HighScore (haptics, confirm, openExternalUrl, formatRelative, goBack, REORDER_*, GoogleSignInButton and the /clipboard /navigation /reorder /share subpaths).";
 
 const authFiles = new Set([
   "apps/workshop/src/hooks/useAuth.tsx",
@@ -26,77 +44,282 @@ const authFiles = new Set([
   "packages/api-client/src/authBootstrap.ts",
   "packages/api-client/src/authSession.ts",
 ]);
+const AUTH_TYPES = new Set(["AuthResponse", "Me", "User", "AuthImpersonation"]);
+const AUTH_FIX =
+  "Use apiRequestParsed with authResponseSchema, meSchema or userResponseSchema from @workshop/shared/auth.";
+
+// Modules migrating to parsed responses may not gain concrete `apiRequest<T>`
+// claims (T other than unknown). Lower a ceiling when calls move to
+// apiRequestParsed; the checker prints a note when one can shrink. A module
+// at 0 stays listed so the claim cannot return.
+const claimCeilings = new Map([
+  ["packages/api-client/src/friends.ts", 2],
+  ["apps/highscore/src/games/api/challengeLinkLanding.ts", 0],
+  ["apps/highscore/src/games/api/gameDetail.ts", 3],
+]);
+
+function ownerOf(to) {
+  return to.match(/^(?:apps|packages)\/[^/]+/)?.[0];
+}
+
+// Map a specifier to a repo path for workspace targets, or leave it as-is.
+function resolve(file, specifier) {
+  if (specifier.startsWith(".")) return { to: path.join(path.dirname(file), specifier) };
+  const app = file.match(/^apps\/[^/]+\//)?.[0];
+  if (app && specifier.startsWith("@/")) {
+    return { to: path.join(`${app}src`, specifier.slice(2)) };
+  }
+  for (const [name, root] of workspaces) {
+    if (specifier !== name && !specifier.startsWith(`${name}/`)) continue;
+    const subpath = specifier.slice(name.length + 1);
+    const target = exportMaps.get(root)[subpath ? `./${subpath}` : "."];
+    const to = typeof target === "string" ? path.join(root, target) : path.join(root, subpath);
+    return { to, pkg: name, subpath };
+  }
+  return { to: specifier };
+}
+
+function isSharedBarrel(to) {
+  return (
+    to === SHARED || (to.startsWith(`${SHARED}/`) && SHARED_BARREL.has(to.slice(SHARED.length + 1)))
+  );
+}
+
+// Runtime names exported by each @workshop/shared subpath, for suggestions.
+let sharedSubpaths;
+function sharedSubpathFor(name) {
+  if (!sharedSubpaths) {
+    sharedSubpaths = new Map();
+    for (const [key, target] of Object.entries(exportMaps.get(SHARED) ?? {})) {
+      if (key === "." || typeof target !== "string") continue;
+      let text;
+      try {
+        text = readFileSync(path.join(SHARED, target), "utf8");
+      } catch {
+        continue;
+      }
+      const source = ts.createSourceFile(target, text, ts.ScriptTarget.Latest, false);
+      for (const statement of source.statements) {
+        const exported = statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        const names = [];
+        if (exported && ts.isVariableStatement(statement)) {
+          for (const d of statement.declarationList.declarations)
+            names.push(d.name.getText?.(source));
+        } else if (
+          exported &&
+          (ts.isFunctionDeclaration(statement) ||
+            ts.isClassDeclaration(statement) ||
+            ts.isEnumDeclaration(statement))
+        ) {
+          names.push(statement.name?.text);
+        } else if (
+          ts.isExportDeclaration(statement) &&
+          !statement.isTypeOnly &&
+          statement.exportClause &&
+          ts.isNamedExports(statement.exportClause)
+        ) {
+          for (const e of statement.exportClause.elements)
+            if (!e.isTypeOnly) names.push(e.name.text);
+        }
+        for (const n of names) if (n && !sharedSubpaths.has(n)) sharedSubpaths.set(n, key.slice(2));
+      }
+    }
+  }
+  return sharedSubpaths.get(name);
+}
+
+function barrelFix(name) {
+  if (name === "default") name = undefined;
+  const subpath = name && sharedSubpathFor(name);
+  if (subpath) return `Import ${name} from "@workshop/shared/${subpath}".`;
+  if (name) {
+    return `Move ${name} to a subpath such as @workshop/shared/constants, or use import type if it is a type.`;
+  }
+  return "Import named values from an explicit subpath such as @workshop/shared/constants.";
+}
 
 // The only unchecked response in these modules is an ignored sign-out body.
 function ignoredSignOut(call) {
-  const [request] = call.arguments;
   return (
     !call.typeArguments &&
     ts.isAwaitExpression(call.parent) &&
     ts.isExpressionStatement(call.parent.parent) &&
-    request &&
-    ts.isObjectLiteralExpression(request) &&
-    request.properties.some(
-      (property) =>
-        ts.isPropertyAssignment(property) &&
-        property.name.getText() === "path" &&
-        ts.isStringLiteral(property.initializer) &&
-        property.initializer.text === "/v1/auth/signout",
-    )
+    requestPath(call) === "/v1/auth/signout"
   );
 }
 
-export function checkSource(file, text) {
+function requestPath(call) {
+  const [request] = call.arguments;
+  if (!request || !ts.isObjectLiteralExpression(request)) return undefined;
+  for (const property of request.properties) {
+    if (
+      ts.isPropertyAssignment(property) &&
+      property.name.getText() === "path" &&
+      ts.isStringLiteralLike(property.initializer)
+    ) {
+      return property.initializer.text;
+    }
+    if (
+      ts.isPropertyAssignment(property) &&
+      property.name.getText() === "path" &&
+      ts.isTemplateExpression(property.initializer)
+    ) {
+      return property.initializer.head.text;
+    }
+  }
+  return undefined;
+}
+
+function literalText(node) {
+  if (!node) return undefined;
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isTemplateExpression(node)) {
+    return [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("");
+  }
+  return undefined;
+}
+
+function typeNames(type) {
+  const names = [];
+  (function walk(node) {
+    if (ts.isTypeReferenceNode(node)) names.push(node.typeName.getText());
+    ts.forEachChild(node, walk);
+  })(type);
+  return names;
+}
+
+export function inspectSource(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const errors = [];
+  const notes = [];
   function fail(node, message) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
     errors.push(`${file}:${line + 1} ${message}`);
   }
   const app = file.match(/^apps\/[^/]+\//)?.[0];
   const edge = file.match(/^(?:apps\/[^/]+\/)?functions\//)?.[0];
+  const owner = ownerOf(file);
+  const metro = !edge && ["apps/workshop", "apps/highscore", UI, CLIENT].includes(owner ?? "");
   const auth = authFiles.has(file);
+  // Transport tests call apiRequest on auth paths to exercise the client itself.
+  const requests = metro && !/\.test\.[jt]sx?$/.test(file);
   const unchecked = new Set(["apiRequest"]);
+  const claims = [];
 
-  function checkImport(node, specifier, typeOnly = false) {
+  // names: null when the whole module is loaded (namespace, export *, require).
+  function checkImport(node, specifier, { typeOnly = false, names = null } = {}) {
     if (!specifier || !ts.isStringLiteralLike(specifier)) return;
-    const to = destination(file, specifier.text);
+    const { to, pkg, subpath } = resolve(file, specifier.text);
+    const target = ownerOf(to);
     if (
       edge &&
       !typeOnly &&
       (/^(apps|packages)\//.test(to) || specifier.text.startsWith(".")) &&
       !to.startsWith(edge)
     ) {
-      fail(
+      return fail(
         node,
         "Keep Pages runtime helpers inside this functions/ tree. Use import type for contracts.",
       );
-    } else if (!edge && to.startsWith("apps/") && !(app && to.startsWith(app))) {
-      fail(node, "Move reusable code to packages/ instead of importing another app's source.");
+    }
+    if (!edge && to.startsWith("apps/") && !(app && to.startsWith(app))) {
+      return fail(
+        node,
+        "Move reusable code to packages/ instead of importing another app's source.",
+      );
+    }
+    if (owner === SHARED && (target === UI || target === CLIENT)) {
+      return fail(
+        node,
+        `@workshop/shared holds contracts and pure rules, so it cannot import ${target === UI ? "@workshop/ui" : "@workshop/api-client"}. Keep the type or schema in shared and move the caller into ${target === UI ? "@workshop/ui or the app" : "@workshop/api-client"}.`,
+      );
+    }
+    if (owner === CLIENT && target === UI) {
+      return fail(
+        node,
+        "@workshop/api-client owns transport and cannot import @workshop/ui. Return data or a callback and let @workshop/ui or the app render it.",
+      );
+    }
+    if (owner === "apps/highscore" && target === UI) {
+      if (pkg && subpath && HIGHSCORE_UI_SUBPATHS.has(subpath)) return;
+      if (!pkg || subpath || !names) {
+        return fail(
+          node,
+          `Import named helpers from "@workshop/ui" or a permitted subpath, and visuals from "@/theme". ${HIGHSCORE_UI_HINT}`,
+        );
+      }
+      for (const part of names) {
+        if (!HIGHSCORE_UI_NAMES.has(part.name)) {
+          fail(
+            part.node,
+            `HighScore draws ${part.name} from its own theme. Import it from "@/theme" instead. ${HIGHSCORE_UI_HINT}`,
+          );
+        }
+      }
+      return;
+    }
+    if (metro && !typeOnly && isSharedBarrel(to)) {
+      const values = names?.filter((part) => !part.typeOnly);
+      if (!values) {
+        return fail(
+          node,
+          `Metro cannot load the @workshop/shared barrel at runtime. ${barrelFix()}`,
+        );
+      }
+      for (const part of values) {
+        const what = part.name === "default" ? "a default import" : part.name;
+        fail(
+          part.node,
+          `Metro cannot load ${what} from the @workshop/shared barrel. ${barrelFix(part.name)}`,
+        );
+      }
     }
   }
 
   function visit(node) {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      const clause = ts.isImportDeclaration(node) ? node.importClause : node;
-      const bindings = ts.isImportDeclaration(node) ? clause?.namedBindings : node.exportClause;
-      const names = bindings?.elements;
-      checkImport(
-        node,
-        node.moduleSpecifier,
-        clause?.isTypeOnly ||
-          (!clause?.name && names?.length && names.every((part) => part.isTypeOnly)),
-      );
-      for (const part of names ?? []) {
-        const name = (part.propertyName ?? part.name).text;
-        if (name === "apiRequest") unchecked.add(part.name.text);
-        if (
-          file.startsWith("apps/highscore/src/games/") &&
-          ["ListSummary", "ListItemsResponse"].includes(name)
-        ) {
-          fail(part, `Retired list score type ${name}. Use MyGame from @workshop/shared/games.`);
+    if (ts.isImportDeclaration(node)) {
+      const clause = node.importClause;
+      const bindings = clause?.namedBindings;
+      let names = null;
+      if (clause && (!bindings || ts.isNamedImports(bindings))) {
+        names = (bindings?.elements ?? []).map((part) => ({
+          name: (part.propertyName ?? part.name).text,
+          typeOnly: clause.isTypeOnly || part.isTypeOnly,
+          node: part,
+        }));
+        if (clause.name) {
+          names.unshift({ name: "default", typeOnly: clause.isTypeOnly, node: clause.name });
         }
       }
+      checkImport(node, node.moduleSpecifier, {
+        typeOnly: !!clause?.isTypeOnly || (!!names?.length && names.every((n) => n.typeOnly)),
+        names,
+      });
+      for (const part of bindings && ts.isNamedImports(bindings) ? bindings.elements : []) {
+        const name = (part.propertyName ?? part.name).text;
+        if (name === "apiRequest") unchecked.add(part.name.text);
+        retiredListType(part, name);
+      }
+    } else if (ts.isExportDeclaration(node)) {
+      const clause = node.exportClause;
+      const names =
+        clause && ts.isNamedExports(clause)
+          ? clause.elements.map((part) => ({
+              name: (part.propertyName ?? part.name).text,
+              typeOnly: node.isTypeOnly || part.isTypeOnly,
+              node: part,
+            }))
+          : null;
+      checkImport(node, node.moduleSpecifier, {
+        typeOnly: node.isTypeOnly || (!!names?.length && names.every((n) => n.typeOnly)),
+        names,
+      });
+      for (const part of names ?? []) retiredListType(part.node, part.name);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      checkImport(node, node.moduleReference.expression, { typeOnly: node.isTypeOnly });
     } else if (ts.isCallExpression(node)) {
       const fn = node.expression;
       if (
@@ -106,20 +329,63 @@ export function checkSource(file, text) {
         checkImport(node, node.arguments[0]);
       }
       const name = ts.isIdentifier(fn) ? fn.text : fn.name?.text;
-      if (auth && unchecked.has(name) && !ignoredSignOut(node)) {
-        fail(node, "Use apiRequestParsed with a schema from @workshop/shared/auth.");
+      if (requests && unchecked.has(name)) checkUncheckedCall(node);
+      if (requests && name === "fetch" && literalText(node.arguments[0])?.includes("/v1/auth/")) {
+        fail(node, `Call auth endpoints through the API client. ${AUTH_FIX}`);
       }
     } else if (
       auth &&
       (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) &&
-      ["unknown", "AuthResponse", "Me", "User"].includes(node.type.getText())
+      ["unknown", ...AUTH_TYPES].includes(node.type.getText())
     ) {
       fail(node, "Validate the response with an auth schema before storing it.");
     }
     ts.forEachChild(node, visit);
   }
+
+  function checkUncheckedCall(call) {
+    const [claim] = call.typeArguments ?? [];
+    if (claim && claim.kind !== ts.SyntaxKind.UnknownKeyword) claims.push(call);
+    const authPath = requestPath(call)?.startsWith("/v1/auth/");
+    if ((auth || authPath) && !ignoredSignOut(call)) {
+      return fail(call, AUTH_FIX);
+    }
+    const authClaim = claim && typeNames(claim).find((n) => AUTH_TYPES.has(n));
+    if (authClaim) {
+      fail(call, `apiRequest<${authClaim}> claims an auth shape without checking it. ${AUTH_FIX}`);
+    }
+  }
+
+  function retiredListType(node, name) {
+    if (
+      file.startsWith("apps/highscore/src/games/") &&
+      ["ListSummary", "ListItemsResponse"].includes(name)
+    ) {
+      fail(node, `Retired list score type ${name}. Use MyGame from @workshop/shared/games.`);
+    }
+  }
+
   visit(source);
-  return errors;
+
+  const ceiling = claimCeilings.get(file);
+  if (ceiling !== undefined) {
+    for (const call of claims.slice(ceiling)) {
+      fail(
+        call,
+        `${file} allows ${ceiling} concrete apiRequest<T> claim${ceiling === 1 ? "" : "s"}. Use apiRequestParsed with a schema, or apiRequest<unknown> and a type guard.`,
+      );
+    }
+    if (claims.length < ceiling) {
+      notes.push(
+        `${file} has ${claims.length} concrete apiRequest<T> claims. Lower its ceiling in scripts/check-architecture.mjs from ${ceiling} to ${claims.length}.`,
+      );
+    }
+  }
+  return { errors, notes };
+}
+
+export function checkSource(file, text) {
+  return inspectSource(file, text).errors;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -130,9 +396,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   ]);
   if (!files.length) throw new Error("Run check-architecture from the repository root.");
   for (const file of files) {
-    const issues = checkSource(file.replaceAll("\\", "/"), readFileSync(file, "utf8"));
-    for (const issue of issues) console.error(issue);
-    if (issues.length) process.exitCode = 1;
+    const { errors, notes } = inspectSource(file.replaceAll("\\", "/"), readFileSync(file, "utf8"));
+    for (const issue of errors) console.error(issue);
+    for (const note of notes) console.log(`note: ${note}`);
+    if (errors.length) process.exitCode = 1;
   }
   console.log(`Checked workspace boundaries in ${files.length} files.`);
 }

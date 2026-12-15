@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkSource } from "./check-architecture.mjs";
+import { checkSource, inspectSource } from "./check-architecture.mjs";
 import { findings } from "./review-changes.mjs";
 
 test("packages and apps share contracts without importing other apps", () => {
@@ -61,6 +61,174 @@ test("auth hooks keep parsed responses and ignore only sign-out", () => {
     ),
     [],
   );
+});
+
+const fails = (file, text, pattern) => {
+  const errors = checkSource(file, text);
+  assert.equal(errors.length, 1, `${file}: ${text}\n${errors.join("\n")}`);
+  assert.match(errors[0], pattern);
+};
+const passes = (file, text) => assert.deepEqual(checkSource(file, text), [], text);
+
+test("resolves package names, relative paths and app aliases", () => {
+  const app = "apps/highscore/src/games/screens/Board.tsx";
+  fails(app, 'import "@/../../workshop/src/theme"', /Board.tsx:1 Move reusable code/);
+  passes(app, 'import { tokens } from "@/theme"; import x from "../lib/share"');
+  fails(
+    "packages/shared/src/rules.ts",
+    'import { Button } from "../../ui/src/Button"',
+    /shared holds contracts.*@workshop\/ui/,
+  );
+  passes("packages/shared/src/rules.ts", 'import { gameSchema } from "./games.js"');
+});
+
+test("shared cannot depend on UI or transport, and transport cannot depend on UI", () => {
+  const shared = "packages/shared/src/rules.ts";
+  for (const [text, replacement] of [
+    ['import { haptics } from "@workshop/ui"', /move the caller into @workshop\/ui or the app/],
+    ['import type { ApiRequest } from "@workshop/api-client/api"', /into @workshop\/api-client/],
+    ['export { apiRequest } from "@workshop/api-client/api"', /into @workshop\/api-client/],
+    ['const ui = require("@workshop/ui")', /@workshop\/ui/],
+  ]) {
+    fails(shared, text, replacement);
+  }
+  const client = "packages/api-client/src/session.ts";
+  fails(client, 'import { confirm } from "@workshop/ui"', /Return data or a callback/);
+  fails(client, 'await import("../../ui/src/Toast")', /owns transport/);
+  passes(client, 'import { authResponseSchema } from "@workshop/shared/auth"; import "./storage"');
+  // UI's Google sign-in button calls the transport's OAuth hook.
+  passes(
+    "packages/ui/src/GoogleSignInButton/impl.tsx",
+    'import { type GoogleSignInResult, useGoogleSignIn } from "@workshop/api-client/oauth/google";',
+  );
+});
+
+test("HighScore takes visuals from its theme and only behavior from @workshop/ui", () => {
+  const file = "apps/highscore/src/games/screens/Board.tsx";
+  fails(file, 'import { Button } from "@workshop/ui"', /Import it from "@\/theme"/);
+  fails(
+    file,
+    'import {\n  haptics,\n  Text as UIText,\n} from "@workshop/ui"',
+    /Board.tsx:3 .*Text/,
+  );
+  fails(file, 'import type { Tokens } from "@workshop/ui"', /Tokens.*@\/theme/);
+  fails(file, 'export { Card } from "@workshop/ui"', /Card/);
+  fails(file, 'import * as UI from "@workshop/ui"', /named helpers/);
+  fails(file, 'export * from "@workshop/ui"', /named helpers/);
+  fails(file, 'import ui = require("@workshop/ui")', /named helpers/);
+  fails(file, 'import { Button } from "@workshop/ui/src/Button"', /named helpers/);
+  fails(file, 'import { Sheet } from "../../../../../packages/ui/src/Sheet"', /named helpers/);
+  passes(
+    file,
+    [
+      'import { confirm, formatRelative, GoogleSignInButton, haptics } from "@workshop/ui";',
+      'import { goBack, openExternalUrl, REORDER_ACTIVATION, REORDER_AUTOSCROLL } from "@workshop/ui";',
+      'export { copyToClipboard } from "@workshop/ui/clipboard";',
+      'import { goBack as back } from "@workshop/ui/navigation";',
+      'export { neighborsForOrderedReorder } from "@workshop/ui/reorder";',
+      'import { shareOrCopyLink } from "@workshop/ui/share";',
+    ].join("\n"),
+  );
+  passes("apps/workshop/src/screens/Lists.tsx", 'import { Button, Text } from "@workshop/ui"');
+});
+
+test("Metro bundles load shared values from subpaths, never the barrel", () => {
+  const file = "apps/workshop/src/api/lists.ts";
+  fails(
+    file,
+    'import { SHARED_TYPES_VERSION } from "@workshop/shared"',
+    /lists.ts:1 .*Import SHARED_TYPES_VERSION from "@workshop\/shared\/constants"/,
+  );
+  fails(
+    file,
+    'import {\n  type List,\n  formatScoreValue,\n} from "@workshop/shared"',
+    /lists.ts:3 .*"@workshop\/shared\/games"/,
+  );
+  fails(file, 'import { legacyThing } from "@workshop/shared"', /Move legacyThing to a subpath/);
+  fails(file, 'export { formatScoreValue } from "@workshop/shared"', /shared\/games/);
+  fails(file, 'export * from "@workshop/shared"', /barrel/);
+  fails(file, 'import shared = require("@workshop/shared")', /barrel/);
+  fails(file, 'const shared = await import("@workshop/shared")', /barrel/);
+  fails("packages/ui/src/Badge.tsx", 'import { X } from "../../shared/src/index"', /barrel/);
+  fails(
+    "apps/highscore/src/lib/x.ts",
+    'import S from "@workshop/shared"',
+    /a default import from the @workshop\/shared barrel\. Import named values/,
+  );
+  for (const text of [
+    'import type { List, User } from "@workshop/shared"',
+    'import { type List, type User } from "@workshop/shared"',
+    'export type { List } from "@workshop/shared"',
+    'import type shared = require("@workshop/shared")',
+    'type Shared = typeof import("@workshop/shared")',
+    'import { SHARED_TYPES_VERSION } from "@workshop/shared/constants"',
+  ]) {
+    passes(file, text);
+  }
+  // Backend and shared use NodeNext and are not bundled by Metro.
+  passes(
+    "apps/backend/src/routes/v1/lists.ts",
+    'import { SHARED_TYPES_VERSION } from "@workshop/shared"; import { db } from "../../db/client.js"',
+  );
+  passes(
+    "packages/shared/src/index.ts",
+    'export * from "./constants.js"; export * from "./types.js"',
+  );
+  // Platform-variant entry: a fixed export with a relative implementation hop.
+  passes(
+    "packages/api-client/src/storage/index.ts",
+    'export { getItem, removeItem, setItem } from "./impl";',
+  );
+});
+
+test("auth endpoints need a parsed response in every client module", () => {
+  // A new session module with a renamed import and a claimed auth type.
+  const session = "packages/api-client/src/sessionRefresh.ts";
+  fails(
+    session,
+    'import { apiRequest as send } from "./api";\nconst r = await send<AuthResponse>({ method: "POST", path: "/v1/auth/refresh" });',
+    /sessionRefresh.ts:2 Use apiRequestParsed with authResponseSchema/,
+  );
+  fails(
+    "apps/highscore/src/hooks/useSession.ts",
+    `import * as api from "@workshop/api-client/api";\napi.apiRequest({ path: \`/v1/auth/\${kind}\`, token })`,
+    /useSession.ts:2 .*apiRequestParsed/,
+  );
+  fails(
+    "apps/workshop/src/lib/whoami.ts",
+    `fetch(\`\${API_BASE}/v1/auth/me\`, { headers })`,
+    /through the API client/,
+  );
+  fails(
+    "apps/workshop/src/api/profile.ts",
+    'apiRequest<{ user: User }>({ method: "PATCH", path: "/v1/users/me" })',
+    /apiRequest<User> claims an auth shape/,
+  );
+  passes(
+    session,
+    'import { apiRequestParsed as parsed } from "./api";\nawait parsed({ schema: authResponseSchema, path: "/v1/auth/refresh" })',
+  );
+  passes(
+    "apps/workshop/src/api/profile.ts",
+    'apiRequest<{ ok: true }>({ path: "/v1/users/me/settings" }); fetch(url)',
+  );
+  // Transport tests and the backend address auth paths directly.
+  passes("packages/api-client/src/api.test.ts", 'apiRequest({ path: "/v1/auth/refresh" })');
+  passes("apps/backend/src/routes/v1/auth.ts", 'apiRequest<AuthResponse>({ path: "/v1/auth/me" })');
+});
+
+test("migrated modules cannot gain concrete apiRequest claims", () => {
+  const detail = "apps/highscore/src/games/api/gameDetail.ts";
+  const claim = (type) => `apiRequest<${type}>({ path: "/v1/x" });`;
+  const four = ["A", "B", "C", "D"].map(claim).join("\n");
+  fails(detail, four, /gameDetail.ts:4 .*allows 3 concrete.*apiRequestParsed/);
+  const shrunk = inspectSource(detail, [claim("A"), claim("unknown"), claim("B")].join("\n"));
+  assert.deepEqual(shrunk.errors, []);
+  assert.match(shrunk.notes[0], /from 3 to 2/);
+  const landing = "apps/highscore/src/games/api/challengeLinkLanding.ts";
+  fails(landing, claim("ChallengeLanding"), /allows 0 concrete apiRequest<T> claims/);
+  passes(landing, claim("unknown"));
+  passes("apps/highscore/src/games/api/games.ts", four);
 });
 
 test("review only added code and use right-side lines across hunks", () => {
