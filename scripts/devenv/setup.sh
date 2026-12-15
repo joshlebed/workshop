@@ -69,9 +69,11 @@ pnpm exec playwright install chromium
 #    variable), then the existing file's, then a fresh random one.
 #    STAGE is pinned to local: the DB is a prod copy, and a local stage sends
 #    pushes to the push-recorder instead of Expo.
-#    Dev auth is on: the web bundle auto-signs-in as joshlebed@gmail.com.
-#    The synthetic profile pins the push recorder and blanks every webhook,
-#    so nothing reaches a phone or a channel even if one is injected.
+#    Dev auth is on: both apps auto-sign-in (and their dev buttons sign in)
+#    as the backend's configured identity, which the seed populates:
+#    joshlebed@gmail.com by default, a synthetic non-admin user in the
+#    synthetic profile. That profile also pins the push recorder and blanks
+#    every webhook, so nothing reaches a phone or a channel even if injected.
 session_secret="$(workshop_profile_session_secret)"
 log "writing apps/backend/.env"
 umask 077
@@ -89,6 +91,8 @@ IMAGE_STORAGE_DIR=${WORKSHOP_IMAGE_DIR}
 ENV
 if workshop_profile_is_synthetic; then
   cat >>apps/backend/.env.tmp <<'ENV'
+DEV_AUTH_EMAIL=preview@workshop.local
+DEV_AUTH_DISPLAY_NAME=Jordan
 EXPO_PUSH_URL=http://127.0.0.1:9911/push
 OPENAI_API_KEY=
 TYPESAFE_API_KEY=
@@ -132,7 +136,8 @@ pnpm --filter @workshop/backend run db:migrate
 
 # 8) Synthetic dev seed, only when there's no prod copy (idempotent;
 #    SEED_DEV_DATA=0 skips it, SEED_DEV_DATA=1 forces it). The synthetic
-#    profile always seeds its own database.
+#    profile always seeds its own database; the seed resumes whatever an
+#    interrupted run left.
 SEED_DEFAULT=$((1 - SNAPSHOTTED))
 if workshop_profile_is_synthetic; then
   log "seeding synthetic data"

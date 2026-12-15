@@ -1,4 +1,5 @@
 import { useAppleSignIn } from "@workshop/api-client/oauth/apple";
+import { DEV_SIGN_IN_CONFIGURED } from "@workshop/shared/auth";
 import {
   Button,
   EmojiBadge,
@@ -120,11 +121,7 @@ export default function SignIn() {
                 size="md"
                 loading={busy === "dev"}
                 disabled={busy !== null}
-                onPress={() =>
-                  void run("dev", () =>
-                    signInDev({ email: "joshlebed@gmail.com", displayName: "Josh" }),
-                  )
-                }
+                onPress={() => void run("dev", () => signInDev(DEV_SIGN_IN_CONFIGURED))}
               />
             </>
           ) : null}

@@ -55,6 +55,16 @@ export const authResponseSchema = z.object({
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
 
+/**
+ * `POST /v1/auth/dev` (dev and sandbox backends only). The configured form
+ * signs in as the backend's dev identity (`DEV_AUTH_EMAIL`, the account the
+ * dev seed populates), so automatic sign-in, both apps' dev buttons and the
+ * seed always agree. Tests send an explicit scratch email instead.
+ */
+export const DEV_SIGN_IN_CONFIGURED = { identity: "configured" } as const;
+export type DevSignInRequest =
+  typeof DEV_SIGN_IN_CONFIGURED | { email: string; displayName?: string | null };
+
 /** `PATCH /v1/users/me`, `DELETE /v1/users/me/letterboxd`. */
 export const userResponseSchema = z.object({ user: userSchema });
 

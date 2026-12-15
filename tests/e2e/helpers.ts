@@ -360,8 +360,9 @@ export async function mockGoogleAuthEndpoint(page: Page, authResponse: unknown):
 
 /**
  * Point the sign-in screen's dev button at a scratch account. The button
- * hardcodes the real owner's email; this rewrites the request body so a spec
- * can drive the real button without touching that account.
+ * signs in as the backend's configured dev identity (the owner account by
+ * default); this rewrites the request body so a spec can drive the real
+ * button without touching that account.
  */
 export async function redirectDevSignIn(page: Page, email: string): Promise<void> {
   await page.route(`${API}/v1/auth/dev`, async (route: Route) => {

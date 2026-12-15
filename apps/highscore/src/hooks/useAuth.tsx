@@ -16,6 +16,7 @@ import { removeItem } from "@workshop/api-client/storage";
 import type {
   AuthImpersonation,
   DeleteAccountResponse,
+  DevSignInRequest,
   UpdateMeRequest,
   User,
 } from "@workshop/shared";
@@ -77,7 +78,7 @@ export interface AuthContextValue {
     authorizationCode?: string;
   }) => Promise<void>;
   signInWithGoogle: (req: { idToken: string }) => Promise<void>;
-  signInDev: (req: { email: string; displayName?: string | null }) => Promise<void>;
+  signInDev: (req: DevSignInRequest) => Promise<void>;
   impersonateUser: (target: string) => Promise<User>;
   stopImpersonating: () => Promise<User>;
   signOut: () => Promise<void>;

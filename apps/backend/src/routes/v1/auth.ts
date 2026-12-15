@@ -460,11 +460,16 @@ authRoutes.post("/google", async (c) => {
   return issueSignIn(c, user);
 });
 
-const devBodySchema = z.object({
-  email: z.string().email(),
-  // Same rule as a provider name: a blank / over-long one signs in nameless.
-  displayName: z.string().nullable().optional().catch(undefined),
-});
+// An explicit email (tests' scratch users) or the configured dev identity
+// (DEV_AUTH_EMAIL — the account the dev seed populates). `{}` is still a 400.
+const devBodySchema = z.union([
+  z.object({
+    email: z.string().email(),
+    // Same rule as a provider name: a blank / over-long one signs in nameless.
+    displayName: z.string().nullable().optional().catch(undefined),
+  }),
+  z.object({ identity: z.literal("configured") }),
+]);
 
 // Dev-only sign-in for E2E tests. Gated on DEV_AUTH_ENABLED=1. Never enable in prod.
 // Uses a stable synthetic `provider_sub` derived from the email so repeat calls
@@ -481,7 +486,11 @@ authRoutes.post("/dev", async (c) => {
   }
   const parsed = await parseJsonBody(c, devBodySchema);
   if (!parsed.ok) return parsed.response;
-  const { email, displayName } = parsed.data;
+  const cfg = getConfig();
+  const { email, displayName } =
+    "email" in parsed.data
+      ? parsed.data
+      : { email: cfg.devAuthEmail, displayName: cfg.devAuthDisplayName };
 
   // The dev route reuses the apple provider+synthetic-sub pair so it survives
   // the same path-2 email-link rules as a real OAuth sign-in. On a Neon
