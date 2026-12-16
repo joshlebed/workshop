@@ -214,22 +214,61 @@ export const SCORECARDS = [
   card(
     "crowdict.com",
     "Crowdict",
+    // Crowdict (formerly Noillirk) scored the old Daily as an altitude; since
+    // #59 (Dec 12 2026) the Crowd Daily scores points out of 2,500 and the
+    // altitude rides along. Points are the score; old altitude-only shares keep
+    // reading as metres so stored history does not move. Rare mode and friend
+    // quizzes share other headers and stay unread.
     String.raw`
+  const grid = lines(/^[🟡⚪🔵🟣🟠⚫🔴🟢]{10}$/u);
+  const pts = s.match(/^Crowdict #\d+ *[·•] *(\d{1,3}(?:,\d{3})*) *\/ *2,?500 *(?:[·•] *(\d+(?:,\d{3})*(?:\.\d+)? *k?m))? *$/im);
+  if (pts) {
+    const points = Number(pts[1].replace(/,/g,""));
+    if (points > 2500) return;
+    const title = get(/^(Mind Reader|Hit or Miss|Crowd Whisperer|Close Call|Own Lane|Free Thinker)$/im);
+    return result(points,grid,[title,pts[2]].filter(Boolean).join(" · "));
+  }
+  // The share sheet's chatty style: "I got 2,175 points. Think we’ll match on 5 of 10 answers?"
+  const chat = get(/^I got (\d{1,3}(?:,\d{3})*) points\. Think we.ll match on (?:\d|10) of 10 answers\?$/i);
+  if (chat) return +chat.replace(/,/g,"") <= 2500 ? result(+chat.replace(/,/g,"")) : undefined;
   const d = get(/^Crowdict #\d+ *[·•] *(\d+(?:,\d{3})*(?:\.\d+)? *k?m) *$/im) ||
     get(/^Beat my (\d+(?:\.\d+)? km) on Crowdict:/i);
   if (!d) return;
   const metres = Number(d.replace(/,/g,"").replace(/ *k?m$/i,"")) * (/km$/i.test(d)?1000:1);
-  return result(Math.round(metres),lines(/^[🟡⚪🔵🟣🟠⚫🔴🟢]{10}$/u),d);`,
+  return result(Math.round(metres),grid,d);`,
     [
+      example(
+        'Crowdict #59 · 2,050/2,500 · 10.8 km\nCruising Altitude\n🟠🟡🟡🟠🟡🟠🟡🟡🟡🔵\nMind Reader\nQ10: "Name a playable character in a video game" — what would most people say?',
+        2050,
+        "🟠🟡🟡🟠🟡🟠🟡🟡🟡🔵\nMind Reader · 10.8 km",
+      ),
+      example(
+        "Crowdict #61 · 1,630/2,500 · 7,850m\nInside the Storm\n🟡🟡🟠🟡🟠⚪🟡🟡⚫🟠\nMind Reader",
+        1630,
+        "🟡🟡🟠🟡🟠⚪🟡🟡⚫🟠\nMind Reader · 7,850m",
+      ),
+      example("Crowdict #63 · 0/2,500", 0, null),
+      example("I got 2,175 points. Think we’ll match on 5 of 10 answers?", 2175, null),
       example("Beat my 11.2 km on Crowdict: https://crowdict.com/c/ABC123", 11200, "11.2 km"),
       example(
         "Crowdict #55 · 9,875m\nCruising Altitude\n🟡🟡⚪🟡🟡🔵🟡🟣🟡🟡",
         9875,
         "🟡🟡⚪🟡🟡🔵🟡🟣🟡🟡\n9,875m",
       ),
+      example(
+        'Q5: "Name a film" — what would most people say?\nCrowdict #56 · 9,080m\nEverest Height\n🟡🟡🟡🟡🟡🟡⚪⚫🟠🟡\nMind Reader',
+        9080,
+        "🟡🟡🟡🟡🟡🟡⚪⚫🟠🟡\n9,080m",
+      ),
       example("Crowdict #54 · 10.3 km", 10300, "10.3 km"),
     ],
-    ["Crowdict #54", "Beat my 10 km on ORBIT:"],
+    [
+      "Crowdict #54",
+      "Beat my 10 km on ORBIT:",
+      "I got 2,600 points. Think we’ll match on 5 of 10 answers?",
+      "Crowdict Unlimited · Krillion-style · 0 pts · 0m\nThe Pond Path\n⚫⚫⚫⚫⚫⚫⚫⚫⚫⚫",
+      "Crowdict #60 · 2,600/2,500",
+    ],
   ),
   card(
     "dailysortie.com",
@@ -740,6 +779,90 @@ export const SCORECARDS = [
       ),
     ],
     ["Week 46", "🧠 31/30"],
+  ),
+  card(
+    "proddown.io",
+    "PRODDOWN",
+    // Daily on-call puzzle: fix three outages; the share ends with the score
+    // out of 100 (higher wins), the uptime kept and the time taken.
+    String.raw`
+  const m = s.match(/^Score: *(\d{1,3}) *\/ *100\b *(?:[·•] *(.+))?$/im);
+  if (!m || +m[1] > 100) return;
+  const fixed = get(/^PRODDOWN #\d+ *[·•] *([0-3]\/3)/i);
+  const incidents = lines(/^[1-3]\. *[🟩🟨🟥]+ /u).split("\n").filter(Boolean).map(l => l.replace(/^[1-3]\. */,"").replace(/ {2,}/g," "));
+  return result(+m[1],incidents.join("\n"),[fixed,m[2]&&m[2].trim()].filter(Boolean).join(" · "));`,
+    [
+      example(
+        "PRODDOWN #1 · 3/3 🔥1\n1. 🟩🟩🟩  98%\n2. 🟩🟩  94%\n3. 🟩🟩  97%\nScore: 96/100 · 99.999% · 22s\nproddown.io",
+        96,
+        "🟩🟩🟩 98%\n🟩🟩 94%\n🟩🟩 97%\n3/3 · 99.999% · 22s",
+      ),
+      example(
+        "PRODDOWN #1 · 2/3 🔥1\n1. 🟩🟩  35%\n2. 🟨🟨🟥  DOWN\n3. 🟩🟩  15%\nScore: 17/100 · 98.90% · 217s\nproddown.io",
+        17,
+        "🟩🟩 35%\n🟨🟨🟥 DOWN\n🟩🟩 15%\n2/3 · 98.90% · 217s",
+      ),
+      example("Score: 0/100", 0, null),
+    ],
+    ["PRODDOWN #1 · 3/3 🔥1", "Score: 101/100", "96"],
+  ),
+  card(
+    "nga.gov/artle",
+    "Artle",
+    // National Gallery of Art: name the artist in four guesses, one more work
+    // shown after each miss. A 🟥 per miss, 🟩 for the solve (lower wins);
+    // four 🟥 is a loss.
+    String.raw`
+  const row = get(/^Artle #\S+[^🎨\n]*\n?[^🎨\n]*🎨\s*((?:[🟥🟩⬜⬛]\s*){1,4})/mu);
+  if (!row) return;
+  const sq = row.match(/[🟥🟩⬜⬛]/gu);
+  const at = sq.indexOf("🟩");
+  const shown = sq.join(" ");
+  if (at >= 0 && sq.slice(0,at).every(c => c==="🟥") && sq.slice(at+1).every(c => c!=="🟩" && c!=="🟥")) return result(at+1,shown);
+  if (at < 0 && sq.length === 4 && sq.every(c => c==="🟥")) return result(null,shown);`,
+    [
+      example(
+        "Artle #Artle December 16, 2026 🎨 🟥 🟥 🟥 🟥 https://www.nga.gov/ABC123",
+        null,
+        "🟥 🟥 🟥 🟥",
+      ),
+      example("Artle #607 🎨 🟥 🟥 🟩 ⬜ https://www.nga.gov/artle", 3, "🟥 🟥 🟩 ⬜"),
+      example("Artle #Artle December 17, 2026\n🎨 🟩 ⬜ ⬜ ⬜", 1, "🟩 ⬜ ⬜ ⬜"),
+    ],
+    ["Artle #607 🎨 🟥 🟥", "Artle #607 🎨 🟩 🟩", "🎨 🟥 🟩"],
+  ),
+  card(
+    "playdaily.org/noillirk",
+    "Noillirk",
+    // The Daily Climb: the score is the altitude in metres (higher wins). The
+    // site is localized, so thousands may be grouped with a no-break space
+    // (`3 163m`, Dec 13 2026). Players also paste the distance alone (`4,513m`).
+    String.raw`
+  const n = d => Number(d.replace(/\D/g,""));
+  const share = get(/\bNoillirk\b[^\n]*?·\s*No\.\s*[\d,]+\s*·\s*(\d{1,3}(?:[,.'    ]\d{3})+|\d+)\s*m\b/i);
+  if (share) return result(n(share),lines(/^[⬛🟦🟩🟧🟥🟨]+$/u),String(n(share)).replace(/\B(?=(\d{3})+$)/g,",")+"m");
+  const bare = get(/^(\d{1,3}(?:,\d{3})+|\d+) ?m$/i);
+  if (bare) return result(n(bare));`,
+    [
+      example(
+        "Noillirk 🎈 The Daily Climb · No. 52 · 3,613m\n\n🟥🟥🟨🟩🟥🟦🟧\n\nClimb today's prompts: https://playdaily.org/noillirk",
+        3613,
+        "🟥🟥🟨🟩🟥🟦🟧\n3,613m",
+      ),
+      example(
+        "Noillirk 🎈 The Daily Climb · No. 79 · 3 163m\n\n⬛🟨🟦🟨🟥🟦🟥\n\nClimb today's prompts: https://playdaily.org/noillirk",
+        3163,
+        "⬛🟨🟦🟨🟥🟦🟥\n3,163m",
+      ),
+      example(
+        "Noillirk 🎈 The Daily Climb · No. 65 · 69m\n\n🟥🟧🟩⬛⬛🟩🟦",
+        69,
+        "🟥🟧🟩⬛⬛🟩🟦\n69m",
+      ),
+      example("5,713m", 5713, null),
+      example("9676m", 9676, null),
+    ],
+    ["348", "Noillirk 🎈 The Daily Climb · No. 79", "Crowdict #55 · 9,875m"],
   ),
   card(
     "catfishing.net",

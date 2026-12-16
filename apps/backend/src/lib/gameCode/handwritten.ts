@@ -579,28 +579,6 @@ function format(raw) {
     ],
   },
   {
-    ref: "playdaily.org/noillirk",
-    title: "Noillirk",
-    format: block(
-      LINES,
-      String.raw`
-// "Noillirk 🎈 The Daily Climb · No. 52 · 3,613m" + color row → row, then "3,613m"
-function format(raw) {
-  var climb = raw.match(/\bNoillirk\b[^\r\n]*?·\s*No\.\s*[\d,]+\s*·\s*([\d,]+)\s*m\b/i);
-  if (!climb) return null;
-  var grid = lines(raw).filter(function (l) { return /^[⬛🟦🟩🟧🟥🟨]+$/u.test(l); });
-  return grid.concat(climb[1] + "m").join("\n");
-}`,
-    ),
-    examples: [
-      {
-        raw: "Noillirk 🎈 The Daily Climb · No. 52 · 3,613m\n\n🟥🟥🟨🟩🟥🟦🟧\n\nClimb today's prompts: https://playdaily.org/noillirk",
-        expectedSummary: "🟥🟥🟨🟩🟥🟦🟧\n3,613m",
-      },
-      { raw: "5,713m", expectedSummary: null },
-    ],
-  },
-  {
     ref: "moonshotdailygame.com",
     title: "Moonshot",
     // Result rows, then where it landed. Both missions share this game: Common
