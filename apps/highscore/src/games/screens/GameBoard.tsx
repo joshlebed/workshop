@@ -382,6 +382,7 @@ export default function GameBoard() {
   const composer = (
     <ScoreComposer
       mode={composerMode}
+      inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
       draft={draft}

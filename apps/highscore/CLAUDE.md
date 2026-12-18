@@ -465,6 +465,7 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
 found") and the header shows only **Play** beside the title. **+ Add to My Games** sits below the board.
+A new result says **Post score and add game** until the game is in My Games, then **Post score**.
 The day picker, poke, reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
