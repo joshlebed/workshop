@@ -464,7 +464,9 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
-found") and the header's right side is **only Add** (no Play, day picker or poke); reorder, streak, remove and the ranking
+found") and the header shows only **Play** beside the title. **+ Add to My Games** sits below the board.
+A new result says **Post score and add game** until the game is in My Games, then **Post score**.
+The day picker, poke, reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
@@ -650,7 +652,7 @@ header icons), which opens the challenge menu; the board's hands are 16 and left
 too, with the viewer's edit pencil shrunk to 16 in the same place. The detail header's buttons
 come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today the poke button
 whether or not the viewer posted (the menu works before posting; its "Send a link" row mints a link with
-no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
+no score), no Copy, and a game outside My Games gets a labeled Play link alone. The menu
 (`ChallengeMenuSheet`) is titled "Challenge a friend" with the game and what is left today on
 one line under it (`challengeMenuSubtitle`). The whole card opts into `Sheet.swipeToDismiss`.
 A pull that starts in a scrolled list belongs to that list until release, even if it reaches the top.

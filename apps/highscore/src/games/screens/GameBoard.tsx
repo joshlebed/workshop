@@ -67,7 +67,7 @@ import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import {
-  AddGameHeaderButton,
+  AddGameFooterButton,
   AlsoPlayLine,
   ChallengeBanner,
   PinnedChallengeScore,
@@ -343,9 +343,6 @@ export default function GameBoard() {
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
-  // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; otherwise the poke button on the current day, posted
-  // or not.
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
@@ -385,6 +382,7 @@ export default function GameBoard() {
   const composer = (
     <ScoreComposer
       mode={composerMode}
+      inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
       draft={draft}
@@ -435,7 +433,7 @@ export default function GameBoard() {
     >
       <Screen testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            poke · remove; Add alone for a game outside My Games. */}
+            poke · remove; Play alone for a game outside My Games. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -472,22 +470,28 @@ export default function GameBoard() {
               </View>
             ) : null}
           </View>
-          {header.play ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
-              onPress={() => openExternalUrl(game.url)}
-              testID="game-board-title-link"
-              hitSlop={6}
-              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-            >
-              <PixelIcon
-                name="play"
-                size={32}
-                color={playedToday ? tokens.text.muted : tokens.neon.pink}
-              />
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
+            onPress={() => openExternalUrl(game.url)}
+            testID="game-board-title-link"
+            hitSlop={header.play === "icon" ? 6 : undefined}
+            style={({ pressed }) => [
+              header.play === "label" ? styles.playButton : styles.navButton,
+              pressed && styles.navButtonPressed,
+            ]}
+          >
+            <PixelIcon
+              name="play"
+              size={header.play === "label" ? 24 : 32}
+              color={playedToday ? tokens.text.muted : tokens.neon.pink}
+            />
+            {header.play === "label" ? (
+              <Text variant="body" tone="link">
+                Play
+              </Text>
+            ) : null}
+          </Pressable>
           {header.dayPicker ? (
             <DayPicker
               selectedDate={date}
@@ -528,13 +532,7 @@ export default function GameBoard() {
             >
               <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
             </Pressable>
-          ) : (
-            <AddGameHeaderButton
-              title={game.title}
-              pending={extras.addPending}
-              onPress={() => extras.onAdd(game.url)}
-            />
-          )}
+          ) : null}
         </View>
 
         <ScrollView
@@ -675,6 +673,13 @@ export default function GameBoard() {
               ) : null}
             </View>
           )}
+          {!inLibrary ? (
+            <AddGameFooterButton
+              title={game.title}
+              pending={extras.addPending}
+              onPress={() => extras.onAdd(game.url)}
+            />
+          ) : null}
         </ScrollView>
 
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
@@ -936,6 +941,16 @@ const styles = StyleSheet.create({
     paddingLeft: tokens.space.sm,
     paddingRight: tokens.space.md,
     paddingBottom: tokens.space.md,
+  },
+  playButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.md,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.neon.pink,
   },
   navButton: {
     width: 36,
