@@ -12,6 +12,7 @@ import {
   Avatar,
   Button,
   Chip,
+  Columns,
   EmptyState,
   PixelIcon,
   Screen,
@@ -19,6 +20,7 @@ import {
   sectionLabelType,
   Text,
   tokens,
+  useScreenLayout,
 } from "../../theme";
 import { GameIcon } from "../components/GameIcon";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
@@ -283,10 +285,14 @@ function GameCard({ row, friendName }: { row: HeadToHeadGame; friendName: string
       <RecordBar wins={row.wins} ties={row.ties} losses={row.losses} />
 
       <View style={styles.stats}>
-        <Stat value={String(row.viewer.plays)} label="You played" />
-        <Stat value={String(row.friend.plays)} label={`${friendName} played`} />
-        <Stat value={String(row.sharedDays)} label="Matchups" />
-        <Stat value={pct === null ? "–" : `${pct}%`} label="You won" />
+        <View style={styles.statPair}>
+          <Stat value={String(row.viewer.plays)} label="You played" />
+          <Stat value={String(row.friend.plays)} label={`${friendName} played`} />
+        </View>
+        <View style={styles.statPair}>
+          <Stat value={String(row.sharedDays)} label="Matchups" />
+          <Stat value={pct === null ? "–" : `${pct}%`} label="You won" />
+        </View>
       </View>
 
       {form.length > 0 ? (
@@ -312,6 +318,7 @@ function GameCard({ row, friendName }: { row: HeadToHeadGame; friendName: string
 }
 
 export default function HeadToHeadScreen() {
+  const { wide } = useScreenLayout();
   const params = useLocalSearchParams<{ userId?: string }>();
   const userId = typeof params.userId === "string" ? params.userId : "";
   const { token, user, routes } = useGamesRuntime();
@@ -335,7 +342,7 @@ export default function HeadToHeadScreen() {
   const wins = winsSeries(games, WINS_POINTS);
 
   return (
-    <Screen testID="head-to-head-screen">
+    <Screen wide={wide && games.length > 0} testID="head-to-head-screen">
       <View style={styles.headerNav}>
         <Pressable
           accessibilityRole="button"
@@ -379,80 +386,90 @@ export default function HeadToHeadScreen() {
           </View>
         ) : (
           <View style={[styles.sections, query.isPlaceholderData && styles.stale]}>
-            {/* Scoreboard: the two of you, the record, and how it splits. */}
-            <View style={styles.card} testID="h2h-scoreboard">
-              <View style={styles.versus}>
-                <View style={styles.player}>
-                  <Avatar
-                    name={user?.displayName ?? null}
-                    imageUrl={user?.id ? userAvatarImageUrl(user.id) : undefined}
-                    size="lg"
-                  />
-                  <Text variant="label" numberOfLines={1}>
-                    You
-                  </Text>
-                </View>
-                <View style={styles.bigRecord}>
-                  <Text style={[styles.bigNumber, { color: WIN }]} testID="h2h-wins">
-                    {all.wins}
-                  </Text>
-                  <Text style={styles.bigDash}>–</Text>
-                  <Text style={[styles.bigNumber, { color: LOSS }]} testID="h2h-losses">
-                    {all.losses}
-                  </Text>
-                </View>
-                {/* Came here from their profile: tapping them goes back to it. */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityHint="Opens their profile"
-                  onPress={back}
-                  style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}
-                  testID="h2h-friend"
-                >
-                  <Avatar
-                    name={data.friend.displayName}
-                    imageUrl={userAvatarImageUrl(data.friend.userId)}
-                    size="lg"
-                  />
-                  <Text variant="label" numberOfLines={1}>
-                    {friendName}
-                  </Text>
-                </Pressable>
-              </View>
-              <RecordBar wins={all.wins} ties={all.ties} losses={all.losses} height={14} />
-              {games.length === 0 ? (
+            <Columns
+              wide={wide && games.length > 0}
+              gap={tokens.space.lg}
+              first={
                 <>
-                  <Text variant="heading" style={styles.centered} testID="h2h-empty">
-                    {emptyHeading(range)}
-                  </Text>
-                  {range !== "all" ? (
-                    <Button
-                      label="All time"
-                      variant="secondary"
-                      onPress={() => setRange("all")}
-                      testID="h2h-all-time"
-                    />
+                  {/* Scoreboard: the two of you, the record, and how it splits. */}
+                  <View style={styles.card} testID="h2h-scoreboard">
+                    <View style={styles.versus}>
+                      <View style={styles.player}>
+                        <Avatar
+                          name={user?.displayName ?? null}
+                          imageUrl={user?.id ? userAvatarImageUrl(user.id) : undefined}
+                          size="lg"
+                        />
+                        <Text variant="label" numberOfLines={1}>
+                          You
+                        </Text>
+                      </View>
+                      <View style={styles.bigRecord}>
+                        <Text style={[styles.bigNumber, { color: WIN }]} testID="h2h-wins">
+                          {all.wins}
+                        </Text>
+                        <Text style={styles.bigDash}>–</Text>
+                        <Text style={[styles.bigNumber, { color: LOSS }]} testID="h2h-losses">
+                          {all.losses}
+                        </Text>
+                      </View>
+                      {/* Came here from their profile: tapping them goes back to it. */}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityHint="Opens their profile"
+                        onPress={back}
+                        style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}
+                        testID="h2h-friend"
+                      >
+                        <Avatar
+                          name={data.friend.displayName}
+                          imageUrl={userAvatarImageUrl(data.friend.userId)}
+                          size="lg"
+                        />
+                        <Text variant="label" numberOfLines={1}>
+                          {friendName}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <RecordBar wins={all.wins} ties={all.ties} losses={all.losses} height={14} />
+                    {games.length === 0 ? (
+                      <>
+                        <Text variant="heading" style={styles.centered} testID="h2h-empty">
+                          {emptyHeading(range)}
+                        </Text>
+                        {range !== "all" ? (
+                          <Button
+                            label="All time"
+                            variant="secondary"
+                            onPress={() => setRange("all")}
+                            testID="h2h-all-time"
+                          />
+                        ) : null}
+                      </>
+                    ) : (
+                      <View style={styles.stats}>
+                        <Stat value={String(all.sharedDays)} label="Matchups" />
+                        <Stat value={String(all.ties)} label={all.ties === 1 ? "Tie" : "Ties"} />
+                        <Stat
+                          value={overallPct === null ? "–" : `${overallPct}%`}
+                          label="You won"
+                        />
+                      </View>
+                    )}
+                  </View>
+                  {wins.length > 1 ? (
+                    <View style={styles.card}>
+                      <Text style={styles.label}>Matchups won</Text>
+                      <WinsChart points={wins} friendName={friendName} />
+                    </View>
                   ) : null}
                 </>
-              ) : (
-                <View style={styles.stats}>
-                  <Stat value={String(all.sharedDays)} label="Matchups" />
-                  <Stat value={String(all.ties)} label={all.ties === 1 ? "Tie" : "Ties"} />
-                  <Stat value={overallPct === null ? "–" : `${overallPct}%`} label="You won" />
-                </View>
-              )}
-            </View>
-
-            {wins.length > 1 ? (
-              <View style={styles.card}>
-                <Text style={styles.label}>Matchups won</Text>
-                <WinsChart points={wins} friendName={friendName} />
-              </View>
-            ) : null}
-
-            {games.map((row) => (
-              <GameCard key={row.game.id} row={row} friendName={friendName} />
-            ))}
+              }
+            >
+              {games.map((row) => (
+                <GameCard key={row.game.id} row={row} friendName={friendName} />
+              ))}
+            </Columns>
           </View>
         )}
       </ScrollView>
@@ -506,10 +523,11 @@ const styles = StyleSheet.create({
   bigDash: { ...scoreType(18), color: tokens.text.secondary },
   centered: { textAlign: "center" },
 
-  stats: { flexDirection: "row", gap: tokens.space.sm },
+  stats: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
+  statPair: { flexDirection: "row", gap: tokens.space.sm, flexGrow: 1, flexBasis: 152 },
   stat: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 1,
+    flexBasis: 72,
     alignItems: "center",
     gap: 2,
     paddingVertical: tokens.space.sm,

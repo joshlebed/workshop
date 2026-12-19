@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   counter: { alignSelf: "flex-end" },
-  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: tokens.space.sm },
   actionsSpacer: { flex: 1 },
   addImage: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
 });

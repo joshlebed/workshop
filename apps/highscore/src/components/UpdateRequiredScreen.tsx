@@ -1,7 +1,7 @@
 // Full-screen, blocking "Update required" — shown when the installed binary
 // is below the operator-set `minimumVersion`. No way past it but the store.
 
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { openStoreUrl } from "../hooks/useAppRelease";
 import { Button, Text, tokens } from "../theme";
@@ -14,8 +14,12 @@ export function UpdateRequiredScreen({
   message: string | null;
 }) {
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={styles.root} testID="update-required">
-      <View style={styles.center}>
+    <SafeAreaView
+      edges={["top", "left", "right", "bottom"]}
+      style={styles.root}
+      testID="update-required"
+    >
+      <ScrollView contentContainerStyle={styles.center}>
         <View style={styles.column}>
           <Text variant="display" style={styles.headline} accessibilityRole="header">
             UPDATE REQUIRED
@@ -31,7 +35,7 @@ export function UpdateRequiredScreen({
             testID="update-required-open-store"
           />
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -39,7 +43,8 @@ export function UpdateRequiredScreen({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.bg.canvas },
   center: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: tokens.space.lg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: tokens.space.xl,

@@ -23,6 +23,7 @@ import { FriendList } from "../../components/FriendList";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import { localDateKey } from "../../lib/gameDate";
 import { mutualsVia } from "../../lib/mutualsVia";
+import { Centered } from "../challengeLink/parts";
 import { FriendGameSuggestions } from "../games/FriendGameSuggestions";
 
 /**
@@ -313,23 +314,9 @@ function GamesStep({
   );
 }
 
-export function Centered({ children, testID }: { children: React.ReactNode; testID?: string }) {
-  return (
-    <View style={styles.center} testID={testID}>
-      {children}
-    </View>
-  );
-}
+export { Centered };
 
 export const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    backgroundColor: tokens.bg.canvas,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: tokens.space.xl,
-    gap: tokens.space.md,
-  },
   card: {
     gap: tokens.space.md,
     maxWidth: 420,
