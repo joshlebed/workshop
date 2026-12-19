@@ -2,8 +2,8 @@
   "expo": {
     "name": "HighScore",
     "slug": "highscore",
-    "version": "1.3.2",
-    "orientation": "portrait",
+    "version": "1.4.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -13,7 +13,7 @@
     "scheme": "highscore",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "live.highscore.app",
       "icon": "./assets/HighScore.icon",
       "associatedDomains": ["applinks:highscore.live"],

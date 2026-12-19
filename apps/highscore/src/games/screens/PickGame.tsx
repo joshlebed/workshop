@@ -5,23 +5,19 @@ import type { MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
   Button,
   bodyType,
+  Columns,
   EmptyState,
   PixelIcon,
   Screen,
   scoreType,
   Text,
   tokens,
+  useScreenLayout,
   useToast,
 } from "../../theme";
 import { fetchMyGames } from "../api/games";
@@ -56,6 +52,7 @@ import { useViewDay } from "../state/viewDay";
 // paste box, and My Games rows. When the detected game isn't in My Games yet,
 // posting find-or-creates the catalog game and the upsert auto-adds it.
 export default function PickGame() {
+  const { wide } = useScreenLayout();
   const params = useLocalSearchParams<{ url?: string; text?: string; via?: string }>();
   const sharedPayload = readSharedPayload(params);
   // Provenance for the score write: only the share-intent redirect in
@@ -195,7 +192,7 @@ export default function PickGame() {
   const canPost = scoreDraft.trim().length > 0 && scoreNoteFits(noteDraft);
 
   return (
-    <Screen style={styles.root} testID="share-pick-game">
+    <Screen wide={wide} style={styles.root} testID="share-pick-game">
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
@@ -214,118 +211,126 @@ export default function PickGame() {
         </View>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={tokens.space.lg}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        <View style={styles.scoreBox}>
-          <TextInput
-            testID="share-game-score-input"
-            value={scoreDraft}
-            onChangeText={setScoreDraft}
-            placeholder="Paste score text"
-            placeholderTextColor={tokens.text.secondary}
-            // Opened by hand (home's Paste score) there is nothing to post yet,
-            // so land in the box with the keyboard up. A share-intent arrival
-            // already has its text; the Post button is the primary there.
-            autoFocus={sharedPayload.length === 0}
-            multiline
-            maxLength={2000}
-            style={styles.scoreInput}
-          />
-        </View>
-        {/* Optional, and quiet until there is something to post. */}
-        {scoreDraft.trim().length > 0 ? (
-          <NoteField value={noteDraft} onChange={setNoteDraft} testID="share-game-note" />
-        ) : null}
-
-        {detected ? (
-          <DetectedScoreSuggestion
-            label={detected.gameLabel}
-            suggestion={suggestion}
-            loading={suggestionLoading}
-            canPost={canPost}
-            resultless={resultlessDraft || serverResultless}
-            check={check}
-            onPost={() => {
-              if (!suggestion) return;
-              postScore(check.available ? { ...suggestion, extras: check.extras() } : suggestion);
-            }}
-          />
-        ) : null}
-
-        <View style={styles.gameSectionHeader}>
-          <Text variant="heading" style={styles.gameSectionTitle}>
-            Your games
-          </Text>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push(routes.addGame as Href)}
-          testID="share-game-add-games"
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.addGames,
-            (pressed || hovered) && styles.addGamesPressed,
-          ]}
-        >
-          <View style={styles.addGamesIcon}>
-            <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
-          </View>
-          <Text style={styles.addGamesLabel}>Add game</Text>
-          <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
-        </Pressable>
-
-        {myGamesQuery.isPending ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={tokens.accent.default} />
-          </View>
-        ) : myGamesQuery.isError ? (
-          <EmptyState
-            title="Couldn't load your games"
-            description={errorMessage(myGamesQuery.error)}
-            action={
-              <Button label="Retry" variant="secondary" onPress={() => myGamesQuery.refetch()} />
-            }
-          />
-        ) : myGames.length === 0 ? (
-          <EmptyState
-            title="No games yet"
-            description={
-              suggestion
-                ? `Post above and we'll add ${suggestion.title} to your games.`
-                : "Add a game above, then paste a score to post it here."
-            }
-          />
-        ) : (
-          <View style={styles.gameList}>
-            {myGames.map((mg) => {
-              const target = myGameTarget(mg);
-              return (
-                <GameRow
-                  key={mg.gameId}
-                  title={mg.game.title}
-                  subtitle={shortHost(mg.game.url) ?? "Game"}
-                  gameId={mg.gameId}
-                  testID={`share-game-row-${mg.gameId}`}
-                  disabled={
-                    !canPost ||
-                    (target.gameId === suggestion?.gameId && check.available && !check.canPost)
-                  }
-                  onPress={() =>
-                    postScore(
-                      target.gameId === suggestion?.gameId && check.available
-                        ? { ...target, extras: check.extras() }
-                        : target,
-                    )
-                  }
+        <Columns
+          wide={wide}
+          gap={tokens.space.lg}
+          first={
+            <>
+              <View style={styles.scoreBox}>
+                <TextInput
+                  testID="share-game-score-input"
+                  value={scoreDraft}
+                  onChangeText={setScoreDraft}
+                  placeholder="Paste score text"
+                  placeholderTextColor={tokens.text.secondary}
+                  // Opened by hand (home's Paste score) there is nothing to post yet,
+                  // so land in the box with the keyboard up. A share-intent arrival
+                  // already has its text; the Post button is the primary there.
+                  autoFocus={sharedPayload.length === 0}
+                  multiline
+                  maxLength={2000}
+                  style={styles.scoreInput}
                 />
-              );
-            })}
+              </View>
+              {/* Optional, and quiet until there is something to post. */}
+              {scoreDraft.trim().length > 0 ? (
+                <NoteField value={noteDraft} onChange={setNoteDraft} testID="share-game-note" />
+              ) : null}
+              {detected ? (
+                <DetectedScoreSuggestion
+                  label={detected.gameLabel}
+                  suggestion={suggestion}
+                  loading={suggestionLoading}
+                  canPost={canPost}
+                  resultless={resultlessDraft || serverResultless}
+                  check={check}
+                  onPost={() => {
+                    if (!suggestion) return;
+                    postScore(
+                      check.available ? { ...suggestion, extras: check.extras() } : suggestion,
+                    );
+                  }}
+                />
+              ) : null}
+            </>
+          }
+        >
+          <View style={styles.gameSectionHeader}>
+            <Text variant="heading" style={styles.gameSectionTitle}>
+              Your games
+            </Text>
           </View>
-        )}
-      </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push(routes.addGame as Href)}
+            testID="share-game-add-games"
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.addGames,
+              (pressed || hovered) && styles.addGamesPressed,
+            ]}
+          >
+            <View style={styles.addGamesIcon}>
+              <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
+            </View>
+            <Text style={styles.addGamesLabel}>Add game</Text>
+            <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
+          </Pressable>
+          {myGamesQuery.isPending ? (
+            <View style={styles.center}>
+              <ActivityIndicator color={tokens.accent.default} />
+            </View>
+          ) : myGamesQuery.isError ? (
+            <EmptyState
+              title="Couldn't load your games"
+              description={errorMessage(myGamesQuery.error)}
+              action={
+                <Button label="Retry" variant="secondary" onPress={() => myGamesQuery.refetch()} />
+              }
+            />
+          ) : myGames.length === 0 ? (
+            <EmptyState
+              title="No games yet"
+              description={
+                suggestion
+                  ? `Post above and we'll add ${suggestion.title} to your games.`
+                  : "Add a game above, then paste a score to post it here."
+              }
+            />
+          ) : (
+            <View style={styles.gameList}>
+              {myGames.map((mg) => {
+                const target = myGameTarget(mg);
+                return (
+                  <GameRow
+                    key={mg.gameId}
+                    title={mg.game.title}
+                    subtitle={shortHost(mg.game.url) ?? "Game"}
+                    gameId={mg.gameId}
+                    testID={`share-game-row-${mg.gameId}`}
+                    disabled={
+                      !canPost ||
+                      (target.gameId === suggestion?.gameId && check.available && !check.canPost)
+                    }
+                    onPress={() =>
+                      postScore(
+                        target.gameId === suggestion?.gameId && check.available
+                          ? { ...target, extras: check.extras() }
+                          : target,
+                      )
+                    }
+                  />
+                );
+              })}
+            </View>
+          )}
+        </Columns>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

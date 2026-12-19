@@ -42,7 +42,12 @@ export function PhotoViewer({ photos, index, select }: ViewerProps) {
 
   if (!url) return null;
   return (
-    <Modal visible animationType="fade" onRequestClose={() => select(null)}>
+    <Modal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape"]}
+      visible
+      animationType="fade"
+      onRequestClose={() => select(null)}
+    >
       <SafeAreaView style={styles.viewer}>
         <View style={styles.row}>
           <IconButton accessibilityLabel="Close photos" onPress={() => select(null)}>

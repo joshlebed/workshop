@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Platform, StyleSheet, TextInput, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Wordmark } from "../../src/components/Wordmark";
 import { useAuth } from "../../src/hooks/useAuth";
 import { Button, bodyType, Text, tokens } from "../../src/theme";
 
 export default function DisplayName() {
+  const insets = useSafeAreaInsets();
   const { setDisplayName, impersonation, stopImpersonating } = useAuth();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,67 +30,70 @@ export default function DisplayName() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.root}
+      style={{ flex: 1 }}
+      keyboardVerticalOffset={insets.top}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.form}>
-        <View style={styles.brandBlock}>
-          <Wordmark />
-        </View>
-        <Text variant="label" tone="secondary" style={styles.label}>
-          Display name
-        </Text>
-        <TextInput
-          testID="display-name-input"
-          value={value}
-          onChangeText={setValue}
-          accessibilityLabel="Display name"
-          autoFocus
-          autoComplete="name"
-          maxLength={40}
-          style={styles.input}
-          onSubmitEditing={handleSave}
-          returnKeyType="done"
-        />
-        <Button
-          testID="display-name-save"
-          label="Continue"
-          size="lg"
-          disabled={!canSubmit}
-          loading={busy}
-          onPress={handleSave}
-        />
-        {error ? (
-          <Text tone="danger" style={styles.error}>
-            {error}
+      <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
+        <View style={styles.form}>
+          <View style={styles.brandBlock}>
+            <Wordmark />
+          </View>
+          <Text variant="label" tone="secondary" style={styles.label}>
+            Display name
           </Text>
-        ) : null}
-        {impersonation ? (
-          // An admin impersonating an account with no name lands here too (the
-          // server locks the target until it has one). Leave without naming it.
-          <Button
-            testID="display-name-stop-impersonating"
-            label="Stop impersonating"
-            variant="ghost"
-            disabled={busy}
-            onPress={() => {
-              setBusy(true);
-              setError(null);
-              stopImpersonating().catch((e: unknown) => {
-                setError(e instanceof Error ? e.message : "Couldn't stop impersonating");
-                setBusy(false);
-              });
-            }}
+          <TextInput
+            testID="display-name-input"
+            value={value}
+            onChangeText={setValue}
+            accessibilityLabel="Display name"
+            autoFocus
+            autoComplete="name"
+            maxLength={40}
+            style={styles.input}
+            onSubmitEditing={handleSave}
+            returnKeyType="done"
           />
-        ) : null}
-      </View>
+          <Button
+            testID="display-name-save"
+            label="Continue"
+            size="lg"
+            disabled={!canSubmit}
+            loading={busy}
+            onPress={handleSave}
+          />
+          {error ? (
+            <Text tone="danger" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+          {impersonation ? (
+            // An admin impersonating an account with no name lands here too (the
+            // server locks the target until it has one). Leave without naming it.
+            <Button
+              testID="display-name-stop-impersonating"
+              label="Stop impersonating"
+              variant="ghost"
+              disabled={busy}
+              onPress={() => {
+                setBusy(true);
+                setError(null);
+                stopImpersonating().catch((e: unknown) => {
+                  setError(e instanceof Error ? e.message : "Couldn't stop impersonating");
+                  setBusy(false);
+                });
+              }}
+            />
+          ) : null}
+        </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: tokens.bg.canvas,
     paddingHorizontal: tokens.space.xl,
     paddingVertical: tokens.space.xxl,

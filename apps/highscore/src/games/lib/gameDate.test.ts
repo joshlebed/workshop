@@ -83,6 +83,17 @@ describe("formatGameDateLabel", () => {
     expect(formatGameDateLabel("2026-05-14")).toBe("Yesterday");
   });
 
+  it("keeps the weekday and calendar date together across a year boundary", () => {
+    const expected = new Intl.DateTimeFormat(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date("2026-12-17T12:00:00Z"));
+    expect(formatGameDateLabel("2026-12-17", "2027-01-02", "short")).toBe(expected);
+  });
+
   it("falls back to a locale month/day for older days in the same year", () => {
     const label = formatGameDateLabel("2026-05-01");
     // Locale formatting varies across environments; just confirm the

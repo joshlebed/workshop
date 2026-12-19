@@ -9,8 +9,10 @@ import {
   Platform,
   Pressable,
   Modal as RNModal,
+  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
@@ -41,6 +43,8 @@ export interface SheetProps {
     listGesture: ReturnType<typeof Gesture.Native>;
   };
   children: React.ReactNode;
+  /** Disable when the sheet already owns a scrolling list. */
+  scrollable?: boolean;
   contentStyle?: ViewStyle;
   testID?: string;
 }
@@ -56,8 +60,11 @@ export function Sheet({
   swipeToDismiss,
   children,
   contentStyle,
+  scrollable = true,
   testID,
 }: SheetProps) {
+  const { height, width } = useWindowDimensions();
+  const travel = Math.max(height, SHEET_OFFSCREEN_PX);
   const [rendered, setRendered] = useState(visible);
   const progress = useSharedValue(visible ? 1 : 0);
   const onClosedRef = useRef(onClosed);
@@ -88,18 +95,35 @@ export function Sheet({
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * SHEET_OFFSCREEN_PX }],
+    transform: [{ translateY: (1 - progress.value) * travel }],
   }));
 
-  const card = (
-    <View style={[styles.sheet, contentStyle]}>
+  const body = (
+    <>
       <View style={styles.handle} />
       {children}
+    </>
+  );
+  const card = (
+    <View style={[styles.sheet, width >= 740 && styles.floating]}>
+      {scrollable && !swipeToDismiss ? (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+        >
+          {body}
+        </ScrollView>
+      ) : (
+        <View style={[styles.content, contentStyle]}>{body}</View>
+      )}
     </View>
   );
 
   return (
     <RNModal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape"]}
       visible={rendered}
       onRequestClose={onRequestClose}
       transparent
@@ -116,15 +140,16 @@ export function Sheet({
         />
         <KeyboardAvoidingView
           pointerEvents="box-none"
-          style={styles.sheetHost}
+          style={[styles.sheetHost, width >= 740 && styles.centered]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ToastOverlay closing={!visible} />
-          <Animated.View pointerEvents="box-none" style={sheetStyle}>
+          <Animated.View pointerEvents="box-none" style={[styles.frame, sheetStyle]}>
             {swipeToDismiss ? (
               <DraggableSheet
                 {...swipeToDismiss}
                 progress={progress}
+                travel={travel}
                 visible={visible}
                 onRequestClose={onRequestClose}
               >
@@ -144,12 +169,14 @@ function DraggableSheet({
   listRef,
   listGesture,
   progress,
+  travel,
   visible,
   onRequestClose,
   children,
 }: Pick<SheetProps, "visible" | "onRequestClose" | "children"> &
   NonNullable<SheetProps["swipeToDismiss"]> & {
     progress: SharedValue<number>;
+    travel: number;
   }) {
   const offset = useScrollOffset(listRef);
   const scrolling = useSharedValue(false);
@@ -182,7 +209,7 @@ function DraggableSheet({
       dragged.value = true;
     })
     .onUpdate(({ translationY }) => {
-      progress.value = 1 - Math.min(1, Math.max(0, translationY) / SHEET_OFFSCREEN_PX);
+      progress.value = 1 - Math.min(1, Math.max(0, translationY) / travel);
     })
     .onEnd(({ translationY, velocityY }, success) => {
       if (success && (translationY >= 80 || (translationY >= 20 && velocityY >= 800))) {
@@ -239,11 +266,21 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     zIndex: 1,
   },
+  centered: { justifyContent: "center", paddingVertical: tokens.space.lg },
+  floating: { borderBottomWidth: tokens.bezel },
+  frame: { width: "100%", maxWidth: 560, alignSelf: "center", maxHeight: "100%", flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   sheet: {
+    flexShrink: 1,
     backgroundColor: tokens.bg.elevated,
     borderRadius: tokens.radius.sm,
     borderColor: tokens.border.default,
     borderTopWidth: tokens.bezel,
+    borderLeftWidth: tokens.bezel,
+    borderRightWidth: tokens.bezel,
+  },
+  content: {
+    flexShrink: 1,
     paddingHorizontal: tokens.space.xl,
     paddingTop: tokens.space.md,
     paddingBottom: tokens.space.xxl,

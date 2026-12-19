@@ -35,18 +35,24 @@ export interface AdminStat {
 
 /**
  * Headline numbers in one unboxed row: a figure with its label under it.
- * Columns share the width evenly and wrap three to a row on a phone.
+ * Wrap when the labels would be narrower than a short word.
  */
 export function StatRow({ stats, testID }: { stats: AdminStat[]; testID?: string }) {
   const width = useAdminContentWidth();
-  // A phone fits four across; more than that wrap three to a row, on a grid.
-  const grid = width < 560 && stats.length > 4;
+  const grid = width < 560 && stats.length > 3;
   return (
     <View style={styles.statRow} testID={testID}>
       {stats.map((stat) => (
         <View
           key={stat.key}
-          style={[styles.stat, grid ? styles.statGrid : styles.statFlex]}
+          style={[
+            styles.stat,
+            grid
+              ? width < 330 || stats.length === 4
+                ? styles.statPair
+                : styles.statGrid
+              : styles.statFlex,
+          ]}
           testID={`stat-${stat.key}`}
         >
           <Text style={styles.statValue} tone={stat.tone ?? "primary"} numberOfLines={1}>
@@ -184,6 +190,7 @@ const styles = StyleSheet.create({
   stat: { minWidth: 0, gap: 2 },
   // Share the row, but never spread two numbers across a desktop.
   statFlex: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: 220 },
+  statPair: { width: "46%" },
   statGrid: { width: "29%" },
   statValue: {
     ...bodyType("semibold"),

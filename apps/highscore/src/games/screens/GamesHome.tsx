@@ -32,7 +32,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
-import { Button, EmptyState, HomeHeader, Screen, tokens, useToast } from "../../theme";
+import {
+  Button,
+  EmptyState,
+  HomeHeader,
+  ScoreLayout,
+  Screen,
+  tokens,
+  useScreenLayout,
+  useToast,
+} from "../../theme";
 import { fetchMyGames, moveGame } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
@@ -73,6 +82,7 @@ export interface GamesHomeProps {
 }
 
 export function GamesHome({ headerLeft = null }: GamesHomeProps) {
+  const { wide } = useScreenLayout();
   const { token, user, routes } = useGamesRuntime();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -124,7 +134,8 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // The bar floats over the list, so the list pads its tail to clear it and
   // toasts lift above it while this screen is mounted.
   const barVisible = !gamesQuery.isPending && !isEmpty;
-  const listInset = homeActionBarListInset(insets.bottom);
+  const showSidebar = wide && barVisible && myGames.length > 0;
+  const listInset = showSidebar ? insets.bottom : homeActionBarListInset(insets.bottom);
   useEffect(() => {
     if (!barVisible) return;
     return registerBottomInset(listInset);
@@ -360,15 +371,15 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   );
 
   return (
-    <Screen style={styles.root} testID="games-home">
+    <Screen wide={showSidebar} style={styles.root} testID="games-home">
       <HomeHeader
         left={headerLeft}
-        rightMinWidth={homeHeaderActionsMinWidth(!isEmpty)}
+        rightMinWidth={homeHeaderActionsMinWidth(!isEmpty && !showSidebar)}
         right={
           <HomeHeaderActions
             inboxUnread={gamesQuery.data?.inboxUnread}
             calendar={
-              isEmpty ? null : (
+              isEmpty || showSidebar ? null : (
                 <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
               )
             }
@@ -379,65 +390,85 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       <AppUpdateBanner />
       <ShareAnnouncementCard hasGames={gamesQuery.data ? myGames.length > 0 : undefined} />
 
-      <View style={styles.body}>
-        {additions.map(({ write, entry, unit }) => (
-          <StandingsCard
-            key={scoreScope(write)}
-            cardId={scoreScope(write)}
-            title={write.title}
-            coverGameId={write.gameId}
-            coverGlyph="🎮"
-            accent={tokens.accent.default}
-            isDragging={false}
-            selfId={write.viewer.id}
-            emptyFaces={[]}
-            showCta={false}
-            played
-            onPlay={() => {}}
-            rows={[
-              {
-                ...entry,
-                scoreUnit: unit,
-                body: summarizeGameScoreBody({ title: write.title, url: null }, entry),
-                avatarUrl: user?.avatarUrl ?? null,
-              },
-            ]}
-          />
-        ))}
-        {additions.length && !myGames.length ? null : gamesQuery.isPending ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={tokens.accent.default} />
-          </View>
-        ) : gamesQuery.isError && !gamesQuery.data ? (
-          <View style={styles.center}>
-            <EmptyState
-              title="Couldn't load your games"
-              description={errorMessage(gamesQuery.error)}
-              action={
-                <Button label="Retry" variant="secondary" onPress={() => gamesQuery.refetch()} />
+      <ScoreLayout
+        sidebar={
+          showSidebar ? (
+            <>
+              <Button
+                label="Post a score"
+                testID="games-post"
+                onPress={() => router.push(routes.share as Href)}
+                style={styles.post}
+              />
+              <DayPicker
+                inline
+                selectedDate={viewDate}
+                today={todayKey}
+                onSelectDate={setViewDate}
+              />
+            </>
+          ) : null
+        }
+      >
+        <View style={styles.body}>
+          {additions.map(({ write, entry, unit }) => (
+            <StandingsCard
+              key={scoreScope(write)}
+              cardId={scoreScope(write)}
+              title={write.title}
+              coverGameId={write.gameId}
+              coverGlyph="🎮"
+              accent={tokens.accent.default}
+              isDragging={false}
+              selfId={write.viewer.id}
+              emptyFaces={[]}
+              showCta={false}
+              played
+              onPlay={() => {}}
+              rows={[
+                {
+                  ...entry,
+                  scoreUnit: unit,
+                  body: summarizeGameScoreBody({ title: write.title, url: null }, entry),
+                  avatarUrl: user?.avatarUrl ?? null,
+                },
+              ]}
+            />
+          ))}
+          {additions.length && !myGames.length ? null : gamesQuery.isPending ? (
+            <View style={styles.center}>
+              <ActivityIndicator color={tokens.accent.default} />
+            </View>
+          ) : gamesQuery.isError && !gamesQuery.data ? (
+            <View style={styles.center}>
+              <EmptyState
+                title="Couldn't load your games"
+                description={errorMessage(gamesQuery.error)}
+                action={
+                  <Button label="Retry" variant="secondary" onPress={() => gamesQuery.refetch()} />
+                }
+              />
+            </View>
+          ) : isEmpty ? (
+            <EmptyGamesHome onAddGame={openAddGame} />
+          ) : (
+            <GameCardList
+              games={myGames}
+              renderCard={renderCard}
+              onReorder={onReorder}
+              onRefresh={() => gamesQuery.refetch()}
+              bottomInset={listInset}
+              footer={
+                <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
               }
             />
-          </View>
-        ) : isEmpty ? (
-          <EmptyGamesHome onAddGame={openAddGame} />
-        ) : (
-          <GameCardList
-            games={myGames}
-            renderCard={renderCard}
-            onReorder={onReorder}
-            onRefresh={() => gamesQuery.refetch()}
-            bottomInset={listInset}
-            footer={
-              <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
-            }
-          />
-        )}
-      </View>
-
+          )}
+        </View>
+      </ScoreLayout>
       {/* The one write, always reachable, one-handed: post a score (adding
           games lives at the top of that screen's list). Hidden on the empty
           home, whose card owns that action. */}
-      {barVisible ? (
+      {barVisible && !showSidebar ? (
         <HomeActionBar
           insetBottom={insets.bottom}
           onPress={() => router.push(routes.share as Href)}
@@ -506,6 +537,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.canvas,
     paddingTop: tokens.space.lg,
   },
+  post: { marginBottom: tokens.space.xl },
   body: { flex: 1 },
   center: {
     flex: 1,
