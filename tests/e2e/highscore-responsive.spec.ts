@@ -45,6 +45,18 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await page.setViewportSize({ width: 1366, height: 900 });
     await expect(url).toHaveValue("example.com");
     await expect.poll(async () => (await url.boundingBox())?.width).toBeLessThan(560);
+
+    await page.setViewportSize({ width: 375, height: 520 });
+    await page.goto(`${highscore}/share`);
+    const draft = page.getByTestId("share-game-score-input");
+    const add = page.getByTestId("share-game-add-games");
+    await draft.fill("Score in progress");
+    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(320);
+    await page.setViewportSize({ width: 834, height: 1210 });
+    await expect(draft).toHaveValue("Score in progress");
+    await expect.poll(async () => (await add.boundingBox())?.x).toBeGreaterThan(417);
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(360);
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }

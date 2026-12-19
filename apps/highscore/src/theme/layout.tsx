@@ -52,9 +52,11 @@ export function Columns({
   children: ReactNode;
   gap?: number;
 }) {
-  const pane = [wide && styles.pane, { gap }];
+  // Keep the same axis across resizes. When switching column to row, Yoga
+  // can reuse the old content heights as widths, clipping a focused form.
+  const pane = [styles.columnItem, { gap }];
   return (
-    <View style={[wide && styles.columns, { gap: wide ? tokens.space.xxl : gap }]}>
+    <View style={[styles.columns, { flexWrap: wide ? "nowrap" : "wrap", rowGap: gap }]}>
       <View style={pane}>{first}</View>
       <View style={pane}>{children}</View>
     </View>
@@ -139,7 +141,8 @@ const styles = StyleSheet.create({
     paddingTop: tokens.space.md,
     paddingBottom: tokens.space.md,
   },
-  columns: { flexDirection: "row", alignItems: "flex-start" },
+  columns: { flexDirection: "row", alignItems: "flex-start", columnGap: tokens.space.xxl },
+  columnItem: { width: "100%", minWidth: 0, flexShrink: 1 },
   pane: { flex: 1, minWidth: 0 },
   wide: { maxWidth: 1080 },
   homeHeader: {
