@@ -674,8 +674,10 @@ export const REVIEWED_SEPARATE_GAMES: ReadonlyArray<string> = [
 export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "amountle.dev", title: "Amountle", category: "puzzles" },
   { normalizedUrl: "anythinggrid.com", title: "Anything Grid", category: "trivia" },
+  { normalizedUrl: "nga.gov/artle", title: "Artle", category: "trivia" },
   { normalizedUrl: "bandle.app", title: "Bandle", category: "music-movies" },
   { normalizedUrl: "canucklegame.ca", title: "Canuckle", category: "words" },
+  { normalizedUrl: "catfishing.net", title: "Catfishing", category: "trivia" },
   { normalizedUrl: "chainle.io", title: "Chainle", category: "words" },
   { normalizedUrl: "city2city.goldfishwatercooler.com", title: "City2City", category: "geography" },
   { normalizedUrl: "cliffle.net", title: "Cliffle", category: "trivia" },
@@ -684,6 +686,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "cppdle.com", title: "Cppdle", category: "trivia" },
   { normalizedUrl: "blamenick.com/crease", title: "Crease", category: "puzzles" },
   { normalizedUrl: "lnkd.in/crossclimb", title: "Crossclimb", category: "words" },
+  { normalizedUrl: "crowdict.com", title: "Crowdict", category: "trivia" },
   { normalizedUrl: "geodle.me/daily", title: "Daily Geodle", category: "geography" },
   { normalizedUrl: "dartle.net", title: "Dartle", category: "trivia" },
   { normalizedUrl: "qbdimes.io", title: "Dimes", category: "sports" },
@@ -693,37 +696,60 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "flagle.io", title: "Flagle", category: "geography" },
   { normalizedUrl: "geohistory.gg", title: "GeoHistory", category: "geography" },
   { normalizedUrl: "geozee.earth", title: "Geozee", category: "geography" },
+  { normalizedUrl: "geozee.earth/usa", title: "Geozee USA", category: "geography" },
   { normalizedUrl: "gerrymandle.com", title: "Gerrymandle", category: "puzzles" },
   { normalizedUrl: "goatle.io", title: "Goatle", category: "trivia" },
   { normalizedUrl: "headcountgame.com", title: "Headcount", category: "trivia" },
+  {
+    normalizedUrl: "hitoriconquest.com/weekly18x18",
+    title: "Hitori Conquest Weekly",
+    category: "puzzles",
+  },
   { normalizedUrl: "hookeddailygame.com", title: "Hooked", category: "trivia" },
   { normalizedUrl: "howsurequiz.com", title: "How Sure?", category: "trivia" },
   { normalizedUrl: "kabloom.io/play/daily", title: "Kabloom", category: "trivia" },
   { normalizedUrl: "krillion.io", title: "Krillion", category: "trivia" },
   { normalizedUrl: "wordle.louan.me", title: "Le Mot", category: "words" },
+  { normalizedUrl: "thegravityreport.com/longshot", title: "Long Shot", category: "sports" },
   { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "sports" },
+  { normalizedUrl: "lnkd.in/minisudoku", title: "Mini Sudoku", category: "puzzles" },
   { normalizedUrl: "minutecryptic.com", title: "Minute Cryptic", category: "words" },
   { normalizedUrl: "moonshotdailygame.com", title: "moonshotdailygame.com", category: "trivia" },
   { normalizedUrl: "newyorkcillion.com", title: "Newyorkcillion", category: "trivia" },
   { normalizedUrl: "playdaily.org/noillirk", title: "Noillirk", category: "trivia" },
+  { normalizedUrl: "wafflegame.net/numberwaffle", title: "Number Waffle", category: "puzzles" },
   { normalizedUrl: "orbitdailygame.com", title: "ORBIT", category: "geography" },
+  { normalizedUrl: "paintingguessr.com", title: "PaintingGuessr", category: "trivia" },
+  { normalizedUrl: "lnkd.in/patches", title: "Patches", category: "puzzles" },
+  { normalizedUrl: "peakle.net", title: "Peakle", category: "trivia" },
   { normalizedUrl: "perceptle.com", title: "Perceptle", category: "puzzles" },
+  { normalizedUrl: "lnkd.in/pinpoint", title: "Pinpoint", category: "words" },
   { normalizedUrl: "playplain.app", title: "Plain", category: "trivia" },
   { normalizedUrl: "polygonle.com", title: "Polygonle", category: "words" },
+  { normalizedUrl: "proddown.io", title: "PRODDOWN", category: "puzzles" },
+  { normalizedUrl: "lnkd.in/queens", title: "Queens", category: "puzzles" },
   { normalizedUrl: "redactle.net", title: "Redactle", category: "words" },
   { normalizedUrl: "redactle.net/fr", title: "Redactle (French)", category: "words" },
   { normalizedUrl: "playseldom.com", title: "Seldom", category: "trivia" },
+  { normalizedUrl: "semantle.com", title: "Semantle", category: "words" },
   { normalizedUrl: "magnitudle.com/size-it-up", title: "Size It Up", category: "puzzles" },
   { normalizedUrl: "dailysortie.com", title: "Sortie!", category: "trivia" },
   { normalizedUrl: "spotle.io", title: "Spotle", category: "music-movies" },
   { normalizedUrl: "spotle.movie", title: "Spotle Movies", category: "music-movies" },
   { normalizedUrl: "spotle.io/unshuffle", title: "Spotle Unshuffle", category: "music-movies" },
+  { normalizedUrl: "lnkd.in/sumbreak", title: "Sumbreak", category: "puzzles" },
+  { normalizedUrl: "lnkd.in/tango", title: "Tango", category: "puzzles" },
   { normalizedUrl: "termo.pt", title: "TERMO", category: "words" },
+  { normalizedUrl: "term.ooo", title: "Termo (Brazil)", category: "words" },
   { normalizedUrl: "britannica.com/games/loop", title: "The Loop", category: "puzzles" },
+  { normalizedUrl: "t30.teuteuf.fr", title: "Thursday Thirty", category: "geography" },
   { normalizedUrl: "timeguessr.com", title: "TimeGuessr", category: "geography" },
   { normalizedUrl: "angledle.com", title: "Today's Angle", category: "puzzles" },
+  { normalizedUrl: "gamefinity.io/game/uncommet", title: "Uncommet", category: "trivia" },
+  { normalizedUrl: "lnkd.in/wend", title: "Wend", category: "words" },
   { normalizedUrl: "wordgrid.clevergoat.com", title: "Word Grid", category: "trivia" },
   { normalizedUrl: "playzebra.io", title: "Zebra", category: "trivia" },
+  { normalizedUrl: "lnkd.in/zip", title: "Zip", category: "puzzles" },
 ];
 
 /**
@@ -740,28 +766,11 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "alldle.net/game/dartle": "trivia", // Dartle: name answers that sum to 100
   "alldle.net/game/krillion-but-endless": "trivia",
   "bandle.app/menu": "music-movies",
-  "catfishing.net": "trivia", // guess the Wikipedia article from its categories
   "chainle.org": "words", // word association
-  "crowdict.com": "trivia", // Crowdict (formerly Noillirk): most common answer
-  "gamefinity.io/game/uncommet": "trivia", // rare-answer prompts
   "geoslice.net": "geography",
-  "geozee.earth/usa": "geography",
   "linxicon.com": "words", // link two words by meaning
-  "lnkd.in/minisudoku": "puzzles",
-  "lnkd.in/patches": "puzzles",
-  "lnkd.in/pinpoint": "words",
-  "lnkd.in/queens": "puzzles",
-  "lnkd.in/sumbreak": "puzzles",
-  "lnkd.in/tango": "puzzles",
-  "lnkd.in/wend": "words", // word search
-  "lnkd.in/zip": "puzzles",
   "originle.io": "geography", // guess a person's country
-  "peakle.net": "trivia",
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
-  "semantle.com": "words", // guess the word by meaning
-  "t30.teuteuf.fr": "geography", // Thursday Thirty Geography Quiz
-  "term.ooo": "words", // Termo: Portuguese Wordle
-  "thegravityreport.com/longshot": "sports", // Long Shot: NBA trivia
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
   "wonderhop.io/en": "trivia", // survey trivia: most common / rarest answer
   "wordle.com": "words",
@@ -784,6 +793,10 @@ export const DECLINED_CATALOG_GAMES: Readonly<Record<string, string>> = {
     "Daily Mail's shared game page: the address names no game, so one board would mix every Daily Mail puzzle (Dec 2026)",
   "play.intobridge.com/daily-tournament/6b0268e442175f2e1da91b32":
     "a link to one bridge tournament, not a daily game's address; pastes are bare +25 / +30 (Dec 2026)",
+  "puzzmo.com/play/circuits/ocq0ne2396/share":
+    "a share link to one Puzzmo Circuits puzzle, not the game's address; no score ever posted (Dec 2026)",
+  "whosmorefamous.com/play/daily/2026-11-06":
+    "one day's page (6 Nov 2026), not the game's address: whosmorefamous.com can be listed when someone adds it; no score ever posted (Dec 2026)",
   "wonderhop.io/en": "shares an image, not text: no score to read (Dec 2026)",
 };
 
