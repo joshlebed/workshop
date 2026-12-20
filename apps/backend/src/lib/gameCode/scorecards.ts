@@ -873,4 +873,166 @@ export const SCORECARDS = [
     [example("catfishing.net\n#901 - 6/10\n🐈🐈🐈🐈🐟\n🐟🐈🐟🐈🐟", 6, "🐈🐈🐈🐈🐟\n🐟🐈🐟🐈🐟")],
     ["catfishing.net #901", "6/10"],
   ),
+  card(
+    "paintingguessr.com",
+    "PaintingGuessr",
+    // Five paintings a day: guess where (🌍) and when (📅) each was painted.
+    // The score is the points total of 50,000 (higher wins); the rank emoji
+    // before it changes with the score. Unnumbered shares are practice rounds.
+    String.raw`
+  const m = s.match(/^[^\n]*PaintingGuessr #\d+[ \t]*\n[^\d\n]*?(\d{1,3}(?:,\d{3})*|\d+) *\/ *(\d{1,3}(?:,\d{3})*|\d+) · /mu);
+  if (!m) return;
+  const n = Number(m[1].replace(/,/g,"")), max = Number(m[2].replace(/,/g,""));
+  if (n > max) return;
+  return result(n,lines(/^(?:🌍|📅) *[🟩🟨🟧🟥]{1,10}$/u),get(/^(🎯 [\d,]+ km closest)/mu));`,
+    [
+      example(
+        "🖼️ PaintingGuessr #308\n🎨 39,097/50,000 · Gallery Curator\n🌍 🟨🟨🟩🟩🟥\n📅 🟩🟧🟧🟨🟩\n🎯 75 km closest\nhttps://paintingguessr.com/s/ABC123",
+        39097,
+        "🌍 🟨🟨🟩🟩🟥\n📅 🟩🟧🟧🟨🟩\n🎯 75 km closest",
+      ),
+      example(
+        "🖼️ PaintingGuessr #311\n📚 29,642/50,000 · Art Student\n🌍 🟨🟨🟨🟩🟨\n📅 🟥🟧🟧🟧🟥\n🎯 732 km closest",
+        29642,
+        "🌍 🟨🟨🟨🟩🟨\n📅 🟥🟧🟧🟧🟥\n🎯 732 km closest",
+      ),
+      example(
+        "🖼️ PaintingGuessr #312\n🏛️ 46,210/50,000 · Art Historian\n🌍 🟩🟩🟩🟩🟨\n📅 🟩🟩🟨🟩🟩\n🎯 1,204 km closest · 🔥 4-day streak\nhttps://paintingguessr.com/s/ABC123",
+        46210,
+        "🌍 🟩🟩🟩🟩🟨\n📅 🟩🟩🟨🟩🟩\n🎯 1,204 km closest",
+      ),
+      example(
+        "🖼️ PaintingGuessr #313\n🖌️ 8,950/50,000 · Finger Painter\n🌍 🟥🟥🟧🟥🟥\n📅 🟥🟥🟥🟧🟥",
+        8950,
+        "🌍 🟥🟥🟧🟥🟥\n📅 🟥🟥🟥🟧🟥",
+      ),
+    ],
+    [
+      "🖼️ PaintingGuessr (Hard)\n🎨 39,097/50,000 · Gallery Curator\n📅 🟩🟧🟧🟨🟩",
+      "🖼️ PaintingGuessr #308\n🎨 51,000/50,000 · Gallery Curator",
+      "39,097/50,000",
+    ],
+  ),
+  card(
+    "hitoriconquest.com/weekly18x18",
+    "Hitori Conquest Weekly 18x18",
+    // A new 18x18 Hitori every Monday. The score is the solve time (lower
+    // wins), to the hundredth of a second. Archive replays of older weeks
+    // say "(archive)" and are not this week's score.
+    String.raw`
+  const m = s.match(/^[^\n]*Hitori Conquest - Weekly 18x18 #\d+[ \t]*\n[^\d\n]*?((\d+):([0-5]\d)(?:\.(\d{1,2}))?)[ \t]*$/mu);
+  if (!m) return;
+  const hints = get(/^💡 *(No Hints!|\d+ Hints?)[ \t]*$/mu);
+  return result(Math.round((+m[2]*60 + +m[3] + (m[4] ? +("0."+m[4]) : 0))*100)/100,m[1],hints && (hints === "No Hints!" ? "no hints" : hints.toLowerCase()));`,
+    [
+      example(
+        "🧩 Hitori Conquest - Weekly 18x18 #28\n⏱️ 10:26.87\n💡 No Hints!\n\nCan you beat my time?\nhitoriconquest.com/weekly18x18",
+        626.87,
+        "10:26.87\nno hints",
+      ),
+      example(
+        "🧩 Hitori Conquest - Weekly 18x18 #29\n⏱️ 14:05.3\n💡 2 Hints\n\nCan you beat my time?\nhitoriconquest.com/weekly18x18",
+        845.3,
+        "14:05.3\n2 hints",
+      ),
+      example("🧩 Hitori Conquest - Weekly 18x18 #30\n⏱️ 75:00", 4500, "75:00"),
+    ],
+    [
+      "🧩 Hitori Conquest - Weekly 18x18 #27 (archive)\n⏱️ 09:12.40\n💡 No Hints!",
+      "🧩 Hitori Conquest - Daily 5x5 #412\n⏱️ 00:21.5\n💡 No Hints!",
+      "⏱️ 10:26.87",
+    ],
+    "seconds",
+  ),
+  card(
+    "peakle.net",
+    "Peakle",
+    // A daily trivia climb: name things in today's category, each higher than
+    // the last. The score is the steps climbed (higher wins); 🏔️ at the end of
+    // the row means topped out. The French site says "n°" and "étapes".
+    String.raw`
+  const n = get(/^Peakle (?:#|n°) ?\d+ [^\d\n]*?(\d+) (?:steps?|étapes?)\b/mu);
+  if (n) return result(+n,lines(/^(?:🟩|🟥)+(?:🏔️?)?$/u));`,
+    [
+      example("Peakle #42 ⛰️ 6 steps (1,800 m)\n🟩🟩🟩🟩🟩🟩🟥\npeakle.net", 6, "🟩🟩🟩🟩🟩🟩🟥"),
+      example(
+        "Peakle #43 🏔️ Topped out! 10 steps (3,000 m)\n🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🏔️\npeakle.net",
+        10,
+        "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🏔️",
+      ),
+      example("Peakle n°44 ⛰️ 1 étape (300 m)\n🟩🟥\npeakle.net/fr", 1, "🟩🟥"),
+      example("Peakle #45 ⛰️ 0 steps (0 m)\n🟥\npeakle.net", 0, "🟥"),
+    ],
+    ["Peakle #42", "6 steps (1,800 m)"],
+  ),
+  card(
+    "thegravityreport.com/longshot",
+    "Long Shot",
+    // Daily NBA trivia: name a player for each of seven prompts; rarer answers
+    // score more. The score is the points total (higher wins). One emoji per
+    // prompt (⬛ = miss). Archive replays say "· archive" and are not today's.
+    String.raw`
+  if (!/^Long Shot #\d+ 🏀[ \t]*$/mu.test(s)) return;
+  const m = s.match(/^(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?) pts · ([^\n]+?)(?: · \d+-day streak)?[ \t]*$/mu);
+  if (m) return result(Number(m[1].replace(/,/g,"")),lines(/^(?:⚪|🟡|🟢|🔵|🟣|🏀|⬛){7}$/u),m[2]);`,
+    [
+      example(
+        "Long Shot #23 🏀\n312 pts · Downtown · 3-day streak\n🟢🔵⬛🟡🟣🟢⚪\nlongshothoops.com",
+        312,
+        "🟢🔵⬛🟡🟣🟢⚪\nDowntown",
+      ),
+      example(
+        "Long Shot #24 🏀\n488 pts · 2 Buzzer Beaters 🚨\n🏀🟣🔵🏀🟢🟡⬛",
+        488,
+        "🏀🟣🔵🏀🟢🟡⬛\n2 Buzzer Beaters 🚨",
+      ),
+      example(
+        "Long Shot #25 🏀\n0 pts · In the paint\n⬛⬛⬛⬛⬛⬛⬛",
+        0,
+        "⬛⬛⬛⬛⬛⬛⬛\nIn the paint",
+      ),
+    ],
+    [
+      "Long Shot #20 🏀 · archive\n312 pts · Downtown\n🟢🔵⬛🟡🟣🟢⚪",
+      "312 pts · Downtown",
+      "Long Shot #23 🏀",
+    ],
+  ),
+  card(
+    "semantle.com",
+    "Semantle",
+    // Guess the secret word by meaning. The score is the guess count (lower
+    // wins); ❌ is a give-up (no result). Semantle Junior, Español and Deutsch
+    // are their own puzzles, so only the English daily is read.
+    String.raw`
+  const m = s.match(/^Semantle #\d+[ \t]*\n(✅|❌) (\d+) Guess(?:es)?[ \t]*$/mu);
+  if (!m) return;
+  const hints = get(/^💡 (\d+) Hints?[ \t]*$/mu);
+  const extra = hints && +hints ? hints+(hints==="1"?" hint":" hints") : null;
+  if (m[1] === "❌") return result(null,"Not solved · "+m[2]+(m[2]==="1"?" guess":" guesses"),extra);
+  return result(+m[2],m[2]+(m[2]==="1"?" guess":" guesses"),extra);`,
+    [
+      example(
+        "Semantle #1452\n✅ 56 Guesses\n🔝 Guess #12\n🥈 512/1000\n💡 0 Hints\nsemantle.com",
+        56,
+        "56 guesses",
+      ),
+      example(
+        "Semantle #1453\n✅ 131 Guesses\n🔝 Guess #40\n🥈 0/1000\n💡 2 Hints\nsemantle.com",
+        131,
+        "131 guesses\n2 hints",
+      ),
+      example("Semantle #1454\n✅ 1 Guess\n💡 0 Hints\nsemantle.com", 1, "1 guess"),
+      example(
+        "Semantle #1455\n❌ 212 Guesses\n🔝 Guess #88\n🥈 0/1000\n💡 1 Hint\nsemantle.com",
+        null,
+        "Not solved · 212 guesses\n1 hint",
+      ),
+    ],
+    [
+      "Semantle Junior #300\n✅ 12 Guesses\n💡 0 Hints\nsemantle.com/junior",
+      "Semantle Español #900\n✅ 40 Adivinanzas\n💡 0 Hinweise",
+      "Semantle #1452",
+    ],
+  ),
 ];
