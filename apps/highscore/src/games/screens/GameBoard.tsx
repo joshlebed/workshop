@@ -9,7 +9,13 @@ import type {
   GamesResponse,
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
-import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
+import {
+  confirm,
+  formatRelative,
+  haptics,
+  normalizeExternalUrl,
+  openExternalUrl,
+} from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -54,7 +60,7 @@ import {
   pokeRowStatus,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import { targets, withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   composerScoreWrite,
@@ -74,7 +80,7 @@ import {
   ChallengeBanner,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
-import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
+import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
 
 /**
  * Per-game board (G1b) — history for one game in My Games. The home card
@@ -152,6 +158,8 @@ export default function GameBoard() {
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
 
+  const detail = useGameDetail(gameId, token, myGamesQuery.isSuccess && !myGame);
+  const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
@@ -167,11 +175,7 @@ export default function GameBoard() {
         : undefined;
     },
     select: (board) =>
-      withPendingScoresOnBoard(
-        withPendingNudgesOnBoard(board, pendingNudges),
-        myGame?.game,
-        pendingScores,
-      ),
+      withPendingScoresOnBoard(withPendingNudgesOnBoard(board, pendingNudges), game, pendingScores),
   });
 
   // A game outside My Games, and the challenge a link opened.
@@ -180,13 +184,12 @@ export default function GameBoard() {
     challengeToken,
     token,
     viewerId: user?.id ?? null,
-    myGamesReady: myGamesQuery.isSuccess,
+    detail: detail.data,
     inMyGames: !!myGame,
     today,
     date,
     entries: boardQuery.data?.entries ?? [],
   });
-  const game = myGame?.game ?? extras.detailGame;
   const inLibrary = extras.inLibrary;
 
   const removeMutation = useMutation({
@@ -238,8 +241,7 @@ export default function GameBoard() {
   const loadingPreview = gameId
     ? queryClient.getQueryData<GamePreview>(gamePreviewKey(gameId))
     : undefined;
-  const loadingGame =
-    myGamesQuery.isPending || (!myGame && !extras.detailGame && extras.detailLoading);
+  const loadingGame = myGamesQuery.isPending || (!game && detail.loading);
   if (loadingGame && loadingPreview) {
     return (
       <Screen testID="game-board-loading">
@@ -298,7 +300,7 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailLoading) {
+  if (!game && detail.loading) {
     return (
       <Screen style={styles.center}>
         <ActivityIndicator color={tokens.accent.default} />
@@ -306,13 +308,13 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailError) {
+  if (!game && detail.error) {
     return (
       <Screen style={styles.center}>
         <EmptyState
           title="Couldn't load game"
-          description={errorMessage(extras.detailError)}
-          action={<Button label="Retry" variant="secondary" onPress={extras.retryDetail} />}
+          description={errorMessage(detail.error)}
+          action={<Button label="Retry" variant="secondary" onPress={detail.retry} />}
         />
       </Screen>
     );
@@ -346,10 +348,19 @@ export default function GameBoard() {
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
-  // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; otherwise the poke button on the current day, posted
-  // or not.
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
+  const showAdd =
+    !inLibrary &&
+    !pendingScores.some((write) => write.kind === "post" && targets(write, game.id, game.url));
+  // React Native Web renders a real anchor when given href. Let the browser
+  // handle Enter, modifier clicks and opening a single new tab.
+  const playLink =
+    Platform.OS === "web"
+      ? {
+          href: normalizeExternalUrl(game.url),
+          hrefAttrs: { target: "_blank", rel: "noopener noreferrer" },
+        }
+      : { onPress: () => openExternalUrl(game.url) };
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
     gameId: game.id,
@@ -380,7 +391,8 @@ export default function GameBoard() {
       periodKey: date,
       ...(extras ? { extras } : {}),
     });
-    if (write && submitScore(write)) resetComposer();
+    const postAndAdd = !inLibrary && composerMode === "new";
+    if (write && submitScore(write, postAndAdd ? "post-and-add" : undefined)) resetComposer();
   };
 
   // The paste/edit slot: leads the board before I've posted, replaces my
@@ -481,7 +493,7 @@ export default function GameBoard() {
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
-              onPress={() => openExternalUrl(game.url)}
+              {...playLink}
               testID="game-board-title-link"
               hitSlop={header.play === "icon" ? 6 : undefined}
               style={({ pressed }) => [
@@ -696,8 +708,9 @@ export default function GameBoard() {
                 ) : null}
               </View>
             )}
-            {!inLibrary ? (
+            {showAdd ? (
               <AddGameFooterButton
+                hasDraft={!!draft.trim() || !!noteDraft.trim()}
                 title={game.title}
                 pending={extras.addPending}
                 onPress={() => extras.onAdd(game.url)}

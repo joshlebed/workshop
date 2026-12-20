@@ -9,24 +9,28 @@ import { useOpenProfile } from "../../hooks/useOpenProfile";
 import type { AlsoPlay, PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
 
 export function AddGameFooterButton({
+  hasDraft,
   title,
   pending,
   onPress,
 }: {
+  hasDraft: boolean;
   title: string;
   pending: boolean;
   onPress: () => void;
 }) {
+  const label = hasDraft ? "Add without posting" : "Add to My Games";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Add ${title} to My Games`}
+      accessibilityLabel={`${label}, ${title}`}
       onPress={onPress}
       disabled={pending}
       testID="game-board-add"
       accessibilityState={{ disabled: pending, busy: pending }}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.addBtn,
+        hasDraft && styles.addWithDraft,
         (pressed || hovered) && styles.addBtnHover,
       ]}
     >
@@ -35,8 +39,8 @@ export function AddGameFooterButton({
       ) : (
         <>
           <PixelIcon name="plus" size={16} color={tokens.text.secondary} />
-          <Text variant="label" tone="secondary">
-            Add to My Games
+          <Text variant="label" tone="secondary" style={styles.addLabel}>
+            {label}
           </Text>
         </>
       )}
@@ -156,6 +160,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  addWithDraft: { marginTop: tokens.space.xs },
+  addLabel: { textDecorationLine: "underline" },
   addBtnHover: { backgroundColor: tokens.bg.elevated },
   banner: {
     flexDirection: "row",

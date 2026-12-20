@@ -7,7 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import type { GameStandingsEntry } from "@workshop/shared/games";
+import type { GameDetailResponse, GameStandingsEntry } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../../../theme";
@@ -24,13 +24,31 @@ import {
   pinnedChallengeScore,
 } from "../../lib/gameDetail";
 
+/** Load the game before projecting pending scores, even outside My Games. */
+export function useGameDetail(gameId: string | undefined, token: string | null, enabled: boolean) {
+  const needsDetail = !!token && !!gameId && enabled;
+  const detailQuery = useQuery({
+    queryKey: gameDetailKeys.detail(gameId ?? ""),
+    queryFn: () => fetchGameDetail(gameId ?? "", token),
+    enabled: needsDetail,
+    retry: (count, e) => !(e instanceof ApiError && e.status === 404) && count < 2,
+  });
+  const notFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404;
+
+  return {
+    data: detailQuery.data,
+    loading: needsDetail && detailQuery.isPending,
+    error: needsDetail && detailQuery.isError && !notFound ? detailQuery.error : null,
+    retry: () => detailQuery.refetch(),
+  };
+}
+
 interface Input {
   gameId: string | undefined;
   challengeToken: string | undefined;
   token: string | null;
   viewerId: string | null;
-  /** My Games has loaded (so "not in it" is known). */
-  myGamesReady: boolean;
+  detail: GameDetailResponse | undefined;
   /** The game is in My Games. */
   inMyGames: boolean;
   today: string;
@@ -45,7 +63,7 @@ export function useGameDetailExtras({
   challengeToken,
   token,
   viewerId,
-  myGamesReady,
+  detail,
   inMyGames,
   today,
   date,
@@ -56,15 +74,6 @@ export function useGameDetailExtras({
   // Added from this screen: the header flips to Remove before My Games refetches.
   const [added, setAdded] = useState(false);
   const [joined, setJoined] = useState<"accepted" | "pending" | null>(null);
-
-  const needsDetail = !!token && !!gameId && myGamesReady && !inMyGames;
-  const detailQuery = useQuery({
-    queryKey: gameDetailKeys.detail(gameId ?? ""),
-    queryFn: () => fetchGameDetail(gameId ?? "", token),
-    enabled: needsDetail,
-    retry: (count, e) => !(e instanceof ApiError && e.status === 404) && count < 2,
-  });
-  const notFound = detailQuery.error instanceof ApiError && detailQuery.error.status === 404;
 
   // A bad, foreign or own token is ignored quietly: no error, no retry.
   // `today` is the viewer's local date, so the link's `current` (and its
@@ -104,9 +113,7 @@ export function useGameDetailExtras({
 
   const boardIds = useMemo(() => new Set(entries.map((e) => e.userId)), [entries]);
   const alsoPlay =
-    !inMyGames && !added && detailQuery.data
-      ? alsoPlayLine(detailQuery.data.friendsWithGame, boardIds)
-      : null;
+    !inMyGames && !added && detail ? alsoPlayLine(detail.friendsWithGame, boardIds) : null;
 
   const addMutation = useMutation({
     mutationFn: (url: string) => addGame(url, token),
@@ -152,11 +159,6 @@ export function useGameDetailExtras({
   });
 
   return {
-    /** The game when it is not in My Games (null while loading or on a 404). */
-    detailGame: detailQuery.data?.game ?? null,
-    detailLoading: needsDetail && detailQuery.isPending,
-    detailError: needsDetail && detailQuery.isError && !notFound ? detailQuery.error : null,
-    retryDetail: () => detailQuery.refetch(),
     /** In My Games, or added from here a moment ago. */
     inLibrary: inMyGames || added,
     addPending: addMutation.isPending,

@@ -468,8 +468,10 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
 found") and the header shows only **Play** beside the title. **+ Add to My Games** sits below the board.
-A new result says **Post score and add game** until the game is in My Games, then **Post score**.
-The day picker, poke, reorder, streak, remove and the ranking
+With a draft, the footer says **Add without posting**. **Post score and add game** hides the
+footer while pending and confirms both actions on success. Use the detail game's ranking direction
+even before membership arrives. Saved games keep **Post score**.
+Outside My Games the day picker, poke, reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
@@ -631,7 +633,7 @@ both home queries (today and the viewed day) and on the board. Never put guesses
 cache. The shared `rankEntries` handles ties and losses. A successful write installs the server
 response before the overlay drops. A refusal drops only that write, even across a poll. Same-day
 edits to one game run in order via a mutation scope. Retry skips completed setup, and Edit uses
-the failed mutation ID so the pasted result stays out of the URL. A new post plays the 1.6s
+the failed mutation ID so the pasted result stays out of the URL. Except for the combined post and add above, a new post plays the 1.6s
 “Score added” check on tap. Edits use a plain pencil, notes and retries stay quiet, and ordinary
 server success never replays the toast. Edit/Retry hold the failed mutation in memory while the
 action is available. The toast provider owns the queue and motion clock across modal handoffs.
