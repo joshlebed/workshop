@@ -54,7 +54,7 @@ export function FriendGameSuggestions({
               />
             </View>
             <View style={styles.text}>
-              <Text variant="game" numberOfLines={1} style={styles.title}>
+              <Text variant="game" numberOfLines={2} style={styles.title}>
                 {dg.game.title}
               </Text>
               {hideFriendLine ? null : (

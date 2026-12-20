@@ -66,7 +66,9 @@ or Shift+Enter to add a line.
 In **Admin → Feedback**, **Open** puts player follow-ups and new reports first, followed by
 threads the team answered and your own reports. Search includes closed conversations. Use
 **Select** to group threads under a private topic, link them to [a Niteshift task](docs/feedback-build-runbook.md),
-or close and reopen several at once. Replies keep the same thread and status.
+or close and reopen several at once. Only admins see the status. Players can always
+follow up on their feedback, even before the team responds. A player reply reopens a
+closed thread in the admin inbox. An admin reply leaves the status unchanged.
 Sending to Niteshift is disabled locally without a configured webhook.
 
 For iOS in Expo Go (separate terminal — Expo's interactive UI doesn't render cleanly

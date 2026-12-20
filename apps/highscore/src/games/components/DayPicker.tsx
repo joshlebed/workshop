@@ -1,5 +1,5 @@
-// Header day picker: a pixel calendar icon (pink while a past day is showing)
-// that opens a sheet listing recent days (newest first). Used by the Games home
+// Recent days appear alongside scores on wide screens. The calendar button
+// opens the full list of days (newest first). Used by the Games home
 // and the per-game board (both share the selected day via state/viewDay).
 //
 // Controlled: the parent owns `selectedDate` and the fetch keyed off it.
@@ -7,13 +7,22 @@
 
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { bodyType, homeHeaderIcon, PixelIcon, Sheet, Text, tokens } from "../../theme";
+import {
+  bodyType,
+  homeHeaderIcon,
+  PixelIcon,
+  Sheet,
+  sectionLabelType,
+  Text,
+  tokens,
+} from "../../theme";
 import { daysBack, formatGameDateLabel, shiftDateKey } from "../lib/gameDate";
 
 /** Days offered by default, today inclusive. */
 export const DAY_PICKER_LENGTH = 30;
 
 export interface DayPickerProps {
+  inline?: boolean;
   /** Currently selected day, YYYY-MM-DD. */
   selectedDate: string;
   /** Today's key (YYYY-MM-DD) — the newest option. */
@@ -24,23 +33,14 @@ export interface DayPickerProps {
 
 /** "Today", "Yesterday", or "Tue, Nov 4". */
 function optionLabel(key: string, today: string): string {
-  const rel = formatGameDateLabel(key, today);
-  if (rel === "Today" || rel === "Yesterday") return rel;
-  const [y, m, d] = key.split("-").map(Number);
-  if (!y || !m || !d) return key;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: dt.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
+  return formatGameDateLabel(key, today, "short");
 }
 
 export function DayPicker({
   selectedDate,
   today,
   onSelectDate,
+  inline = false,
   testID = "games-day-picker",
 }: DayPickerProps) {
   const [open, setOpen] = useState(false);
@@ -50,8 +50,43 @@ export function DayPicker({
   for (let i = 0; i < length; i++) days.push(shiftDateKey(today, -i));
   const isToday = selectedDate === today;
 
+  function dayOption(key: string, inSidebar: boolean) {
+    const selected = selectedDate === key;
+    return (
+      <Pressable
+        key={key}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        onPress={() => {
+          if (!selected) onSelectDate(key);
+          if (!inSidebar) setOpen(false);
+        }}
+        testID={inSidebar ? `${testID}-recent-${key}` : `${testID}-${key}`}
+        style={({ pressed, hovered }) => [
+          styles.option,
+          (pressed || hovered) && styles.optionHover,
+          selected && styles.optionSelected,
+        ]}
+      >
+        <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>
+          {optionLabel(key, today)}
+        </Text>
+        {selected ? <View style={styles.dot} /> : null}
+      </Pressable>
+    );
+  }
+
+  // Keep a selection made from the full calendar visible on the rail.
+  const recent = days.slice(0, 7);
+  if (!recent.includes(selectedDate)) recent.push(selectedDate);
   return (
     <>
+      {inline ? (
+        <View style={styles.recent}>
+          <Text style={styles.section}>Scores by day</Text>
+          {recent.map((key) => dayOption(key, true))}
+        </View>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Showing ${optionLabel(selectedDate, today)}. Change day`}
@@ -59,48 +94,32 @@ export function DayPicker({
         hitSlop={8}
         testID={testID}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-          styles.button,
+          inline ? styles.allDays : styles.button,
           (pressed || hovered) && styles.buttonHover,
         ]}
       >
         <PixelIcon
           name="calendar"
-          size={24}
-          color={isToday ? tokens.text.secondary : tokens.neon.pink}
+          size={inline ? 16 : 24}
+          color={inline ? tokens.neon.pink : isToday ? tokens.text.secondary : tokens.neon.pink}
         />
+        {inline ? (
+          <Text variant="label" tone="link">
+            All dates
+          </Text>
+        ) : null}
       </Pressable>
 
-      <Sheet visible={open} onRequestClose={() => setOpen(false)} testID={`${testID}-sheet`}>
+      <Sheet
+        scrollable={false}
+        visible={open}
+        onRequestClose={() => setOpen(false)}
+        testID={`${testID}-sheet`}
+      >
         <Text variant="heading" style={styles.sheetTitle}>
           Show scores for
         </Text>
-        <ScrollView style={styles.list}>
-          {days.map((key) => {
-            const selected = key === selectedDate;
-            return (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  onSelectDate(key);
-                  setOpen(false);
-                }}
-                testID={`${testID}-${key}`}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.option,
-                  selected && styles.optionSelected,
-                  (pressed || hovered) && styles.optionHover,
-                ]}
-              >
-                <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>
-                  {optionLabel(key, today)}
-                </Text>
-                {selected ? <View style={styles.dot} /> : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <ScrollView style={styles.list}>{days.map((key) => dayOption(key, false))}</ScrollView>
       </Sheet>
     </>
   );
@@ -111,13 +130,29 @@ const styles = StyleSheet.create({
   button: { ...homeHeaderIcon, borderRadius: tokens.radius.sm },
   buttonHover: { backgroundColor: tokens.bg.elevated },
   sheetTitle: { marginBottom: tokens.space.sm },
-  list: { maxHeight: 420 },
+  list: { maxHeight: 420, flexShrink: 1 },
+  recent: { gap: tokens.space.xs },
+  section: {
+    ...sectionLabelType(),
+    color: tokens.text.secondary,
+    marginHorizontal: tokens.space.md,
+    marginBottom: tokens.space.sm,
+  },
+  allDays: {
+    minHeight: 44,
+    flexDirection: "row",
+    gap: tokens.space.sm,
+    paddingHorizontal: tokens.space.md,
+    alignItems: "center",
+    borderRadius: tokens.radius.sm,
+  },
   option: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: tokens.space.md,
-    paddingHorizontal: tokens.space.sm,
+    paddingHorizontal: tokens.space.md,
     borderRadius: tokens.radius.sm,
   },
   optionSelected: { backgroundColor: tokens.accent.muted },

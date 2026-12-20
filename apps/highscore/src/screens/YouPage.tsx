@@ -41,6 +41,7 @@ import {
   Avatar,
   Button,
   bodyType,
+  Columns,
   glow,
   IconButton,
   PixelIcon,
@@ -48,6 +49,7 @@ import {
   sectionLabelType,
   Text,
   tokens,
+  useScreenLayout,
   useToast,
 } from "../theme";
 import {
@@ -61,6 +63,7 @@ import {
 } from "./ProfileRows";
 
 export default function YouPage() {
+  const { wide } = useScreenLayout();
   const { token, user, signOut } = useAuth();
   const router = useRouter();
   const openFeedback = useOpenFeedback();
@@ -75,7 +78,7 @@ export default function YouPage() {
   const friendCount = friendsQuery.data?.friends.length;
 
   return (
-    <Screen style={styles.root} testID="you-screen">
+    <Screen wide={wide} style={styles.root} testID="you-screen">
       <View style={styles.headerNav}>
         <IconButton
           accessibilityLabel="Back"
@@ -94,107 +97,115 @@ export default function YouPage() {
         keyboardDismissMode="interactive"
         bottomOffset={tokens.space.lg}
       >
-        {editing ? (
-          <ProfileEditor onDone={() => setEditing(false)} />
-        ) : (
-          <View style={styles.identity} testID="you-identity">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Edit profile"
-              onPress={() => setEditing(true)}
-              testID="you-avatar"
-            >
-              <Avatar
-                name={user?.displayName ?? user?.email ?? null}
-                imageUrl={user?.avatarUrl ?? null}
-                size="xl"
-              />
-            </Pressable>
-            <View style={styles.identityText}>
-              <Text variant="title" numberOfLines={2} testID="you-name">
-                {user?.displayName?.trim() || "You"}
-              </Text>
-              <TextAction
-                label="Edit profile"
-                onPress={() => setEditing(true)}
-                testID="you-edit-profile"
-              />
-            </View>
-          </View>
-        )}
-
-        <FriendRequests token={token} livePoll={livePoll} />
-
-        <Group title="Friends">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              friendCount === undefined ? "Friends" : `Friends, ${friendCountLabel(friendCount)}`
-            }
-            onPress={() => router.push("/friends")}
-            testID="you-friends"
-            style={({ pressed, hovered }) => [styles.row, (pressed || hovered) && styles.rowHover]}
-          >
-            <PixelIcon name="users" size={24} color={tokens.text.secondary} />
-            <Text style={styles.rowText} numberOfLines={1} testID="you-friends-count">
-              {friendCount === undefined ? "Friends" : friendCountLabel(friendCount)}
-            </Text>
-            <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
-          </Pressable>
-        </Group>
-
-        <AdminGroup />
-
-        <Group title="Account">
-          {user?.email ? <InfoRow label="Email" value={user.email} testID="profile-email" /> : null}
-          <LinkRow
-            label="Notifications"
-            onPress={() => router.push("/settings/notifications")}
-            testID="open-notification-settings"
-          />
-          {SHARE_SETUP_SUPPORTED ? (
+        <Columns
+          wide={wide}
+          gap={tokens.space.xl}
+          first={
+            <>
+              {editing ? (
+                <ProfileEditor onDone={() => setEditing(false)} />
+              ) : (
+                <View style={styles.identity} testID="you-identity">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit profile"
+                    onPress={() => setEditing(true)}
+                    testID="you-avatar"
+                  >
+                    <Avatar
+                      name={user?.displayName ?? user?.email ?? null}
+                      imageUrl={user?.avatarUrl ?? null}
+                      size="xl"
+                    />
+                  </Pressable>
+                  <View style={styles.identityText}>
+                    <Text variant="title" numberOfLines={2} testID="you-name">
+                      {user?.displayName?.trim() || "You"}
+                    </Text>
+                    <TextAction
+                      label="Edit profile"
+                      onPress={() => setEditing(true)}
+                      testID="you-edit-profile"
+                    />
+                  </View>
+                </View>
+              )}
+              <FriendRequests token={token} livePoll={livePoll} />
+              <Group title="Friends">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    friendCount === undefined
+                      ? "Friends"
+                      : `Friends, ${friendCountLabel(friendCount)}`
+                  }
+                  onPress={() => router.push("/friends")}
+                  testID="you-friends"
+                  style={({ pressed, hovered }) => [
+                    styles.row,
+                    (pressed || hovered) && styles.rowHover,
+                  ]}
+                >
+                  <PixelIcon name="users" size={24} color={tokens.text.secondary} />
+                  <Text style={styles.rowText} numberOfLines={1} testID="you-friends-count">
+                    {friendCount === undefined ? "Friends" : friendCountLabel(friendCount)}
+                  </Text>
+                  <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
+                </Pressable>
+              </Group>
+              <AdminGroup />
+            </>
+          }
+        >
+          <Group title="Account">
+            {user?.email ? (
+              <InfoRow label="Email" value={user.email} testID="profile-email" />
+            ) : null}
             <LinkRow
-              label="Share sheet"
-              onPress={() => router.push("/share-setup" as Href)}
-              testID="profile-share-setup"
+              label="Notifications"
+              onPress={() => router.push("/settings/notifications")}
+              testID="open-notification-settings"
             />
-          ) : null}
-          <BlockedUsersRow />
-        </Group>
-
-        <Group title="Help">
-          <FeedbackRow token={token} onCompose={() => openFeedback()} />
-          <LinkRow
-            label="Support"
-            onPress={() => router.push(SUPPORT_ROUTE)}
-            testID="open-support"
-          />
-        </Group>
-
-        <Group title="Legal">
-          <LinkRow
-            label="Privacy policy"
-            onPress={() => router.push(PRIVACY_ROUTE)}
-            testID="open-privacy"
-          />
-          <LinkRow
-            label="Terms of use"
-            onPress={() => router.push(TERMS_ROUTE)}
-            testID="open-terms"
-          />
-        </Group>
-
-        <View style={styles.signOutRow}>
-          <Button
-            label="Sign out"
-            variant="ghost"
-            size="md"
-            onPress={() => void signOut()}
-            testID="sign-out"
-          />
-        </View>
-
-        <DeleteAccountSection />
+            {SHARE_SETUP_SUPPORTED ? (
+              <LinkRow
+                label="Share sheet"
+                onPress={() => router.push("/share-setup" as Href)}
+                testID="profile-share-setup"
+              />
+            ) : null}
+            <BlockedUsersRow />
+          </Group>
+          <Group title="Help">
+            <FeedbackRow token={token} onCompose={() => openFeedback()} />
+            <LinkRow
+              label="Support"
+              onPress={() => router.push(SUPPORT_ROUTE)}
+              testID="open-support"
+            />
+          </Group>
+          <Group title="Legal">
+            <LinkRow
+              label="Privacy policy"
+              onPress={() => router.push(PRIVACY_ROUTE)}
+              testID="open-privacy"
+            />
+            <LinkRow
+              label="Terms of use"
+              onPress={() => router.push(TERMS_ROUTE)}
+              testID="open-terms"
+            />
+          </Group>
+          <View style={styles.signOutRow}>
+            <Button
+              label="Sign out"
+              variant="ghost"
+              size="md"
+              onPress={() => void signOut()}
+              testID="sign-out"
+            />
+          </View>
+          <DeleteAccountSection />
+        </Columns>
       </KeyboardAwareScrollView>
     </Screen>
   );

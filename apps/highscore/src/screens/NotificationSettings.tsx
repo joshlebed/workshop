@@ -77,7 +77,7 @@ function UnsupportedBuild() {
       <Text variant="heading">Daily play reminder</Text>
       <Text tone="secondary">
         {web
-          ? "Reminders come from the HighScore iPhone app. Get it on the App Store to turn them on."
+          ? "Reminders come from the HighScore app for iPhone and iPad. Get it on the App Store to turn them on."
           : "Update HighScore on the App Store to turn on reminders."}
       </Text>
       <Button
@@ -198,7 +198,7 @@ function ReminderControls() {
     <>
       <Card style={styles.card} testID="notification-permission">
         <Text variant="overline" tone="muted">
-          iPhone notifications
+          Device notifications
         </Text>
         <Text>
           {permission === "granted"
@@ -273,7 +273,7 @@ function ReminderControls() {
               ))}
             </View>
             <Text variant="caption" tone="muted">
-              Times are in your phone's time zone ({deviceTimezone()}).
+              Times are in your device's time zone ({deviceTimezone()}).
             </Text>
           </View>
         ) : null}

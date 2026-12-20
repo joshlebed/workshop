@@ -641,6 +641,35 @@ describe("admin triage", () => {
     ]);
     expect((await read<QueuePage>()).counts.inbox).toBe(4);
   });
+
+  it("keeps closure invisible and lets the player follow up before the team responds", async () => {
+    const id = await seed("Slow board", playerId, "2026-01-01");
+    const playerHeaders = headers(signSession(playerId));
+    async function mine(suffix = "") {
+      const res = await app.request(`/v1/feedback/mine${suffix}`, { headers: playerHeaders });
+      expect(res.status).toBe(200);
+      return res.json();
+    }
+
+    const open = await mine();
+    expect(open).toMatchObject({ threads: [{ id, canReply: true, messages: [] }] });
+    const close = await write({ kind: "move", reports: [{ id, revision: 0 }], state: "closed" });
+    expect(close.status).toBe(200);
+    expect((await read<QueuePage>("?filter=closed")).items).toMatchObject([{ id }]);
+    expect(await mine()).toEqual(open);
+    expect(await mine(`?thread=${id}`)).toEqual(open);
+
+    const reply = await app.request("/v1/feedback/replies", {
+      method: "POST",
+      headers: playerHeaders,
+      body: JSON.stringify({ threadId: id, body: "Also happens on my tablet" }),
+    });
+    expect(reply.status).toBe(201);
+    expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([
+      { id, state: "open" },
+    ]);
+  });
+
   it("saves a private note, reopens a closed thread on reply and preserves the first waiting time", async () => {
     const id = await seed("thread", playerId, "2025-01-01", "planned");
     const triage = {

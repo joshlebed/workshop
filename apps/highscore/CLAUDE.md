@@ -398,16 +398,19 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 - **Delivery needs a push key**: the operator runs `eas credentials --platform ios` → Push
   Notifications → set up a key once; until then Expo can't deliver to iOS.
 
-## App Store release shape (1.0)
+## App Store release shape
 
 `app.json` `version` is the App Store version **and** the runtime version (`appVersion` policy),
 so it is `1.0.0` for the initial Store release — an OTA only reaches builds that claim the same
 `version`. The build number is not in the repo: `eas.json` sets `appVersionSource: "remote"` with
 `autoIncrement`, so EAS owns `CFBundleVersion` and increments it per production build.
-`ios.supportsTablet` is **`false`** on purpose — HighScore's layouts are phone-only and an iPad
-device family would make App Store Connect require a second screenshot set. Flipping it back is a
-native change: bump `version` in the same PR, and expect a fresh TestFlight build plus iPad
-screenshots before the next submission.
+Starting with 1.4.0, native builds support iPad and rotation. Include iPad screenshots
+alongside iPhone screenshots for App Store submissions. Older binaries can receive the
+responsive JS but need a new build for the device family and orientations.
+
+Use `Screen` for bounded reading widths and `useScreenLayout` for paired sections.
+Check live resize and iPad Split View. Games stays in one reorderable list with recent
+days alongside it on wide screens. The catalog reads across each row before moving down.
 
 ## Photo uploads
 
@@ -524,14 +527,13 @@ box.
 
 ## Keyboard avoidance under the root SafeAreaView
 
-`app/_layout.tsx` wraps the `Stack` in `SafeAreaView edges={["top"]}`, so every screen's frame
+`app/_layout.tsx` wraps the `Stack` in `SafeAreaView edges={["top", "left", "right"]}`, so every screen's frame
 starts `insets.top` (~62pt) below the window top. keyboard-controller's `KeyboardAvoidingView`
 measures its frame with `onLayout` (parent coordinates, not `measureInWindow`), so a screen-level
 one pads **short by exactly `insets.top`** — the focused field ends up ~60pt under the keyboard
 (the old Add-game URL footer did; iOS 26 applied 246pt against a 309pt keyboard). Pass
-`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx` does. `GameBoard`
-and `onboarding/display-name` use the same wrapper without the offset and are likely short too;
-fix them the same way when touched.
+`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx`, `GameBoard`
+and `onboarding/display-name` do.
 
 A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
@@ -665,7 +667,7 @@ screens mount its `sheets`): it toasts when today's allowance is spent, and for 
 push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
 Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
-granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
+granted means it registers quietly and sends; web keeps the "Download HighScore for iPhone or iPad"
 toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
 holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
 the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads

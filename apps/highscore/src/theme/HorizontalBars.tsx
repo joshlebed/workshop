@@ -56,7 +56,7 @@ export function HorizontalBars({ rows, testID }: HorizontalBarsProps) {
 const styles = StyleSheet.create({
   root: { gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  label: { width: 200 },
+  label: { width: "40%", maxWidth: 200 },
   track: {
     flex: 1,
     height: 12,

@@ -52,7 +52,7 @@ describe("messages", () => {
       "Update HighScore from the App Store and enable notifications to send pokes",
     );
     expect(pokeBlockedMessage("unsupported")).toBe(
-      "Download the HighScore iPhone app and enable notifications to send pokes",
+      "Download HighScore for iPhone or iPad and enable notifications to send pokes",
     );
   });
 });
@@ -142,6 +142,38 @@ describe("pokes: copy", () => {
     expect(
       challengeShareText({ gameTitle: "MapTap", url: "https://highscore.live/c/abc", score: row }),
     ).toBe(`See if you can beat my MapTap score:\n\n${row}\nhttps://highscore.live/c/abc`);
+  });
+
+  it("keeps the PRODDOWN grid and percentages with only the challenge link", () => {
+    const recap = [
+      "PRODDOWN #1 · 3/3 🔥1",
+      "1. 🟩🟩🟩\u00a0\u00a098%",
+      "2. 🟩🟩\u00a0\u00a094%",
+      "3. 🟩🟩\u00a0\u00a097%",
+      "Score: 96/100 · 99.999% · 22s",
+    ].join("\n");
+    const url = "https://highscore.live/c/abc";
+    const score = challengeShareScore(`${recap}\nproddown.io`, "96");
+    expect(challengeShareText({ gameTitle: "PRODDOWN", url, score })).toBe(
+      `See if you can beat my PRODDOWN score:\n\n${recap}\n${url}`,
+    );
+  });
+
+  it("removes inline links and falls back to the score when the recap is only links", () => {
+    expect(
+      challengeShareScore("www.MapTap.gg June 11\n\n  🎉  🔥\n912 https://maptap.gg/?day=1", "912"),
+    ).toBe("June 11\n\n  🎉  🔥\n912");
+    expect(challengeShareScore("play.example.co.uk/daily#2\nhttp://example.org", "0:42")).toBe(
+      "0:42",
+    );
+    expect(challengeShareScore("proddown.io", null)).toBeNull();
+  });
+
+  it("keeps a domain-shaped game title readable without linking it", () => {
+    const url = "https://highscore.live/c/abc";
+    expect(challengeShareText({ gameTitle: "moonshotdailygame.com", url, score: null })).toBe(
+      `Play moonshotdailygame · com with me: ${url}`,
+    );
   });
 
   it("quotes a points recap whole, so a Newyorkcillion challenge shows the points", () => {

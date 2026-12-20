@@ -239,7 +239,7 @@ export default function ShareSetupWalkthrough() {
                   testID="share-setup-open-sheet"
                 />
                 <Text variant="caption" tone="muted" style={styles.stepBody}>
-                  Not in the list? Restart your iPhone.
+                  Not in the list? Restart your device.
                 </Text>
               </View>
             ) : step?.tryIt ? (
@@ -295,10 +295,10 @@ export default function ShareSetupWalkthrough() {
           <View style={styles.stepCard} testID="share-setup-web-fallback">
             <Text style={styles.stepGlyph}>📱</Text>
             <Text variant="title" style={styles.stepTitle}>
-              iPhone only
+              iPhone and iPad
             </Text>
             <Text tone="secondary" style={styles.stepBody}>
-              Open HighScore on your iPhone to set this up.
+              Open HighScore on your iPhone or iPad to set this up.
             </Text>
           </View>
         )}

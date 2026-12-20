@@ -14,9 +14,9 @@ import { GameIcon } from "../../components/GameIcon";
 
 export function Centered({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
-    <View style={styles.center} testID={testID}>
+    <ScrollView contentContainerStyle={styles.center} testID={testID}>
       {children}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -217,7 +217,8 @@ export function ChallengeGameRow({
 
 const styles = StyleSheet.create({
   center: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: tokens.space.xl,
     backgroundColor: tokens.bg.canvas,
     alignItems: "center",
     justifyContent: "center",

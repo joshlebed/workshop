@@ -91,7 +91,7 @@
       var note = document.getElementById("note");
       document.getElementById("share").addEventListener("click", () => {
         if (!navigator.share) {
-          note.textContent = "Open this page in Safari on your iPhone.";
+          note.textContent = "Open this page in Safari on your iPhone or iPad.";
           return;
         }
         navigator.share({ text: PRACTICE_TEXT }).catch(() => {});

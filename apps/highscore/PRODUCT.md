@@ -14,7 +14,7 @@ Friends who play the same daily games (word, geography, trivia and logic puzzles
 want to see how they did against each other. Most use is on an iPhone right after
 finishing today's puzzle: paste or share the result, check the board, nudge a
 friend who has not played yet. The web build at `highscore.live` serves people
-who open a shared link before installing the app. Layouts are phone-only.
+who open a shared link before installing the app. Layouts adapt to phones, iPads and desktop windows.
 
 Sources: [migration plan](../../docs/highscore-migration-plan.md) feature split,
 [app guide](CLAUDE.md) "App Store release shape" and "Share flow".

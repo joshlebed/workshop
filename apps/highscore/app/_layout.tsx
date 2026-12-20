@@ -302,7 +302,7 @@ function AuthGate() {
   if (status === "unavailable" && !onPublicRoute) {
     return (
       <SafeAreaView
-        edges={["top", "bottom"]}
+        edges={["top", "bottom", "left", "right"]}
         style={{ flex: 1, backgroundColor: tokens.bg.canvas }}
       >
         <View style={{ ...centered, paddingHorizontal: tokens.space.xl }}>
@@ -321,7 +321,10 @@ function AuthGate() {
   }
 
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: tokens.bg.canvas }}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={{ flex: 1, backgroundColor: tokens.bg.canvas }}
+    >
       <Stack
         screenOptions={{
           headerShown: false,

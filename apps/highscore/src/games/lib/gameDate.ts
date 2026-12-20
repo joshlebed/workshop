@@ -38,16 +38,23 @@ export function shiftDateKey(date: string, delta: number): string {
  * "Yesterday", or a longer locale-aware date for older days. Used in the
  * game-detail screen's date strip.
  */
-export function formatGameDateLabel(date: string, today: string = localDateKey()): string {
+export function formatGameDateLabel(
+  date: string,
+  today: string = localDateKey(),
+  weekday?: "short",
+): string {
   if (date === today) return "Today";
   if (date === shiftDateKey(today, -1)) return "Yesterday";
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return date;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString(undefined, {
+  // A key already represents a local calendar day. Use one explicit zone for
+  // both steps, since Hermes and the iOS formatter can disagree at midnight.
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
+    timeZone: "UTC",
+    weekday,
     month: "short",
     day: "numeric",
-    year: dt.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
   });
 }
 
