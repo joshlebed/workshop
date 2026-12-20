@@ -85,6 +85,13 @@
         justify-content: center;
         gap: 6px;
       }
+      button:disabled {
+        cursor: default;
+        color: var(--muted);
+      }
+      .message button {
+        font-size: 13px;
+      }
       button:hover:enabled {
         background: #2f2244;
       }
@@ -94,10 +101,6 @@
       :focus-visible {
         outline: 2px solid var(--pink);
         outline-offset: -2px;
-      }
-      button:disabled {
-        cursor: default;
-        color: var(--muted);
       }
       .flex {
         display: flex;
@@ -267,6 +270,12 @@
         margin: 6px 0;
         border-left: 2px solid var(--pink);
       }
+      .messages {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        padding: 0 12px;
+      }
       .inline .messages {
         max-height: 190px;
       }
@@ -298,12 +307,6 @@
       .tiles .near {
         background: var(--yellow);
       }
-      .messages {
-        overflow: auto;
-        flex: 1;
-        min-height: 0;
-        padding: 0 12px;
-      }
       .message {
         display: flex;
         align-items: flex-start;
@@ -316,9 +319,6 @@
       .message .text {
         overflow-wrap: anywhere;
         margin-top: 2px;
-      }
-      .message button {
-        font-size: 13px;
       }
       .empty {
         padding: 20px 4px;
@@ -464,12 +464,12 @@
         margin: auto;
         max-width: 440px;
       }
+      #sheet .phone {
+        container-type: inline-size;
+      }
       #sheet:target .phone {
         border: none;
         height: 100dvh;
-      }
-      #sheet .phone {
-        container-type: inline-size;
       }
       #sheet .board {
         display: flex;
@@ -582,6 +582,12 @@
         font: 12px/17px monospace;
         color: var(--muted);
       }
+      #sheet .discussion {
+        margin-top: 8px;
+        max-width: calc(100% - 28px);
+        gap: 0;
+        position: relative;
+      }
       #sheet .solve:active,
       #sheet .discussion:active {
         opacity: 0.65;
@@ -614,12 +620,6 @@
         border-left: 2px solid var(--line);
         border-top: 2px solid var(--line);
       }
-      #sheet .discussion {
-        margin-top: 8px;
-        max-width: calc(100% - 28px);
-        gap: 0;
-        position: relative;
-      }
       #sheet .discussion:after {
         content: "";
         position: absolute;
@@ -627,7 +627,6 @@
       }
       .indicator {
         position: relative;
-        z-index: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -730,9 +729,6 @@
             transform: translateY(100%);
           }
           to {
-            transform: var(--offset, translateY(0));
-          }
-          to {
             transform: translateY(0);
           }
         }
@@ -781,8 +777,8 @@
         <p>
           Try a reply or open another score. All views share the same sample comments until reload.
         </p>
-        <button id="board">Show entry points</button>
-        <button id="reset">Reset demo</button>
+        <button type="button" id="board">Show entry points</button>
+        <button type="button" id="reset">Reset demo</button>
       </div>
       <nav aria-label="Prototype"></nav>
       <div id="examples">
@@ -934,7 +930,7 @@
       }
       function count(i) {
         const n = threads[i].length;
-        return n === 0 ? "Comment" : n === 1 ? "1 comment" : n + " comments";
+        return n === 0 ? "Comment" : n === 1 ? "1 comment" : `${n} comments`;
       }
       function scoreBox(player) {
         return `<span class="score pixel">${player.grid.length}/6</span>`;
@@ -943,7 +939,7 @@
       // The note belongs to the player. Only thread replies count toward the badge.
       function boardEntry(player, i) {
         const replies = threads[i].length;
-        const owner = i === 1 ? "your" : player.name + "’s";
+        const owner = i === 1 ? "your" : `${player.name}’s`;
         const label = replies ? `Read ${count(i)} on ${owner} score` : `Comment on ${owner} score`;
         const indicator = `<span class="indicator">${icon("message")}${replies || ""}</span>`;
         const cells = { ".": "⬛", y: "🟨", g: "🟩" };
@@ -1032,7 +1028,7 @@
           return;
         }
         const thread = phone.querySelector(".thread");
-        const owner = i === 1 ? "Your" : player.name + "’s";
+        const owner = i === 1 ? "Your" : `${player.name}’s`;
         const tiles = player.grid
           .join("")
           .split("")
@@ -1048,10 +1044,10 @@
         thread.innerHTML = `${mode === "sheet" ? sheet : mode === "detail" ? detail : ""}
     <div class="messages" role="log" aria-label="${owner} comments"></div>
     <div class="composer"><div class="flex"><input class="grow" aria-label="Comment on ${owner} score" placeholder="Add a comment" maxlength="280" required><button class="send" disabled>Post</button></div>
-    <small>${i === 1 ? "Visible to your friends" : "Visible to " + player.name + " and mutual friends"}</small></div>`;
+    <small>${i === 1 ? "Visible to your friends" : `Visible to ${player.name} and mutual friends`}</small></div>`;
         if (mode === "sheet") {
           thread.setAttribute("role", "dialog");
-          thread.setAttribute("aria-label", owner + " score");
+          thread.setAttribute("aria-label", `${owner} score`);
           const grip = thread.querySelector(".grip");
           let start;
           grip.onpointerdown = (e) => {
@@ -1060,7 +1056,7 @@
           };
           grip.onpointermove = (e) => {
             if (start != null)
-              thread.style.transform = "translateY(" + Math.max(0, e.clientY - start) + "px)";
+              thread.style.transform = `translateY(${Math.max(0, e.clientY - start)}px)`;
           };
           grip.onpointercancel = () => {
             start = null;
@@ -1099,10 +1095,10 @@
         tab.textContent = option.querySelector("h2").textContent;
         tab.setAttribute("aria-pressed", option.classList.contains("current"));
         tab.onclick = () => {
-          options.forEach((o) => o.classList.toggle("current", o === option));
-          document
-            .querySelectorAll("nav button")
-            .forEach((t) => t.setAttribute("aria-pressed", t === tab));
+          for (const o of options) o.classList.toggle("current", o === option);
+          for (const t of document.querySelectorAll("nav button")) {
+            t.setAttribute("aria-pressed", t === tab);
+          }
           draw(option);
         };
         document.querySelector("nav").append(tab);
@@ -1136,7 +1132,7 @@
           openScores[mode] = Number.isInteger(next) && next !== old ? next : null;
           draw(option);
           if (openScores[mode] === null) {
-            const selector = mode === "sheet" ? "." + returnTo : "";
+            const selector = mode === "sheet" ? `.${returnTo}` : "";
             option.querySelector(`${selector}[data-open="${old}"]`).focus({ preventScroll: true });
           } else if (mode === "inline") {
             option.querySelector("button[aria-expanded=true]").focus({ preventScroll: true });
@@ -1162,7 +1158,7 @@
             o.querySelector(".send").disabled = !e.target.value.trim();
           }
         };
-        function post() {
+        const post = () => {
           const i = openScores[mode];
           const body = option.querySelector("input").value.trim();
           if (!body) return;
@@ -1170,18 +1166,18 @@
           drafts.delete(i);
           redraw();
           option.querySelector("input").focus({ preventScroll: true });
-        }
+        };
       }
       document.querySelector("#board").onclick = () => {
-        options.forEach((o) => (openScores[o.id] = null));
+        for (const o of options) openScores[o.id] = null;
         redraw();
       };
       document.querySelector("#reset").onclick = () => {
         threads = seed();
         drafts.clear();
-        options.forEach((o) => (openScores[o.id] = o.id === "sheet" ? null : 0));
+        for (const o of options) openScores[o.id] = o.id === "sheet" ? null : 0;
         redraw();
-        document.querySelectorAll(".board,.standings").forEach((board) => (board.scrollTop = 0));
+        for (const board of document.querySelectorAll(".board,.standings")) board.scrollTop = 0;
       };
       redraw();
     </script>

@@ -1339,3 +1339,98 @@ describe("the dropped item_scores table stays gone", () => {
     }
   });
 });
+
+describe("score replies", () => {
+  it("keeps a flat, private conversation per result and handles retries and deletion", async () => {
+    const owner = "00000000-0000-4000-8000-0000000007c1";
+    const author = "00000000-0000-4000-8000-0000000007c2";
+    const friend = "00000000-0000-4000-8000-0000000007c3";
+    for (const id of [owner, author, friend]) {
+      await rows("INSERT INTO users (id,email,display_name) VALUES ($1,$2,'Tester')", [
+        id,
+        `${id}@example.com`,
+      ]);
+    }
+    const link = async (a: string, b: string) =>
+      rows("INSERT INTO friendships (user_low,user_high,requested_by) values ($1,$2,$1)", [a, b]);
+    await link(owner, author);
+    await link(owner, friend);
+    const [game] = await rows<{ id: string }>("SELECT id FROM games WHERE game_key='wordle'");
+    const path = `/${game?.id}/scores`;
+    const periodKey = "2026-10-15";
+    const thread = `${path}/${periodKey}/${owner}/comments`;
+    const request = (url: string, as: string, method = "GET", body?: unknown) =>
+      gameRoutes.request(url, { headers: authHeaders(as), method, body: JSON.stringify(body) });
+    const send = (as: string, body: string, requestId = "example1") =>
+      request(thread, as, "POST", { body, requestId });
+    const count = async (as: string) => {
+      const board = await request(`/${game?.id}/leaderboard?period=${periodKey}`, as);
+      const data = (await board.json()) as { entries: GameStandingsEntry[] };
+      return data.entries.find((e) => e.userId === owner)?.commentCount;
+    };
+    const postScore = () =>
+      request(path, owner, "PUT", { periodKey, scoreRaw: "Wordle 1,449 3/6", note: "Lucky!" });
+    expect((await send(author, "Too soon")).status).toBe(404);
+    expect((await postScore()).status).toBe(200);
+    expect((await send(userId, "Stranger")).status).toBe(404);
+    expect((await send(author, "  ")).status).toBe(400);
+    expect((await send(author, "a".repeat(281))).status).toBe(400);
+    expect((await send(author, "  Nice  ")).status).toBe(201);
+    expect((await send(author, "Nice")).status).toBe(200);
+    expect((await send(author, "Again", "example2")).status).toBe(201);
+    expect((await send(owner, "Thanks")).status).toBe(201);
+    await postScore();
+    expect(await count(owner)).toBe(3);
+    expect(await count(friend)).toBe(1);
+    const read = async (as: string, url = thread) => {
+      const res = await request(url, as);
+      expect(res.status).toBe(200);
+      return (await res.json()) as import("@workshop/shared/scoreComments").ScoreCommentsPage;
+    };
+    expect((await read(friend)).comments.map((r) => r.body)).toEqual(["Thanks"]);
+    await link(author, friend);
+    const replies = (await read(friend)).comments;
+    expect(replies.map((r) => r.body)).toEqual(["Nice", "Again", "Thanks"]);
+    const replyId = replies[0]?.id;
+    expect((await request(`${thread}/${replyId}`, owner, "DELETE")).status).toBe(404);
+    const { moderationRoutes } = await import("./moderation.js");
+    const report = () =>
+      moderationRoutes.request("/reports", {
+        method: "POST",
+        headers: authHeaders(friend),
+        body: JSON.stringify({
+          targetUserId: author,
+          commentId: replyId,
+          contentKind: "comment",
+          reason: "spam",
+        }),
+      });
+    expect((await report()).status).toBe(201);
+    await rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [author, friend]);
+    expect((await report()).status).toBe(404);
+    expect(await count(friend)).toBe(1);
+    expect((await read(friend)).comments).toHaveLength(1);
+    expect((await request(`${thread}/${replyId}`, author, "DELETE")).status).toBe(200);
+    expect(
+      await rows("select content_snapshot from content_reports where comment_id=$1", [replyId]),
+    ).toEqual([{ content_snapshot: "Nice" }]);
+    await rows(
+      `insert into game_score_comments(game_id,score_user_id,period_key,author_id,request_id,body)
+    select $1,$2,$3,$2,i::text,'reply' from generate_series(1,32) i`,
+      [game?.id, owner, periodKey],
+    );
+    const recent = await read(owner);
+    expect(recent.comments).toHaveLength(30);
+    expect(recent.total).toBe(34);
+    const previous = await read(owner, `${thread}?at=${recent.older?.at}&id=${recent.older?.id}`);
+    expect(previous.older).toBeNull();
+    expect(new Set([...recent.comments, ...previous.comments].map((r) => r.id)).size).toBe(34);
+    await rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [owner, author]);
+    expect((await send(author, "Blocked")).status).toBe(404);
+    expect((await request(thread, author)).status).toBe(404);
+    expect(await count(owner)).toBe(33);
+    await request(`${path}/${periodKey}`, owner, "DELETE");
+    await postScore();
+    expect(await count(owner)).toBe(0);
+  });
+});

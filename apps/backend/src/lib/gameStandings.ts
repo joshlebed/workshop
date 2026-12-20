@@ -18,6 +18,7 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
+import { visibleCommentCount } from "./scoreComments.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
 
@@ -131,6 +132,7 @@ export async function loadStandingsByGame(
       scoreSource: gameScores.scoreSource,
       pickAdjusted: gameScores.pickAdjusted,
       note: gameScores.note,
+      commentCount: visibleCommentCount(viewerId),
     })
     .from(gameScores)
     .leftJoin(users, eq(users.id, gameScores.userId))
@@ -155,6 +157,7 @@ export async function loadStandingsByGame(
       updatedAt: toIsoOrNull(r.updatedAt),
       reactions: [],
       note: r.note,
+      commentCount: r.commentCount,
       ...(teachOn ? scorePickFields(r) : {}),
     });
     byGame.set(r.gameId, entries);

@@ -127,6 +127,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
 import { handleScorePreviewV2, handleScoreUpsertV2, registerGameTeachRoutes } from "./gameTeach.js";
 import { resolveLinkPreview } from "./link-preview.js";
+import { scoreCommentRoutes } from "./scoreComments.js";
 
 const addGameSchema = z.object({
   url: z.string().min(1, "url required").max(2000, "url too long"),
@@ -213,6 +214,7 @@ gameRoutes.use("*", async (c, next) => {
 // Workshop → HighScore cutover: Workshop clients get 410 from the sunset date.
 gameRoutes.use("*", workshopGamesSunset());
 gameRoutes.use("*", requireAuth);
+gameRoutes.route("/", scoreCommentRoutes);
 
 gameRoutes.get("/", async (c) => {
   const userId = c.get("userId");

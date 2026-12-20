@@ -561,6 +561,13 @@
       "when": 1797272569583,
       "tag": "0079_feedback_image_only",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797796168968,
+      "tag": "0080_score_comments",
+      "breakpoints": true
     }
   ]
 }

@@ -185,6 +185,8 @@ export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
    * graph (G2c). Always present; empty when nobody has reacted.
    */
   reactions: ScoreReactionSummary[];
+  /** Replies visible to this viewer, excluding the player's note. Absent on older servers. */
+  commentCount?: number;
   /**
    * The player's own note on this score — "no hints", "played together",
    * "left hand only". Context for friends; it never changes the score or the

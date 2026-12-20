@@ -79,6 +79,8 @@ export const queryKeys = {
     status: (listId: string) => ["letterboxd", "status", listId] as const,
   },
   games: {
+    comments: (viewerId: string, gameId: string, periodKey: string, ownerId: string) =>
+      ["games", "comments", viewerId, gameId, periodKey, ownerId] as const,
     /** `GET /v1/games` — My Games with each game's standings for one period. */
     mine: (periodKey: string) => ["games", "mine", periodKey] as const,
     /** `GET /v1/games/:id/leaderboard` for one period. */
