@@ -10,6 +10,7 @@ import { ScoreCheckPanel } from "./ScoreCheckPanel";
 
 interface ScoreComposerProps {
   mode: "new" | "edit";
+  inLibrary: boolean;
   /** Whether the board is showing today; past days get a dated caption. */
   isToday: boolean;
   /** "Today" / "Yesterday" / "Sep 4" — the day the paste will be filed under. */
@@ -41,6 +42,7 @@ interface ScoreComposerProps {
 // Edit/Clear pair (DELETE /v1/games/:id/scores/:periodKey), not in here.
 export function ScoreComposer({
   mode,
+  inLibrary,
   isToday,
   dateLabel,
   draft,
@@ -149,7 +151,7 @@ export function ScoreComposer({
         ) : null}
         {isEdit || !empty ? (
           <Button
-            label={isEdit ? "Save" : "Post score"}
+            label={isEdit ? "Save" : inLibrary ? "Post score" : "Post score and add game"}
             size="md"
             onPress={submit}
             disabled={!canSubmit}

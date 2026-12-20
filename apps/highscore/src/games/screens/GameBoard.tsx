@@ -54,7 +54,7 @@ import {
   pokeRowStatus,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import { targets, withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   composerScoreWrite,
@@ -69,12 +69,12 @@ import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import {
-  AddGameHeaderButton,
+  AddGameFooterButton,
   AlsoPlayLine,
   ChallengeBanner,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
-import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
+import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
 
 /**
  * Per-game board (G1b) — history for one game in My Games. The home card
@@ -152,6 +152,8 @@ export default function GameBoard() {
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
 
+  const detail = useGameDetail(gameId, token, myGamesQuery.isSuccess && !myGame);
+  const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
@@ -167,11 +169,7 @@ export default function GameBoard() {
         : undefined;
     },
     select: (board) =>
-      withPendingScoresOnBoard(
-        withPendingNudgesOnBoard(board, pendingNudges),
-        myGame?.game,
-        pendingScores,
-      ),
+      withPendingScoresOnBoard(withPendingNudgesOnBoard(board, pendingNudges), game, pendingScores),
   });
 
   // A game outside My Games, and the challenge a link opened.
@@ -180,13 +178,12 @@ export default function GameBoard() {
     challengeToken,
     token,
     viewerId: user?.id ?? null,
-    myGamesReady: myGamesQuery.isSuccess,
+    detail: detail.data,
     inMyGames: !!myGame,
     today,
     date,
     entries: boardQuery.data?.entries ?? [],
   });
-  const game = myGame?.game ?? extras.detailGame;
   const inLibrary = extras.inLibrary;
 
   const removeMutation = useMutation({
@@ -238,8 +235,7 @@ export default function GameBoard() {
   const loadingPreview = gameId
     ? queryClient.getQueryData<GamePreview>(gamePreviewKey(gameId))
     : undefined;
-  const loadingGame =
-    myGamesQuery.isPending || (!myGame && !extras.detailGame && extras.detailLoading);
+  const loadingGame = myGamesQuery.isPending || (!game && detail.loading);
   if (loadingGame && loadingPreview) {
     return (
       <Screen testID="game-board-loading">
@@ -298,7 +294,7 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailLoading) {
+  if (!game && detail.loading) {
     return (
       <Screen style={styles.center}>
         <ActivityIndicator color={tokens.accent.default} />
@@ -306,13 +302,13 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailError) {
+  if (!game && detail.error) {
     return (
       <Screen style={styles.center}>
         <EmptyState
           title="Couldn't load game"
-          description={errorMessage(extras.detailError)}
-          action={<Button label="Retry" variant="secondary" onPress={extras.retryDetail} />}
+          description={errorMessage(detail.error)}
+          action={<Button label="Retry" variant="secondary" onPress={detail.retry} />}
         />
       </Screen>
     );
@@ -346,10 +342,19 @@ export default function GameBoard() {
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
-  // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; otherwise the poke button on the current day, posted
-  // or not.
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
+  const showAdd =
+    !inLibrary &&
+    !pendingScores.some((write) => write.kind === "post" && targets(write, game.id, game.url));
+  // React Native Web renders a real anchor when given href. Let the browser
+  // handle Enter, modifier clicks and opening a single new tab.
+  const playLink =
+    Platform.OS === "web"
+      ? {
+          href: game.url,
+          hrefAttrs: { target: "_blank", rel: "noopener noreferrer" },
+        }
+      : { onPress: () => openExternalUrl(game.url) };
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
     gameId: game.id,
@@ -380,7 +385,8 @@ export default function GameBoard() {
       periodKey: date,
       ...(extras ? { extras } : {}),
     });
-    if (write && submitScore(write)) resetComposer();
+    const postAndAdd = !inLibrary && composerMode === "new";
+    if (write && submitScore(write, postAndAdd ? "post-and-add" : undefined)) resetComposer();
   };
 
   // The paste/edit slot: leads the board before I've posted, replaces my
@@ -388,6 +394,7 @@ export default function GameBoard() {
   const composer = (
     <ScoreComposer
       mode={composerMode}
+      inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
       draft={draft}
@@ -439,7 +446,7 @@ export default function GameBoard() {
     >
       <Screen wide={wide && header.dayPicker} testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            poke · remove; Add alone for a game outside My Games. */}
+            poke · remove; Play alone for a game outside My Games. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -476,23 +483,29 @@ export default function GameBoard() {
               </View>
             ) : null}
           </View>
-          <View style={[styles.actions, compact && styles.actionsBelow]}>
-            {header.play ? (
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
-                onPress={() => openExternalUrl(game.url)}
-                testID="game-board-title-link"
-                hitSlop={6}
-                style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-              >
-                <PixelIcon
-                  name="play"
-                  size={32}
-                  color={playedToday ? tokens.text.muted : tokens.neon.pink}
-                />
-              </Pressable>
-            ) : null}
+          <View style={[styles.actions, compact && header.dayPicker && styles.actionsBelow]}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
+              {...playLink}
+              testID="game-board-title-link"
+              hitSlop={header.play === "icon" ? 6 : undefined}
+              style={({ pressed }) => [
+                header.play === "label" ? styles.playButton : styles.navButton,
+                pressed && styles.navButtonPressed,
+              ]}
+            >
+              <PixelIcon
+                name="play"
+                size={header.play === "label" ? 24 : 32}
+                color={playedToday ? tokens.text.muted : tokens.neon.pink}
+              />
+              {header.play === "label" ? (
+                <Text variant="body" tone="link">
+                  Play
+                </Text>
+              ) : null}
+            </Pressable>
             {header.dayPicker && !wide ? (
               <DayPicker
                 selectedDate={date}
@@ -533,13 +546,7 @@ export default function GameBoard() {
               >
                 <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
               </Pressable>
-            ) : (
-              <AddGameHeaderButton
-                title={game.title}
-                pending={extras.addPending}
-                onPress={() => extras.onAdd(game.url)}
-              />
-            )}
+            ) : null}
           </View>
         </View>
         <ScoreLayout
@@ -695,6 +702,14 @@ export default function GameBoard() {
                 ) : null}
               </View>
             )}
+            {showAdd ? (
+              <AddGameFooterButton
+                hasDraft={!!draft.trim() || !!noteDraft.trim()}
+                title={game.title}
+                pending={extras.addPending}
+                onPress={() => extras.onAdd(game.url)}
+              />
+            ) : null}
           </ScrollView>
         </ScoreLayout>
 
@@ -959,6 +974,16 @@ const styles = StyleSheet.create({
     paddingLeft: tokens.space.sm,
     paddingRight: tokens.space.md,
     paddingBottom: tokens.space.md,
+  },
+  playButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.md,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.neon.pink,
   },
   navButton: {
     width: 44,

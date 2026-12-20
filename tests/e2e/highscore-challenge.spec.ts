@@ -63,3 +63,62 @@ test("swipe anywhere on the challenge sheet without activating a button or frien
     await api(viewer, "DELETE", "/v1/users/me");
   }
 });
+
+test("Play works by keyboard and the first pending Fermi score ranks lower first", async ({
+  page,
+  context,
+}) => {
+  const viewer = await mintScratchUser("Player", { client: "highscore" });
+  const friend = await mintScratchUser("Opponent", { client: "highscore" });
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await api(viewer, "POST", "/v1/friends/requests", { userId: friend.user.id });
+    await api(friend, "POST", "/v1/friends/requests", { userId: viewer.user.id });
+    const { game } = await api<{ game: { id: string } }>(friend, "POST", "/v1/games", {
+      url: "https://fermi.gg",
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const share = (score: string) =>
+      `Fermi · No. 107\n01 ↓ 2.43×\n02 ↑ 2.00×\n03 ↑ 1.07×\n─────────\n${score}× score · top 5%\n<https://fermi.gg/s/daily>`;
+    await api(friend, "PUT", `/v1/games/${game.id}/scores`, {
+      periodKey: day,
+      scoreRaw: share("4.36"),
+    });
+    await seedSession(page, viewer.token);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${highscore}/games/${game.id}?date=${day}`);
+    const play = page.getByRole("link", { name: "Play Fermi" });
+    await expect(play).toHaveAttribute("target", "_blank");
+    await context.route("https://fermi.gg/**", (route) => route.fulfill({ body: "Fermi" }));
+    const popup = page.waitForEvent("popup");
+    await play.press("Enter");
+    const gamePage = await popup;
+    await expect(gamePage).toHaveURL("https://fermi.gg/");
+    await gamePage.close();
+    const add = page.getByTestId("game-board-add");
+    await expect(add).toHaveAccessibleName("Add to My Games, Fermi");
+    await page.getByTestId("game-board-paste-input").fill(share("1.73"));
+    await expect(add).toHaveAccessibleName("Add without posting, Fermi");
+    await expect(page.getByText("Not right?")).toBeVisible();
+    await page.route(`**/games/${game.id}/scores`, async (route) => {
+      if (route.request().method() === "PUT") await paused;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Post score and add game" }).click();
+    const rows = page.locator('[data-testid^="game-board-row-"]');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
+    await expect(add).toHaveCount(0);
+    await expect(page.getByTestId("game-board-remove")).toHaveCount(0);
+    release();
+    await expect(page.getByTestId("game-board-remove")).toBeVisible();
+    await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
+  } finally {
+    release();
+    await api(friend, "DELETE", "/v1/users/me");
+    await api(viewer, "DELETE", "/v1/users/me");
+  }
+});

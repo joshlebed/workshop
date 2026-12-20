@@ -4,39 +4,45 @@
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { Fragment } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Avatar, Button, bodyType, PixelIcon, scoreType, Text, tokens } from "../../../theme";
+import { Avatar, Button, PixelIcon, scoreType, Text, tokens } from "../../../theme";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import type { AlsoPlay, PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
 
-/** Header Add, where Remove sits for a game in My Games. */
-export function AddGameHeaderButton({
+export function AddGameFooterButton({
+  hasDraft,
   title,
   pending,
   onPress,
 }: {
+  hasDraft: boolean;
   title: string;
   pending: boolean;
   onPress: () => void;
 }) {
+  const label = hasDraft ? "Add without posting" : "Add to My Games";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Add ${title} to My Games`}
+      accessibilityLabel={`${label}, ${title}`}
       onPress={onPress}
       disabled={pending}
       testID="game-board-add"
-      hitSlop={6}
+      accessibilityState={{ disabled: pending, busy: pending }}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.addBtn,
+        hasDraft && styles.addWithDraft,
         (pressed || hovered) && styles.addBtnHover,
       ]}
     >
       {pending ? (
         <ActivityIndicator size="small" color={tokens.accent.default} />
       ) : (
-        <Text variant="label" style={styles.addLabel}>
-          Add
-        </Text>
+        <>
+          <PixelIcon name="plus" size={16} color={tokens.text.secondary} />
+          <Text variant="label" tone="secondary" style={styles.addLabel}>
+            {label}
+          </Text>
+        </>
       )}
     </Pressable>
   );
@@ -144,18 +150,19 @@ export function AlsoPlayLine({ line }: { line: AlsoPlay }) {
 
 const styles = StyleSheet.create({
   addBtn: {
-    minWidth: 56,
-    height: 36,
+    alignSelf: "center",
+    marginTop: tokens.space.lg,
+    flexDirection: "row",
+    gap: tokens.space.xs,
+    minHeight: 44,
     paddingHorizontal: tokens.space.md,
     borderRadius: tokens.radius.sm,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: tokens.accent.muted,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.neon.pink,
   },
-  addBtnHover: { backgroundColor: `${tokens.accent.default}33` },
-  addLabel: { ...bodyType("semibold"), color: tokens.neon.pinkTint },
+  addWithDraft: { marginTop: tokens.space.xs },
+  addLabel: { textDecorationLine: "underline" },
+  addBtnHover: { backgroundColor: tokens.bg.elevated },
   banner: {
     flexDirection: "row",
     alignItems: "center",
