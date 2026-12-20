@@ -28,7 +28,7 @@ export function pokeBlockedMessage(
     return "Turn on notifications for HighScore in Settings to poke friends";
   }
   if (readiness === "unsupported") {
-    return "Download the HighScore iPhone app and enable notifications to send pokes";
+    return "Download HighScore for iPhone or iPad and enable notifications to send pokes";
   }
   return "Turn on notifications to poke friends";
 }

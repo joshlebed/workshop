@@ -23,6 +23,7 @@ import {
   Avatar,
   Button,
   bodyType,
+  Columns,
   EmptyState,
   PixelIcon,
   Screen,
@@ -30,6 +31,7 @@ import {
   sectionLabelType,
   Text,
   tokens,
+  useScreenLayout,
   useToast,
 } from "../../theme";
 import { addGame } from "../api/games";
@@ -67,6 +69,7 @@ function relationshipLine(profile: FriendProfileResponse): string {
 }
 
 export default function FriendProfileScreen() {
+  const { wide } = useScreenLayout();
   const params = useLocalSearchParams<{ userId?: string; via?: string }>();
   const userId = typeof params.userId === "string" ? params.userId : "";
   // Play-link vouch token (`/g/:token` → here for a not-yet-friend sharer). Lets
@@ -243,7 +246,7 @@ export default function FriendProfileScreen() {
   const scoresVisible = isSelf || profile?.relationship === "friends";
 
   return (
-    <Screen testID="friend-profile-screen">
+    <Screen wide={wide} testID="friend-profile-screen">
       <View style={styles.headerNav}>
         <Pressable
           accessibilityRole="button"
@@ -275,126 +278,129 @@ export default function FriendProfileScreen() {
             />
           </View>
         ) : (
-          <>
-            {/* Identity: the point of the page, so it gets the air and no box. */}
-            <View style={styles.identity}>
-              <Avatar
-                name={profile.user.displayName}
-                imageUrl={userAvatarImageUrl(profile.user.userId)}
-                size="xl"
-              />
-              <View style={styles.identityText}>
-                <Text variant="title" numberOfLines={2} testID="friend-profile-name">
-                  {name}
-                </Text>
-                <Text tone="secondary" numberOfLines={2} testID="friend-profile-status">
-                  {relationshipLine(profile)}
-                </Text>
-                {mutuals && profile.friends == null ? (
-                  <Text
-                    variant="caption"
-                    tone="secondary"
-                    numberOfLines={2}
-                    testID="friend-profile-mutuals"
-                  >
-                    {mutuals}
-                  </Text>
+          <Columns
+            wide={wide}
+            gap={tokens.space.xl}
+            first={
+              <>
+                {/* Identity: the point of the page, so it gets the air and no box. */}
+                <View style={styles.identity}>
+                  <Avatar
+                    name={profile.user.displayName}
+                    imageUrl={userAvatarImageUrl(profile.user.userId)}
+                    size="xl"
+                  />
+                  <View style={styles.identityText}>
+                    <Text variant="title" numberOfLines={2} testID="friend-profile-name">
+                      {name}
+                    </Text>
+                    <Text tone="secondary" numberOfLines={2} testID="friend-profile-status">
+                      {relationshipLine(profile)}
+                    </Text>
+                    {mutuals && profile.friends == null ? (
+                      <Text
+                        variant="caption"
+                        tone="secondary"
+                        numberOfLines={2}
+                        testID="friend-profile-mutuals"
+                      >
+                        {mutuals}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                {/* Not friends yet: the one thing to do about it. */}
+                {profile.relationship === "none" ? (
+                  <Button
+                    label="Add friend"
+                    onPress={() => sendMutation.mutate()}
+                    loading={sendMutation.isPending}
+                    disabled={sendMutation.isPending}
+                    testID="friend-profile-add"
+                  />
                 ) : null}
-              </View>
-            </View>
-
-            {/* Not friends yet: the one thing to do about it. */}
-            {profile.relationship === "none" ? (
-              <Button
-                label="Add friend"
-                onPress={() => sendMutation.mutate()}
-                loading={sendMutation.isPending}
-                disabled={sendMutation.isPending}
-                testID="friend-profile-add"
-              />
-            ) : null}
-            {profile.relationship === "outbound" ? (
-              <Button
-                label="Cancel request"
-                variant="secondary"
-                onPress={() => cancelMutation.mutate()}
-                loading={cancelMutation.isPending}
-                disabled={cancelMutation.isPending}
-                testID="friend-profile-cancel"
-              />
-            ) : null}
-            {profile.relationship === "inbound" ? (
-              <View style={styles.actionRow}>
-                <Button
-                  label="Accept"
-                  onPress={() => acceptMutation.mutate()}
-                  loading={acceptMutation.isPending}
-                  disabled={acceptMutation.isPending || declineMutation.isPending}
-                  style={styles.actionFlex}
-                  testID="friend-profile-accept"
-                />
-                <Button
-                  label="Decline"
-                  variant="secondary"
-                  onPress={() => declineMutation.mutate()}
-                  loading={declineMutation.isPending}
-                  disabled={acceptMutation.isPending || declineMutation.isPending}
-                  style={styles.actionFlex}
-                  testID="friend-profile-decline"
-                />
-              </View>
-            ) : null}
-
-            {(isFriend || isSelf) && profile.friends != null ? (
-              <ProfileFriends
-                key={userId}
-                friends={profile.friends}
-                viewerId={user?.id}
-                mutualIds={profile.mutualFriends.map((friend) => friend.userId)}
-                isSelf={isSelf}
-              />
-            ) : null}
-
-            {/* Friends: the 30-day record, and the way into head to head. */}
-            {isFriend && versus ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`See how you and ${firstName} stack up`}
-                onPress={() => router.push(routes.headToHead(userId) as Href)}
-                testID="friend-profile-head-to-head"
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.versus,
-                  (pressed || hovered) && styles.versusHover,
-                ]}
-              >
-                <View style={styles.versusHead}>
-                  <Text style={styles.sectionLabel}>Head to head</Text>
-                  <Text style={styles.sectionLabel}>Last 30 days</Text>
-                </View>
-                <View style={styles.versusScore} testID="friend-profile-versus-score">
-                  <Text style={[styles.versusNumber, { color: RECORD_COLOR.win }]}>
-                    {versus.wins}
-                  </Text>
-                  <Text style={styles.versusDash}>–</Text>
-                  <Text style={[styles.versusNumber, { color: RECORD_COLOR.loss }]}>
-                    {versus.losses}
-                  </Text>
-                </View>
-                <RecordBar
-                  wins={versus.wins}
-                  ties={versus.ties}
-                  losses={versus.losses}
-                  height={8}
-                />
-                <View style={styles.versusCta}>
-                  <Text style={styles.versusCtaLabel} testID="friend-profile-versus-cta">
-                    See how you and {firstName} stack up
-                  </Text>
-                  <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
-                </View>
-              </Pressable>
-            ) : null}
-
+                {profile.relationship === "outbound" ? (
+                  <Button
+                    label="Cancel request"
+                    variant="secondary"
+                    onPress={() => cancelMutation.mutate()}
+                    loading={cancelMutation.isPending}
+                    disabled={cancelMutation.isPending}
+                    testID="friend-profile-cancel"
+                  />
+                ) : null}
+                {profile.relationship === "inbound" ? (
+                  <View style={styles.actionRow}>
+                    <Button
+                      label="Accept"
+                      onPress={() => acceptMutation.mutate()}
+                      loading={acceptMutation.isPending}
+                      disabled={acceptMutation.isPending || declineMutation.isPending}
+                      style={styles.actionFlex}
+                      testID="friend-profile-accept"
+                    />
+                    <Button
+                      label="Decline"
+                      variant="secondary"
+                      onPress={() => declineMutation.mutate()}
+                      loading={declineMutation.isPending}
+                      disabled={acceptMutation.isPending || declineMutation.isPending}
+                      style={styles.actionFlex}
+                      testID="friend-profile-decline"
+                    />
+                  </View>
+                ) : null}
+                {(isFriend || isSelf) && profile.friends != null ? (
+                  <ProfileFriends
+                    key={userId}
+                    friends={profile.friends}
+                    viewerId={user?.id}
+                    mutualIds={profile.mutualFriends.map((friend) => friend.userId)}
+                    isSelf={isSelf}
+                  />
+                ) : null}
+                {/* Friends: the 30-day record, and the way into head to head. */}
+                {isFriend && versus ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`See how you and ${firstName} stack up`}
+                    onPress={() => router.push(routes.headToHead(userId) as Href)}
+                    testID="friend-profile-head-to-head"
+                    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                      styles.versus,
+                      (pressed || hovered) && styles.versusHover,
+                    ]}
+                  >
+                    <View style={styles.versusHead}>
+                      <Text style={styles.sectionLabel}>Head to head</Text>
+                      <Text style={styles.sectionLabel}>Last 30 days</Text>
+                    </View>
+                    <View style={styles.versusScore} testID="friend-profile-versus-score">
+                      <Text style={[styles.versusNumber, { color: RECORD_COLOR.win }]}>
+                        {versus.wins}
+                      </Text>
+                      <Text style={styles.versusDash}>–</Text>
+                      <Text style={[styles.versusNumber, { color: RECORD_COLOR.loss }]}>
+                        {versus.losses}
+                      </Text>
+                    </View>
+                    <RecordBar
+                      wins={versus.wins}
+                      ties={versus.ties}
+                      losses={versus.losses}
+                      height={8}
+                    />
+                    <View style={styles.versusCta}>
+                      <Text style={styles.versusCtaLabel} testID="friend-profile-versus-cta">
+                        See how you and {firstName} stack up
+                      </Text>
+                      <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
+                    </View>
+                  </Pressable>
+                ) : null}
+              </>
+            }
+          >
             {/* Games. Public to every viewer; today's score is only sent for
                 friends/self, so the score column is hidden otherwise.
                 `games === null` only comes from a response cached before
@@ -500,7 +506,6 @@ export default function FriendProfileScreen() {
                 </View>
               </View>
             )}
-
             {/* Rare actions, kept quiet. Report and Block stay one tap away
                 on every profile that isn't yours (Guideline 1.2). */}
             {isSelf ? null : (
@@ -530,7 +535,7 @@ export default function FriendProfileScreen() {
                 />
               </View>
             )}
-          </>
+          </Columns>
         )}
       </ScrollView>
       <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />

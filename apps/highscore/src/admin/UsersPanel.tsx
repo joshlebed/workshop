@@ -285,6 +285,7 @@ export function UsersPanel({ bodyHeight, onImpersonate }: Props) {
           </View>
           {!sidePanel ? (
             <Sheet
+              scrollable={false}
               visible={focused && sheetOpen && selectedId !== null}
               onRequestClose={() => setSheetOpen(false)}
               testID="admin-user-sheet"

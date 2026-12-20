@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   },
   sizeMd: { paddingVertical: 10, paddingHorizontal: tokens.space.lg, minHeight: 44 },
   sizeLg: { paddingVertical: 14, paddingHorizontal: tokens.space.xl, minHeight: 52 },
-  label: { fontSize: tokens.font.size.md },
+  label: { flexShrink: 1, textAlign: "center", fontSize: tokens.font.size.md },
 });
 
 const variantStyle: Record<Variant, ViewStyle> = {

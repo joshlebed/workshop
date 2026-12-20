@@ -19,6 +19,7 @@ import { GameIcon } from "../../components/GameIcon";
 import type { CatalogLinkOffer, CatalogRow } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
+  wide: boolean;
   rows: CatalogRow[];
   /** Game ids whose add request is in flight (spinner on Add). */
   addingGameIds: string[];
@@ -47,6 +48,7 @@ interface GameCatalogListProps {
 }
 
 export function GameCatalogList({
+  wide,
   rows,
   addingGameIds,
   addedGameIds,
@@ -60,23 +62,30 @@ export function GameCatalogList({
   bottomInset,
   testIDPrefix,
 }: GameCatalogListProps) {
+  const columns = wide ? 2 : 1;
   return (
     <PullToRefresh onRefresh={onRefresh}>
       <FlatList
+        // FlatList fixes its column count at mount. Keep the query and add state above it.
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={wide ? styles.pair : undefined}
         data={rows}
         keyExtractor={(row) => row.game.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         renderItem={({ item, index }) => (
-          <CatalogRowView
-            row={item}
-            first={index === 0 && link?.position !== "first"}
-            adding={addingGameIds.includes(item.game.id)}
-            added={addedGameIds.includes(item.game.id)}
-            onAdd={onAdd}
-            onOpen={onOpen}
-            testIDPrefix={testIDPrefix}
-          />
+          <View style={wide ? styles.cell : undefined}>
+            <CatalogRowView
+              row={item}
+              first={index < columns && link?.position !== "first"}
+              adding={addingGameIds.includes(item.game.id)}
+              added={addedGameIds.includes(item.game.id)}
+              onAdd={onAdd}
+              onOpen={onOpen}
+              testIDPrefix={testIDPrefix}
+            />
+          </View>
         )}
         ListHeaderComponent={
           link?.position === "first" ? (
@@ -140,7 +149,7 @@ function CatalogRowView({
         />
       </View>
       <View style={styles.text}>
-        <Text variant="game" numberOfLines={1} style={styles.title}>
+        <Text variant="game" numberOfLines={2} style={styles.title}>
           {game.title}
         </Text>
         {row.subtitle ? (
@@ -253,6 +262,8 @@ const COVER = 44;
 const TRAILING = 84;
 
 const styles = StyleSheet.create({
+  pair: { justifyContent: "space-between" },
+  cell: { width: "48%" },
   listContent: {
     paddingHorizontal: homeLayout.horizontalInset,
     paddingTop: tokens.space.xs,
@@ -290,7 +301,7 @@ const styles = StyleSheet.create({
   title: { color: tokens.text.primary },
   addBtn: {
     width: TRAILING,
-    height: 36,
+    minHeight: 44,
     flexDirection: "row",
     gap: tokens.space.xs,
     alignItems: "center",
@@ -304,7 +315,7 @@ const styles = StyleSheet.create({
   addLabel: { ...bodyType("semibold"), fontSize: 15, lineHeight: 20, color: tokens.neon.pinkTint },
   state: {
     width: TRAILING,
-    height: 36,
+    minHeight: 44,
     flexDirection: "row",
     gap: tokens.space.xs,
     alignItems: "center",

@@ -22,11 +22,13 @@ import {
   Button,
   EmptyState,
   PixelIcon,
+  ScoreLayout,
   Screen,
   scoreType,
   shareTextType,
   Text,
   tokens,
+  useScreenLayout,
   useToast,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
@@ -52,7 +54,7 @@ import {
   pokeRowStatus,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import { targets, withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   composerScoreWrite,
@@ -67,12 +69,12 @@ import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import {
-  AddGameHeaderButton,
+  AddGameFooterButton,
   AlsoPlayLine,
   ChallengeBanner,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
-import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
+import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
 
 /**
  * Per-game board (G1b) — history for one game in My Games. The home card
@@ -86,6 +88,7 @@ import { useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
  *   - Going past today on the day rail isn't offered.
  */
 export default function GameBoard() {
+  const { wide, compact } = useScreenLayout();
   const params = useLocalSearchParams<{
     id: string;
     date?: string;
@@ -149,6 +152,8 @@ export default function GameBoard() {
   });
   const myGame = myGamesQuery.data?.games.find((g) => g.gameId === gameId);
 
+  const detail = useGameDetail(gameId, token, myGamesQuery.isSuccess && !myGame);
+  const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
   const boardQuery = useQuery({
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
@@ -164,11 +169,7 @@ export default function GameBoard() {
         : undefined;
     },
     select: (board) =>
-      withPendingScoresOnBoard(
-        withPendingNudgesOnBoard(board, pendingNudges),
-        myGame?.game,
-        pendingScores,
-      ),
+      withPendingScoresOnBoard(withPendingNudgesOnBoard(board, pendingNudges), game, pendingScores),
   });
 
   // A game outside My Games, and the challenge a link opened.
@@ -177,13 +178,12 @@ export default function GameBoard() {
     challengeToken,
     token,
     viewerId: user?.id ?? null,
-    myGamesReady: myGamesQuery.isSuccess,
+    detail: detail.data,
     inMyGames: !!myGame,
     today,
     date,
     entries: boardQuery.data?.entries ?? [],
   });
-  const game = myGame?.game ?? extras.detailGame;
   const inLibrary = extras.inLibrary;
 
   const removeMutation = useMutation({
@@ -235,8 +235,7 @@ export default function GameBoard() {
   const loadingPreview = gameId
     ? queryClient.getQueryData<GamePreview>(gamePreviewKey(gameId))
     : undefined;
-  const loadingGame =
-    myGamesQuery.isPending || (!myGame && !extras.detailGame && extras.detailLoading);
+  const loadingGame = myGamesQuery.isPending || (!game && detail.loading);
   if (loadingGame && loadingPreview) {
     return (
       <Screen testID="game-board-loading">
@@ -295,7 +294,7 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailLoading) {
+  if (!game && detail.loading) {
     return (
       <Screen style={styles.center}>
         <ActivityIndicator color={tokens.accent.default} />
@@ -303,13 +302,13 @@ export default function GameBoard() {
     );
   }
 
-  if (!game && extras.detailError) {
+  if (!game && detail.error) {
     return (
       <Screen style={styles.center}>
         <EmptyState
           title="Couldn't load game"
-          description={errorMessage(extras.detailError)}
-          action={<Button label="Retry" variant="secondary" onPress={extras.retryDetail} />}
+          description={errorMessage(detail.error)}
+          action={<Button label="Retry" variant="secondary" onPress={detail.retry} />}
         />
       </Screen>
     );
@@ -343,10 +342,19 @@ export default function GameBoard() {
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
-  // Which header buttons show (`gameDetailHeaderButtons`): a game outside My
-  // Games gets only Add; otherwise the poke button on the current day, posted
-  // or not.
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
+  const showAdd =
+    !inLibrary &&
+    !pendingScores.some((write) => write.kind === "post" && targets(write, game.id, game.url));
+  // React Native Web renders a real anchor when given href. Let the browser
+  // handle Enter, modifier clicks and opening a single new tab.
+  const playLink =
+    Platform.OS === "web"
+      ? {
+          href: game.url,
+          hrefAttrs: { target: "_blank", rel: "noopener noreferrer" },
+        }
+      : { onPress: () => openExternalUrl(game.url) };
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
     gameId: game.id,
@@ -377,7 +385,8 @@ export default function GameBoard() {
       periodKey: date,
       ...(extras ? { extras } : {}),
     });
-    if (write && submitScore(write)) resetComposer();
+    const postAndAdd = !inLibrary && composerMode === "new";
+    if (write && submitScore(write, postAndAdd ? "post-and-add" : undefined)) resetComposer();
   };
 
   // The paste/edit slot: leads the board before I've posted, replaces my
@@ -385,6 +394,7 @@ export default function GameBoard() {
   const composer = (
     <ScoreComposer
       mode={composerMode}
+      inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
       draft={draft}
@@ -431,11 +441,12 @@ export default function GameBoard() {
   return (
     <KeyboardAvoidingView
       style={styles.root}
+      keyboardVerticalOffset={insets.top}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <Screen testID="game-board">
+      <Screen wide={wide && header.dayPicker} testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            poke · remove; Add alone for a game outside My Games. */}
+            poke · remove; Play alone for a game outside My Games. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -457,7 +468,7 @@ export default function GameBoard() {
             }
           />
           <View style={styles.titleText}>
-            <Text variant="game" numberOfLines={1} style={styles.titleLabel}>
+            <Text variant="game" numberOfLines={2} style={styles.titleLabel}>
               {game.title}
             </Text>
             {streak >= STREAK_MIN_DAYS ? (
@@ -472,210 +483,235 @@ export default function GameBoard() {
               </View>
             ) : null}
           </View>
-          {header.play ? (
+          <View style={[styles.actions, compact && header.dayPicker && styles.actionsBelow]}>
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
-              onPress={() => openExternalUrl(game.url)}
+              {...playLink}
               testID="game-board-title-link"
-              hitSlop={6}
-              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+              hitSlop={header.play === "icon" ? 6 : undefined}
+              style={({ pressed }) => [
+                header.play === "label" ? styles.playButton : styles.navButton,
+                pressed && styles.navButtonPressed,
+              ]}
             >
               <PixelIcon
                 name="play"
-                size={32}
+                size={header.play === "label" ? 24 : 32}
                 color={playedToday ? tokens.text.muted : tokens.neon.pink}
               />
-            </Pressable>
-          ) : null}
-          {header.dayPicker ? (
-            <DayPicker
-              selectedDate={date}
-              today={today}
-              onSelectDate={onDate}
-              testID="game-board-day-picker"
-            />
-          ) : null}
-          {header.poke ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Poke or challenge friends in ${game.title}`}
-              onPress={() => pokes.openMenu(challengeTarget)}
-              testID="game-board-poke"
-              hitSlop={6}
-              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-            >
-              <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
-            </Pressable>
-          ) : null}
-          {header.remove ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${game.title} from My Games`}
-              onPress={async () => {
-                const ok = await confirm({
-                  title: `Remove ${game.title} from My Games?`,
-                  message: "Your past scores stay — re-adding the game brings them back.",
-                  confirmLabel: "Remove",
-                  destructive: true,
-                });
-                if (ok && gameId) removeMutation.mutate(gameId);
-              }}
-              disabled={removeMutation.isPending}
-              testID="game-board-remove"
-              hitSlop={6}
-              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-            >
-              <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
-            </Pressable>
-          ) : (
-            <AddGameHeaderButton
-              title={game.title}
-              pending={extras.addPending}
-              onPress={() => extras.onAdd(game.url)}
-            />
-          )}
-        </View>
-
-        <ScrollView
-          contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-        >
-          {extras.banner || extras.pinned ? (
-            <View style={styles.leaderboard}>
-              {extras.banner ? <ChallengeBanner text={extras.banner} /> : null}
-              {extras.pinned ? (
-                <PinnedChallengeScore
-                  pinned={extras.pinned}
-                  via={challengeToken}
-                  requested={extras.pinnedRequested}
-                  pending={extras.joinPending}
-                  onAdd={extras.onJoin}
-                />
+              {header.play === "label" ? (
+                <Text variant="body" tone="link">
+                  Play
+                </Text>
               ) : null}
-            </View>
-          ) : null}
-          {boardQuery.isPending ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={tokens.accent.default} />
-            </View>
-          ) : boardQuery.isError && !boardQuery.data ? (
-            <View style={styles.scoresErrorBlock}>
-              <Text tone="danger" style={styles.helper}>
-                Couldn't load scores.
-              </Text>
-              <View style={styles.scoresErrorAction}>
-                <Button
-                  label="Try again"
-                  variant="secondary"
-                  size="md"
-                  onPress={() => boardQuery.refetch()}
-                  loading={boardQuery.isFetching}
-                  testID="game-board-scores-retry"
-                />
+            </Pressable>
+            {header.dayPicker && !wide ? (
+              <DayPicker
+                selectedDate={date}
+                today={today}
+                onSelectDate={onDate}
+                testID="game-board-day-picker"
+              />
+            ) : null}
+            {header.poke ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Poke or challenge friends in ${game.title}`}
+                onPress={() => pokes.openMenu(challengeTarget)}
+                testID="game-board-poke"
+                hitSlop={6}
+                style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+              >
+                <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
+              </Pressable>
+            ) : null}
+            {header.remove ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${game.title} from My Games`}
+                onPress={async () => {
+                  const ok = await confirm({
+                    title: `Remove ${game.title} from My Games?`,
+                    message: "Your past scores stay — re-adding the game brings them back.",
+                    confirmLabel: "Remove",
+                    destructive: true,
+                  });
+                  if (ok && gameId) removeMutation.mutate(gameId);
+                }}
+                disabled={removeMutation.isPending}
+                testID="game-board-remove"
+                hitSlop={6}
+                style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+              >
+                <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+        <ScoreLayout
+          sidebar={
+            wide && header.dayPicker ? (
+              <DayPicker
+                inline
+                selectedDate={date}
+                today={today}
+                onSelectDate={onDate}
+                testID="game-board-day-picker"
+              />
+            ) : null
+          }
+        >
+          <ScrollView
+            contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            {extras.banner || extras.pinned ? (
+              <View style={styles.leaderboard}>
+                {extras.banner ? <ChallengeBanner text={extras.banner} /> : null}
+                {extras.pinned ? (
+                  <PinnedChallengeScore
+                    pinned={extras.pinned}
+                    via={challengeToken}
+                    requested={extras.pinnedRequested}
+                    pending={extras.joinPending}
+                    onAdd={extras.onJoin}
+                  />
+                ) : null}
               </View>
-            </View>
-          ) : (
-            <View style={styles.leaderboard}>
-              {/* Before I've posted for this day, the paste composer leads.
+            ) : null}
+            {boardQuery.isPending ? (
+              <View style={styles.center}>
+                <ActivityIndicator color={tokens.accent.default} />
+              </View>
+            ) : boardQuery.isError && !boardQuery.data ? (
+              <View style={styles.scoresErrorBlock}>
+                <Text tone="danger" style={styles.helper}>
+                  Couldn't load scores.
+                </Text>
+                <View style={styles.scoresErrorAction}>
+                  <Button
+                    label="Try again"
+                    variant="secondary"
+                    size="md"
+                    onPress={() => boardQuery.refetch()}
+                    loading={boardQuery.isFetching}
+                    testID="game-board-scores-retry"
+                  />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.leaderboard}>
+                {/* Before I've posted for this day, the paste composer leads.
                   Once posted, my row sits at its rank among everyone else's;
                   editing swaps the composer in at that same spot. */}
-              {myScore ? null : composer}
-              {entries.map((entry) => {
-                if (entry.userId === user?.id) {
-                  if (!myScore) return null;
-                  if (editingScore) return <View key={entry.userId}>{composer}</View>;
+                {myScore ? null : composer}
+                {entries.map((entry) => {
+                  if (entry.userId === user?.id) {
+                    if (!myScore) return null;
+                    if (editingScore) return <View key={entry.userId}>{composer}</View>;
+                    return (
+                      <EntryRow
+                        key={entry.userId}
+                        entry={entry}
+                        game={game}
+                        teachAvailable={teachAvailable}
+                        isMe
+                        myAvatarUrl={user.avatarUrl}
+                        handSlot={!!nudgeState}
+                        onPressPlayer={openProfile}
+                        onEdit={() => {
+                          setComposerDraft({
+                            scoreRaw: entry.scoreRaw ?? "",
+                            note: entry.note ?? "",
+                            editing: true,
+                          });
+                        }}
+                      />
+                    );
+                  }
                   return (
                     <EntryRow
                       key={entry.userId}
                       entry={entry}
                       game={game}
                       teachAvailable={teachAvailable}
-                      isMe
-                      myAvatarUrl={user.avatarUrl}
-                      handSlot={!!nudgeState}
+                      isMe={false}
                       onPressPlayer={openProfile}
-                      onEdit={() => {
-                        setComposerDraft({
-                          scoreRaw: entry.scoreRaw ?? "",
-                          note: entry.note ?? "",
-                          editing: true,
-                        });
-                      }}
-                    />
-                  );
-                }
-                return (
-                  <EntryRow
-                    key={entry.userId}
-                    entry={entry}
-                    game={game}
-                    teachAvailable={teachAvailable}
-                    isMe={false}
-                    onPressPlayer={openProfile}
-                    nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
-                    nudgeChallenged={nudgeState?.challengedUserIds?.includes(entry.userId) ?? false}
-                    nudgePending={pokes.isSettingUp(gameId, entry.userId)}
-                    onNudge={() =>
-                      pokes.send(
-                        {
+                      nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
+                      nudgeChallenged={
+                        nudgeState?.challengedUserIds?.includes(entry.userId) ?? false
+                      }
+                      nudgePending={pokes.isSettingUp(gameId, entry.userId)}
+                      onNudge={() =>
+                        pokes.send(
+                          {
+                            gameId,
+                            periodKey: date,
+                            userId: entry.userId,
+                            name: friendName(entry.displayName),
+                          },
+                          nudgeState,
+                        )
+                      }
+                      onReport={() =>
+                        setReportTarget({
+                          userId: entry.userId,
+                          name: entry.displayName ?? null,
+                          kind: "score",
                           gameId,
                           periodKey: date,
-                          userId: entry.userId,
-                          name: friendName(entry.displayName),
-                        },
-                        nudgeState,
-                      )
-                    }
-                    onReport={() =>
-                      setReportTarget({
-                        userId: entry.userId,
-                        name: entry.displayName ?? null,
-                        kind: "score",
-                        gameId,
-                        periodKey: date,
+                        })
+                      }
+                    />
+                  );
+                })}
+                {extras.alsoPlay ? <AlsoPlayLine line={extras.alsoPlay} /> : null}
+                {nudgeLabel ? (
+                  <View style={styles.nudgeAllowance} testID="game-board-nudge-allowance">
+                    <PixelIcon name="poke" size={16} color={tokens.text.muted} />
+                    <Text variant="caption" tone="muted">
+                      {nudgeLabel}
+                    </Text>
+                  </View>
+                ) : null}
+                {teachAvailable && inLibrary ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      directionMutation.mutate({
+                        id: game.id,
+                        title: game.title,
+                        to: game.scoreDirection === "asc" ? "desc" : "asc",
                       })
                     }
-                  />
-                );
-              })}
-              {extras.alsoPlay ? <AlsoPlayLine line={extras.alsoPlay} /> : null}
-              {nudgeLabel ? (
-                <View style={styles.nudgeAllowance} testID="game-board-nudge-allowance">
-                  <PixelIcon name="poke" size={16} color={tokens.text.muted} />
-                  <Text variant="caption" tone="muted">
-                    {nudgeLabel}
-                  </Text>
-                </View>
-              ) : null}
-              {teachAvailable && inLibrary ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() =>
-                    directionMutation.mutate({
-                      id: game.id,
-                      title: game.title,
-                      to: game.scoreDirection === "asc" ? "desc" : "asc",
-                    })
-                  }
-                  disabled={directionMutation.isPending}
-                  hitSlop={6}
-                  style={styles.directionLink}
-                  testID="game-board-direction"
-                >
-                  <Text variant="caption" tone="muted">
-                    {game.scoreDirection === "asc" ? "Lower is better" : "Higher is better"}
-                    {" · "}
-                    <Text variant="caption" tone="muted" style={styles.directionChange}>
-                      Change
+                    disabled={directionMutation.isPending}
+                    hitSlop={6}
+                    style={styles.directionLink}
+                    testID="game-board-direction"
+                  >
+                    <Text variant="caption" tone="muted">
+                      {game.scoreDirection === "asc" ? "Lower is better" : "Higher is better"}
+                      {" · "}
+                      <Text variant="caption" tone="muted" style={styles.directionChange}>
+                        Change
+                      </Text>
                     </Text>
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-        </ScrollView>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+            {showAdd ? (
+              <AddGameFooterButton
+                hasDraft={!!draft.trim() || !!noteDraft.trim()}
+                title={game.title}
+                pending={extras.addPending}
+                onPress={() => extras.onAdd(game.url)}
+              />
+            ) : null}
+          </ScrollView>
+        </ScoreLayout>
 
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
 
@@ -928,8 +964,10 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
-  // Tight enough that the title keeps its room beside the poke button.
+  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
+  actionsBelow: { width: "100%", justifyContent: "flex-end" },
   headerNav: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.xs,
@@ -937,9 +975,19 @@ const styles = StyleSheet.create({
     paddingRight: tokens.space.md,
     paddingBottom: tokens.space.md,
   },
+  playButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    gap: tokens.space.xs,
+    paddingHorizontal: tokens.space.md,
+    borderRadius: tokens.radius.sm,
+    borderWidth: tokens.bezel,
+    borderColor: tokens.neon.pink,
+  },
   navButton: {
-    width: 36,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.sm,

@@ -11,7 +11,15 @@ export { Chip } from "./Chip";
 export { EmptyState } from "./EmptyState";
 export { HorizontalBars } from "./HorizontalBars";
 export { IconButton } from "./IconButton";
-export { HomeHeader, homeHeaderIcon, homeLayout, Screen } from "./layout";
+export {
+  Columns,
+  HomeHeader,
+  homeHeaderIcon,
+  homeLayout,
+  ScoreLayout,
+  Screen,
+  useScreenLayout,
+} from "./layout";
 export { PixelIcon } from "./PixelIcon";
 export { PullToRefresh } from "./PullToRefresh";
 export { Sheet } from "./Sheet";

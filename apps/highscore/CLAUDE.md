@@ -398,16 +398,19 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 - **Delivery needs a push key**: the operator runs `eas credentials --platform ios` → Push
   Notifications → set up a key once; until then Expo can't deliver to iOS.
 
-## App Store release shape (1.0)
+## App Store release shape
 
 `app.json` `version` is the App Store version **and** the runtime version (`appVersion` policy),
 so it is `1.0.0` for the initial Store release — an OTA only reaches builds that claim the same
 `version`. The build number is not in the repo: `eas.json` sets `appVersionSource: "remote"` with
 `autoIncrement`, so EAS owns `CFBundleVersion` and increments it per production build.
-`ios.supportsTablet` is **`false`** on purpose — HighScore's layouts are phone-only and an iPad
-device family would make App Store Connect require a second screenshot set. Flipping it back is a
-native change: bump `version` in the same PR, and expect a fresh TestFlight build plus iPad
-screenshots before the next submission.
+Starting with 1.4.0, native builds support iPad and rotation. Include iPad screenshots
+alongside iPhone screenshots for App Store submissions. Older binaries can receive the
+responsive JS but need a new build for the device family and orientations.
+
+Use `Screen` for bounded reading widths and `useScreenLayout` for paired sections.
+Check live resize and iPad Split View. Games stays in one reorderable list with recent
+days alongside it on wide screens. The catalog reads across each row before moving down.
 
 ## Photo uploads
 
@@ -464,7 +467,11 @@ after the `/share/pick-game` one and the shared score is silently discarded.
 
 `/games/:id` (`GameBoard.tsx`) renders any game, not only one in My Games: when My Games lacks it,
 `src/games/screens/gameDetail/useGameDetailExtras.ts` reads `GET /v1/games/:id` (404 = "Game not
-found") and the header's right side is **only Add** (no Play, day picker or poke); reorder, streak, remove and the ranking
+found") and the header shows only **Play** beside the title. **+ Add to My Games** sits below the board.
+With a draft, the footer says **Add without posting**. **Post score and add game** hides the
+footer while pending and confirms both actions on success. Use the detail game's ranking direction
+even before membership arrives. Saved games keep **Post score**.
+Outside My Games the day picker, poke, reorder, streak, remove and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
@@ -522,14 +529,13 @@ box.
 
 ## Keyboard avoidance under the root SafeAreaView
 
-`app/_layout.tsx` wraps the `Stack` in `SafeAreaView edges={["top"]}`, so every screen's frame
+`app/_layout.tsx` wraps the `Stack` in `SafeAreaView edges={["top", "left", "right"]}`, so every screen's frame
 starts `insets.top` (~62pt) below the window top. keyboard-controller's `KeyboardAvoidingView`
 measures its frame with `onLayout` (parent coordinates, not `measureInWindow`), so a screen-level
 one pads **short by exactly `insets.top`** — the focused field ends up ~60pt under the keyboard
 (the old Add-game URL footer did; iOS 26 applied 246pt against a 309pt keyboard). Pass
-`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx` does. `GameBoard`
-and `onboarding/display-name` use the same wrapper without the offset and are likely short too;
-fix them the same way when touched.
+`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx`, `GameBoard`
+and `onboarding/display-name` do.
 
 A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
@@ -627,7 +633,7 @@ both home queries (today and the viewed day) and on the board. Never put guesses
 cache. The shared `rankEntries` handles ties and losses. A successful write installs the server
 response before the overlay drops. A refusal drops only that write, even across a poll. Same-day
 edits to one game run in order via a mutation scope. Retry skips completed setup, and Edit uses
-the failed mutation ID so the pasted result stays out of the URL. A new post plays the 1.6s
+the failed mutation ID so the pasted result stays out of the URL. Except for the combined post and add above, a new post plays the 1.6s
 “Score added” check on tap. Edits use a plain pencil, notes and retries stay quiet, and ordinary
 server success never replays the toast. Edit/Retry hold the failed mutation in memory while the
 action is available. The toast provider owns the queue and motion clock across modal handoffs.
@@ -650,7 +656,7 @@ header icons), which opens the challenge menu; the board's hands are 16 and left
 too, with the viewer's edit pencil shrunk to 16 in the same place. The detail header's buttons
 come from `gameDetailHeaderButtons` (`src/games/lib/gameDetail.ts`): on today the poke button
 whether or not the viewer posted (the menu works before posting; its "Send a link" row mints a link with
-no score), no Copy, and a game outside My Games gets only Add, for everyone. The menu
+no score), no Copy, and a game outside My Games gets a labeled Play link alone. The menu
 (`ChallengeMenuSheet`) is titled "Challenge a friend" with the game and what is left today on
 one line under it (`challengeMenuSubtitle`). The whole card opts into `Sheet.swipeToDismiss`.
 A pull that starts in a scrolled list belongs to that list until release, even if it reaches the top.
@@ -663,7 +669,7 @@ screens mount its `sheets`): it toasts when today's allowance is spent, and for 
 push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
 menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
 Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
-granted means it registers quietly and sends; web keeps the "Download the HighScore iPhone app"
+granted means it registers quietly and sends; web keeps the "Download HighScore for iPhone or iPad"
 toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
 holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
 the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads

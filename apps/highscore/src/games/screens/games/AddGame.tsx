@@ -50,6 +50,7 @@ import {
   Screen,
   Text,
   tokens,
+  useScreenLayout,
   useToast,
 } from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
@@ -73,6 +74,7 @@ import { AddByUrlSheet } from "./addByUrl/AddByUrlSheet";
 import { GameCatalogList } from "./GameCatalogList";
 
 export function AddGame() {
+  const { wide } = useScreenLayout();
   const { token, routes } = useGamesRuntime();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -237,7 +239,7 @@ export function AddGame() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={insets.top}
     >
-      <Screen style={styles.root} testID="add-game-screen">
+      <Screen wide={wide} style={styles.root} testID="add-game-screen">
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -311,6 +313,7 @@ export function AddGame() {
 
         <View style={styles.body}>
           <GameCatalogList
+            wide={wide}
             rows={rows}
             addingGameIds={addingIds}
             addedGameIds={addedIds}
@@ -366,7 +369,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   linkButton: {
-    minHeight: 34,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.xs,

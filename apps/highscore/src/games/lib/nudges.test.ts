@@ -52,7 +52,7 @@ describe("messages", () => {
       "Update HighScore from the App Store and enable notifications to send pokes",
     );
     expect(pokeBlockedMessage("unsupported")).toBe(
-      "Download the HighScore iPhone app and enable notifications to send pokes",
+      "Download HighScore for iPhone or iPad and enable notifications to send pokes",
     );
   });
 });

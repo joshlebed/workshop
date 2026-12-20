@@ -3,7 +3,7 @@ import { DEV_SIGN_IN_CONFIGURED } from "@workshop/shared/auth";
 import { GoogleSignInButton } from "@workshop/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { AppleSignInButton } from "../src/components/AppleSignInButton";
 import { Wordmark } from "../src/components/Wordmark";
 import { SignInChallengeLine } from "../src/games/screens/challengeLink/SignInChallengeLine";
@@ -62,7 +62,7 @@ export default function SignIn() {
   }
 
   return (
-    <View style={styles.root}>
+    <ScrollView contentContainerStyle={styles.root}>
       <View style={styles.topSpacer} />
       <View style={styles.brandBlock}>
         <Wordmark size="lg" />
@@ -149,13 +149,13 @@ export default function SignIn() {
       </View>
 
       <View style={styles.bottomSpacer} />
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: tokens.bg.canvas,
     paddingHorizontal: tokens.space.xl,
     paddingVertical: tokens.space.xxl,

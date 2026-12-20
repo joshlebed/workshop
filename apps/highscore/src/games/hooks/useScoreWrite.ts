@@ -47,7 +47,7 @@ export function useScoreWrite() {
   const offerReminder = usePlayReminderOffer();
   const today = useToday();
 
-  return function submit(input: ScoreWrite, retrying = false): boolean {
+  return function submit(input: ScoreWrite, mode?: "retry" | "post-and-add"): boolean {
     if (!token || !user) return false;
     const { id, displayName } = user;
     const write = withScoreBasis(
@@ -66,7 +66,7 @@ export function useScoreWrite() {
     }
     const { periodKey, title } = write;
     const current = () => currentWrite(client, write);
-    const feedback = retrying ? null : scoreAcknowledgement(client, write);
+    const feedback = mode === "retry" ? null : scoreAcknowledgement(client, write);
     haptics.medium();
     let retry = input;
     const request = executeWrite(client, write, token, (gameId, expectedUpdatedAt) => {
@@ -77,7 +77,7 @@ export function useScoreWrite() {
     // executeWrite registers the mutation synchronously. Retire obsolete
     // actions before acknowledging the row, even when this tap is silent.
     retireStaleToasts();
-    if (feedback === "added") {
+    if (feedback === "added" && mode !== "post-and-add") {
       showToast({
         message: "Score added",
         tone: "success",
@@ -94,6 +94,15 @@ export function useScoreWrite() {
         // Only confirmed posts can dismiss notifications, prompt for push,
         // teach a parser or offer a corrective action. Ordinary success is quiet.
         if (write.kind === "post") {
+          // The combined action gets one confirmation, only once membership is known.
+          if (mode === "post-and-add" && feedback === "added") {
+            showToast({
+              message: result.added ? "Score posted and game added" : "Score added",
+              tone: "success",
+              durationMs: 2000,
+              isCurrent: current,
+            });
+          }
           offerReminder();
           clearNotificationsAfterPost(client, { gameId, periodKey });
           const notice = postedCheckNotice(result.check, today);
@@ -207,7 +216,7 @@ export function useScoreWrite() {
                   if (!current()) return;
                   if (partial && write.kind === "post" && write.moveFrom) {
                     submit({ kind: "clear", gameId: write.moveFrom, periodKey, title: "original" });
-                  } else submit(retry, true);
+                  } else submit(retry, "retry");
                 },
               }
             : {}),

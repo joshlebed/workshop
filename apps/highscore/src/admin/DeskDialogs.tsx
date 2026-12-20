@@ -17,7 +17,12 @@ function Dialog({
   children: ReactNode;
 }) {
   return (
-    <Modal transparent visible onRequestClose={close}>
+    <Modal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape"]}
+      transparent
+      visible
+      onRequestClose={close}
+    >
       <KeyboardAvoidingView behavior="padding" style={styles.host}>
         <Pressable
           accessibilityRole="button"

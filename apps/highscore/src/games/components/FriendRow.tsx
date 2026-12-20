@@ -115,12 +115,14 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.border.default,
   },
   identity: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 152,
     minWidth: 0,
     alignSelf: "stretch",
     flexDirection: "row",
@@ -132,6 +134,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0, gap: tokens.space.xs },
   name: { ...bodyType("medium") },
   action: {
+    marginLeft: "auto",
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.xs,
@@ -139,7 +142,7 @@ const styles = StyleSheet.create({
     paddingLeft: tokens.space.xs,
   },
   button: {
-    minHeight: 32,
+    minHeight: 44,
     minWidth: 64,
     paddingHorizontal: tokens.space.sm,
     alignItems: "center",
