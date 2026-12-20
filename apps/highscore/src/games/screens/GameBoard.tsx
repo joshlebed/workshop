@@ -9,13 +9,7 @@ import type {
   GamesResponse,
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
-import {
-  confirm,
-  formatRelative,
-  haptics,
-  normalizeExternalUrl,
-  openExternalUrl,
-} from "@workshop/ui";
+import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -357,7 +351,7 @@ export default function GameBoard() {
   const playLink =
     Platform.OS === "web"
       ? {
-          href: normalizeExternalUrl(game.url),
+          href: game.url,
           hrefAttrs: { target: "_blank", rel: "noopener noreferrer" },
         }
       : { onPress: () => openExternalUrl(game.url) };
