@@ -106,8 +106,10 @@ each game:
      are not its score; a formatter in `lib/gameCode/handwritten.ts` with `expectedSummary` per
      example; an `OFFICIAL_CATALOG_EXTRAS` entry (title cleaned, category chosen), and its
      `UNLISTED_GAME_CATEGORIES` entry removed.
-   - **Fix (listed game):** the same files; a registry game's formatter change goes in
-     `builtin.ts` per `apps/backend/CLAUDE.md`.
+   - **Fix (listed game):** the same files. For a registry game, also change its `spec` and
+     `formatShareBody` in `packages/shared/src/gameRegistry.ts` (clients and the fallback use
+     them) and add a `scorecards.ts` entry under its `game_key` (see `satle`). `builtin.ts` is
+     the shipped seed: `seed.test.ts` fails if its code changes.
    - **Decline:** a `DECLINED_CATALOG_GAMES` entry with a short reason, plus an
      `UNLISTED_GAME_CATEGORIES` entry if the type is known (so it groups right for friends).
    - **Duplicate:** a `GAME_URL_ALIASES` entry (`packages/shared/src/games.ts`); the merge

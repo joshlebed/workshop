@@ -14,11 +14,14 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
+import { applyGameCodeChange } from "../../lib/gameCode/admin.js";
 import { shutdownGameCodeSandbox } from "../../lib/gameCode/runtime.js";
+import { SCORECARDS } from "../../lib/gameCode/scorecards.js";
 import * as scoring from "../../lib/gameCode/scoring.js";
 import { GAME_CODE_BUDGET_MS, scoreShareWithinBudget } from "../../lib/gameCodeService.js";
 import { logger } from "../../lib/logger.js";
 import { signSession } from "../../lib/session.js";
+import type { DbClient } from "../../lib/sql.js";
 
 let testDb: ReturnType<typeof drizzle>;
 
@@ -428,6 +431,49 @@ describe("a registry game whose row did not exist when the seed migration ran", 
       parse_status: "score",
       code_version: 1,
     });
+  });
+});
+
+describe("Satle's 6/6, a win or a loss depending on the grid", () => {
+  const WIN = "🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟩\nhttps://satle.ca";
+  const LOSS = "🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca";
+
+  it("the legacy parser stores no score for the all-red grid", async () => {
+    const satle = await gameIdFor("satle");
+    expect((await post(satle, WIN)).scoreValue).toBe(6);
+    expect((await post(satle, LOSS, friendId)).scoreValue).toBe(null);
+  });
+
+  it("the reviewed code stores a loss that ranks behind the final-guess win", async () => {
+    const satle = await gameIdFor("satle");
+    const card = SCORECARDS.find((c) => c.ref === "satle");
+    if (!card) throw new Error("no Satle scorecard");
+    await applyGameCodeChange(testDb as unknown as DbClient, {
+      gameId: satle,
+      candidate: { parseCode: card.parse, formatCode: card.format },
+      source: "operator",
+      authoredBy: null,
+      note: "test",
+      examples: card.examples,
+    });
+    setMode("on");
+    await post(satle, LOSS, friendId);
+    await post(satle, WIN);
+
+    const res = await gameRoutes.request(`/${satle}/leaderboard?period=${DAY}`, {
+      headers: authHeaders(),
+    });
+    const { entries } = (await res.json()) as GameLeaderboardResponse;
+    expect(entries).toMatchObject([
+      { userId, rank: 1, scoreValue: 6, parseStatus: "score", scoreSummary: "🟥🟥🟥🟥🟥🟩 6/6" },
+      {
+        userId: friendId,
+        rank: 2,
+        scoreValue: null,
+        parseStatus: "no_result",
+        scoreSummary: "🟥🟥🟥🟥🟥🟥 X/6",
+      },
+    ]);
   });
 });
 

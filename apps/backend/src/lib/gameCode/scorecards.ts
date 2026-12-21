@@ -61,6 +61,34 @@ function clock(title: string, sample: Example) {
 }
 
 export const SCORECARDS = [
+  card(
+    "satle",
+    "Satle",
+    // Satle writes `6/6` whether the sixth guess landed or not: the grid
+    // decides. Six 🟥 is a loss, shown as X/6. A final 🟩 is a win, and a bare
+    // `6/6` header stays a 6. The registry's `satle` entry reads shares the
+    // same way (builtin.parity.test.ts).
+    String.raw`
+  const n = get(/Satle\s*#\d+\s+(\d+|X)\/6/i);
+  const lost = /Satle\s*#\d+\s+6\/6[^🟥🟧🟨🟩⬜⬛]*(?:🟥\uFE0F?\s*){6}(?!\s*[🟥🟧🟨🟩⬜⬛])/iu.test(s);
+  const value = n && (lost || /x/i.test(n) ? null : Number(n));
+  if (lost) return result(value, "🟥🟥🟥🟥🟥🟥 X/6");
+  const rows = s.split("\n").map(l => l.replace(/\bhttps?:\/\/\S+/gi, "").trim()).filter(Boolean);
+  const fraction = rows.find(l => /satle/i.test(l))?.match(/(?:\d+|X)\/\d+/i)?.[0];
+  const grid = rows.find(l => !/[A-Za-z0-9]/.test(l.replace(/=\s*\d+.*$/, "")));
+  return result(value, grid && fraction && grid + " " + fraction);`,
+    [
+      example("🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+      example("🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟩\nhttps://satle.ca", 6, "🟥🟥🟥🟥🟥🟩 6/6"),
+      example("🛰Satle #522 X/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+      example("🛰Satle #369 4/6\n🟥🟥🟥🟩⬜⬜\nhttps://satle.ca", 4, "🟥🟥🟥🟩⬜⬜ 4/6"),
+      // No grid: nothing says it was a loss.
+      example("🛰Satle #522 6/6\nhttps://satle.ca", 6, null),
+      example("🛰Satle #522 X/6", null, null),
+      example("Satle #522 6/6 so close\r\n\r\n🟥 🟥 🟥 🟥 🟥 🟥\r\n", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+    ],
+    ["🟥🟥🟥🟥🟥🟥 6/6", "🟥🟥🟥🟥🟥🟥", "Satle #522", "https://satle.ca", ":/"],
+  ),
   clock(
     "Crossclimb",
     example(

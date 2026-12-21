@@ -140,6 +140,26 @@ describe("score parsing per game", () => {
     expect(parse("satle", "🛰Satle #369 4/6\n🟥🟥🟥🟩⬜⬜\nhttps://satle.ca")).toBe(4);
   });
 
+  // Satle writes 6/6 for a win on the last guess and for a loss.
+  it.each<[string, string, number | null, string | null]>([
+    ["all red", "🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["final green", "🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟩\nhttps://satle.ca", 6, "🟥🟥🟥🟥🟥🟩 6/6"],
+    ["X/6", "🛰Satle #522 X/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["header only", "🛰Satle #522 6/6\nhttps://satle.ca", 6, null],
+    ["header-only X/6", "🛰Satle #522 X/6", null, null],
+    ["CRLF and a blank line", "Satle #522 6/6\r\n\r\n🟥🟥🟥🟥🟥🟥\r\n", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["emoji variation selectors", "Satle #522 6/6\n🟥️🟥️🟥️🟥️🟥️🟥️", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["a typed note first", "Satle #522 6/6 so close\n🟥🟥🟥🟥🟥🟥", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["grid on the header line", "Satle #522 6/6 🟥🟥🟥🟥🟥🟥", null, "🟥🟥🟥🟥🟥🟥 X/6"],
+    ["five red", "Satle #522 6/6\n🟥🟥🟥🟥🟥", 6, "🟥🟥🟥🟥🟥 6/6"],
+    ["seven red", "Satle #522 6/6\n🟥🟥🟥🟥🟥🟥🟥", 6, "🟥🟥🟥🟥🟥🟥🟥 6/6"],
+    ["six red then green", "Satle #522 6/6\n🟥🟥🟥🟥🟥🟥 🟩", 6, "🟥🟥🟥🟥🟥🟥 🟩 6/6"],
+    ["six red under 5/6", "Satle #522 5/6\n🟥🟥🟥🟥🟥🟥", 5, "🟥🟥🟥🟥🟥🟥 5/6"],
+  ])("satle: %s", (_name, raw, value, summary) => {
+    expect(parse("satle", raw)).toBe(value);
+    expect(gameDefinitionForKey("satle")?.formatShareBody?.(raw)).toBe(summary);
+  });
+
   it("travle", () => {
     expect(parse("travle", "#travle #1275 +1\n✅✅✅🟧✅\nhttps://travle.earth")).toBe(1);
     expect(parse("travle", "#travle #1251 +0 (Perfect)\n✅✅✅\nhttps://travle.earth")).toBe(0);
