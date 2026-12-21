@@ -1035,4 +1035,145 @@ export const SCORECARDS = [
       "Semantle #1452",
     ],
   ),
+  card(
+    "globle-capitals.com",
+    "Globle Capitals",
+    // Globle's capital-city edition (same owner, its own daily answer). The
+    // score is today's guess count, the "= N" that ends the grid (lower wins);
+    // "Avg. Guesses" is the player's all-time average, never the score. Long
+    // runs wrap the grid eight squares a line. "-- = --" is the share of a
+    // player who has not won today (it repeats the last win's date): unread.
+    String.raw`
+  if (/globle-game\.com/i.test(s)) return;
+  if (!/^🔥 *\d+ *\| *Avg\. Guesses:/mu.test(s) && !/#capitals\b/i.test(s)) return;
+  const grid = get(/^((?:[⬛🟪🟦🟩🟨🟧🟥]+\n)*[⬛🟪🟦🟩🟨🟧🟥]+ = \d+)[ \t]*$/mu);
+  if (grid) return result(Number(grid.match(/= (\d+)$/)[1]), grid);`,
+    [
+      example(
+        "🌎 Dec 20, 2026 🌍\n🔥 1 | Avg. Guesses: 7\n⬛⬛🟨🟨🟧🟦🟥 = 7\n\nhttps://globle-capitals.com\n#globle #capitals",
+        7,
+        "⬛⬛🟨🟨🟧🟦🟥 = 7",
+      ),
+      example(
+        "🌎 Dec 21, 2026 🌍\n🔥 15 | Avg. Guesses: 6.47\n🟨🟧🟥 = 3\n\nhttps://globle-capitals.com\n#globle #capitals",
+        3,
+        "🟨🟧🟥 = 3",
+      ),
+      example(
+        "🌎 Dec 21, 2026 🌍\n🔥 2 | Avg. Guesses: 9\n⬛⬛🟪🟦🟩🟨🟨🟧\n🟧🟧🟥 = 11\n\nhttps://globle-capitals.com\n#globle #capitals",
+        11,
+        "⬛⬛🟪🟦🟩🟨🟨🟧\n🟧🟧🟥 = 11",
+      ),
+    ],
+    [
+      "🌎 Dec 20, 2026 🌍\n🔥 1 | Avg. Guesses: 7\n-- = --\n\nhttps://globle-capitals.com\n#globle #capitals",
+      "🌎 Dec 20, 2026 🌍\n🔥 3 | Avg. Guesses: 8.4\n⬜🟨⬜🟧🟩 = 5\n\nhttps://globle-game.com\n#globle",
+      "🔥 1 | Avg. Guesses: 7",
+    ],
+  ),
+  card(
+    "linxicon.com",
+    "Linxicon",
+    // Join today's two corner words through related words. The score is the
+    // total words on the board (lower wins; the game ends at 50); the shortest
+    // path is shown beside it. "(Avg. …)" values are lifetime averages. A
+    // player can append the path itself between "||" marks: a spoiler, dropped.
+    String.raw`
+  if (!/^Linxicon #\d+[ \t]*$/m.test(s)) return;
+  if (/^I was stumped by today['’]s game!?[ \t]*$/m.test(s)) return result(null, "Stumped");
+  const total = get(/^Total words: (\d+)\b/m);
+  const path = get(/^Shortest path: (\d+)\b/m);
+  if (!total || !path) return;
+  return result(+total, get(/^([🟦🟪🟥]+)(?: *\| *🔥 *\d+)?[ \t]*$/mu), total+" words · path "+path);`,
+    [
+      example(
+        "Linxicon #1043\nShortest path: 8 (Avg. 8)\nTotal words: 20 (Avg. 20)\n\n🟦🟦🟦🟪🟪🟥🟥🟥 | 🔥 1\n\nhttps://linxicon.com\n#Linxicon",
+        20,
+        "🟦🟦🟦🟪🟪🟥🟥🟥\n20 words · path 8",
+      ),
+      example(
+        "Linxicon #1044\nShortest path: 5 (Avg. 6.5)\nTotal words: 12 (Avg. 17.5)\n|| bench -> park -> weekend -> week ||\n🟦🟦🟪🟥🟥 | 🔥 2\n\nhttps://linxicon.com\n#Linxicon",
+        12,
+        "🟦🟦🟪🟥🟥\n12 words · path 5",
+      ),
+      example(
+        "Linxicon #1045\nI was stumped by today's game!\n | 🔥 0\n\nhttps://linxicon.com\n#Linxicon",
+        null,
+        "Stumped",
+      ),
+    ],
+    ["Linxicon #1043", "Total words: 20 (Avg. 20)", "Shortest path: 8\nTotal words: 20"],
+  ),
+  card(
+    "chainle.org",
+    "Chainle.org",
+    // Five rounds of finding the word that links the clues, 1,000 points a
+    // round (higher wins). Not chainle.io's Chainle: another site and puzzle
+    // bank. "Unlimited · Practice N" shares are not the daily and stay unread.
+    String.raw`
+  const m = s.match(/^(?:🧩 *)?Chainle\.org · \d{4}-\d{2}-\d{2}[ \t]*\n(\d{1,3}(?:,\d{3})*) \/ 5,000[ \t]*$/mu);
+  if (!m) return;
+  const total = Number(m[1].replace(/,/g, ""));
+  if (total > 5000) return;
+  return result(total, lines(/^[🟩⬜]{5}$/u));`,
+    [
+      example(
+        "🧩 Chainle.org · 2026-12-21\n3,810 / 5,000\n\n🟩🟩🟩🟩⬜\n🟩🟩🟩⬜⬜\n🟩🟩⬜⬜⬜\n🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟩\n\nCan you beat my score? 😏\nhttps://chainle.org/",
+        3810,
+        "🟩🟩🟩🟩⬜\n🟩🟩🟩⬜⬜\n🟩🟩⬜⬜⬜\n🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "🧩 Chainle.org · 2026-12-20\n0 / 5,000\n\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n\nCan you beat my score? 😏\nhttps://chainle.org/zh/",
+        0,
+        "⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜",
+      ),
+    ],
+    [
+      "🧩 Chainle.org Unlimited · Practice 7\n2,940 / 5,000\n\n🟩🟩🟩⬜⬜\nhttps://chainle.org/unlimited/",
+      "Chainle #94 · 3,810 🔗\n🟩🟨🟧🟥🟩\nhttps://chainle.io",
+      "3,810 / 5,000",
+    ],
+  ),
+  card(
+    "drawtheplot.com",
+    "Draw the Plot",
+    // Five charts a day: finish each line (or set the slider), 0–1,000 points
+    // a round, total out of 5,000 (higher wins). The total is grouped in the
+    // player's locale (4,072 · 4.072 · 4 072). Practice shares stay unread, and
+    // so do the site's other games (Guess the Song, Cloudhop, …).
+    String.raw`
+  if (!/^Draw the Plot · (?!Practice\b)[^\n]*\d{4}[ \t]*$/mu.test(s)) return;
+  const total = get(/^(\d{1,3}(?:[,.'   ]\d{3})+|\d{1,4}) \/ 5[,.'   ]?000[ \t]*$/mu);
+  if (total === undefined) return;
+  const value = Number(total.replace(/\D/g, ""));
+  if (value > 5000) return;
+  return result(value, lines(/^(?:[🟪🟦🟨] ?){5}$/u));`,
+    [
+      example(
+        "Draw the Plot · December 21, 2026\n🟪 🟦 🟨 🟪 🟨\n4,072 / 5,000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-21",
+        4072,
+        "🟪 🟦 🟨 🟪 🟨",
+      ),
+      example(
+        "Draw the Plot · December 20, 2026\n🟪 🟪 🟪 🟪 🟦\n4.733 / 5.000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-20",
+        4733,
+        "🟪 🟪 🟪 🟪 🟦",
+      ),
+      example(
+        "Draw the Plot · December 14, 2026\n🟨 🟨 🟨 🟨 🟨\n2 696 / 5 000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-14",
+        2696,
+        "🟨 🟨 🟨 🟨 🟨",
+      ),
+      example(
+        "Draw the Plot · December 13, 2026\n🟨 🟨 🟨 🟨 🟨\n640 / 5,000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-13",
+        640,
+        "🟨 🟨 🟨 🟨 🟨",
+      ),
+    ],
+    [
+      "Draw the Plot · Practice\n🟪 🟦 🟨 🟪 🟨\n4,072 / 5,000\nhttps://drawtheplot.com/draw-the-plot/",
+      "4,072 / 5,000",
+      "Draw the Plot · December 21, 2026",
+    ],
+  ),
 ];
