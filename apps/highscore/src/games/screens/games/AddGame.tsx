@@ -2,14 +2,14 @@
 // action bar's "Add game" and the empty state. One box over one list:
 //
 //   - a search box that takes a game's name, its site or its link. It
-//     searches every game at once: what your friends play
+//     searches every game at once: what your friends added
 //     (`GET /v1/games/discovery?includeOwned=1`, listed or not, with names)
 //     merged with the catalog (`GET /v1/games/catalog`, operator-reviewed, see
 //     docs/catalog-ops-runbook.md: a platform-wide count, never a name);
-//   - chips that narrow the list: "Friends play", then each game type;
+//   - chips that narrow the list: "Friends added", then each game type;
 //   - one list (`GameCatalogList`, ordered by `lib/catalogSections`: games
-//     you can still add first, what your friends play, then what everyone
-//     plays; no headers).
+//     you can still add first, what your friends added, then what everyone
+//     added; no headers).
 //
 // Every add is a row and happens in place: tap Add, the row's button turns
 // into a grey check, keep browsing. Tapping a row opens the game. A link in

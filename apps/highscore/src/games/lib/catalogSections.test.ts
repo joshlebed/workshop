@@ -54,7 +54,7 @@ describe("sortCatalogRows", () => {
     expect(ids(rows)).toEqual(["globle", "mystery", "connections", "wordle"]);
   });
 
-  it("puts what your friends play first, then what everyone plays", () => {
+  it("puts what your friends added first, then what everyone added", () => {
     const rows = sortCatalogRows([
       row("globle", "globle", 500),
       friendRow("unlisted", null, 1, 0),
@@ -117,7 +117,7 @@ describe("catalogChips", () => {
     ]);
   });
 
-  it("leads with Friends play, and with the type your friends play", () => {
+  it("leads with Friends added, and with the type your friends added", () => {
     const chips = catalogChips([
       friendRow("wordle", "wordle", 2, 1),
       row("globle", "globle", 500),
@@ -131,14 +131,14 @@ describe("catalogChips", () => {
     ]);
   });
 
-  it("has no Friends play chip when it would narrow nothing", () => {
+  it("has no Friends added chip when it would narrow nothing", () => {
     const none = catalogChips([row("wordle", "wordle", 1), row("globle", "globle", 5)]);
     expect(none.map((c) => c.key)).toEqual(["geography", "words"]);
     const all = catalogChips([friendRow("wordle", "wordle", 1), friendRow("globle", "globle", 2)]);
     expect(all.map((c) => c.key)).toEqual(["geography", "words"]);
   });
 
-  it("has no chip for a lone type, but keeps Friends play", () => {
+  it("has no chip for a lone type, but keeps Friends added", () => {
     expect(
       catalogChips([row("wordle", "wordle", 1), row("connections", "connections", 2)]),
     ).toEqual([]);
@@ -146,7 +146,7 @@ describe("catalogChips", () => {
       friendRow("wordle", "wordle", 1),
       row("connections", "connections", 2),
     ]);
-    expect(chips).toEqual([{ key: "friends", title: "Friends play", count: 1 }]);
+    expect(chips).toEqual([{ key: "friends", title: "Friends added", count: 1 }]);
   });
 
   it("breaks ties by registry category order", () => {
@@ -178,7 +178,7 @@ describe("filterCatalogRows", () => {
     expect(ids(filterCatalogRows(rows, "geography"))).toEqual(["globle"]);
   });
 
-  it("narrows to the games a friend plays", () => {
+  it("narrows to the games a friend added", () => {
     expect(ids(filterCatalogRows(rows, "friends"))).toEqual(["wordle"]);
   });
 });
@@ -268,9 +268,9 @@ describe("row builders", () => {
   });
 
   it("playerCountLine pluralizes", () => {
-    expect(playerCountLine(0)).toBe("No players yet");
-    expect(playerCountLine(1)).toBe("1 player");
-    expect(playerCountLine(12)).toBe("12 players");
+    expect(playerCountLine(0)).toBe("No one has added this yet");
+    expect(playerCountLine(1)).toBe("Added by 1 person");
+    expect(playerCountLine(12)).toBe("Added by 12 people");
   });
 
   const friends = [
@@ -294,20 +294,20 @@ describe("row builders", () => {
     const byId = new Map(rows.map((r) => [r.game.id, r]));
     // A friend's game says who, listed or not, and keeps the platform count for the order.
     expect(byId.get("wordle")).toMatchObject({
-      subtitle: "3 friends · Sam, Alex +1",
+      subtitle: "Added by 3 friends · Sam, Alex +1",
       friends: 3,
       weight: 40,
       inMyGames: false,
     });
     expect(byId.get("unlisted")).toMatchObject({
-      subtitle: "1 friend · Sam",
+      subtitle: "Added by 1 friend · Sam",
       friends: 1,
       weight: 0,
       inMyGames: true,
     });
     // Everyone else's says only how many: the catalog read has no names to show.
     expect(byId.get("globle")).toMatchObject({
-      subtitle: "3 players",
+      subtitle: "Added by 3 people",
       friends: 0,
       weight: 3,
       inMyGames: true,

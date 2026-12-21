@@ -1,12 +1,12 @@
 // The Add-game screen's one list: every game you could add, from two reads
-// merged into one row shape (`mergeCatalogRows`): what your friends play
+// merged into one row shape (`mergeCatalogRows`): what your friends added
 // (`GET /v1/games/discovery?includeOwned=1`: listed or not, with names) and
 // the catalog (`GET /v1/games/catalog`: listed games, a platform-wide count,
 // never a name). The order is one rule (`sortCatalogRows`): games you can
-// still add first; among them the ones more of your friends play, then the
-// ones more people play; a game you already have sinks below, since the
+// still add first; among them the ones more of your friends added, then the
+// ones more people added; a game you already have sinks below, since the
 // screen is for adding. It is one list, never sections by type. The chips
-// above it (`catalogChips`) narrow it: "Friends play", then each game type.
+// above it (`catalogChips`) narrow it: "Friends added", then each game type.
 // The search box (`searchCatalog`) takes a name, a site or a link; a link no
 // row answers is offered as a row of its own.
 
@@ -22,16 +22,16 @@ import { searchFold } from "./searchText";
 
 export interface CatalogRow {
   game: Game;
-  /** "3 friends · Sam, Alex +1" / "12 players" / the site of a game added by link. */
+  /** "Added by 3 friends · Sam, Alex +1" / "Added by 12 people" / the site of a game added by link. */
   subtitle: string | null;
-  /** How many of your friends play it (0 = none): the first thing rows are ordered by. */
+  /** How many of your friends added it (0 = none): the first thing rows are ordered by. */
   friends: number;
-  /** How many people play it platform-wide; 0 when unknown (an unlisted game a friend plays). */
+  /** How many people added it platform-wide; 0 when unknown (an unlisted game a friend added). */
   weight: number;
   inMyGames: boolean;
 }
 
-/** A chip narrows the list to the games your friends play, or to one game type. */
+/** A chip narrows the list to the games your friends added, or to one game type. */
 export type CatalogChipKey = GameCategory | "friends";
 
 export interface CatalogChip {
@@ -43,9 +43,9 @@ export interface CatalogChip {
 const CATEGORY_RANK = new Map<GameCategory, number>(GAME_CATEGORIES.map((c, i) => [c.key, i]));
 
 /**
- * Both reads as one set of rows, one per game. A game your friends play says
- * who ("3 friends · Sam, Alex +1"), whether or not it is listed; any other
- * game says only how many people play it. The catalog read never carries a
+ * Both reads as one set of rows, one per game. A game your friends added says
+ * who ("Added by 3 friends · Sam, Alex +1"), whether or not it is listed; any other
+ * game says only how many people added it. The catalog read never carries a
  * name, so a name on a row is always a friend's.
  */
 export function mergeCatalogRows(
@@ -69,7 +69,7 @@ export function mergeCatalogRows(
     byId.set(dg.game.id, {
       game: dg.game,
       subtitle: names
-        ? `${n} ${n === 1 ? "friend" : "friends"} · ${names}`
+        ? `Added by ${n} ${n === 1 ? "friend" : "friends"} · ${names}`
         : (listed?.subtitle ?? null),
       friends: n,
       weight: listed?.weight ?? 0,
@@ -115,8 +115,8 @@ export function sortCatalogRows(
 }
 
 /**
- * The chips for these rows. "Friends play" leads when some, but not all, of
- * the rows are games a friend plays. Then every type with a game, the type
+ * The chips for these rows. "Friends added" leads when some, but not all, of
+ * the rows are games a friend added. Then every type with a game, the type
  * of the best-placed game first (so the chips lead with what the list leads
  * with), ties in the registry's category order; a lone type gets no chip.
  */
@@ -148,7 +148,7 @@ export function catalogChips(rows: readonly CatalogRow[]): CatalogChip[] {
     }));
   const friends: CatalogChip[] =
     friendRows > 0 && friendRows < rows.length
-      ? [{ key: "friends", title: "Friends play", count: friendRows }]
+      ? [{ key: "friends", title: "Friends added", count: friendRows }]
       : [];
   return [...friends, ...(types.length > 1 ? types : [])];
 }
@@ -255,8 +255,8 @@ export function friendsPlayLine(friends: { displayName: string | null }[]): stri
   return `${names} ${friends.length === 1 ? "plays" : "play"}`;
 }
 
-/** "12 players" / "1 player" / "No players yet". */
+/** "Added by 12 people" / "Added by 1 person" / "No one has added this yet". */
 export function playerCountLine(count: number): string {
-  if (count === 0) return "No players yet";
-  return count === 1 ? "1 player" : `${count} players`;
+  if (count === 0) return "No one has added this yet";
+  return count === 1 ? "Added by 1 person" : `Added by ${count} people`;
 }

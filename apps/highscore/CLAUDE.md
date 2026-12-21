@@ -489,14 +489,14 @@ that open the detail (their Add button stays one tap). Rules: `src/games/lib/gam
 
 A full screen, not a sheet: the home action bar's "Add game" and the empty state both push it.
 **One box over one list.** Top to bottom: a search box (`SearchField`, shared with the challenge
-menu), chips, then one `GameCatalogList` of ruled rows (no boxed cards). There is no
-"Friends play" / "All games" switch: the screen reads both `GET /v1/games/discovery?includeOwned=1`
-and `GET /v1/games/catalog` and merges them into one row per game (`mergeCatalogRows`). A game a
-friend plays, listed or not, says who ("3 friends · Sam, Alex +1"); any other game says only how
-many people play it (the catalog read carries no names, so a name on a row is always a friend's).
+menu), chips, then one `GameCatalogList` of ruled rows (no boxed cards). The screen merges
+`GET /v1/games/discovery?includeOwned=1` and `GET /v1/games/catalog` into one row per game
+(`mergeCatalogRows`). Both counts measure current My Games membership. Show friend names when
+available ("Added by 3 friends · Sam, Alex +1"). Otherwise show only the number of people who
+added the game.
 **It is one list, never sections with headers** (operator call): games you can still add first;
-among them what more of your friends play, then what more people play (`sortCatalogRows`). The
-chips narrow it: "Friends play" (when it would narrow anything), then each game type, ordered by
+among them what more of your friends added, then what more people added (`sortCatalogRows`). The
+chips narrow it: "Friends added" (when it would narrow anything), then each game type, ordered by
 the type's best-placed game (`catalogChips`, `filterCatalogRows`). The search is one search over
 everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) and keeps the
 list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays

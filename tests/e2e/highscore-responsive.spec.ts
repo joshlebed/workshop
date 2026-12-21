@@ -22,13 +22,19 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await expect(page.getByTestId("games-day-picker")).toHaveAccessibleName(/Showing Yesterday/);
     await page.getByRole("button", { name: "Open MapTap leaderboard" }).click();
     const input = page.getByTestId("game-board-paste-input");
+    const note = page.getByTestId("game-board-note-input");
+    await expect(note).toBeHidden();
     await input.fill("MapTap 75/100");
+    await expect(page.getByText("Add a note", { exact: true })).toBeVisible();
+    await note.fill("No hints");
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(page.getByRole("button", { name: "Yesterday", exact: true })).toBeVisible();
     await expect(page.getByTestId("game-board-day-picker")).toHaveAccessibleName(
       /Showing Yesterday/,
     );
     await expect(input).toHaveValue("MapTap 75/100");
+    await expect(note).toHaveValue("No hints");
+    await expect(page.getByText("Add a note", { exact: true })).toBeVisible();
     await page.goto(`${highscore}/games/add`);
     const rows = page.locator('[data-testid^="catalog-games-row-"]');
     const sameLine = async () =>

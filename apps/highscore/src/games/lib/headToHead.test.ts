@@ -4,6 +4,7 @@ import {
   currentStreak,
   emptyHeading,
   friendsSinceLabel,
+  gameAverages,
   mutualFriendsLabel,
   profileRecord,
   recentForm,
@@ -43,6 +44,29 @@ function game(id: string, days: HeadToHeadDay[], plays = days.length): HeadToHea
     days,
   };
 }
+
+describe("gameAverages", () => {
+  it("marks the better displayed average in either direction", () => {
+    const row = game("a", []);
+    row.viewer.averageScore = 4.25;
+    row.friend.averageScore = 5;
+    expect(gameAverages(row)).toEqual({ viewer: "4.3", friend: "5", best: "friend" });
+    row.game.scoreDirection = "asc";
+    expect(gameAverages(row).best).toBe("viewer");
+  });
+
+  it("leaves missing averages and visible ties unmarked", () => {
+    const row = game("a", []);
+    row.viewer.averageScore = 4;
+    expect(gameAverages(row)).toEqual({ viewer: "4", friend: null, best: null });
+    row.friend.averageScore = 4.02;
+    expect(gameAverages(row).best).toBeNull();
+    row.game.scoreUnit = "seconds";
+    row.viewer.averageScore = 72.3;
+    row.friend.averageScore = 72.48;
+    expect(gameAverages(row)).toEqual({ viewer: "1:12", friend: "1:12", best: null });
+  });
+});
 
 describe("totals", () => {
   it("sums the records across games", () => {
