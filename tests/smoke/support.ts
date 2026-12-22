@@ -1,15 +1,14 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { type BrowserContext, expect, type Page, type TestInfo } from "@playwright/test";
-
 import {
-  api,
+  type BrowserContext,
   test as base,
-  mintScratchUser as mint,
-  newLanedContext,
-  type ScratchUser,
-  seedSession,
-} from "../e2e/helpers";
+  expect,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
+
+import { api, mintScratchUser as mint, type ScratchUser, seedSession } from "../e2e/helpers";
 
 export { api, expect, type ScratchUser };
 
@@ -80,14 +79,28 @@ export async function snap(page: Page, testInfo: TestInfo, name: string): Promis
 }
 
 /**
+ * The backend allows 30 `/v1/auth/*` requests a minute per caller address, and
+ * every test here signs in and loads pages from this one machine. Start each
+ * test with its own allowance, or a longer suite turns into 429s. Only in the
+ * database this run created: a reused one is somebody's development data.
+ */
+async function resetAuthRateLimit(): Promise<void> {
+  if (process.env.SMOKE_FRESH !== "1") return;
+  await sql("delete from rate_limits where bucket_key = any(array[$1, $2])", [
+    "v1.auth:127.0.0.1",
+    "v1.auth:::1",
+  ]);
+}
+
+/**
  * `test` that fails on any uncaught exception in any page of the test's
  * browser contexts: a smoke run is red when the app throws, even if the
- * assertions happened to pass. Each test signs in on its own auth rate-limit
- * lane (see e2e/helpers), so a longer suite does not turn into 429s.
+ * assertions happened to pass.
  */
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: [
     async ({ context }, use) => {
+      await resetAuthRateLimit();
       const errors: string[] = [];
       context.on("page", (page) => page.on("pageerror", (e) => errors.push(e.message)));
       await use(errors);
@@ -103,7 +116,7 @@ export async function newSignedInContext(
   user: ScratchUser,
   pageErrors: string[],
 ): Promise<BrowserContext> {
-  const context = await newLanedContext(browser, "smoke");
+  const context = await browser.newContext();
   context.on("page", (page) => page.on("pageerror", (e) => pageErrors.push(e.message)));
   await signIn(context, user);
   return context;
