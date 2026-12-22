@@ -71,6 +71,8 @@ describe("privacy page copy", () => {
       "reactions",
       "share links",
       "session",
+      "device model",
+      "operating system version",
       "feedback",
     ]) {
       expect(privacyText).toContain(category);

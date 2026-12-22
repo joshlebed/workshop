@@ -98,7 +98,10 @@ case "$QUERY_NAME" in
     if [ -z "$EXTRA" ]; then
       echo "usage: scripts/log-analytics.sh user <user-id> [--since 7d]" >&2; exit 1
     fi
-    QUERY="fields @timestamp, method, path, status, duration_ms, platform, app_version, ip
+    # Keep the columns aligned for older installs and web requests.
+    QUERY="fields @timestamp, method, path, status, duration_ms, platform, app_version, ip,
+  coalesce(device_model, '-') as model, coalesce(device_model_id, '-') as model_id,
+  coalesce(os_version, '-') as os
 | filter kind = \"request\" and user_id = \"$EXTRA\"
 | sort @timestamp desc
 | limit 500"

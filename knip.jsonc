@@ -45,7 +45,6 @@
         // directly until the Add-game clipboard suggestion was removed.
         // Declared here so autolinking and the iOS fingerprint don't move.
         "expo-clipboard",
-        "expo-device",
         "expo-haptics",
         "expo-image",
         "expo-linear-gradient",

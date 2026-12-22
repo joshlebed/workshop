@@ -102,6 +102,35 @@ describe("apiRequest managed-session retry", () => {
     configureApiClient({ client: "workshop" });
   });
 
+  it("sends only the available model and OS fields and clears them on reconfiguration", async () => {
+    const device = {
+      modelName: "iPhone 16",
+      modelId: "iPhone17,3",
+      osVersion: "27.2",
+      deviceName: "Private name",
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    for (const metadata of [device, { ...device, modelName: null }]) {
+      configureApiClient({ client: "highscore", device: metadata });
+      await apiRequest({ method: "GET", path: "/v1/example" });
+    }
+    configureApiClient({ client: "workshop" });
+    await apiRequest({ method: "GET", path: "/v1/example" });
+
+    const headers = fetchMock.mock.calls.map(([, init]) => init?.headers);
+    expect(headers[0]).toMatchObject({
+      "X-Workshop-Device-Model": "iPhone 16",
+      "X-Workshop-Device-Model-Id": "iPhone17,3",
+      "X-Workshop-OS-Version": "27.2",
+    });
+    expect(JSON.stringify(headers)).not.toContain(device.deviceName);
+    expect(headers[1]).not.toHaveProperty("X-Workshop-Device-Model");
+    expect(headers[1]).toHaveProperty("X-Workshop-Device-Model-Id", "iPhone17,3");
+    expect(headers[2]).not.toHaveProperty("X-Workshop-Device-Model-Id");
+    expect(headers[2]).not.toHaveProperty("X-Workshop-OS-Version");
+  });
+
   it("does not recurse when auth retry is disabled", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

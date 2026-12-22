@@ -20,6 +20,25 @@ const MAX_UA = 300;
 const MAX_URL = 200;
 const MAX_VERSION = 32;
 
+// Diagnostic metadata only. Accept Apple's shared model codes (also Expo's
+// fallback name for new models) and simulator values, never a free-form device name.
+function deviceLogFields(header: (name: string) => string | undefined) {
+  const model = header("x-workshop-device-model");
+  const modelId = header("x-workshop-device-model-id");
+  const os = header("x-workshop-os-version");
+  return {
+    device_model:
+      model && /^(?:i(?:Phone|Pad|Pod)[A-Za-z0-9 .(),-]{0,56}|Simulator iOS)$/.test(model)
+        ? model
+        : undefined,
+    device_model_id:
+      modelId && /^(?:i(?:Phone|Pad|Pod)\d{1,3},\d{1,3}|arm64|x86_64|i386)$/.test(modelId)
+        ? modelId
+        : undefined,
+    os_version: os && /^\d{1,3}(?:\.\d{1,3}){0,2}$/.test(os) ? os : undefined,
+  };
+}
+
 function truncate(value: string | undefined, max: number): string | undefined {
   if (!value) return undefined;
   return value.length > max ? value.slice(0, max) : value;
@@ -87,6 +106,9 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       client: clientContext.client,
       platform: platformHeader ?? detectPlatform(userAgent),
       app_version: truncate(appVersion, MAX_VERSION),
+      ...(clientContext.client === "highscore" && platformHeader === "ios"
+        ? deviceLogFields((name) => c.req.header(name))
+        : {}),
       ip: callerIp(c) ?? "unknown",
       origin: truncate(c.req.header("origin"), MAX_URL),
       referer: truncate(redactTokenUrl(c.req.header("referer")), MAX_URL),
