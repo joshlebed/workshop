@@ -10,6 +10,9 @@ import { ResultField } from "./ResultField";
 import { ScoreCheckPanel } from "./ScoreCheckPanel";
 import { ScoreReading } from "./ScoreReading";
 
+/** What sits under the note while it is typed: the gap, the button row and a margin. */
+export const COMPOSER_ACTIONS_CLEARANCE = tokens.space.md + 44 + tokens.space.lg;
+
 interface ScoreComposerProps {
   mode: "new" | "edit";
   inLibrary: boolean;
@@ -24,6 +27,9 @@ interface ScoreComposerProps {
   note: string;
   baselineNote: string | null;
   onChangeNote: (v: string) => void;
+  /** An edit opened from the note starts in it. Otherwise nothing is focused:
+   *  the keyboard would cover the note and Save before the player picks one. */
+  focusNote?: boolean;
   gameId: string | null;
   /** The day the paste is filed under. */
   periodKey: string;
@@ -54,6 +60,7 @@ export function ScoreComposer({
   note,
   baselineNote,
   onChangeNote,
+  focusNote = false,
   gameId,
   periodKey,
   today,
@@ -103,7 +110,6 @@ export function ScoreComposer({
         value={draft}
         onChangeText={onChangeDraft}
         onSubmit={submitIfReady}
-        autoFocus={isEdit}
         framed={noResult}
         testID="game-board-paste-input"
       />
@@ -112,6 +118,7 @@ export function ScoreComposer({
           value={note}
           onChange={onChangeNote}
           onSubmit={submitIfReady}
+          autoFocus={isEdit && focusNote}
           testID="game-board-note-input"
         />
       ) : null}

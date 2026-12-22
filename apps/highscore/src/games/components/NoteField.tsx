@@ -15,10 +15,17 @@ interface NoteFieldProps {
   onChange: (text: string) => void;
   /** Return in the field: the surface's own post / save. */
   onSubmit?: () => void;
+  autoFocus?: boolean;
   testID?: string;
 }
 
-export function NoteField({ value, onChange, onSubmit, testID }: NoteFieldProps) {
+export function NoteField({
+  value,
+  onChange,
+  onSubmit,
+  autoFocus = false,
+  testID,
+}: NoteFieldProps) {
   const [focused, setFocused] = useState(false);
   const counter = scoreNoteCounter(value);
   const frame = counter?.over ? styles.over : focused ? styles.focused : null;
@@ -36,6 +43,7 @@ export function NoteField({ value, onChange, onSubmit, testID }: NoteFieldProps)
         placeholderTextColor={focused ? tokens.text.secondary : tokens.neon.pinkTint}
         accessibilityLabel="Note for friends (optional)"
         multiline
+        autoFocus={autoFocus}
         // UTF-16 units: room past the cap so the count, not a silent stop,
         // says it is too long.
         maxLength={120}

@@ -57,6 +57,20 @@ test("a pasted result becomes an entry with a note, and a chosen game is checked
         return board.entries.map((e) => [e.scoreValue, e.note]);
       })
       .toEqual([[4, "no hints"]]);
+
+    // My note opens the editor in the note; the pencil opens it with nothing focused.
+    await page.goto(`${highscore}/games/${wordle}?date=${day}`);
+    const boardNote = page.getByTestId("game-board-note-input");
+    await page.getByTestId("game-board-edit-score").click();
+    await expect(boardNote).toHaveValue("no hints");
+    await expect(boardNote).not.toBeFocused();
+    await expect(page.getByTestId("game-board-paste-input")).not.toBeFocused();
+    await page.getByTestId("game-board-edit-cancel").click();
+    await page.getByTestId(`game-board-note-${viewer.user.id}`).click();
+    await expect(boardNote).toBeFocused();
+    await boardNote.fill("one hint");
+    await page.getByTestId("game-board-paste-submit").click();
+    await expect(page.getByTestId(`game-board-note-${viewer.user.id}`)).toContainText("one hint");
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }

@@ -12,8 +12,8 @@ import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
@@ -37,7 +37,7 @@ import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
-import { ScoreComposer } from "../components/ScoreComposer";
+import { COMPOSER_ACTIONS_CLEARANCE, ScoreComposer } from "../components/ScoreComposer";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
@@ -136,6 +136,8 @@ export default function GameBoard() {
     }),
   );
   const { scoreRaw: draft, note: noteDraft, editing: editingScore } = composerDraft;
+  // The editor was opened from my note, so the cursor starts there.
+  const [noteFirst, setNoteFirst] = useState(false);
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
   // Row hands, the header's poke button and the challenge menu.
@@ -371,6 +373,11 @@ export default function GameBoard() {
     resetComposer();
   };
 
+  function startEdit(entry: GameStandingsEntry, atNote = false) {
+    setComposerDraft({ scoreRaw: entry.scoreRaw ?? "", note: entry.note ?? "", editing: true });
+    setNoteFirst(atNote);
+  }
+
   function resetComposer() {
     setComposerDraft(EMPTY_SCORE_DRAFT);
   }
@@ -402,6 +409,7 @@ export default function GameBoard() {
       onChangeDraft={(scoreRaw) => setComposerDraft((d) => ({ ...d, scoreRaw }))}
       note={noteDraft}
       baselineNote={myEntry?.note ?? null}
+      focusNote={noteFirst}
       onChangeNote={(note) => setComposerDraft((d) => ({ ...d, note }))}
       gameId={gameId ?? null}
       periodKey={date}
@@ -439,11 +447,7 @@ export default function GameBoard() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      keyboardVerticalOffset={insets.top}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <View style={styles.root}>
       <Screen wide={wide && header.dayPicker} testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
             poke · remove; Play alone for a game outside My Games. */}
@@ -562,7 +566,9 @@ export default function GameBoard() {
             ) : null
           }
         >
-          <ScrollView
+          <KeyboardAwareScrollView
+            // Keeps Save above the keyboard while the note is being typed.
+            bottomOffset={COMPOSER_ACTIONS_CLEARANCE}
             contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
@@ -621,13 +627,8 @@ export default function GameBoard() {
                         myAvatarUrl={user.avatarUrl}
                         handSlot={!!nudgeState}
                         onPressPlayer={openProfile}
-                        onEdit={() => {
-                          setComposerDraft({
-                            scoreRaw: entry.scoreRaw ?? "",
-                            note: entry.note ?? "",
-                            editing: true,
-                          });
-                        }}
+                        onEdit={() => startEdit(entry)}
+                        onEditNote={() => startEdit(entry, true)}
                       />
                     );
                   }
@@ -710,7 +711,7 @@ export default function GameBoard() {
                 onPress={() => extras.onAdd(game.url)}
               />
             ) : null}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </ScoreLayout>
 
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
@@ -718,7 +719,7 @@ export default function GameBoard() {
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -731,6 +732,8 @@ interface EntryRowProps {
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
+  /** My row only: tapping my note opens the editor with the note focused. */
+  onEditNote?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
   onReport?: () => void;
   /** Tap the avatar or name → that player's profile. */
@@ -752,6 +755,7 @@ function EntryRow({
   isMe,
   myAvatarUrl,
   onEdit,
+  onEditNote,
   onReport,
   onPressPlayer,
   nudge = "hidden",
@@ -944,8 +948,8 @@ function EntryRow({
           <View style={styles.noteSlot}>
             <NoteBubble
               note={entry.note}
-              onPress={onEdit}
-              accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+              onPress={onEditNote}
+              accessibilityLabel={onEditNote ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
               testID={`game-board-note-${entry.userId}`}
             />
           </View>

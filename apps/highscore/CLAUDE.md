@@ -540,8 +540,9 @@ starts `insets.top` (~62pt) below the window top. keyboard-controller's `Keyboar
 measures its frame with `onLayout` (parent coordinates, not `measureInWindow`), so a screen-level
 one pads **short by exactly `insets.top`** — the focused field ends up ~60pt under the keyboard
 (the old Add-game URL footer did; iOS 26 applied 246pt against a 309pt keyboard). Pass
-`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx`, `GameBoard`
-and `onboarding/display-name` do.
+`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx` and
+`onboarding/display-name` do. `GameBoard` and `PickGame` use `KeyboardAwareScrollView` instead: its
+`bottomOffset` keeps Post or Save above the keyboard while a note is typed.
 
 A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
