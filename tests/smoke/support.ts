@@ -1,14 +1,15 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import {
-  type BrowserContext,
-  test as base,
-  expect,
-  type Page,
-  type TestInfo,
-} from "@playwright/test";
+import { type BrowserContext, expect, type Page, type TestInfo } from "@playwright/test";
 
-import { api, mintScratchUser as mint, type ScratchUser, seedSession } from "../e2e/helpers";
+import {
+  api,
+  test as base,
+  mintScratchUser as mint,
+  newLanedContext,
+  type ScratchUser,
+  seedSession,
+} from "../e2e/helpers";
 
 export { api, expect, type ScratchUser };
 
@@ -81,7 +82,8 @@ export async function snap(page: Page, testInfo: TestInfo, name: string): Promis
 /**
  * `test` that fails on any uncaught exception in any page of the test's
  * browser contexts: a smoke run is red when the app throws, even if the
- * assertions happened to pass.
+ * assertions happened to pass. Each test signs in on its own auth rate-limit
+ * lane (see e2e/helpers), so a longer suite does not turn into 429s.
  */
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: [
@@ -101,7 +103,7 @@ export async function newSignedInContext(
   user: ScratchUser,
   pageErrors: string[],
 ): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await newLanedContext(browser, "smoke");
   context.on("page", (page) => page.on("pageerror", (e) => pageErrors.push(e.message)));
   await signIn(context, user);
   return context;
