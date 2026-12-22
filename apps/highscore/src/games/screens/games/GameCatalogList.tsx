@@ -1,5 +1,5 @@
-// The Add-game screen's list: one list of games, what your friends added first,
-// then what everyone added, never split into sections (`sortCatalogRows`; the
+// The Add-game screen's list: one list of games, what your friends play first,
+// then what everyone plays, never split into sections (`sortCatalogRows`; the
 // chips above it narrow it instead). Each row is one-tap addable. Ruled rows,
 // not boxed cards, so the eye runs down icons and names; the right edge says
 // only what you can do: Add, or a check once the game is yours. Tapping a row
@@ -153,7 +153,7 @@ function CatalogRowView({
           {game.title}
         </Text>
         {row.subtitle ? (
-          <Text variant="caption" tone="muted" numberOfLines={2}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {row.subtitle}
           </Text>
         ) : null}

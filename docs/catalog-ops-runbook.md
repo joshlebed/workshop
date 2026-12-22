@@ -212,7 +212,7 @@ yourself.
 
 ## Game types for unlisted games
 
-The "Friends added" view of Add a game shows every game a friend added, listed or not, with a
+The "Friends play" view of Add a game shows every game a friend plays, listed or not, with a
 type chip for each type. An unlisted game's type comes from `UNLISTED_GAME_CATEGORIES` in
 `packages/shared/src/gameRegistry.ts` (normalized URL → category, reviewed against the game's
 page); without an entry it lands in **Other**. An entry there never lists a game. The audit's
