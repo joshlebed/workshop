@@ -16,8 +16,8 @@
 
 import type { MyGame } from "@workshop/shared/games";
 import { haptics, REORDER_ACTIVATION, REORDER_AUTOSCROLL } from "@workshop/ui";
-import { memo } from "react";
-import type { ListRenderItemInfo } from "react-native";
+import { memo, useEffect, useImperativeHandle, useRef } from "react";
+import type { FlatList, ListRenderItemInfo } from "react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 import ReorderableList, {
   type ReorderableListReorderEvent,
@@ -27,6 +27,55 @@ import ReorderableList, {
 import { homeLayout, PullToRefresh, tokens } from "../../../theme";
 import type { GameCardListProps } from "./gameCardListProps";
 
+// The list is virtualized with cards of any height, so a card further down has
+// no position until the cards before it have been measured. Keep moving to the
+// last measured one, which renders the next batch, until it does.
+const MEASURE_RETRY_MS = 50;
+const MEASURE_MAX_TRIES = 100;
+// The cards after it may not be there yet either, and the list cannot scroll
+// past its end: hold the position while they arrive.
+const HOLD_TRIES = 6;
+
+function useScrollToGame(games: MyGame[]) {
+  const list = useRef<FlatList<MyGame>>(null);
+  const latest = useRef(games);
+  latest.current = games;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastMeasured = useRef<number | null>(null);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const scrollToGame = (gameId: string, animated: boolean) => {
+    stop();
+    let jumped = !animated;
+    let held = 0;
+    const attempt = (tries: number) => {
+      const index = latest.current.findIndex((g) => g.gameId === gameId);
+      if (index < 0 || !list.current || tries > MEASURE_MAX_TRIES) return;
+      lastMeasured.current = null;
+      const viewOffset = homeLayout.contentTopGap;
+      list.current.scrollToIndex({ index, viewOffset, animated: !jumped });
+      // Set synchronously by `onScrollToIndexFailed`.
+      const measured = lastMeasured.current;
+      if (measured !== null) {
+        jumped = true;
+        if (measured > 0) list.current.scrollToIndex({ index: measured, animated: false });
+      } else if (!jumped || ++held >= HOLD_TRIES) return;
+      timer.current = setTimeout(() => attempt(tries + 1), MEASURE_RETRY_MS);
+    };
+    attempt(0);
+  };
+
+  return {
+    list,
+    scrollToGame,
+    stop,
+    onScrollToIndexFailed: (info: { highestMeasuredFrameIndex: number }) => {
+      lastMeasured.current = info.highestMeasuredFrameIndex;
+    },
+  };
+}
+
 export function GameCardList({
   games,
   renderCard,
@@ -34,10 +83,20 @@ export function GameCardList({
   onRefresh,
   bottomInset = 0,
   footer = null,
+  ref,
+  userScroll,
 }: GameCardListProps) {
+  const { list, scrollToGame, stop, onScrollToIndexFailed } = useScrollToGame(games);
+  useImperativeHandle(ref, () => ({ scrollToGame }));
   return (
     <PullToRefresh onRefresh={onRefresh}>
       <ReorderableList
+        ref={list}
+        onScrollToIndexFailed={onScrollToIndexFailed}
+        onScrollBeginDrag={() => {
+          stop();
+          userScroll?.onScrollBeginDrag();
+        }}
         data={games}
         keyExtractor={keyExtractor}
         renderItem={({ item }: ListRenderItemInfo<MyGame>) => (

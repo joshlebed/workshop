@@ -29,6 +29,7 @@ import {
 } from "../lib/scoreWrites";
 import { teachAfterPost, teachOutcomeMessage } from "../lib/teachAfterPost";
 import { useGamesRuntime } from "../runtime";
+import { useScoreLandingRequests } from "../state/scoreLanding";
 import { useToday } from "../state/viewDay";
 
 export function usePendingScores() {
@@ -46,6 +47,7 @@ export function useScoreWrite() {
   const { showToast, retireStaleToasts } = useToast();
   const offerReminder = usePlayReminderOffer();
   const today = useToday();
+  const landing = useScoreLandingRequests();
 
   return function submit(input: ScoreWrite, mode?: "retry" | "post-and-add"): boolean {
     if (!token || !user) return false;
@@ -59,7 +61,10 @@ export function useScoreWrite() {
       }),
     );
     const conflict = pendingConflict(client, write);
-    if (conflict === "duplicate") return true;
+    if (conflict === "duplicate") {
+      landing.request(write);
+      return true;
+    }
     if (conflict) {
       showToast({ message: "Finish moving this score first.", tone: "danger" });
       return false;
@@ -68,6 +73,8 @@ export function useScoreWrite() {
     const current = () => currentWrite(client, write);
     const feedback = mode === "retry" ? null : scoreAcknowledgement(client, write);
     haptics.medium();
+    // Every post ends at that game's leaderboard, whichever screen sent it.
+    if (write.kind === "post") landing.request(write);
     let retry = input;
     const request = executeWrite(client, write, token, (gameId, expectedUpdatedAt) => {
       if (input.kind !== "post") return;
@@ -94,6 +101,7 @@ export function useScoreWrite() {
         // Only confirmed posts can dismiss notifications, prompt for push,
         // teach a parser or offer a corrective action. Ordinary success is quiet.
         if (write.kind === "post") {
+          landing.saved(scoreScope(write), gameId);
           // The combined action gets one confirmation, only once membership is known.
           if (mode === "post-and-add" && feedback === "added") {
             showToast({
@@ -150,6 +158,7 @@ export function useScoreWrite() {
       },
       (error) => {
         if (!current()) return;
+        if (write.kind === "post") landing.failed(scoreScope(write));
         const partial = error instanceof PartialMoveError;
         const retryable =
           !(error instanceof ApiError) || error.status >= 500 || error.status === 429;

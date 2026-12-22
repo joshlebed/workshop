@@ -34,6 +34,7 @@ import {
   pendingLinkRoute,
 } from "../src/games/lib/inviteStash";
 import { type GamesRoutes, GamesRuntimeProvider } from "../src/games/runtime";
+import { ScoreLandingProvider } from "../src/games/state/scoreLanding";
 import { ViewDayProvider } from "../src/games/state/viewDay";
 import { useAppReleaseNudge } from "../src/hooks/useAppRelease";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
@@ -434,11 +435,13 @@ export default function RootLayout() {
               <PlayerToasts>
                 <GamesRuntimeBridge>
                   <ViewDayProvider>
-                    <PlayReminderPromptProvider>
-                      <FeedbackProvider>
-                        <AuthGate />
-                      </FeedbackProvider>
-                    </PlayReminderPromptProvider>
+                    <ScoreLandingProvider>
+                      <PlayReminderPromptProvider>
+                        <FeedbackProvider>
+                          <AuthGate />
+                        </FeedbackProvider>
+                      </PlayReminderPromptProvider>
+                    </ScoreLandingProvider>
                   </ViewDayProvider>
                 </GamesRuntimeBridge>
               </PlayerToasts>

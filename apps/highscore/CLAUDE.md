@@ -645,6 +645,15 @@ as a draft. Which draft the board opens with and what a tap submits are pure in
 only renders. A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
+**Every post ends at that game's leaderboard.** `useScoreWrite` requests one landing per tap
+(`state/scoreLanding.tsx`, rules in `lib/scoreLanding.ts`), so a new posting surface gets it for
+free; the Games home or board in front uses it up, holding its place until the save's own refetch is
+in or the player scrolls. Don't scroll from a screen's own post
+handler, a query or an effect on entries: notes, polls and later refetches must leave the list alone. A
+game new to the library waits for its real card, which joins at the end. `tests/smoke/score-landing.spec.ts`
+covers each entry point on web; the native list is virtualized, so check changes to
+`GameCardList.tsx` on a simulator with 30 or more games.
+
 ## Pokes and challenges client
 
 There is one nudge client (the v1 board, its `unreachable` toast and the header's Copy are
