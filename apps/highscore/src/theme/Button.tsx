@@ -49,6 +49,9 @@ export function Button({
       onPress={isDisabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
+      // RN-Web ignores accessibilityState; this is what marks the button disabled there.
+      // Not while loading: that would drop the focus of the button just pressed.
+      disabled={disabled}
       style={({ pressed }) => [
         styles.base,
         size === "lg" ? styles.sizeLg : styles.sizeMd,

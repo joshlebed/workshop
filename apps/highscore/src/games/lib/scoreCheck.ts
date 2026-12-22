@@ -123,7 +123,7 @@ export function resolveScoreCheck(input: {
   answer: PreviewAnswer | null | undefined;
   /** The short wait for the preview has run out. */
   waitedOut: boolean;
-  /** The user chose "Post here anyway". */
+  /** The user chose "Keep it here". */
   wrongGameDismissed: boolean;
   /**
    * The games list already says this game has no parser. Nothing can read its
