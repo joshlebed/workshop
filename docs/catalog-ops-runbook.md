@@ -32,7 +32,7 @@ to read.
 1. **Archive older runs.** `list_tasks` (repo `joshlebed/workshop`, `nameContains: "[Scheduled]
 HighScore catalog audit"`, not archived). For every one that is not you: read its last
    message for anything unfinished (an install that failed, a question), carry that into this
-   run, cancel its task actions (`list_task_actions` / `cancel_task_action` with its `taskId`),
+   run, cancel its Signals (`list_signals` / `cancel_signal` with its `taskId`),
    then `archive_tasks`.
 2. **Find the open PR**: `gh pr list --state open --head ops/catalog-audit --json number,url`.
    - **Open:** `git fetch origin && git checkout -B ops/catalog-audit origin/ops/catalog-audit
@@ -173,13 +173,13 @@ Rules: "Decide" is first and says "Nothing." when empty; every item there has a 
 "Run after merge" lists exact commands (the flags in step 7 are implied) or "Nothing."; a sample
 is `publicText`, shortened. End the body with the Niteshift footer.
 
-Then register **one** task action on yourself (`register_task_action`, trigger
-`github.pull_request.merged` with `repository: joshlebed/workshop` and the PR number, mode
-`once`), whose follow-up says: "PR #<n> merged: run 'After merge' in docs/catalog-ops-runbook.md".
+Then register **one** Signal on yourself (`register_signal`, trigger
+`github.pull_request.merged` with `repository: joshlebed/workshop` and the PR number as
+`pullRequestNumber`, mode `once`), whose follow-up says: "PR #<n> merged: run 'After merge' in docs/catalog-ops-runbook.md".
 
 ### 7. After merge
 
-The merge action wakes the task. Merging confirmed exactly the commands under "Run after
+The merge Signal wakes the task. Merging confirmed exactly the commands under "Run after
 merge", and nothing else. From an up-to-date `main` (`git checkout main && git pull`), with the
 prod `DATABASE_URL` (and `apps/backend/.env` loaded, as in step 2), run each one **dry first,
 then for real**, in this order:

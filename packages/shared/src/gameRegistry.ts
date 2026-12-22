@@ -657,6 +657,7 @@ export interface OfficialCatalogEntry {
  */
 export const REVIEWED_SEPARATE_GAMES: ReadonlyArray<string> = [
   "geozee.earth/usa", // the US-only edition of Geozee
+  "globle-capitals.com", // Globle's capital-city edition, its own daily answer
   "redactle.net/fr", // the French edition, its own puzzle
   "spotle.io/unshuffle", // a different Spotle game
 ];
@@ -679,6 +680,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "canucklegame.ca", title: "Canuckle", category: "words" },
   { normalizedUrl: "catfishing.net", title: "Catfishing", category: "trivia" },
   { normalizedUrl: "chainle.io", title: "Chainle", category: "words" },
+  { normalizedUrl: "chainle.org", title: "Chainle.org", category: "words" },
   { normalizedUrl: "city2city.goldfishwatercooler.com", title: "City2City", category: "geography" },
   { normalizedUrl: "cliffle.net", title: "Cliffle", category: "trivia" },
   { normalizedUrl: "cosmillion.com", title: "Cosmillion", category: "trivia" },
@@ -690,6 +692,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "geodle.me/daily", title: "Daily Geodle", category: "geography" },
   { normalizedUrl: "dartle.net", title: "Dartle", category: "trivia" },
   { normalizedUrl: "qbdimes.io", title: "Dimes", category: "sports" },
+  { normalizedUrl: "drawtheplot.com", title: "Draw the Plot", category: "trivia" },
   { normalizedUrl: "hbd.gg/play", title: "EthnoGuessr", category: "geography" },
   { normalizedUrl: "farflung.game", title: "Farflung", category: "geography" },
   { normalizedUrl: "fermi.gg", title: "Fermi", category: "puzzles" },
@@ -698,6 +701,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "geozee.earth", title: "Geozee", category: "geography" },
   { normalizedUrl: "geozee.earth/usa", title: "Geozee USA", category: "geography" },
   { normalizedUrl: "gerrymandle.com", title: "Gerrymandle", category: "puzzles" },
+  { normalizedUrl: "globle-capitals.com", title: "Globle Capitals", category: "geography" },
   { normalizedUrl: "goatle.io", title: "Goatle", category: "trivia" },
   { normalizedUrl: "headcountgame.com", title: "Headcount", category: "trivia" },
   {
@@ -710,6 +714,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "kabloom.io/play/daily", title: "Kabloom", category: "trivia" },
   { normalizedUrl: "krillion.io", title: "Krillion", category: "trivia" },
   { normalizedUrl: "wordle.louan.me", title: "Le Mot", category: "words" },
+  { normalizedUrl: "linxicon.com", title: "Linxicon", category: "words" },
   { normalizedUrl: "thegravityreport.com/longshot", title: "Long Shot", category: "sports" },
   { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "sports" },
   { normalizedUrl: "lnkd.in/minisudoku", title: "Mini Sudoku", category: "puzzles" },
@@ -766,9 +771,7 @@ export const UNLISTED_GAME_CATEGORIES: Readonly<Record<string, GameCategory>> = 
   "alldle.net/game/dartle": "trivia", // Dartle: name answers that sum to 100
   "alldle.net/game/krillion-but-endless": "trivia",
   "bandle.app/menu": "music-movies",
-  "chainle.org": "words", // word association
   "geoslice.net": "geography",
-  "linxicon.com": "words", // link two words by meaning
   "originle.io": "geography", // guess a person's country
   "puzzmo.com/play/circuits/ocq0ne2396/share": "words", // Puzzmo Circuits (word chain)
   "whosmorefamous.com/play/daily/2026-11-06": "trivia",
@@ -791,6 +794,10 @@ export const DECLINED_CATALOG_GAMES: Readonly<Record<string, string>> = {
     "an unlimited-play copy of Krillion on an aggregator, not a daily game; no score ever posted (Dec 2026)",
   "dailymail.com/games/game/index.html":
     "Daily Mail's shared game page: the address names no game, so one board would mix every Daily Mail puzzle (Dec 2026)",
+  "geoslice.net":
+    "three daily modes (Halves, Thirds, Quarters), each its own share out of 300, on one address: one board would mix them; no score ever posted (Dec 2026)",
+  "originle.io":
+    "on hiatus: its 31 daily puzzles ran out on 4 Nov 2026 and only the archive plays; look again if it returns (Dec 2026)",
   "play.intobridge.com/daily-tournament/6b0268e442175f2e1da91b32":
     "a link to one bridge tournament, not a daily game's address; pastes are bare +25 / +30 (Dec 2026)",
   "puzzmo.com/play/circuits/ocq0ne2396/share":
