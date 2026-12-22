@@ -10,6 +10,13 @@ import { bodyType, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
 import { NoteTail } from "./NoteBubble";
 
+/**
+ * The empty note and the gap over it. The keyboard has to clear this too: right
+ * after a paste the caret is still in the result, and the note and the button
+ * are what comes next. It also covers the count that appears under a long note.
+ */
+export const NOTE_CLEARANCE = tokens.space.xl + 48;
+
 interface NoteFieldProps {
   value: string;
   onChange: (text: string) => void;

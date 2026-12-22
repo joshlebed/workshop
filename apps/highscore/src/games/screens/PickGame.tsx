@@ -20,7 +20,7 @@ import {
 import { fetchMyGames } from "../api/games";
 import { ComposerNotice } from "../components/ComposerNotice";
 import { GameIcon } from "../components/GameIcon";
-import { NoteField } from "../components/NoteField";
+import { NOTE_CLEARANCE, NoteField } from "../components/NoteField";
 import { ResultField } from "../components/ResultField";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { ScoreReading } from "../components/ScoreReading";
@@ -485,8 +485,8 @@ function readSharedPayload(params: { url?: string | string[]; text?: string | st
   return firstParam(params.url) ?? "";
 }
 
-/** The gap under the note, the Post button and a margin. */
-const POST_CLEARANCE = tokens.space.lg + 52 + tokens.space.lg;
+/** What the keyboard leaves visible under the result: the note, Post and a margin. */
+const POST_CLEARANCE = NOTE_CLEARANCE + tokens.space.lg + 52 + tokens.space.sm;
 
 function firstParam(value: string | string[] | undefined): string | null {
   const raw = Array.isArray(value) ? value[0] : value;

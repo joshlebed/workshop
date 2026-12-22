@@ -5,13 +5,13 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens } from "../../theme";
 import { scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
 import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
-import { NoteField } from "./NoteField";
+import { NOTE_CLEARANCE, NoteField } from "./NoteField";
 import { ResultField } from "./ResultField";
 import { ScoreCheckPanel } from "./ScoreCheckPanel";
 import { ScoreReading } from "./ScoreReading";
 
-/** What sits under the note while it is typed: the gap, the button row and a margin. */
-export const COMPOSER_ACTIONS_CLEARANCE = tokens.space.md + 44 + tokens.space.lg;
+/** What the keyboard leaves visible under the result: the note, the buttons and a margin. */
+export const COMPOSER_ACTIONS_CLEARANCE = NOTE_CLEARANCE + tokens.space.md + 44 + tokens.space.sm;
 
 interface ScoreComposerProps {
   mode: "new" | "edit";
