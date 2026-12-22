@@ -1,6 +1,10 @@
-// All three composers use the same labelled field. Keep the label visible
-// while typing and leave the counter hidden until the note nears the limit.
-import { useState } from "react";
+// The optional note under a paste box: one quiet line, no label, no border
+// but a hairline underneath. A note is context for friends ("no hints",
+// "played together") and never changes the score, so the field stays out of
+// the way: an icon and a placeholder until someone types. The count shows
+// only near the cap. Rules: `../lib/scoreNotes.ts`; the server's are
+// `apps/backend/src/lib/scoreNotes.ts`.
+
 import { StyleSheet, TextInput, View } from "react-native";
 import { bodyType, PixelIcon, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
@@ -15,76 +19,56 @@ interface NoteFieldProps {
 }
 
 export function NoteField({ value, onChange, onSubmit, editable = true, testID }: NoteFieldProps) {
-  const [focused, setFocused] = useState(false);
   const counter = scoreNoteCounter(value);
   return (
-    <View style={styles.field}>
-      <View style={styles.label}>
-        <PixelIcon name="message" size={16} color={tokens.text.secondary} />
-        <Text variant="label">Add a note</Text>
-        <Text variant="caption" tone="muted">
-          Optional
+    <View style={[styles.row, counter?.over ? styles.rowOver : null]}>
+      <PixelIcon name="message" size={16} color={tokens.text.muted} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={SCORE_NOTE_PLACEHOLDER}
+        placeholderTextColor={tokens.text.muted}
+        accessibilityLabel="Note on your score (optional)"
+        editable={editable}
+        // UTF-16 units: room past the cap so the count, not a silent stop,
+        // says it is too long.
+        maxLength={120}
+        returnKeyType="done"
+        {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
+        style={styles.input}
+        testID={testID}
+      />
+      {counter ? (
+        <Text
+          variant="caption"
+          tone={counter.over ? "danger" : "muted"}
+          testID={testID ? `${testID}-count` : undefined}
+        >
+          {counter.label}
         </Text>
-      </View>
-      <View style={[styles.row, focused && styles.focused, counter?.over && styles.rowOver]}>
-        <TextInput
-          value={value}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onChangeText={onChange}
-          placeholder={SCORE_NOTE_PLACEHOLDER}
-          placeholderTextColor={tokens.text.muted}
-          accessibilityLabel="Note on your score (optional)"
-          editable={editable}
-          // UTF-16 units: room past the cap so the count, not a silent stop,
-          // says it is too long.
-          maxLength={120}
-          returnKeyType="done"
-          {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
-          style={styles.input}
-          testID={testID}
-        />
-        {counter ? (
-          <Text
-            style={styles.count}
-            variant="caption"
-            tone={counter.over ? "danger" : "muted"}
-            testID={testID ? `${testID}-count` : undefined}
-          >
-            {counter.label}
-          </Text>
-        ) : null}
-      </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { gap: tokens.space.xs },
-  label: { flexDirection: "row", gap: tokens.space.sm, alignItems: "center" },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.bg.elevated,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.border.default,
   },
-  focused: { borderColor: tokens.accent.default },
-  rowOver: { borderColor: tokens.status.danger },
-  count: { paddingRight: tokens.space.md },
+  rowOver: { borderBottomColor: tokens.status.danger },
   input: {
     ...bodyType(),
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
-    paddingHorizontal: tokens.space.md,
     paddingVertical: tokens.space.sm,
     color: tokens.text.primary,
     // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
     fontSize: tokens.font.size.md,
-    // The wrapper draws focus around the input and counter together.
+    // The browser's own focus ring would box a field drawn as a single line.
     outlineStyle: "solid",
     outlineWidth: 0,
   },

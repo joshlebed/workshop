@@ -14,7 +14,7 @@ import type {
 } from "@workshop/shared/games";
 import { normalizeScoreNote, SCORE_NOTE_MAX_LENGTH, scoreNoteLength } from "@workshop/shared/games";
 
-export const SCORE_NOTE_PLACEHOLDER = "Write a note for friends";
+export const SCORE_NOTE_PLACEHOLDER = "Add a note (optional)";
 
 /** The count appears only this close to the cap. */
 const COUNTER_FROM = SCORE_NOTE_MAX_LENGTH - 20;
