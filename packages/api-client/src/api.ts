@@ -25,9 +25,27 @@ interface ApiRequest {
 
 let clientIdentity: WorkshopClient | null = null;
 
-/** Configure the product identity included with every API request. */
-export function configureApiClient({ client }: { client: WorkshopClient }): void {
+interface ClientDevice {
+  modelName: string | null;
+  modelId: string | null;
+  osVersion: string | null;
+}
+
+let deviceHeaders: Record<string, string> = {};
+
+/** The model ID is shared by all devices of that model. Never send a device name or unique ID. */
+export function configureApiClient({
+  client,
+  device,
+}: {
+  client: WorkshopClient;
+  device?: ClientDevice;
+}): void {
   clientIdentity = client;
+  deviceHeaders = {};
+  if (device?.modelName) deviceHeaders["X-Workshop-Device-Model"] = device.modelName;
+  if (device?.modelId) deviceHeaders["X-Workshop-Device-Model-Id"] = device.modelId;
+  if (device?.osVersion) deviceHeaders["X-Workshop-OS-Version"] = device.osVersion;
 }
 
 function isApiError(value: unknown): value is ApiErrorResponse {
@@ -95,6 +113,7 @@ async function send(
     "X-Workshop-Platform": PLATFORM,
     "X-Workshop-App-Version": APP_VERSION,
     "X-Workshop-Session-Version": "2",
+    ...deviceHeaders,
   };
   if (clientIdentity) headers["X-Workshop-Client"] = clientIdentity;
   if (token) headers.Authorization = `Bearer ${token}`;

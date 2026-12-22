@@ -11,7 +11,7 @@ export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURICompon
 export const PRIVACY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("HighScore privacy request")}`;
 
 /** Last time the privacy page's substance changed. Bump on every edit. */
-export const PRIVACY_EFFECTIVE_DATE = "December 8, 2026";
+export const PRIVACY_EFFECTIVE_DATE = "December 22, 2026";
 
 /** Last time the terms page's substance changed. Bump on every edit. */
 export const TERMS_EFFECTIVE_DATE = "September 15, 2026";
@@ -67,7 +67,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Challenge links — a challenge link you share shows your display name, profile picture, the game and your score for that day to anyone who has the link. For 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them. After that it sends you a friend request instead. HighScore records who joined through each link.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
       "Feedback — we keep your report with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform. We also keep replies, any images you attach (stored without their location and other metadata) to a report or reply, and direct messages between you and the developer.",
-      "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs.",
+      "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs. To diagnose problems, we log the app version, device model and operating system version on iPhone and iPad. The model name and code are shared by all devices of the same model.",
       "Notification settings — only if you allow notifications: your device's push token and time zone, whether and at what hour you want the daily play reminder, and whether you want poke and challenge notifications (you can turn those off in Notifications). Signing out removes that device's token.",
     ],
   },
