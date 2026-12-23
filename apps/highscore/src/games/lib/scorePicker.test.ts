@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildPostExtras,
   directionToConfirm,
-  isPastedChange,
   listedHasParser,
   livePick,
   pickerIsOpen,
@@ -57,8 +56,6 @@ describe("the chips never wait for the server", () => {
     expect(settleDelayMs(RAW, "")).toBe(0);
     expect(settleDelayMs("41", "415")).toBe(300);
     expect(settleDelayMs(RAW, RAW)).toBe(300);
-    expect(isPastedChange("", RAW)).toBe(true);
-    expect(isPastedChange("Wordl", "Wordle")).toBe(false);
   });
 
   it("the picker is open on the text alone for a game with no parser", () => {

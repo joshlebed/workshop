@@ -90,12 +90,7 @@ const PASTE_MIN_CHARS = 8;
  * asked about at once.
  */
 export function settleDelayMs(previous: string, next: string): number {
-  return isPastedChange(previous, next) ? 0 : TYPING_DEBOUNCE_MS;
-}
-
-/** Whether a draft change arrived whole (a paste, a clear) rather than by typing. */
-export function isPastedChange(previous: string, next: string): boolean {
-  return Math.abs(next.length - previous.length) > PASTE_MIN_CHARS;
+  return Math.abs(next.length - previous.length) > PASTE_MIN_CHARS ? 0 : TYPING_DEBOUNCE_MS;
 }
 
 /**

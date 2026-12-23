@@ -278,7 +278,6 @@ export default function PickGame() {
                 // so land in the box with the keyboard up. A share-intent arrival
                 // already has its text; the Post button is the primary there.
                 autoFocus={sharedPayload.length === 0}
-                framed={resultless}
                 testID="share-game-score-input"
               />
               {empty ? (

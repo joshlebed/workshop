@@ -110,7 +110,6 @@ export function ScoreComposer({
         value={draft}
         onChangeText={onChangeDraft}
         onSubmit={submitIfReady}
-        framed={noResult}
         testID="game-board-paste-input"
       />
       {composing && !noResult ? (

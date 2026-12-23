@@ -291,7 +291,6 @@ export function GameScorePasteSheet<T extends PasteTarget>({
             onChangeText={editDraft}
             onSubmit={submit}
             autoFocus
-            framed={noResult}
             testID="game-paste-input"
           />
           {empty || noResult ? null : (
