@@ -9,6 +9,26 @@ import type {
   HeadToHeadOutcome,
   HeadToHeadRange,
 } from "@workshop/shared/friends";
+import { formatScoreValue } from "@workshop/shared/games";
+
+/** Compare only distinguishable averages. Times round to seconds, other scores to tenths. */
+export function gameAverages({ game, viewer, friend }: HeadToHeadGame) {
+  const format = (value: number | null) =>
+    value === null
+      ? null
+      : formatScoreValue(
+          game.scoreUnit === "seconds" ? value : Math.round(value * 10) / 10,
+          game.scoreUnit,
+        );
+  const yours = format(viewer.averageScore);
+  const theirs = format(friend.averageScore);
+  let best: "viewer" | "friend" | null = null;
+  if (viewer.averageScore !== null && friend.averageScore !== null && yours !== theirs) {
+    const yoursLower = viewer.averageScore < friend.averageScore;
+    best = yoursLower === (game.scoreDirection === "asc") ? "viewer" : "friend";
+  }
+  return { viewer: yours, friend: theirs, best };
+}
 
 export const RANGE_OPTIONS: { range: HeadToHeadRange; label: string }[] = [
   { range: "7", label: "7 days" },
