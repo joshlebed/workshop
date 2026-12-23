@@ -26,7 +26,7 @@ import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInter
 import type { Game, GameStandingsEntry, GamesResponse, MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import { type Href, useRouter } from "expo-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
@@ -62,16 +62,18 @@ import { withPendingNudgesOnGames } from "../lib/pendingNudges";
 import { pendingAdditions, scoreScope, withPendingScoresOnGames } from "../lib/pendingScores";
 import { neighborsForOrderedReorder } from "../lib/reorder";
 import { scoreLineLabel } from "../lib/scoreCheck";
+import { homeLanding } from "../lib/scoreLanding";
 import { isGameReteachable, specForGame, type TaughtScoreSpec } from "../lib/scoreSpecs";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
+import { useScoreLanding } from "../state/scoreLanding";
 import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
 import { GameCardList } from "./games/GameCardList";
-import type { GameReorderEvent } from "./games/gameCardListProps";
+import type { GameCardListHandle, GameReorderEvent } from "./games/gameCardListProps";
 
 function hasScore(entry: GameStandingsEntry): boolean {
   return entry.scoreRaw != null && entry.scoreRaw.length > 0;
@@ -156,6 +158,26 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
+
+  // Coming back from (or making) a post: its game's card scrolls into view.
+  const cardList = useRef<GameCardListHandle>(null);
+  const { landing, arrive, end: endLanding, userScroll } = useScoreLanding();
+  const landingStep = landing
+    ? homeLanding(landing, {
+        games: myGames,
+        viewDate,
+        pending: pendingScores,
+        fetching: gamesQuery.isFetching,
+      })
+    : null;
+  const landingGameId = landingStep?.gameId ?? null;
+  const landingDone = !!landingStep?.done;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new standings can move the card while it is held
+  useEffect(() => {
+    if (!landing) return;
+    if (landingGameId) cardList.current?.scrollToGame(landingGameId, arrive(landing));
+    if (landingDone) endLanding(landing);
+  }, [landing, landingDone, landingGameId, gamesQuery.data, arrive, endLanding]);
 
   const moveMutation = useMutation<
     { position: number | null; rebalanced: boolean },
@@ -453,6 +475,8 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
             <EmptyGamesHome onAddGame={openAddGame} />
           ) : (
             <GameCardList
+              ref={cardList}
+              userScroll={userScroll}
               games={myGames}
               renderCard={renderCard}
               onReorder={onReorder}

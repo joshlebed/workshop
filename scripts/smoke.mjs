@@ -40,7 +40,7 @@ import { parseEnv } from "node:util";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BACKEND_PORT = 8787;
 const APPS = {
-  highscore: { filter: "highscore-app", port: 8082, title: "HighScore", tests: 5 },
+  highscore: { filter: "highscore-app", port: 8082, title: "HighScore", tests: 9 },
   workshop: { filter: "workshop-app", port: 8083, title: "Workshop.dev", tests: 4 },
 };
 const READY_TIMEOUT_MS = Number(process.env.SMOKE_READY_TIMEOUT_S ?? 420) * 1000;

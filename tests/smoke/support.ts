@@ -79,6 +79,20 @@ export async function snap(page: Page, testInfo: TestInfo, name: string): Promis
 }
 
 /**
+ * The backend allows 30 `/v1/auth/*` requests a minute per caller address, and
+ * every test here signs in and loads pages from this one machine. Start each
+ * test with its own allowance, or a longer suite turns into 429s. Only in the
+ * database this run created: a reused one is somebody's development data.
+ */
+async function resetAuthRateLimit(): Promise<void> {
+  if (process.env.SMOKE_FRESH !== "1") return;
+  await sql("delete from rate_limits where bucket_key = any(array[$1, $2])", [
+    "v1.auth:127.0.0.1",
+    "v1.auth:::1",
+  ]);
+}
+
+/**
  * `test` that fails on any uncaught exception in any page of the test's
  * browser contexts: a smoke run is red when the app throws, even if the
  * assertions happened to pass.
@@ -86,6 +100,7 @@ export async function snap(page: Page, testInfo: TestInfo, name: string): Promis
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: [
     async ({ context }, use) => {
+      await resetAuthRateLimit();
       const errors: string[] = [];
       context.on("page", (page) => page.on("pageerror", (e) => errors.push(e.message)));
       await use(errors);

@@ -17,8 +17,14 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import type { MyGame } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
-import { useCallback, useMemo } from "react";
-import { ScrollView, StyleSheet, View, type ViewInstance } from "react-native";
+import { useCallback, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { homeLayout, PullToRefresh, tokens } from "../../../theme";
 import type { GameCardListProps } from "./gameCardListProps";
 
@@ -29,7 +35,25 @@ export function GameCardList({
   onRefresh,
   bottomInset = 0,
   footer = null,
+  ref,
+  userScroll,
 }: GameCardListProps) {
+  const scroller = useRef<ScrollViewInstance>(null);
+  const cards = useRef(new Map<string, ViewInstance>());
+  const cardRef = useCallback((gameId: string, node: ViewInstance | null) => {
+    if (node) cards.current.set(gameId, node);
+    else cards.current.delete(gameId);
+  }, []);
+  useImperativeHandle(ref, () => ({
+    scrollToGame: (gameId, animated) => {
+      const content = scroller.current?.getInnerViewRef();
+      const card = cards.current.get(gameId);
+      if (!content || !card) return;
+      card.measureLayout(content, (_x, y) =>
+        scroller.current?.scrollTo({ y: Math.max(0, y - homeLayout.contentTopGap), animated }),
+      );
+    },
+  }));
   // Two sensors, never one with mixed activation (see ItemList.web.tsx):
   // MouseSensor stays snappy on desktop; TouchSensor's delay+tolerance lets
   // a swipe scroll and a press-and-hold reorder. Thresholds are shared with
@@ -65,6 +89,8 @@ export function GameCardList({
     <DndContext sensors={sensors} onDragEnd={handleDragEnd} collisionDetection={closestCenter}>
       <PullToRefresh onRefresh={onRefresh}>
         <ScrollView
+          ref={scroller}
+          {...userScroll}
           contentContainerStyle={[
             styles.listContent,
             { paddingBottom: tokens.space.lg + bottomInset },
@@ -73,7 +99,7 @@ export function GameCardList({
         >
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {games.map((game) => (
-              <SortableCard key={game.gameId} game={game} render={renderCard} />
+              <SortableCard key={game.gameId} game={game} render={renderCard} cardRef={cardRef} />
             ))}
           </SortableContext>
           {footer}
@@ -86,14 +112,24 @@ export function GameCardList({
 interface SortableCardProps {
   game: MyGame;
   render: GameCardListProps["renderCard"];
+  cardRef: (gameId: string, node: ViewInstance | null) => void;
 }
 
 // Whole-card drag target: listeners on the wrapper; a press-and-hold reorders,
 // a tap falls through to the card's own Pressables.
-function SortableCard({ game, render }: SortableCardProps) {
+function SortableCard({ game, render, cardRef }: SortableCardProps) {
   const { setNodeRef, transform, transition, listeners, attributes, isDragging } = useSortable({
     id: game.gameId,
   });
+
+  const { gameId } = game;
+  const setRef = useCallback(
+    (node: ViewInstance | null) => {
+      setNodeRef(node as unknown as HTMLElement | null);
+      cardRef(gameId, node);
+    },
+    [setNodeRef, cardRef, gameId],
+  );
 
   // `touchAction: "pan-y"` lets vertical scroll pass through until the
   // long-press activation fires (TouchSensor delay+tolerance).
@@ -112,7 +148,7 @@ function SortableCard({ game, render }: SortableCardProps) {
 
   return (
     <View
-      ref={setNodeRef as unknown as React.Ref<ViewInstance>}
+      ref={setRef}
       style={webStyle}
       {...((listeners ?? {}) as unknown as Record<string, unknown>)}
       {...(wrapperAttributes as unknown as Record<string, unknown>)}
