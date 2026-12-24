@@ -151,13 +151,20 @@ function ActiveSuggestion(props: Props) {
   async function post() {
     if (posting || !scoreNoteFits(note)) return;
     setPosting(true);
-    const now = await clipboard?.revision().catch(() => null);
+    // Review displays the exact snapshot and note the player is approving.
+    // A keyboard can change pasteboard metadata even if the text stays the same.
+    const needsReview = !review && (await clipboard?.revision().catch(() => null)) !== revision;
     if (!active.current || getSetting() !== owner) return;
     setPosting(false);
-    if (now !== revision || localDateKey() !== today || AppState.currentState !== "active") {
+    if (AppState.currentState === "background") return;
+    if (localDateKey() !== today) {
       setOffer(null);
       setReview(false);
-      showToast({ message: "This copy changed. Paste your result to post." });
+      showToast({ message: "The day changed. Paste your result to choose a day." });
+      return;
+    }
+    if (needsReview) {
+      setReview(true);
       return;
     }
     const game = latest.current.games.find((g) => g.gameId === id);
