@@ -12,18 +12,23 @@
 // empty home (`games/AddMoreGamesCard.tsx`). The header's right side is
 // `HomeHeaderActions` (calendar, inbox, avatar).
 //
+// The list is read-only. Reordering and removing live in Manage library
+// (`/games/manage`, `ManageLibrary.tsx`), reached from the library row pinned
+// above the list (`games/LibraryBar.tsx`) or by holding a card, which opens it
+// at that game.
+//
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
 // game (`/games/add`, see `games/AddGame.tsx`) is the "Add game" row at the
 // top of that screen's game list. The button is hidden on the empty home,
 // whose card owns that action.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type { Game, GameStandingsEntry, GamesResponse, MyGame } from "@workshop/shared/games";
+import type { Game, GameStandingsEntry, MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +50,7 @@ import {
   useScreenLayout,
   useToast,
 } from "../../theme";
-import { fetchMyGames, moveGame } from "../api/games";
+import { fetchMyGames } from "../api/games";
 import { DayPicker } from "../components/DayPicker";
 import { FixScoreSheet, type FixScoreTarget } from "../components/FixScoreSheet";
 import {
@@ -68,7 +73,6 @@ import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { withPendingNudgesOnGames } from "../lib/pendingNudges";
 import { pendingAdditions, scoreScope, withPendingScoresOnGames } from "../lib/pendingScores";
-import { neighborsForOrderedReorder } from "../lib/reorder";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import { homeLanding } from "../lib/scoreLanding";
 import { isGameReteachable, specForGame, type TaughtScoreSpec } from "../lib/scoreSpecs";
@@ -82,7 +86,8 @@ import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
 import { GameCardList } from "./games/GameCardList";
-import type { GameCardListHandle, GameReorderEvent } from "./games/gameCardListProps";
+import type { GameCardListHandle } from "./games/gameCardListProps";
+import { LibraryBar } from "./games/LibraryBar";
 
 function hasScore(entry: GameStandingsEntry): boolean {
   return entry.scoreRaw != null && entry.scoreRaw.length > 0;
@@ -96,8 +101,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const { wide } = useScreenLayout();
   const { token, user, routes } = useGamesRuntime();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const { showToast, registerBottomInset } = useToast();
+  const { registerBottomInset } = useToast();
   const submitScore = useScoreWrite();
   const experiment = useExperiment();
   const pendingScores = usePendingScores();
@@ -202,39 +206,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     if (landingDone) endLanding(landing);
   }, [landing, landingDone, landingGameId, gamesQuery.data, arrive, endLanding]);
 
-  const moveMutation = useMutation<
-    { position: number | null; rebalanced: boolean },
-    Error,
-    { gameId: string; beforeGameId: string | null; afterGameId: string | null; toIndex: number },
-    { previous?: GamesResponse }
-  >({
-    mutationFn: ({ gameId, beforeGameId, afterGameId }) =>
-      moveGame(gameId, { beforeGameId, afterGameId }, token),
-    onMutate: async ({ gameId, toIndex }) => {
-      await queryClient.cancelQueries({ queryKey: gamesKey });
-      const previous = queryClient.getQueryData<GamesResponse>(gamesKey);
-      if (previous) {
-        const fromIndex = previous.games.findIndex((g) => g.gameId === gameId);
-        if (fromIndex >= 0) {
-          const next = previous.games.slice();
-          const [moved] = next.splice(fromIndex, 1);
-          if (moved) {
-            next.splice(toIndex, 0, moved);
-            queryClient.setQueryData<GamesResponse>(gamesKey, { ...previous, games: next });
-          }
-        }
-      }
-      return previous ? { previous } : {};
-    },
-    onError: (e, _vars, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(gamesKey, ctx.previous);
-      showToast({ message: errorMessage(e, "Couldn't move that game"), tone: "danger" });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: gamesKey });
-    },
-  });
-
   // Play-then-paste loop, scoped to the Games surface so a pending play
   // armed here never pops the Lists surface's sheet (and vice versa).
   const hasMyScore = useCallback(
@@ -283,21 +254,16 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     }
   };
 
-  const onReorder = ({ fromIndex, toIndex }: GameReorderEvent) => {
-    const neighbors = neighborsForOrderedReorder(myGames, fromIndex, toIndex);
-    if (!neighbors) return;
-    const moved = myGames[fromIndex];
-    if (!moved) return;
-    moveMutation.mutate({
-      gameId: moved.gameId,
-      beforeGameId: neighbors.before?.gameId ?? null,
-      afterGameId: neighbors.after?.gameId ?? null,
-      toIndex,
-    });
-  };
+  // The library row's rule shows once the list has left its top.
+  const [listScrolled, setListScrolled] = useState(false);
+  const openManage = useCallback(
+    (gameId?: string) => router.push(routes.manageLibrary(gameId) as Href),
+    [router, routes],
+  );
+  const onHoldCard = useCallback((mg: MyGame) => openManage(mg.gameId), [openManage]);
 
   const renderCard = useCallback(
-    (mg: MyGame, isDragging: boolean, onLongPressBody?: () => void) => {
+    (mg: MyGame, onLongPressBody: () => void) => {
       // Standings follow the rail's selected day; the game list itself (which
       // games, what order) stays the today-pinned canonical My Games.
       const standings = viewStandings.get(mg.gameId);
@@ -376,7 +342,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           coverGameId={mg.gameId}
           coverGlyph="🎮"
           accent={tokens.accent.default}
-          isDragging={isDragging}
           // Streak rides on the today-pinned `mg` (not the rail's viewed day) so
           // the flame always reflects today's run — a stable "play today" nudge.
           streak={mg.standings.viewerStreak}
@@ -392,7 +357,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           // Hand the rail's day to the board so "Yesterday" stays selected
           // when drilling in from a past-day view.
           onPressBody={() => router.push(routes.game(mg.gameId, viewDate) as Href)}
-          {...(onLongPressBody ? { onLongPressBody } : {})}
+          onLongPressBody={onLongPressBody}
           onPlay={() => markPlaying({ id: mg.gameId, url: mg.game.url })}
           {...(posted
             ? {
@@ -488,7 +453,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               coverGameId={write.gameId}
               coverGlyph="🎮"
               accent={tokens.accent.default}
-              isDragging={false}
               selfId={write.viewer.id}
               emptyFaces={[]}
               showCta={false}
@@ -521,18 +485,26 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           ) : isEmpty ? (
             <EmptyGamesHome onAddGame={openAddGame} />
           ) : (
-            <GameCardList
-              ref={cardList}
-              userScroll={userScroll}
-              games={myGames}
-              renderCard={renderCard}
-              onReorder={onReorder}
-              onRefresh={() => gamesQuery.refetch()}
-              bottomInset={listInset}
-              footer={
-                <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
-              }
-            />
+            <>
+              <LibraryBar
+                count={myGames.length}
+                scrolled={listScrolled}
+                onManage={() => openManage()}
+              />
+              <GameCardList
+                ref={cardList}
+                userScroll={userScroll}
+                games={myGames}
+                renderCard={renderCard}
+                onHoldCard={onHoldCard}
+                onScrolledChange={setListScrolled}
+                onRefresh={() => gamesQuery.refetch()}
+                bottomInset={listInset}
+                footer={
+                  <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
+                }
+              />
+            </>
           )}
         </View>
       </ScoreLayout>

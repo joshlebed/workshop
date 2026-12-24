@@ -752,6 +752,131 @@ describe("DELETE /v1/games/:id", () => {
   });
 });
 
+describe("POST /v1/games/:id/restore — undo a removal", () => {
+  const restorer = "00000000-0000-4000-8000-0000000e57e0";
+
+  async function restore(gameId: string, body: unknown, asUser = restorer) {
+    return gameRoutes.request(`/${gameId}/restore`, {
+      method: "POST",
+      headers: authHeaders(asUser),
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeAll(async () => {
+    await rows(
+      `INSERT INTO users (id, email, display_name) VALUES ($1, 'restorer@example.com', 'Restorer')`,
+      [restorer],
+    );
+    await addGame("https://restore-one.example.com/", restorer);
+    await addGame("https://restore-two.example.com/", restorer);
+    await addGame("https://restore-three.example.com/", restorer);
+  });
+
+  it("puts the game back in its place with its date added, and counts no new milestone", async () => {
+    const before = await myGames(restorer);
+    const ids = before.games.map((g) => g.gameId);
+    const middle = before.games[1] as (typeof before.games)[number];
+    const [stored] = await rows<{ added_at: string }>(
+      `UPDATE user_games SET added_at = '2026-03-04T05:06:07.000Z'
+       WHERE user_id = $1 AND game_id = $2 RETURNING added_at`,
+      [restorer, middle.gameId],
+    );
+    expect(stored).toBeDefined();
+    const milestones = () =>
+      rows<{ key: string; reached_at: string }>(
+        `SELECT key, reached_at FROM user_milestones WHERE user_id = $1 ORDER BY key`,
+        [restorer],
+      );
+    const reached = await milestones();
+
+    await gameRoutes.request(`/${middle.gameId}`, {
+      method: "DELETE",
+      headers: authHeaders(restorer),
+    });
+    expect((await myGames(restorer)).games.map((g) => g.gameId)).toEqual([ids[0], ids[2]]);
+
+    const res = await restore(middle.gameId, {
+      position: middle.position,
+      addedAt: "2026-03-04T05:06:07.000Z",
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      game: { id: string };
+      userGame: { gameId: string; position: number | null; addedAt: string };
+    };
+    expect(body.game.id).toBe(middle.gameId);
+    expect(body.userGame).toEqual({
+      gameId: middle.gameId,
+      position: middle.position,
+      addedAt: "2026-03-04T05:06:07.000Z",
+    });
+    expect((await myGames(restorer)).games.map((g) => g.gameId)).toEqual(ids);
+    expect(await milestones()).toEqual(reached);
+  });
+
+  it("leaves a game that is already in My Games as it is", async () => {
+    const before = await myGames(restorer);
+    const first = before.games[0] as (typeof before.games)[number];
+    const res = await restore(first.gameId, { position: 999999, addedAt: "2020-01-01T00:00:00Z" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { userGame: { position: number | null } };
+    expect(body.userGame.position).toBe(first.position);
+    expect((await myGames(restorer)).games.map((g) => g.gameId)).toEqual(
+      before.games.map((g) => g.gameId),
+    );
+  });
+
+  it("reads a date in the future as now, and an unplaced row stays unplaced", async () => {
+    const before = await myGames(restorer);
+    const last = before.games[before.games.length - 1] as (typeof before.games)[number];
+    await gameRoutes.request(`/${last.gameId}`, {
+      method: "DELETE",
+      headers: authHeaders(restorer),
+    });
+    const res = await restore(last.gameId, { position: null, addedAt: "2999-01-01T00:00:00Z" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { userGame: { position: number | null; addedAt: string } };
+    expect(body.userGame.position).toBeNull();
+    expect(Date.parse(body.userGame.addedAt)).toBeLessThanOrEqual(Date.now());
+    expect((await myGames(restorer)).games.map((g) => g.gameId)).toEqual(
+      before.games.map((g) => g.gameId),
+    );
+  });
+
+  it("refuses a game that does not exist and a malformed body", async () => {
+    const missing = await restore("00000000-0000-4000-8000-00000000dead", {
+      position: 1,
+      addedAt: "2026-01-01T00:00:00Z",
+    });
+    expect(missing.status).toBe(404);
+    const [game] = (await myGames(restorer)).games;
+    for (const body of [
+      {},
+      { position: 1.5, addedAt: "2026-01-01T00:00:00Z" },
+      { position: 1, addedAt: "yesterday" },
+      { position: 2147483648, addedAt: "2026-01-01T00:00:00Z" },
+    ]) {
+      expect((await restore(game?.gameId as string, body)).status).toBe(400);
+    }
+  });
+
+  it("only ever touches the caller's own list", async () => {
+    const mine = await myGames(restorer);
+    const theirs = await myGames(otherUserId);
+    const game = mine.games[0] as (typeof mine.games)[number];
+    expect(theirs.games.some((g) => g.gameId === game.gameId)).toBe(false);
+    await gameRoutes.request(`/${game.gameId}`, {
+      method: "DELETE",
+      headers: authHeaders(restorer),
+    });
+    await restore(game.gameId, { position: game.position, addedAt: "2026-01-01T00:00:00Z" });
+    expect((await myGames(otherUserId)).games.map((g) => g.gameId)).toEqual(
+      theirs.games.map((g) => g.gameId),
+    );
+  });
+});
+
 describe("GET /v1/games/discovery — friend's games + friendGameCount", () => {
   // user_low < user_high so the inserted friendship row is canonical.
   const viewer = "00000000-0000-4000-8000-0000000000d1";

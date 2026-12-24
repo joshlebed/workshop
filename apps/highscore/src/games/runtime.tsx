@@ -13,6 +13,8 @@ export interface GamesRoutes {
   share: string;
   /** Add-a-game screen: "Friends only" checkbox over the catalog + add-by-URL. */
   addGame: string;
+  /** Manage library: reorder and remove; `gameId` opens it at that game's row. */
+  manageLibrary: (gameId?: string) => string;
   /**
    * Per-game board; `date` (YYYY-MM-DD) preselects that day on its rail, and
    * `challenge` (a `/c/:token` token) shows that challenge's banner / pinned score.
