@@ -357,6 +357,18 @@ test("the home notice is never on the website or for a new account, and a close 
   try {
     world = await makeWorld();
     const { viewer, friend } = world;
+    // A second game to post to, and the post-score reminder sheet already
+    // answered so it does not open over the home.
+    await api(viewer, "POST", "/v1/games", { url: "https://maptap.gg" });
+    await api(viewer, "PUT", "/v1/users/me/flags/games.play-reminder-prompted", {
+      value: { choice: "not_now", at: new Date().toISOString() },
+    });
+    const day = new Date().toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    const mapTapShare = `www.maptap.gg ${day}\n100🎯 95🏆 94🏅 52😔 77😂\nFinal score: 770`;
     const open = async (inAudience: boolean) => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
@@ -424,9 +436,20 @@ test("the home notice is never on the website or for a new account, and a close 
     expect(inbox.items.filter((i) => i.kind === "poke")).toHaveLength(1);
     await expect(notice).toBeVisible();
 
-    await close.click();
+    // A post from the home lands on a second home, with the first still
+    // mounted under it on the website. The notice stays where it was, the
+    // post lands on its game, and a close in front clears both homes.
+    const mine = page.getByTestId(`game-card-row-${viewer.user.id}`).filter({ visible: true });
+    await page.getByTestId("home-paste-score").click();
+    await page.getByTestId("share-game-score-input").fill(mapTapShare);
+    await page.getByTestId("share-game-post-suggestion").click();
+    await expect(mine.filter({ hasText: "Final score: 770" })).toBeInViewport();
+    const inFront = page.getByTestId("pokes-notice-dismiss").filter({ visible: true });
+    await expect(inFront).toBeVisible();
+
+    await inFront.click();
     await expect(notice).toHaveCount(0);
-    // Nothing takes its place under the same finger on this visit.
+    // Nothing takes its place under the same finger.
     await page.waitForTimeout(1000);
     await expect(updateBanner).toHaveCount(0);
     await expect

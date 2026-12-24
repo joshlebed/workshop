@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PokesNoticeResponse } from "@workshop/shared";
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchPokesNotice } from "../../api/notifications";
 import { putUserFlag } from "../../api/release";
 import { useAuth } from "../../hooks/useAuth";
@@ -36,6 +36,26 @@ import {
   serializePokesNoticeDismissal,
 } from "../lib/pokesNotice";
 
+// One dismissal for every mounted home. The website keeps a covered screen
+// mounted, so there can be two homes at once (one under a post's landing): a
+// close on either takes the notice off both and holds the other announcements
+// back on both, until the app is next opened.
+const listeners = new Set<() => void>();
+let writes = 0;
+let closedFor: string | null = null;
+let sending = false;
+function noteWrite(): void {
+  writes += 1;
+  for (const listener of listeners) listener();
+}
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+const readWrites = () => writes;
+
 interface PokesNoticeView {
   /** Draw the notice. */
   show: boolean;
@@ -53,11 +73,11 @@ export function usePokesNotice(): PokesNoticeView {
 
   // This device's dismissal, read synchronously so a closed notice is never
   // drawn again, not even for a frame after a relaunch.
-  const [dismissedTick, setDismissedTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the tick re-reads the device cache after a write
+  const writesSeen = useSyncExternalStore(subscribe, readWrites, readWrites);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a write re-reads the device cache
   const dismissal = useMemo(
     () => readPokesNoticeDismissal(deviceCacheGet(POKES_NOTICE_DISMISSED_KEY), userId),
-    [userId, dismissedTick],
+    [userId, writesSeen],
   );
 
   const device = {
@@ -100,11 +120,10 @@ export function usePokesNotice(): PokesNoticeView {
 
   // The account-wide half of a dismissal. Sent again on a later visit if it
   // did not arrive (no connection, the app closed first).
-  const sending = useRef(false);
   const store = useCallback(
     async (forUserId: string, dismissedAt: string) => {
-      if (sending.current) return;
-      sending.current = true;
+      if (sending) return;
+      sending = true;
       try {
         await putUserFlag(
           token,
@@ -117,7 +136,7 @@ export function usePokesNotice(): PokesNoticeView {
             POKES_NOTICE_DISMISSED_KEY,
             serializePokesNoticeDismissal({ userId: forUserId, dismissedAt, stored: true }),
           );
-          setDismissedTick((tick) => tick + 1);
+          noteWrite();
         }
         // What the server now answers for this account.
         queryClient.setQueryData<PokesNoticeResponse>(pokesNoticeQueryKey(forUserId), {
@@ -126,7 +145,7 @@ export function usePokesNotice(): PokesNoticeView {
       } catch {
         // Kept on the device as not stored; the next visit sends it again.
       } finally {
-        sending.current = false;
+        sending = false;
       }
     },
     [token, queryClient],
@@ -139,17 +158,15 @@ export function usePokesNotice(): PokesNoticeView {
   useEffect(resend, [resend]);
   useOnForeground(resend, unsent !== null);
 
-  // Which account closed it while this home was open.
-  const [closedFor, setClosedFor] = useState<string | null>(null);
   const dismiss = useCallback(() => {
     if (!signedIn || impersonating || !userId) return;
-    setClosedFor(userId);
+    closedFor = userId;
     const dismissedAt = new Date().toISOString();
     deviceCacheSet(
       POKES_NOTICE_DISMISSED_KEY,
       serializePokesNoticeDismissal({ userId, dismissedAt, stored: false }),
     );
-    setDismissedTick((tick) => tick + 1);
+    noteWrite();
     void store(userId, dismissedAt);
   }, [signedIn, impersonating, userId, store]);
 

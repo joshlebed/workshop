@@ -73,12 +73,15 @@ export function pokesNoticeState(input: PokesNoticeInput): PokesNoticeState {
 /**
  * Whether the home's other announcements (the update banner, the share-sheet
  * card) stay back. They wait while the notice is undecided or up, so the top
- * never stacks or swaps, and for the rest of a visit in which it was closed:
+ * never stacks or swaps, and for the rest of a session in which it was closed:
  * their own close buttons sit where its was, so one arriving under a second
- * tap would be dismissed by accident. They return the next time the home opens.
+ * tap would be dismissed by accident. They return the next time the app opens.
  */
-export function pokesNoticeHoldsOthers(state: PokesNoticeState, closedThisVisit: boolean): boolean {
-  return state !== "hidden" || closedThisVisit;
+export function pokesNoticeHoldsOthers(
+  state: PokesNoticeState,
+  closedThisSession: boolean,
+): boolean {
+  return state !== "hidden" || closedThisSession;
 }
 
 /** The response is trusted only when it literally says `show: true`. */

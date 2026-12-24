@@ -443,10 +443,12 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   until the server has it; the device copy leaves with the account (`ACCOUNT_DEVICE_STATE`).
   **One announcement at a time:** while the notice is undecided or showing, `AppUpdateBanner`
   and the share-sheet card wait (`ShareAnnouncementCard`'s `held`), so the top never stacks
-  or swaps. They also stay back for the rest of a visit in which it was closed
+  or swaps. They also stay back for the rest of a session in which it was closed
   (`pokesNoticeHoldsOthers`): their close buttons sit where the notice's was, and on a
   simulator the share card arrived under the same finger, one more tap from being dismissed
-  by accident. They return the next time the home opens. It sits above the list, outside the scroll, so a
+  by accident. They return the next time the app opens. The dismissal is one
+  module-level store, not component state: the website keeps a covered home mounted under a
+  post's landing, and a close on one home must clear both. It sits above the list, outside the scroll, so a
   post still lands on its board. Web shows it only through the `__DEV__`
   `?fakePushSupported=1` fake (`highscore-pokes` e2e). Owner: operator. Remove the notice,
   the endpoint and its cutoff together when the operator says the audience has seen it; keep

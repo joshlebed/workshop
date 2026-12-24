@@ -72,7 +72,7 @@ describe("pokesNoticeHoldsOthers", () => {
     expect(pokesNoticeHoldsOthers("hidden", false)).toBe(false);
   });
 
-  it("keeps them back for the rest of a visit in which it was closed", () => {
+  it("keeps them back for the rest of a session in which it was closed", () => {
     // Their close buttons sit where the notice's was: none may arrive under a second tap.
     expect(pokesNoticeHoldsOthers("hidden", true)).toBe(true);
   });
@@ -180,6 +180,13 @@ describe("the notice is information only", () => {
     const dismiss = hook.slice(hook.indexOf("const dismiss = useCallback"));
     expect(dismiss.indexOf("deviceCacheSet(")).toBeGreaterThan(-1);
     expect(dismiss.indexOf("deviceCacheSet(")).toBeLessThan(dismiss.indexOf("void store("));
+  });
+
+  it("is closed for every mounted home at once", () => {
+    // The website can hold two homes; state kept per component would leave
+    // the notice on the covered one.
+    expect(hook).toContain("useSyncExternalStore(subscribe, readWrites, readWrites)");
+    expect(hook).not.toMatch(/useState<string \| null>|useRef\(/);
   });
 
   it("stays off every send path", () => {
