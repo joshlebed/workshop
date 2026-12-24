@@ -895,6 +895,9 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // perceptle.io wraps perceptle.com's daily game (same puzzle numbers and share
   // text). Only the home page: its other modes (unlimited, duels) stay their own.
   { variant: /^perceptle\.io$/i, key: "perceptle.com" },
+  // Waffle's home page is its daily puzzle. Only the home page: Number Waffle and
+  // the site's other games are their own.
+  { variant: /^wafflegame\.net$/i, key: "wafflegame.net/daily" },
 ];
 
 /**
