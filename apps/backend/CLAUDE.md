@@ -843,8 +843,12 @@ deleted** after the limit re-check (it is the recipient's inbox entry, so the al
 whether or not a push went out), and flipped to `true` only when Expo takes the push; a device
 whose owner set `pokes_enabled = false` gets none. A sender with no score that day may still
 **challenge** (the push body is then "Play it today and compare scores."); a poke needs the
-sender's score (`not_played`), and every send needs the sender's own device
-(`sender_unreachable`). It re-counts after the insert and takes back the row that lost a race
+sender's score (`not_played`). **Nothing about a send depends on the sender's device or
+notifications** (operator call, Dec 2026): the `sender_unreachable` refusal is gone and no
+sender token is read. `canSend` stays on `GameNudgeState` / `GamesNudgeAllowance`, always
+`true`, because installed JS holds a send on `false` and the pinned 1.3.x schema requires the
+field; don't remove it or make it conditional again. Only the recipient's tokens and
+`pokes_enabled` decide the push. It re-counts after the insert and takes back the row that lost a race
 past the limit. The response carries `kind` only, never whether a push went out. Tests:
 `routes/v1/nudges.test.ts` (refusals, allowance, admin) and `routes/v1/pokesV2.test.ts` (kinds,
 inbox, challenge menu, the `POKES_V2_LAUNCHED_AT` badge cutoff). `admin:merge-games` moves `game_nudges` rows with an in-place

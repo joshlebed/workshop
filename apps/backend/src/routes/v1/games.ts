@@ -955,7 +955,6 @@ const sendNudgeSchema = z.object({ userId: uuidSchema, periodKey: periodKeySchem
 
 const NUDGE_REFUSALS: Record<GameNudgeRefusal, string> = {
   not_played: "Post your score before poking a friend.",
-  sender_unreachable: "Turn on notifications to poke friends.",
   already_nudged: "You already poked them on this game today.",
   daily_limit: "You're out of pokes for today.",
 };

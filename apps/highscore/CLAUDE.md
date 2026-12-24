@@ -263,7 +263,8 @@ with `inboxUnread` from the home's own games query (so no extra request), then t
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
 13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link, `message` for a team message, which opens its thread on `/feedback`; caret); no
-sections, scores, labels or Remove. After the first read made for this visit
+sections, scores, labels or Remove (the one thing that may sit above the rows is the
+notifications card, see "Play reminders"). After the first read made for this visit
 (`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
 `inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
 challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
@@ -374,7 +375,8 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   token once per launch (`POST /v1/me/push-token`, device IANA zone — the reminder hour is
   interpreted in the latest token's zone server-side); never while impersonating. `signOut`
   DELETEs it best-effort (3s cap) before clearing credentials.
-- **Reminder prompt moment**: never on launch. `useScoreWrite` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
+- **Reminder prompt moment**: never on launch, and never right after the inbox's notifications
+  card (below). `useScoreWrite` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
   permission is `undetermined`, and `user_flags` `games.play-reminder-prompted` is unset. Any
   answer (incl. backdrop dismiss) writes the flag; we never re-ask automatically. "Turn on" →
   OS dialog (after the Sheet's `onClosed`) → token → `PUT` prefs at the stored hour else the
@@ -383,15 +385,35 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 - **Funnel telemetry**: every ask reports to `POST /v1/telemetry/push-prompt`
   (`reportPushPrompt`, `src/api/telemetry.ts`) for the admin push funnel — the pre-prompt
   reports `shown` / `accepted` / `declined` (trigger `post_score`); `enablePlayReminder` /
-  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `poke`) and
-  report `accepted` (triggers without a pre-prompt of ours; `post_score` reports
-  its own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
-  place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`).
+  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `inbox`) and
+  report `accepted` (triggers without an ask of ours; `post_score` and `inbox` report
+  their own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
+  place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`; `poke`
+  and `launch` stay there for stored rows and old JS).
 - **Pokes and challenges.** There is no
   launch prompt: the one-time "Now you can poke people" sheet on the Games home was removed
   on 2026-12-08 (operator call; don't bring back a self-opening what's-new or push ask on
   launch). The `launch` push-prompt trigger and the `push.pokes-launch-prompt` user flag stay
-  in `@workshop/shared/constants` for stored rows and clients on old JS. **Clearing**: on every foreground and every
+  in `@workshop/shared/constants` for stored rows and clients on old JS. **Sending never
+  needs the sender's notifications** (operator call, Dec 2026; see "Pokes and challenges
+  client"), so nothing on a send path may read the permission, post a token or open an ask.
+  **The one invitation is the inbox card** (`games/components/PokeAlertsInvite.tsx`, rules in
+  the pure, tested `games/lib/pokeAlertsInvite.ts`): one line above the rows, "Get notified
+  when friends poke or challenge you" with Turn on and an X, on an inbox visit whose fresh read
+  found a poke or challenge newer than the last open. It needs a signed-in account that is not
+  impersonated, a build with push (never web), an OS permission of `undetermined` (someone
+  iOS already asked, granted or denied, never sees it; Notifications is their way back) and
+  `pokesEnabled` not switched off. Turn on (the only thing that leads to the iOS dialog) and
+  the X both write `{ choice, at }` to `user_flags` `push.poke-alerts-invite` and end it for
+  the account on every device; a card only ever ignored counts its visits there and stops
+  after `POKE_ALERTS_INVITE_MAX_VISITS` (3). Turn on registers the device and nothing else:
+  it never touches the daily reminder or a preference and never opens Settings. **Never two
+  asks in a row** (`src/lib/notificationAsks.ts`): the card and the post-score sheet each
+  skip a session in which the other was shown and the day after the other's flag time. Don't
+  turn the card into a sheet, mount it anywhere else, or re-ask on a timer. Web cannot show
+  the card except through the `__DEV__` `?fakePushSupported=1` fake, which is how
+  `HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-pokes` covers
+  it and the first-tap send; the real dialog needs a simulator build. **Clearing**: on every foreground and every
   refresh of today's games list (`useClearNotificationsOnForeground` in `_layout.tsx`; native
   HighScore refetches only the home badges on foreground, see "Every way out of an account") and after
   every post (`useScoreWrite`), delivered `nudge` and `reminder` pushes are dismissed, and
@@ -400,7 +422,9 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   (`src/lib/notificationClearing.ts`). Notifications → "Pokes and challenges" writes
   `pokesEnabled` alone, independent of the reminder.
 - **Settings**: `/settings/notifications` (ProfileMenu → Notifications). Unsupported builds show
-  the App Store message instead of controls. Taps route `data.url` (`highscore:///`, set by
+  the App Store message instead of controls. While iOS has not been asked, the "Device
+  notifications" card has an "Allow notifications" button that asks and registers the device
+  without changing a switch (pokes default to on, so no switch led to the dialog). Taps route `data.url` (`highscore:///`, set by
   `apps/backend/src/jobs/playReminders.ts`) through `notificationPath`, cold start included.
 - **Delivery needs a push key**: the operator runs `eas credentials --platform ios` → Push
   Notifications → set up a key once; until then Expo can't deliver to iOS.
@@ -688,12 +712,17 @@ first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends
 hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
-screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
-push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
-menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
-Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
-granted means it registers quietly and sends; web keeps the "Download HighScore for iPhone or iPad"
-toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
+screens mount its `sheets`): it toasts when today's allowance is spent and otherwise sends.
+**A send goes out on the first tap and never waits on this device's notifications**: never
+asked, denied, no token, an expired one, or the web all send the same way (until Dec 2026 a
+sender without push got a "Pokes go both ways" sheet, and the web a "Download HighScore"
+toast; two players asked for it gone). The sender reads no permission, posts no token and opens
+no sheet, and `canSend` on the server's allowance (always true now) is not read, so an old
+cached `false` cannot hold a send; `nudgesSend.test.ts` scans the sender, the menu and the
+nudge rules for both. A refusal still carrying the retired `sender_unreachable` reads
+"Couldn't send that". Whether the recipient also gets a push is theirs alone (their device,
+their "Pokes and challenges" switch); the invitation to turn notifications on is the inbox
+card ("Play reminders" above), never the send path. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
 holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
 the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads
 its query through an overlay in `select` (`withPendingNudgesOnGames` / `OnBoard` / `OnMenu`):
@@ -705,7 +734,7 @@ pending. The haptic and the "You poked / challenged {name}" toast fire on the ta
 (`guessNudgeKind`: menu = challenge, row hand = poke); a refusal toasts why. **Never
 `setQueryData` a guess and never write an undo**; a new surface that shows hands or the
 allowance gets an overlay and a line in `writeNudgeSent`. Copy this shape for other optimistic
-writes. The hand's spinner (`isSettingUp`) shows only during push setup. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+writes. The hand never shows a spinner. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
 A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in

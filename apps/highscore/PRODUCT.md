@@ -49,7 +49,9 @@ Source: [design brief](DESIGN.md) "Identity in one line" and "Typography".
 - Light mode, rounded soft cards, scanline overlays, confetti physics.
 - Workshop's calm list aesthetic or any token imported from `@workshop/ui`.
 - Notifications on launch or on a timer. The play reminder is offered after a post,
-  once, and only when the person has not decided.
+  once, and only when the person has not decided. Pokes and challenges never need the
+  sender's notifications; the inbox offers them in one dismissible line when a new poke
+  or challenge is on screen.
 
 Sources: [app guide](CLAUDE.md) "App Review 1.0 (9) rejection fixes" and "Play
 reminders", [design brief](DESIGN.md) "Do / don't quick check".

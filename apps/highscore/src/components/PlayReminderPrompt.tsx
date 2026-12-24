@@ -4,7 +4,9 @@
 // only when push works on this binary, the OS permission is still
 // undetermined, and the user hasn't answered before (`user_flags`
 // `USER_FLAG_KEYS.playReminderPrompted` — once answered, never re-asked
-// automatically; the settings screen is the way back).
+// automatically; the settings screen is the way back). It also stays away
+// when the inbox's notifications card was just on screen
+// (`lib/notificationAsks.ts`): never two asks in a row.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -15,7 +17,13 @@ import { createContext, type ReactNode, useCallback, useContext, useRef, useStat
 import { StyleSheet, View } from "react-native";
 import { fetchUserFlags, putUserFlag } from "../api/release";
 import { reportPushPrompt } from "../api/telemetry";
+import { readPokeAlertsInviteFlag } from "../games/lib/pokeAlertsInvite";
 import { useAuth } from "../hooks/useAuth";
+import {
+  noteNotificationAskShown,
+  notificationAskShownThisSession,
+  withinAskQuietWindow,
+} from "../lib/notificationAsks";
 import { getPermissionStatus, isPushSupported } from "../lib/pushNotifications";
 import { enablePlayReminder, formatReminderHour } from "../lib/pushRegistration";
 import { Button, Sheet, Text, tokens, useToast } from "../theme";
@@ -45,6 +53,8 @@ export function PlayReminderPromptProvider({ children }: { children: ReactNode }
     if (offeredThisSession.current) return;
     offeredThisSession.current = true;
     if (status !== "signed-in" || !token || impersonation || !isPushSupported()) return;
+    // The inbox's notifications card was on screen this session: not a second ask.
+    if (notificationAskShownThisSession()) return;
     void (async () => {
       try {
         if ((await getPermissionStatus()) !== "undetermined") return;
@@ -54,7 +64,13 @@ export function PlayReminderPromptProvider({ children }: { children: ReactNode }
           staleTime: 60_000,
         });
         if (flags.flags[USER_FLAG_KEYS.playReminderPrompted] !== undefined) return;
+        // ...or within the last day, on any device. This post's offer is
+        // skipped, not queued: a later session's post offers it again.
+        const invite = readPokeAlertsInviteFlag(flags.flags[USER_FLAG_KEYS.pokeAlertsInvite]);
+        if (withinAskQuietWindow(invite.lastAt, Date.now())) return;
         setTimeout(() => {
+          if (notificationAskShownThisSession()) return;
+          noteNotificationAskShown();
           setVisible(true);
           void reportPushPrompt(token, "shown", "post_score");
         }, OFFER_DELAY_MS);

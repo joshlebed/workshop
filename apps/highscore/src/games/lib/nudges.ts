@@ -10,49 +10,11 @@ import type {
 } from "@workshop/shared/games";
 import { searchFold } from "./searchText";
 
-/**
- * Why the viewer can't poke yet: sending needs notifications on this side
- * too. Keyed by what asking the device for them came back with.
- */
-export function pokeBlockedMessage(
-  readiness: "denied" | "dismissed" | "unsupported" | "outdated" | "failed" | "impersonating",
-): string {
-  // A build with push that could not get a token: not an update problem.
-  if (readiness === "failed") return POKE_SEND_FAILED_MESSAGE;
-  if (readiness === "impersonating") return IMPERSONATING_POKE_MESSAGE;
-  // An installed app too old to have notifications: updating is the fix.
-  if (readiness === "outdated") {
-    return "Update HighScore to send pokes";
-  }
-  if (readiness === "denied") {
-    return "Turn on notifications for HighScore in Settings to poke friends";
-  }
-  if (readiness === "unsupported") {
-    return "Download HighScore for iPhone or iPad and enable notifications to send pokes";
-  }
-  return "Turn on notifications to poke friends";
-}
-
-/** The generic send failure (also a push token that could not be made). */
+/** The generic send failure. */
 export const POKE_SEND_FAILED_MESSAGE = "Couldn't send that";
 
 /** A poke or challenge tapped while an admin views someone else's account. */
 export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking";
-
-/**
- * Why push registration did not end in `ready`, as the toast's key. Only a
- * build without push (`pushSupported` false) is told to update; a build with
- * push that could not read the permission or mint a token gets the generic
- * error; web is told to get the app.
- */
-export function pokePushBlockReason(
-  readiness: "denied" | "dismissed" | "unsupported" | "failed" | "impersonating",
-  env: { os: string; pushSupported: boolean },
-): "denied" | "dismissed" | "unsupported" | "outdated" | "failed" | "impersonating" {
-  if (readiness !== "unsupported") return readiness;
-  if (env.os === "web") return "unsupported";
-  return env.pushSupported ? "failed" : "outdated";
-}
 
 /** The state after a successful nudge to `userId`, for the cached board. */
 export function withNudgeSent(
@@ -156,8 +118,15 @@ export function nudgeSentMessage(
   return result.kind === "challenge" ? `You challenged ${name}` : `You poked ${name}`;
 }
 
-/** The toast for a send the server refused. */
+/**
+ * The toast for a send the server refused. A send never depends on the
+ * sender's notifications; `sender_unreachable` can only come from a server
+ * that predates that (minutes, during a deploy), and its own words ("Turn on
+ * notifications to poke friends") are no longer true, so it reads as a plain
+ * failure and the next tap goes through.
+ */
 export function nudgeRefusalMessage(reason: unknown, fallback: string): string {
+  if (reason === "sender_unreachable") return POKE_SEND_FAILED_MESSAGE;
   if (reason === "daily_limit") return OUT_OF_POKES_MESSAGE;
   if (reason === "not_played") return "Post your score first";
   if (reason === "already_nudged") return "Already sent today";
@@ -209,19 +178,17 @@ export function challengeShareText(input: {
 }
 
 /**
- * A challenge-menu row's hand: grey until tapped, a spinner, then lit for
- * good; dimmed ("spent") while today's allowance is used up (a tap still
- * toasts).
+ * A challenge-menu row's hand: grey until tapped, then lit for good (a send
+ * shows as sent on the tap, `lib/pendingNudges.ts`; nothing in between);
+ * dimmed ("spent") while today's allowance is used up (a tap still toasts).
  */
-export type ChallengeRowState = "idle" | "sending" | "sent" | "spent";
+export type ChallengeRowState = "idle" | "sent" | "spent";
 
 export function challengeRowState(
-  candidate: { id: string; challenged: boolean },
-  sending: ReadonlySet<string>,
+  candidate: { challenged: boolean },
   allowance?: { remaining: number | null } | null,
 ): ChallengeRowState {
   if (candidate.challenged) return "sent";
-  if (sending.has(candidate.id)) return "sending";
   if (allowance && allowance.remaining !== null && allowance.remaining <= 0) return "spent";
   return "idle";
 }
@@ -305,17 +272,6 @@ export function challengeMenuSubtitle(
   if (!allowance || allowance.remaining === null) return gameTitle;
   if (allowance.remaining <= 0) return OUT_OF_POKES_MESSAGE;
   return `${gameTitle} · ${allowance.remaining} left today`;
-}
-
-/** The sheet a sender without push sees before their first poke or challenge. */
-export function pushForPokesCopy(permission: "denied" | "undetermined"): {
-  message: string;
-  action: string;
-} {
-  return {
-    message: "Pokes go both ways. Turn on notifications to send them.",
-    action: permission === "denied" ? "Open Settings" : "Turn on",
-  };
 }
 
 /** The home allowance after a send, from the server's numbers. */

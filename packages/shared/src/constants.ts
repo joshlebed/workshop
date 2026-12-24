@@ -60,11 +60,13 @@ export const PUSH_PROMPT_STAGES = [
 ] as const;
 export type PushPromptStage = (typeof PUSH_PROMPT_STAGES)[number];
 /**
- * What asked: the post-score pre-prompt, a poke tap or the Notifications screen.
- * `launch` was the pokes v2 launch prompt (removed 2026-12-08); kept for its
- * stored funnel rows and for clients still running the old JS.
+ * What asked: the post-score pre-prompt, the Notifications screen or the
+ * inbox's "Turn on" card. `poke` was the ask a send used to open (a send no
+ * longer needs the sender's notifications, Dec 2026) and `launch` the pokes v2
+ * launch prompt (removed 2026-12-08); both are kept for their stored funnel
+ * rows and for clients still running the old JS.
  */
-export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "launch"] as const;
+export const PUSH_PROMPT_TRIGGERS = ["post_score", "poke", "settings", "launch", "inbox"] as const;
 export type PushPromptTrigger = (typeof PUSH_PROMPT_TRIGGERS)[number];
 
 // HighScore crash reports (`POST /v1/client/crash-report`, public). `fatal` = a
@@ -138,6 +140,13 @@ export const USER_FLAG_KEYS = {
    * `{ choice, at }` here. Kept so a client still on the old JS can write it.
    */
   pokesLaunchPrompt: "push.pokes-launch-prompt",
+  /**
+   * HighScore's inbox card inviting a player to turn on notifications for
+   * pokes and challenges. Client-authored: `{ shown, lastShownAt }` while it
+   * is only being seen, plus `{ choice, at }` once answered ("turn_on" or
+   * "dismissed"), after which it never shows again.
+   */
+  pokeAlertsInvite: "push.poke-alerts-invite",
 } as const;
 
 /**

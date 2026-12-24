@@ -328,8 +328,10 @@ export interface GameNudgeState {
    */
   reachableUserIds: string[];
   /**
-   * The viewer has a device registered for notifications themselves. Sending
-   * needs it: you turn notifications on to poke, the same as to be poked.
+   * Always true. Until Dec 2026 this said whether the viewer had a device
+   * registered for notifications, which sending then required. Apps still on
+   * that JS hold the send when it is false, so the server keeps sending it
+   * (as true); nothing current reads it.
    */
   canSend: boolean;
 }
@@ -366,7 +368,7 @@ export interface GamesNudgeAllowance {
   limit: number | null;
   /** Left today across every game; null = unlimited. */
   remaining: number | null;
-  /** The viewer has a device registered for notifications (needed to send). */
+  /** Always true; kept for apps on older JS (`GameNudgeState.canSend`). */
   canSend: boolean;
 }
 
@@ -483,9 +485,12 @@ export interface InboxOpenedResponse {
   openedAt: string | null;
 }
 
-/** `details.reason` on a refused nudge: 409, except 429 for `daily_limit`. */
-export type GameNudgeRefusal =
-  "not_played" | "sender_unreachable" | "already_nudged" | "daily_limit";
+/**
+ * `details.reason` on a refused nudge: 409, except 429 for `daily_limit`.
+ * `sender_unreachable` (the sender had no device) was retired in Dec 2026: a
+ * send never depends on the sender's notifications.
+ */
+export type GameNudgeRefusal = "not_played" | "already_nudged" | "daily_limit";
 
 /** `POST /v1/games` / `PUT /v1/games/:id/scores` responses. */
 export interface AddGameResponse {

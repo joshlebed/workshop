@@ -27,7 +27,7 @@ import type { GameScoreUnit } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
 import { memo } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
   bodyType,
@@ -82,7 +82,6 @@ export interface StandingsRow {
    */
   poke?: {
     status: PokeRowStatus;
-    pending: boolean;
     onPress: () => void;
     /** A lit hand was a challenge (sent before they posted), not a poke. */
     challenged?: boolean;
@@ -460,13 +459,11 @@ function PokeHand({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={pokeHandLabel(name, poke.status, !!poke.challenged)}
-      aria-disabled={sent || poke.pending}
-      aria-busy={poke.pending}
-      accessibilityState={{ disabled: sent || poke.pending, busy: poke.pending }}
+      aria-disabled={sent}
+      accessibilityState={{ disabled: sent }}
       // Never `disabled`: a disabled Pressable lets the tap through to the
-      // card, which would open the detail. A sent or sending hand just
-      // swallows it.
-      onPress={sent || poke.pending ? undefined : poke.onPress}
+      // card, which would open the detail. A sent hand just swallows it.
+      onPress={sent ? undefined : poke.onPress}
       hitSlop={8}
       testID={testID}
       style={({ pressed, hovered }) => [
@@ -474,18 +471,14 @@ function PokeHand({
         !sent && poke.status !== "spent" && (pressed || hovered) && styles.pokeHandHover,
       ]}
     >
-      {poke.pending ? (
-        <ActivityIndicator size="small" color={tokens.text.secondary} />
-      ) : (
-        // Spent: dimmed so it no longer looks tappable (a tap still toasts).
-        <View style={poke.status === "spent" ? styles.pokeHandSpent : null}>
-          <PixelIcon
-            name="poke"
-            size={16}
-            color={sent ? tokens.neon.yellow : tokens.text.secondary}
-          />
-        </View>
-      )}
+      {/* Spent: dimmed so it no longer looks tappable (a tap still toasts). */}
+      <View style={poke.status === "spent" ? styles.pokeHandSpent : null}>
+        <PixelIcon
+          name="poke"
+          size={16}
+          color={sent ? tokens.neon.yellow : tokens.text.secondary}
+        />
+      </View>
     </Pressable>
   );
 }

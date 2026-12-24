@@ -1,39 +1,49 @@
-// Send-path rules added for the pre-ship pass: what a failed push setup says,
-// the double-tap guard, and which cached lists a send leaves stale.
+// Send-path rules: the double-tap guard, which cached lists a send leaves
+// stale, and that nothing on the send path asks about notifications.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createSendGuard,
   gamesDaysStaleAfterSend,
-  IMPERSONATING_POKE_MESSAGE,
+  nudgeRefusalMessage,
+  OUT_OF_POKES_MESSAGE,
   POKE_SEND_FAILED_MESSAGE,
-  pokeBlockedMessage,
-  pokePushBlockReason,
 } from "./nudges";
 
-describe("pokePushBlockReason", () => {
-  const ios = { os: "ios", pushSupported: true };
-  it("a push build that could not get a token gets the generic error, never 'update'", () => {
-    expect(pokePushBlockReason("failed", ios)).toBe("failed");
-    expect(pokePushBlockReason("unsupported", ios)).toBe("failed");
-    expect(pokeBlockedMessage(pokePushBlockReason("failed", ios))).toBe(POKE_SEND_FAILED_MESSAGE);
-    expect(pokeBlockedMessage("failed")).not.toMatch(/App Store/);
+// The sender's own notifications never hold a send (the "Pokes go both ways"
+// gate was removed in Dec 2026). The hook has no renderer test, so this pins
+// its source: nothing push-related may be imported or read on the send path.
+describe("the send path never touches notifications", () => {
+  // Code only: the comments are allowed to say what is not here.
+  const read = (file: string) =>
+    readFileSync(join(__dirname, file), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+  const sender = read("../hooks/usePokeSender.tsx");
+  const menu = read("../components/ChallengeMenuSheet.tsx");
+
+  it("imports no push module, permission read or registration", () => {
+    for (const source of [sender, menu]) {
+      expect(source).not.toMatch(
+        /pushNotifications|pushRegistration|PlayReminder|PokeAlertsInvite/,
+      );
+      expect(source).not.toMatch(/getPermissionStatus|ensurePushRegistered|isPushSupported/);
+      expect(source).not.toMatch(/openSettings/);
+    }
   });
 
-  it("only a build without push is told to update; web is told to get the app", () => {
-    expect(pokePushBlockReason("unsupported", { os: "ios", pushSupported: false })).toBe(
-      "outdated",
-    );
-    expect(pokePushBlockReason("unsupported", { os: "web", pushSupported: false })).toBe(
-      "unsupported",
-    );
+  it("does not read the allowance's canSend, which older servers and caches may say is false", () => {
+    for (const source of [sender, menu, read("./pendingNudges.ts"), read("./nudges.ts")]) {
+      expect(source).not.toMatch(/canSend/);
+    }
   });
 
-  it("keeps the OS's answers and impersonation as they are", () => {
-    expect(pokePushBlockReason("denied", ios)).toBe("denied");
-    expect(pokePushBlockReason("dismissed", ios)).toBe("dismissed");
-    expect(pokeBlockedMessage(pokePushBlockReason("impersonating", ios))).toBe(
-      IMPERSONATING_POKE_MESSAGE,
-    );
+  it("words a retired sender_unreachable refusal as a plain failure, never an ask", () => {
+    const stale = "Turn on notifications to poke friends.";
+    expect(nudgeRefusalMessage("sender_unreachable", stale)).toBe(POKE_SEND_FAILED_MESSAGE);
+    expect(nudgeRefusalMessage("daily_limit", stale)).toBe(OUT_OF_POKES_MESSAGE);
+    expect(nudgeRefusalMessage(null, "Network request failed")).toBe("Network request failed");
   });
 });
 
