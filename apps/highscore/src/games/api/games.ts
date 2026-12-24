@@ -22,6 +22,7 @@ import type {
 import type { ScoreSpec } from "@workshop/shared/scoreParsing";
 import type { SummarySpec } from "@workshop/shared/summarySpec";
 import { z } from "zod";
+import { parsePlayedBefore } from "../lib/playedBefore";
 
 const gameShareLinkPreviewSchema = z.object({
   user: z.object({ userId: z.string(), displayName: z.string().nullable() }),
@@ -261,8 +262,12 @@ export function fetchGameDiscovery(
  * user-added game two or more people play, each with its platform-wide
  * player count, which of my friends play it, and whether it's in My Games.
  */
-export function fetchGameCatalog(token: string | null): Promise<GameCatalogResponse> {
-  return apiRequest<GameCatalogResponse>({ method: "GET", path: "/v1/games/catalog", token });
+export async function fetchGameCatalog(token: string | null): Promise<GameCatalogResponse> {
+  const { playedBefore: raw, ...catalog } = await apiRequest<
+    Omit<GameCatalogResponse, "playedBefore"> & { playedBefore?: unknown }
+  >({ method: "GET", path: "/v1/games/catalog", token });
+  const playedBefore = parsePlayedBefore(raw);
+  return playedBefore ? { ...catalog, playedBefore } : catalog;
 }
 
 export function fetchGameLeaderboard(

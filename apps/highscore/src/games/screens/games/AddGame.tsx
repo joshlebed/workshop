@@ -1,12 +1,15 @@
-// Add a game — a full screen (like Paste score), reached from the home
-// action bar's "Add game" and the empty state. One box over one list:
+// Find games (`/games/add`): a full screen, reached from the home's last row
+// and empty state, Post score's header and Manage library. Its own header
+// switches to Manage library in place. One box over one list:
 //
 //   - a search box that takes a game's name, its site or its link. It
 //     searches every game at once: what your friends play
 //     (`GET /v1/games/discovery?includeOwned=1`, listed or not, with names)
 //     merged with the catalog (`GET /v1/games/catalog`, operator-reviewed, see
 //     docs/catalog-ops-runbook.md: a platform-wide count, never a name);
-//   - chips that narrow the list: "Friends play", then each game type;
+//   - chips: "Friends play", "Popular" (by player count), "Played before"
+//     (`playedBefore` on the catalog read; `?chip=past` opens on it), then
+//     each game type;
 //   - one list (`GameCatalogList`, ordered by `lib/catalogSections`: games
 //     you can still add first, what your friends play, then what everyone
 //     plays; no headers).
@@ -16,18 +19,15 @@
 // the box that no game is at becomes a row too ("playplain.app · Add this link
 // as a game"; spec §3.3: known dailies collapse onto their catalog row,
 // unknown URLs get a link-preview title + favicon), and once added that row is
-// the game. For a player who looks for a button first, the header's "By link"
-// opens a sheet with one field for the link (`AddByUrlSheet`); that add also
-// stays here, with a toast since its row may be off screen. Nothing here reads
-// the clipboard: a link is typed or pasted by hand.
+// the game. Nothing here reads the clipboard: a link is typed or pasted by hand.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import { type Game, normalizeGameUrl } from "@workshop/shared/games";
+import type { Game, PlayedBeforeGame } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
-import { type Href, useRouter } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -42,7 +42,6 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
-  bodyType,
   Chip,
   EmptyState,
   homeLayout,
@@ -54,15 +53,18 @@ import {
   useToast,
 } from "../../../theme";
 import { addGame, fetchGameCatalog, fetchGameDiscovery } from "../../api/games";
+import { HeaderLink } from "../../components/HeaderLink";
 import { SearchField } from "../../components/SearchField";
 import {
   type CatalogChipKey,
   type CatalogLinkOffer,
   type CatalogRow,
+  catalogChipLabel,
   catalogChips,
   catalogNoMatch,
   filterCatalogRows,
   mergeCatalogRows,
+  popularCatalogRows,
   searchCatalog,
   sortCatalogRows,
   withLinkGames,
@@ -71,7 +73,6 @@ import { isListdleLink, LISTDLE_PAGE_HELP, LISTDLE_PAGE_TITLE } from "../../lib/
 import { goBack } from "../../lib/navigation";
 import { useGamesRuntime } from "../../runtime";
 import { useToday } from "../../state/viewDay";
-import { AddByUrlSheet } from "./addByUrl/AddByUrlSheet";
 import { GameCatalogList } from "./GameCatalogList";
 import { ListdleLink } from "./ListdleLink";
 
@@ -91,17 +92,26 @@ export function AddGame() {
   // Links added on this visit and the game each became: the link's row turns
   // into that game's row, and a brand-new game (in neither read) stays listed.
   const [linkGames, setLinkGames] = useState<{ key: string; game: Game }[]>([]);
+  // Past games added back on this visit: the server drops them from
+  // `playedBefore`, and their rows stay under that chip as "Added".
+  const [addedPast, setAddedPast] = useState<PlayedBeforeGame[]>([]);
   const [query, setQuery] = useState("");
-  const [chip, setChip] = useState<CatalogChipKey | null>(null);
-  const [linkSheetOpen, setLinkSheetOpen] = useState(false);
+  const params = useLocalSearchParams<{ chip?: string }>();
+  const [chip, setChip] = useState<CatalogChipKey | null>(params.chip === "past" ? "past" : null);
+  // The chip the screen opened on, until it has been scrolled into view.
+  const openedOn = useRef(chip);
   // The chip row scrolls sideways; a chosen chip is scrolled into view so it
   // never sits half off the edge.
   const chipsRef = useRef<ScrollViewInstance>(null);
   const chipX = useRef(new Map<CatalogChipKey, number>());
+  const showChip = (key: CatalogChipKey | null, animated: boolean) => {
+    const x = key ? (chipX.current.get(key) ?? 0) : 0;
+    chipsRef.current?.scrollTo({ x: Math.max(0, x - homeLayout.horizontalInset), animated });
+  };
   const pickChip = (next: CatalogChipKey | null) => {
+    openedOn.current = null;
     setChip(next);
-    const x = next ? (chipX.current.get(next) ?? 0) : 0;
-    chipsRef.current?.scrollTo({ x: Math.max(0, x - homeLayout.horizontalInset), animated: true });
+    showChip(next, true);
   };
 
   const discoveryQuery = useQuery({
@@ -122,29 +132,55 @@ export function AddGame() {
   const failed = discoveryQuery.isError || catalogQuery.isError;
   const refetchAll = () => Promise.all([discoveryQuery.refetch(), catalogQuery.refetch()]);
 
+  const playedBefore = catalogQuery.data?.playedBefore;
   const allRows = useMemo(
     () =>
       settling
         ? []
         : sortCatalogRows(
             withLinkGames(
-              mergeCatalogRows(discoveryQuery.data?.games ?? [], catalogQuery.data?.games ?? []),
+              mergeCatalogRows(discoveryQuery.data?.games ?? [], catalogQuery.data?.games ?? [], [
+                ...(playedBefore ?? []),
+                ...addedPast,
+              ]),
               linkGames.map((l) => l.game),
             ),
             addedIds,
           ),
-    [settling, discoveryQuery.data, catalogQuery.data, linkGames, addedIds],
+    [
+      settling,
+      discoveryQuery.data,
+      catalogQuery.data,
+      playedBefore,
+      addedPast,
+      linkGames,
+      addedIds,
+    ],
+  );
+  const linkGameIds = useMemo(
+    () => Object.fromEntries(linkGames.map((l) => [l.key, l.game.id])),
+    [linkGames],
   );
   // Chips list what the search leaves; a chosen chip that is gone (a narrower
   // search) quietly means everything.
   const search = useMemo(
-    () =>
-      searchCatalog(allRows, query, Object.fromEntries(linkGames.map((l) => [l.key, l.game.id]))),
-    [allRows, query, linkGames],
+    () => searchCatalog(allRows, query, linkGameIds),
+    [allRows, query, linkGameIds],
   );
-  const chips = useMemo(() => catalogChips(search.rows), [search.rows]);
+  const chips = useMemo(
+    () => catalogChips(search.rows, { added: addedIds, selected: chip }),
+    [search.rows, addedIds, chip],
+  );
   const activeChip = chip && chips.some((c) => c.key === chip) ? chip : null;
-  const rows = useMemo(() => filterCatalogRows(search.rows, activeChip), [search.rows, activeChip]);
+  // "Popular" reorders the whole list, and the search keeps whatever order it
+  // is given, so a pasted link's own game still comes first.
+  const rows = useMemo(
+    () =>
+      activeChip === "popular"
+        ? searchCatalog(popularCatalogRows(allRows, addedIds), query, linkGameIds).rows
+        : filterCatalogRows(search.rows, activeChip, Object.values(linkGameIds)),
+    [search.rows, activeChip, allRows, addedIds, query, linkGameIds],
+  );
 
   const invalidateGameLists = () =>
     Promise.all([
@@ -152,8 +188,11 @@ export function AddGame() {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.discovery() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.games.catalog }),
     ]);
-  const markAdded = (gameId: string) =>
+  const markAdded = (gameId: string) => {
     setAddedIds((ids) => (ids.includes(gameId) ? ids : [...ids, gameId]));
+    const past = playedBefore?.find((p) => p.game.id === gameId);
+    if (past) setAddedPast((games) => [...games, past]);
+  };
 
   // One-tap add of a row: stays on this screen, flips the row in place.
   const addRowMutation = useMutation({
@@ -193,26 +232,6 @@ export function AddGame() {
   const addLink = () => {
     if (search.link && !addLinkMutation.isPending) addLinkMutation.mutate(search.link);
   };
-
-  // Add from the "By link" sheet: the same add, then the sheet closes and a
-  // toast names the game (its row may be anywhere in the list).
-  const sheetLinkMutation = useMutation({
-    mutationFn: (url: string) => addGame(url, token),
-    onSuccess: async (data, url) => {
-      haptics.medium();
-      setLinkGames((prev) => [
-        ...prev.filter((l) => l.game.id !== data.game.id),
-        { key: normalizeGameUrl(url) ?? url, game: data.game },
-      ]);
-      markAdded(data.game.id);
-      setLinkSheetOpen(false);
-      showToast({ message: `Added ${data.game.title}`, tone: "success" });
-      await invalidateGameLists();
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't add that game."), tone: "danger" });
-    },
-  });
 
   const empty = search.link ? null : isListdleLink(query) ? (
     <EmptyState title={LISTDLE_PAGE_TITLE} description={LISTDLE_PAGE_HELP} />
@@ -258,24 +277,17 @@ export function AddGame() {
           >
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
-          {/* Centred on the screen, whatever the two sides' widths. */}
-          <View pointerEvents="none" style={styles.headerTitle}>
-            <Text variant="title">Add game</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Add a game by link"
-            onPress={() => setLinkSheetOpen(true)}
-            testID="add-game-open-link-sheet"
-            hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-              styles.linkButton,
-              (pressed || hovered) && styles.linkButtonPressed,
-            ]}
-          >
-            <PixelIcon name="link" size={16} color={tokens.neon.pinkTint} />
-            <Text style={styles.linkButtonLabel}>By link</Text>
-          </Pressable>
+          <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={styles.title}>
+            Find games
+          </Text>
+          {/* Takes this screen's place, as Manage library's "Find games" takes
+              its: Back from either goes to wherever the player came from. */}
+          <HeaderLink
+            icon="sliders"
+            label="Manage library"
+            onPress={() => router.replace(routes.manageLibrary() as Href)}
+            testID="add-game-manage-library"
+          />
         </View>
 
         <View style={styles.controls}>
@@ -308,10 +320,17 @@ export function AddGame() {
             {chips.map((c) => (
               <Chip
                 key={c.key}
-                label={`${c.title} ${c.count}`}
+                label={catalogChipLabel(c)}
                 selected={activeChip === c.key}
                 onPress={() => pickChip(activeChip === c.key ? null : c.key)}
-                onLayout={(e) => chipX.current.set(c.key, e.nativeEvent.layout.x)}
+                onLayout={(e) => {
+                  chipX.current.set(c.key, e.nativeEvent.layout.x);
+                  // Once: a later layout (its count changed) must not undo the player's scroll.
+                  if (openedOn.current === c.key) {
+                    openedOn.current = null;
+                    showChip(c.key, false);
+                  }
+                }}
                 testID={`add-game-type-${c.key}`}
               />
             ))}
@@ -339,14 +358,6 @@ export function AddGame() {
           />
         </View>
       </Screen>
-      <AddByUrlSheet
-        visible={linkSheetOpen}
-        adding={sheetLinkMutation.isPending}
-        onRequestClose={() => {
-          if (!sheetLinkMutation.isPending) setLinkSheetOpen(false);
-        }}
-        onSubmit={(url) => sheetLinkMutation.mutate(url)}
-      />
     </KeyboardAvoidingView>
   );
 }
@@ -356,7 +367,7 @@ const styles = StyleSheet.create({
   headerNav: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: tokens.space.xs,
     paddingHorizontal: tokens.space.sm,
     paddingTop: tokens.space.xl,
     paddingBottom: tokens.space.sm,
@@ -369,34 +380,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
-  headerTitle: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: tokens.space.xl,
-    bottom: tokens.space.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  linkButton: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xs,
-    paddingHorizontal: tokens.space.sm,
-    marginRight: tokens.space.xs,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.surface,
-  },
-  linkButtonPressed: { backgroundColor: tokens.bg.elevated, borderColor: tokens.neon.pink },
-  linkButtonLabel: {
-    ...bodyType("semibold"),
-    fontSize: 14,
-    lineHeight: 18,
-    color: tokens.neon.pinkTint,
-  },
+  title: { flex: 1, minWidth: 0 },
   controls: {
     paddingHorizontal: homeLayout.horizontalInset,
     paddingBottom: tokens.space.sm,

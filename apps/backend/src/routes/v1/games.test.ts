@@ -4,6 +4,7 @@
 // applied, because the acceptance criteria are DB behaviors: URL-variant
 // dedup, idempotent score upsert, and /move reordering.
 
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { CATALOG_GAME_DEFINITIONS } from "@workshop/shared/gameRegistry";
@@ -1290,6 +1291,91 @@ describe("GET /v1/games/catalog — the official catalog with platform-wide coun
   it("sorts most played first", async () => {
     const counts = (await catalog()).map((g) => g.playerCount);
     expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  });
+});
+
+describe("GET /v1/games/catalog — playedBefore, the caller's own past games", () => {
+  const wordleUrl = "https://www.nytimes.com/games/wordle";
+  const globleUrl = "https://globle-game.com";
+
+  async function read(asUser: string) {
+    const res = await gameRoutes.request("/catalog", { headers: authHeaders(asUser) });
+    expect(res.status).toBe(200);
+    return (await res.json()) as {
+      games: { game: { id: string }; inMyGames: boolean }[];
+      playedBefore: { game: { id: string; url: string }; scoreCount: number }[];
+    };
+  }
+  const post = async (gameId: string, asUser: string, periodKey: string) => {
+    const res = await gameRoutes.request(`/${gameId}/scores`, {
+      method: "PUT",
+      headers: authHeaders(asUser),
+      body: JSON.stringify({ periodKey, scoreRaw: "Wordle 1,234 4/6" }),
+    });
+    expect(res.status).toBe(200);
+  };
+  const remove = async (gameId: string, asUser: string) => {
+    const res = await gameRoutes.request(`/${gameId}`, {
+      method: "DELETE",
+      headers: authHeaders(asUser),
+    });
+    expect(res.status).toBe(200);
+  };
+  const newPlayer = async () => {
+    const id = randomUUID();
+    await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Past Player')`, [
+      id,
+      `${id}@example.com`,
+    ]);
+    return id;
+  };
+  /** A player with one score in Wordle and two in a game no catalog lists, both in My Games. */
+  const playerWithScores = async () => {
+    const player = await newPlayer();
+    const unlistedUrl = `https://${player}.example.com/daily`;
+    const wordle = (await addGame(wordleUrl, player)).game.id;
+    const unlisted = (await addGame(unlistedUrl, player)).game.id;
+    await post(wordle, player, "2026-06-01");
+    await post(unlisted, player, "2026-06-01");
+    await post(unlisted, player, "2026-06-02");
+    return { player, wordle, unlisted, unlistedUrl };
+  };
+
+  it("is empty for a player with no past games, scores or not", async () => {
+    expect((await read(await newPlayer())).playedBefore).toEqual([]);
+    // Still in My Games, so not a past game.
+    const { player } = await playerWithScores();
+    expect((await read(player)).playedBefore).toEqual([]);
+    // Removing a game that was never played leaves nothing behind either.
+    const globle = (await addGame(globleUrl, player)).game.id;
+    await remove(globle, player);
+    expect((await read(player)).playedBefore).toEqual([]);
+  });
+
+  it("carries removed games with their score counts, listed or not, only to their player", async () => {
+    const { player, wordle, unlisted, unlistedUrl } = await playerWithScores();
+    await remove(wordle, player);
+    await remove(unlisted, player);
+    const mine = await read(player);
+    expect(mine.playedBefore.map((p) => [p.game.id, p.scoreCount])).toEqual([
+      [unlisted, 2],
+      [wordle, 1],
+    ]);
+    expect(mine.playedBefore[0]?.game.url).toBe(unlistedUrl);
+    // The listing itself is unchanged: the unreviewed game is still not in it.
+    expect(mine.games.some((g) => g.game.id === unlisted)).toBe(false);
+    expect(mine.games.find((g) => g.game.id === wordle)?.inMyGames).toBe(false);
+    expect((await read(await newPlayer())).playedBefore).toEqual([]);
+  });
+
+  it("drops a game once it is added again, at the end of the list", async () => {
+    const { player, wordle, unlisted, unlistedUrl } = await playerWithScores();
+    await remove(wordle, player);
+    await remove(unlisted, player);
+    await addGame(globleUrl, player);
+    await addGame(unlistedUrl, player);
+    expect((await read(player)).playedBefore.map((p) => p.game.id)).toEqual([wordle]);
+    expect((await myGames(player)).games.at(-1)?.gameId).toBe(unlisted);
   });
 });
 
