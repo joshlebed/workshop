@@ -64,7 +64,8 @@ export function unpickedReading(posted: PostedScoreColumns): ScoreReading {
 }
 
 /** Absent in the request keeps the stored note; `null` (or blank, once validated) clears it. */
-export type ScoreNoteChange = { kind: "keep" } | { kind: "set"; note: string | null };
+export type ScoreNoteChange =
+  { kind: "keep" } | { kind: "set"; note: string | null; noteSpoiler?: boolean };
 
 export interface ScorePost {
   userId: string;
@@ -91,7 +92,9 @@ function scorePostColumns(post: ScorePost, now: Date) {
     pickIsExample: reading.pickIsExample,
     pickAdjusted: reading.pickAdjusted,
     entrySource: post.entrySource,
-    ...(post.note.kind === "set" ? { note: post.note.note } : {}),
+    ...(post.note.kind === "set"
+      ? { note: post.note.note, noteSpoiler: !!post.note.noteSpoiler }
+      : {}),
     ...requestOriginColumns(),
     updatedAt: now,
   };
@@ -182,7 +185,11 @@ interface ScoreIntent {
 /** The row already holds exactly what this post would write (the reading aside). */
 function rowMatchesIntent(row: DbGameScore, intent: ScoreIntent): boolean {
   if (row.scoreRaw !== intent.scoreRaw) return false;
-  if (intent.note.kind === "set" && (row.note ?? null) !== intent.note.note) return false;
+  if (
+    intent.note.kind === "set" &&
+    ((row.note ?? null) !== intent.note.note || !!row.noteSpoiler !== !!intent.note.noteSpoiler)
+  )
+    return false;
   if (!intent.pick) return row.scoreSource !== "picked";
   const stored = row.scoreSource === "picked" ? storedPickOf(row.pick) : null;
   if (intent.pick.kind === "no_result") return stored?.kind === "no_result";

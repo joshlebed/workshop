@@ -27,11 +27,14 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReportTarget } from "../../moderation/ReportSheet";
-import { Avatar, bodyType, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
+import { Avatar, bodyType, Checkbox, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
 import { commentApi } from "../api/scoreComments";
+import type { SpoilerGate } from "../state/spoilers";
 import { NoteBubble } from "./NoteBubble";
+import { HiddenSpoiler, SpoilerTag } from "./Spoilers";
 
 interface Props {
+  gate: SpoilerGate | undefined;
   viewerId: string;
   token: string;
   game: Pick<Game, "id" | "title" | "scoreUnit"> | undefined;
@@ -44,6 +47,7 @@ interface Props {
 }
 
 interface Draft {
+  spoiler: boolean;
   body: string;
   requestId: string;
 }
@@ -66,11 +70,12 @@ export function ScoreCommentsSheet(props: Props) {
   const [closingTarget, setClosingTarget] = useState<{
     game: NonNullable<Props["game"]>;
     entry: GameStandingsEntry;
+    gate: Props["gate"];
   }>();
   useEffect(() => {
-    if (entry && game) setClosingTarget({ entry, game });
-  }, [entry, game]);
-  const target = entry && game ? { entry, game } : closingTarget;
+    if (entry && game) setClosingTarget({ entry, game, gate: props.gate });
+  }, [entry, game, props.gate]);
+  const target = entry && game ? { entry, game, gate: props.gate } : closingTarget;
   const afterClose = useRef<(() => void) | undefined>(undefined);
   function dismiss(next?: () => void) {
     Keyboard.dismiss();
@@ -96,6 +101,7 @@ export function ScoreCommentsSheet(props: Props) {
           {...props}
           key={`${target.game.id}:${target.entry.userId}`}
           game={target.game}
+          gate={target.gate}
           entry={target.entry}
           listRef={listRef}
           listGesture={listGesture}
@@ -108,6 +114,7 @@ export function ScoreCommentsSheet(props: Props) {
 }
 
 function Thread({
+  gate,
   viewerId,
   token,
   game,
@@ -156,6 +163,16 @@ function Thread({
   const [menu, setMenu] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const text = draft?.body ?? "";
+  function updateDraft(body: string, spoiler: boolean) {
+    const next = {
+      body,
+      spoiler,
+      requestId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+    };
+    drafts.set(draftKey, next);
+    setDraft(next);
+    setProblem(null);
+  }
   const length = Array.from(normalizeScoreNote(text)).length;
   const scrollToLatest = useRef(true);
   const nearEnd = useRef(true);
@@ -270,7 +287,11 @@ function Thread({
         >
           {entry.note ? (
             <View style={styles.note}>
-              <NoteBubble note={entry.note} />
+              {gate && entry.noteSpoiler ? (
+                <HiddenSpoiler gate={gate} />
+              ) : (
+                <NoteBubble note={entry.note} tagged={mine && entry.noteSpoiler} />
+              )}
             </View>
           ) : null}
           {query.isError && !query.isFetchNextPageError ? (
@@ -330,6 +351,7 @@ function Thread({
                       <Text variant="caption" tone="muted">
                         · {formatRelative(reply.createdAt)}
                       </Text>
+                      {own && reply.spoiler ? <SpoilerTag /> : null}
                     </Pressable>
                     <Pressable
                       accessibilityLabel={`Options for ${own ? "your" : `${by}’s`} reply`}
@@ -343,7 +365,13 @@ function Thread({
                     >
                       <PixelIcon name="more-horizontal" size={16} color={tokens.text.secondary} />
                     </Pressable>
-                    <Text style={styles.body}>{reply.body}</Text>
+                    {gate && reply.spoiler && !own ? (
+                      <View style={styles.indent}>
+                        <HiddenSpoiler gate={gate} />
+                      </View>
+                    ) : (
+                      <Text style={styles.body}>{reply.body}</Text>
+                    )}
                     {menu === reply.id ? (
                       <Pressable
                         accessibilityRole="button"
@@ -399,15 +427,7 @@ function Thread({
             placeholder={prompt}
             placeholderTextColor={tokens.text.secondary}
             value={text}
-            onChangeText={(body) => {
-              const next = {
-                body,
-                requestId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
-              };
-              drafts.set(draftKey, next);
-              setDraft(next);
-              setProblem(null);
-            }}
+            onChangeText={(body) => updateDraft(body, !!draft?.spoiler)}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             maxLength={1000}
@@ -444,6 +464,12 @@ function Thread({
           </Pressable>
         </View>
         <View style={styles.audience}>
+          <Checkbox
+            label="Spoiler"
+            style={{ minHeight: 44 }}
+            checked={!!draft?.spoiler}
+            onChange={(value) => updateDraft(text, value)}
+          />
           <Text variant="caption" tone="muted" style={styles.grow}>
             {mine ? "Visible to your friends" : `Visible to ${name} and mutual friends`}
           </Text>
@@ -499,6 +525,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  indent: { marginLeft: 34 },
   body: { marginLeft: 34, fontSize: 16, lineHeight: 22 },
   action: {
     alignSelf: "flex-end",
@@ -536,5 +563,5 @@ const styles = StyleSheet.create({
   sendLabel: { ...bodyType("semibold") },
   enabled: { backgroundColor: tokens.neon.pink },
   pressed: { opacity: 0.75 },
-  audience: { flexDirection: "row", gap: 8 },
+  audience: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

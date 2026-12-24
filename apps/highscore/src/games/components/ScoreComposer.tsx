@@ -21,6 +21,9 @@ interface ScoreComposerProps {
   /** The optional note field; on an edit it starts as the stored note. */
   note: string;
   baselineNote: string | null;
+  noteSpoiler?: boolean;
+  baselineNoteSpoiler?: boolean;
+  onChangeNoteSpoiler: (checked: boolean) => void;
   onChangeNote: (v: string) => void;
   gameId: string | null;
   /** The day the paste is filed under. */
@@ -50,6 +53,9 @@ export function ScoreComposer({
   onChangeDraft,
   note,
   baselineNote,
+  noteSpoiler,
+  baselineNoteSpoiler,
+  onChangeNoteSpoiler,
   onChangeNote,
   gameId,
   periodKey,
@@ -65,7 +71,10 @@ export function ScoreComposer({
   const trimmed = draft.trim();
   const empty = trimmed.length === 0;
   // An edit can change the text, the note, or both.
-  const unchanged = isEdit && trimmed === baseline.trim() && !scoreNoteChanged(note, baselineNote);
+  const unchanged =
+    isEdit &&
+    trimmed === baseline.trim() &&
+    !scoreNoteChanged(note, baselineNote, noteSpoiler, baselineNoteSpoiler);
   // Teach v2: what the post will record, and the picker when nothing read it.
   // Off (and silent) for an account without the capability.
   const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
@@ -123,6 +132,8 @@ export function ScoreComposer({
       {isEdit || !empty ? (
         <NoteField
           value={note}
+          spoiler={!!noteSpoiler}
+          onSpoiler={onChangeNoteSpoiler}
           onChange={onChangeNote}
           onSubmit={() => {
             if (canSubmit) submit();

@@ -39,9 +39,11 @@ import {
   uiType,
 } from "../../theme";
 import { type PokeRowStatus, pokeHandLabel } from "../lib/nudges";
+import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
+import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
@@ -68,6 +70,8 @@ export interface StandingsRow {
   picked?: string;
   /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
   note?: string | null;
+  hiddenNote?: SpoilerGate;
+  noteSpoiler?: boolean;
   commentCount?: number;
   onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
@@ -361,7 +365,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           <View
             style={styles.playerBody}
             accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
-              row.note ? `. Note: ${row.note}` : ""
+              row.note && !row.hiddenNote ? `. Note: ${row.note}` : ""
             }`}
           >
             <Text
@@ -403,9 +407,16 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
       {/* Under the share text, one line; the board shows it whole. */}
       {row.note || replies ? (
         <View style={styles.noteSlot}>
-          {row.note ? (
+          {row.hiddenNote ? (
+            <HiddenSpoiler gate={row.hiddenNote} />
+          ) : row.note ? (
             <View style={styles.bubble}>
-              <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
+              <NoteBubble
+                note={row.note}
+                tagged={isMe && row.noteSpoiler}
+                compact
+                testID={`game-card-note-${row.userId}`}
+              />
             </View>
           ) : null}
           {replies ? (

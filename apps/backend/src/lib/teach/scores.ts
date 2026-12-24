@@ -75,6 +75,7 @@ export function toScoreShape(row: DbGameScore): GameScore {
     ...scoreCodeFields(row),
     ...scorePickFields(row),
     note: row.note ?? null,
+    ...(row.noteSpoiler && { noteSpoiler: true }),
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt),
   };

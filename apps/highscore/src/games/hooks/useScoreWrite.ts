@@ -133,7 +133,9 @@ export function useScoreWrite() {
                     moveFrom: gameId,
                     scoreRaw: write.scoreRaw,
                     entrySource: write.entrySource,
-                    ...(write.note !== undefined ? { note: write.note } : {}),
+                    ...(write.note !== undefined
+                      ? { note: write.note, noteSpoiler: write.noteSpoiler }
+                      : {}),
                     extras: {
                       body: { previewSeen: true, wrongGame: { gameId, choice: "there" } },
                       scoreDirection: null,

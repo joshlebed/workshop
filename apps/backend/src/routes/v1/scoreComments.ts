@@ -28,7 +28,11 @@ const threadSchema = z.object({
   ownerId: z.string().uuid(),
   periodKey: periodKeySchema,
 });
-const createSchema = z.object({ body: z.string().max(1000), requestId: z.string().min(8).max(80) });
+const createSchema = z.object({
+  body: z.string().max(1000),
+  spoiler: z.boolean().default(false),
+  requestId: z.string().min(8).max(80),
+});
 const pageSize = 30;
 export const scoreCommentRoutes = new Hono();
 
@@ -73,6 +77,7 @@ scoreCommentRoutes.get(threadPath, async (c) => {
       displayName: users.displayName,
       avatarVersion: avatarVersionSql,
       body: comments.body,
+      spoiler: comments.spoiler,
       createdAt: comments.createdAt,
     })
     .from(comments)
@@ -127,6 +132,7 @@ scoreCommentRoutes.post(
         periodKey,
         authorId,
         body,
+        spoiler: parsed.data.spoiler,
         requestId,
         ...requestOriginColumns(),
       })
@@ -142,6 +148,7 @@ scoreCommentRoutes.post(
             eq(comments.authorId, authorId),
             eq(comments.requestId, requestId),
             eq(comments.body, body),
+            eq(comments.spoiler, parsed.data.spoiler),
           ),
         );
       if (!retry) return err(c, "CONFLICT", "Reply has already been sent.");

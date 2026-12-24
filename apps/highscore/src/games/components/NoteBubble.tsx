@@ -7,11 +7,14 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { bodyType, Text, tokens } from "../../theme";
 
+import { SpoilerTag } from "./Spoilers";
+
 const TAIL = 8;
 const TAIL_SMALL = 6;
 
 interface NoteBubbleProps {
   note: string;
+  tagged?: boolean;
   /** One line, smaller: the home leaderboard row. */
   compact?: boolean;
   /** The viewer's own note: tap to edit the score (and its note). */
@@ -22,6 +25,7 @@ interface NoteBubbleProps {
 
 export function NoteBubble({
   note,
+  tagged,
   compact = false,
   onPress,
   accessibilityLabel,
@@ -42,6 +46,7 @@ export function NoteBubble({
           pressed && styles.pressedFill,
         ]}
       />
+      {tagged ? <SpoilerTag /> : null}
       <Text
         style={compact ? styles.textCompact : styles.text}
         numberOfLines={compact ? 1 : undefined}

@@ -50,6 +50,7 @@ import { NoteBubble } from "../components/NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
+import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
@@ -79,6 +80,7 @@ import {
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
+import { type SpoilerGate, useSpoilers } from "../state/spoilers";
 import { useViewDay } from "../state/viewDay";
 import {
   AddGameFooterButton,
@@ -122,6 +124,7 @@ export default function GameBoard() {
   const experiment = useExperiment();
   const pendingScores = usePendingScores();
 
+  const spoilers = useSpoilers(user?.id);
   const { today, viewDate: date, setViewDate } = useViewDay();
   // The selected day lives in the shared view-day state (state/viewDay.tsx),
   // so it sticks in both directions: arrive on the day home was showing, and
@@ -363,6 +366,7 @@ export default function GameBoard() {
   // the picker can reach, not just today, so a puzzle finished right after
   // midnight still lands on the day it belongs to.
   const composerMode: "new" | "edit" = myScore ? "edit" : "new";
+  const gate = spoilers(game, !!myScore);
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
@@ -425,6 +429,9 @@ export default function GameBoard() {
       baseline={myScore ?? ""}
       onChangeDraft={(scoreRaw) => setComposerDraft((d) => ({ ...d, scoreRaw }))}
       note={noteDraft}
+      noteSpoiler={composerDraft.noteSpoiler}
+      baselineNoteSpoiler={myEntry?.noteSpoiler}
+      onChangeNoteSpoiler={(noteSpoiler) => setComposerDraft((d) => ({ ...d, noteSpoiler }))}
       baselineNote={myEntry?.note ?? null}
       onChangeNote={(note) => setComposerDraft((d) => ({ ...d, note }))}
       gameId={gameId ?? null}
@@ -659,6 +666,7 @@ export default function GameBoard() {
                           setComposerDraft({
                             scoreRaw: entry.scoreRaw ?? "",
                             note: entry.note ?? "",
+                            noteSpoiler: entry.noteSpoiler,
                             editing: true,
                           });
                         }}
@@ -674,6 +682,7 @@ export default function GameBoard() {
                       }
                       game={game}
                       teachAvailable={teachAvailable}
+                      hiddenNote={entry.noteSpoiler ? gate : undefined}
                       isMe={false}
                       onPressPlayer={openProfile}
                       nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
@@ -782,6 +791,7 @@ export default function GameBoard() {
             periodKey={date}
             day={dateLabel}
             entry={thread}
+            gate={gate}
             onClose={() => setReplyTo(null)}
             onReport={setReportTarget}
             onProfile={openProfile}
@@ -800,6 +810,7 @@ interface EntryRowProps {
   game: Pick<Game, "title" | "url" | "summarySpec" | "hasFormatter" | "scoreUnit">;
   /** Teach v2 is on for the viewer: every read row states its score. */
   teachAvailable: boolean;
+  hiddenNote?: SpoilerGate;
   isMe: boolean;
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
@@ -824,6 +835,7 @@ function EntryRow({
   entry,
   game,
   teachAvailable,
+  hiddenNote,
   isMe,
   myAvatarUrl,
   onEdit,
@@ -1048,12 +1060,19 @@ function EntryRow({
             the editor, where the note field is. */}
         {entry.note || indicator ? (
           <View style={styles.noteSlot}>
-            {entry.note ? (
+            {hiddenNote ? (
+              <HiddenSpoiler gate={hiddenNote} />
+            ) : entry.note ? (
               <View style={styles.bubble}>
                 <NoteBubble
                   note={entry.note}
+                  tagged={isMe && entry.noteSpoiler}
                   onPress={onEdit}
-                  accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+                  accessibilityLabel={
+                    onEdit
+                      ? `Your ${entry.noteSpoiler ? "spoiler " : ""}note: ${entry.note}`
+                      : `Note: ${entry.note}`
+                  }
                   testID={`game-board-note-${entry.userId}`}
                 />
               </View>

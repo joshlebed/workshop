@@ -5,6 +5,10 @@
 // Rendered as plain `View`s via `pixelIconRaster.ts`, not `react-native-svg`:
 // that module is native, and adding it would bump the iOS runtime version.
 export const PIXEL_ICON_PATHS = {
+  "eye-off": [
+    "M0 10h2v4H0zm24 0h-2v4h2zm-8 0h-2v2h2zm-6 0H8v4h2zM2 8h2v2H2zm0 8h2v-2H2zm20-8h-2v2h2zm0 8h-2v-2h2zM4 6h4v2H4zm0 12h4v-2H4zM20 6h-4v2h4zM10 4h6v2h-6zM8 20h8v-2H8zm4-12h2v2h-2zm-2 6h4v2h-4zM8 8h2v2H8zm2 2h2v4h-2zm2 2h2v2h-2z",
+    "M6 6h2v2H6zM4 4h2v2H4zM2 2h2v2H2zm12 12h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z",
+  ],
   // Hand-drawn on the 24px grid (2px pixels): a 2×3 dot grip. Not in
   // pixelarticons; stays passive chrome (see DESIGN.md → Iconography).
   grip: ["M8 5h2v2H8zM14 5h2v2h-2zM8 11h2v2H8zM14 11h2v2h-2zM8 17h2v2H8zM14 17h2v2h-2z"],

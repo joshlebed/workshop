@@ -13,7 +13,7 @@ export function commentApi(gameId: string, periodKey: string, ownerId: string, t
         path: before ? `${path}?at=${encodeURIComponent(before.at)}&id=${before.id}` : path,
         schema: scoreCommentsPageSchema,
       }),
-    send: (body: { body: string; requestId: string }) =>
+    send: (body: { body: string; spoiler: boolean; requestId: string }) =>
       apiRequestParsed({ method: "POST", token, path, body, schema }),
     remove: (id: string) =>
       apiRequestParsed({ method: "DELETE", token, path: `${path}/${id}`, schema }),

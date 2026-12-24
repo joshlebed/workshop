@@ -6,10 +6,12 @@
 // `apps/backend/src/lib/scoreNotes.ts`.
 
 import { StyleSheet, TextInput, View } from "react-native";
-import { bodyType, PixelIcon, Text, tokens } from "../../theme";
+import { bodyType, Checkbox, PixelIcon, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
 
 interface NoteFieldProps {
+  spoiler: boolean;
+  onSpoiler: (checked: boolean) => void;
   value: string;
   onChange: (text: string) => void;
   /** Return in the field: the surface's own post / save. */
@@ -18,34 +20,52 @@ interface NoteFieldProps {
   testID?: string;
 }
 
-export function NoteField({ value, onChange, onSubmit, editable = true, testID }: NoteFieldProps) {
+export function NoteField({
+  value,
+  spoiler,
+  onSpoiler,
+  onChange,
+  onSubmit,
+  editable = true,
+  testID,
+}: NoteFieldProps) {
   const counter = scoreNoteCounter(value);
   return (
-    <View style={[styles.row, counter?.over ? styles.rowOver : null]}>
-      <PixelIcon name="message" size={16} color={tokens.text.muted} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={SCORE_NOTE_PLACEHOLDER}
-        placeholderTextColor={tokens.text.muted}
-        accessibilityLabel="Note on your score (optional)"
-        editable={editable}
-        // UTF-16 units: room past the cap so the count, not a silent stop,
-        // says it is too long.
-        maxLength={120}
-        returnKeyType="done"
-        {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
-        style={styles.input}
-        testID={testID}
-      />
-      {counter ? (
-        <Text
-          variant="caption"
-          tone={counter.over ? "danger" : "muted"}
-          testID={testID ? `${testID}-count` : undefined}
-        >
-          {counter.label}
-        </Text>
+    <View>
+      <View style={[styles.row, counter?.over ? styles.rowOver : null]}>
+        <PixelIcon name="message" size={16} color={tokens.text.muted} />
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={SCORE_NOTE_PLACEHOLDER}
+          placeholderTextColor={tokens.text.muted}
+          accessibilityLabel="Note on your score (optional)"
+          editable={editable}
+          // UTF-16 units: room past the cap so the count, not a silent stop,
+          // says it is too long.
+          maxLength={120}
+          returnKeyType="done"
+          {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
+          style={styles.input}
+          testID={testID}
+        />
+        {counter ? (
+          <Text
+            variant="caption"
+            tone={counter.over ? "danger" : "muted"}
+            testID={testID ? `${testID}-count` : undefined}
+          >
+            {counter.label}
+          </Text>
+        ) : null}
+      </View>
+      {value.trim() ? (
+        <Checkbox
+          style={{ minHeight: 44, alignSelf: "flex-start" }}
+          label="Spoiler"
+          checked={spoiler}
+          onChange={onSpoiler}
+        />
       ) : null}
     </View>
   );
