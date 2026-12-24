@@ -1,9 +1,9 @@
 import type { GameScoreDirection } from "@workshop/shared/games";
-import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Button, Chip, Text, tokens } from "../../theme";
 import { ROLE_TAG, SCORE_COPY } from "../lib/scoreCheck";
 import type { ScoreCheck } from "../lib/useScoreCheck";
+import { ComposerNotice } from "./ComposerNotice";
 
 /**
  * What a post will record, under a score box — teach v2's states and copy.
@@ -14,17 +14,21 @@ import type { ScoreCheck } from "../lib/useScoreCheck";
 export function ScoreCheckPanel({
   check,
   onPostToOther,
-  scoreRead,
+  postDisabled = false,
+  readingShown = false,
   testID = "score-check",
 }: {
   check: ScoreCheck;
-  /** "Post to Daily Tens" on a wrong-game warning. Omit to hide that action. */
-  onPostToOther?: (gameId: string, title: string) => void;
   /**
-   * Replaces the "Score: 944" line beside "Not right?" (e.g. a boxed score).
-   * Only used when a score was read.
+   * "Post to Daily Tens" on a wrong-game warning. Omit to hide that action. While the
+   * warning is up its two answers replace the surface's own Post button; "Keep it
+   * here" brings Post back with this game's reading of the text.
    */
-  scoreRead?: ReactNode;
+  onPostToOther?: (gameId: string, title: string) => void;
+  /** Something else stops that post (a note over the limit). */
+  postDisabled?: boolean;
+  /** The surface shows `ScoreReading`, so the number and "Checking…" are not repeated here. */
+  readingShown?: boolean;
   testID?: string;
 }) {
   const { view } = check;
@@ -34,6 +38,7 @@ export function ScoreCheckPanel({
   // go, so there is never an empty gap and nothing moves when "Score: 944"
   // replaces it.
   if (view.kind === "checking") {
+    if (readingShown) return null;
     return (
       <View style={styles.root} testID={testID}>
         <CheckingNote visible testID={`${testID}-checking`} />
@@ -43,15 +48,15 @@ export function ScoreCheckPanel({
 
   if (view.kind === "no_result_text") {
     return (
-      <View style={styles.notice} testID={`${testID}-no-result-text`} accessibilityRole="alert">
+      <ComposerNotice testID={`${testID}-no-result-text`}>
         <Text variant="caption">{view.copy}</Text>
-      </View>
+      </ComposerNotice>
     );
   }
 
   if (view.kind === "wrong_game") {
     return (
-      <View style={styles.notice} testID={`${testID}-wrong-game`} accessibilityRole="alert">
+      <ComposerNotice testID={`${testID}-wrong-game`}>
         <Text variant="label">{view.copy}</Text>
         <View style={styles.actions}>
           {onPostToOther ? (
@@ -59,36 +64,39 @@ export function ScoreCheckPanel({
               label={`Post to ${view.otherTitle}`}
               size="md"
               onPress={() => onPostToOther(view.otherGameId, view.otherTitle)}
+              disabled={postDisabled}
               testID={`${testID}-post-there`}
             />
           ) : null}
           <Button
-            label="Post here anyway"
+            label="Keep it here"
             variant="ghost"
             size="md"
             onPress={check.dismissWrongGame}
             testID={`${testID}-post-here`}
           />
         </View>
-      </View>
+      </ComposerNotice>
     );
+  }
+
+  if (readingShown && view.kind === "score" && !check.sameTextWarning && !check.pickerOpen) {
+    return null;
   }
 
   return (
     <View style={styles.root} testID={testID}>
       {check.sameTextWarning ? (
-        <View style={styles.notice} testID={`${testID}-same-text`} accessibilityRole="alert">
+        <ComposerNotice testID={`${testID}-same-text`}>
           <Text variant="caption">{check.sameTextWarning}</Text>
-        </View>
+        </ComposerNotice>
       ) : null}
 
-      {view.kind === "score" ? (
+      {view.kind === "score" && !readingShown ? (
         <View style={styles.readRow}>
-          {scoreRead ?? (
-            <Text variant="label" testID={`${testID}-read`}>
-              {view.copy}
-            </Text>
-          )}
+          <Text variant="label" testID={`${testID}-read`}>
+            {view.copy}
+          </Text>
           {check.pickerOpen ? null : (
             <Pressable
               accessibilityRole="button"
@@ -163,7 +171,7 @@ function Picker({ check, testID }: { check: ScoreCheck; testID: string }) {
       </View>
 
       {check.mismatch ? (
-        <View style={styles.notice} testID={`${testID}-mismatch`} accessibilityRole="alert">
+        <ComposerNotice testID={`${testID}-mismatch`}>
           <Text variant="caption">{check.mismatch.copy}</Text>
           <View style={styles.actions}>
             <Button
@@ -180,7 +188,7 @@ function Picker({ check, testID }: { check: ScoreCheck; testID: string }) {
               testID={`${testID}-mismatch-cancel`}
             />
           </View>
-        </View>
+        </ComposerNotice>
       ) : null}
 
       {check.direction ? (
@@ -271,13 +279,4 @@ const styles = StyleSheet.create({
   direction: { gap: tokens.space.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
-  notice: {
-    gap: tokens.space.sm,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.status.warning,
-    backgroundColor: tokens.bg.surface,
-  },
 });

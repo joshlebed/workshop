@@ -16,12 +16,11 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
 } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScoreSuggestion } from "../../clipboard/ScoreSuggestion";
 import { useExperiment } from "../../clipboard/useExperiment";
@@ -48,6 +47,7 @@ import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
+import { useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
 import { HiddenSpoiler } from "../components/Spoilers";
@@ -153,6 +153,8 @@ export default function GameBoard() {
     }),
   );
   const { scoreRaw: draft, note: noteDraft, editing: editingScore } = composerDraft;
+  // The editor was opened from my note, so the cursor starts there.
+  const [noteFirst, setNoteFirst] = useState(false);
   // Teach v2: every read row states its score; the ranking footer.
   const teachAvailable = useTeachAvailable();
   // Row hands, the header's poke button and the challenge menu.
@@ -202,6 +204,7 @@ export default function GameBoard() {
     entries: boardQuery.data?.entries ?? [],
   });
   const inLibrary = extras.inLibrary;
+  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance(!inLibrary);
   const landing = useBoardLanding({
     gameId,
     gameUrl: game?.url,
@@ -399,6 +402,16 @@ export default function GameBoard() {
     resetComposer();
   };
 
+  function startEdit(entry: GameStandingsEntry, atNote = false) {
+    setComposerDraft({
+      scoreRaw: entry.scoreRaw ?? "",
+      note: entry.note ?? "",
+      noteSpoiler: entry.noteSpoiler,
+      editing: true,
+    });
+    setNoteFirst(atNote);
+  }
+
   function resetComposer() {
     setComposerDraft(EMPTY_SCORE_DRAFT);
   }
@@ -421,6 +434,7 @@ export default function GameBoard() {
   // row (at its rank) while editing.
   const composer = (
     <ScoreComposer
+      onSpaceBelowCaret={onSpaceBelowCaret}
       mode={composerMode}
       inLibrary={inLibrary}
       isToday={isToday}
@@ -433,6 +447,7 @@ export default function GameBoard() {
       baselineNoteSpoiler={myEntry?.noteSpoiler}
       onChangeNoteSpoiler={(noteSpoiler) => setComposerDraft((d) => ({ ...d, noteSpoiler }))}
       baselineNote={myEntry?.note ?? null}
+      focusNote={noteFirst}
       onChangeNote={(note) => setComposerDraft((d) => ({ ...d, note }))}
       gameId={gameId ?? null}
       periodKey={date}
@@ -472,11 +487,7 @@ export default function GameBoard() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      keyboardVerticalOffset={insets.top}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <View style={styles.root}>
       <Screen wide={wide && header.dayPicker} testID="game-board">
         {/* Compact pinned header: back · icon · title (+streak) · play · day ·
             poke · remove; Play alone for a game outside My Games. */}
@@ -595,7 +606,11 @@ export default function GameBoard() {
             ) : null
           }
         >
-          <ScrollView
+          <KeyboardAwareScrollView
+            // Keeps Save above the keyboard while the note is being typed.
+            bottomOffset={bottomOffset}
+            // Posting closes the keyboard and scrolls to my row: one of them moves it.
+            disableScrollOnKeyboardHide
             ref={landing.scroll}
             {...landing.userScroll}
             onLayout={(e) => landing.onViewport(e.nativeEvent.layout.height)}
@@ -662,14 +677,8 @@ export default function GameBoard() {
                         myAvatarUrl={user.avatarUrl}
                         handSlot={!!nudgeState}
                         onPressPlayer={openProfile}
-                        onEdit={() => {
-                          setComposerDraft({
-                            scoreRaw: entry.scoreRaw ?? "",
-                            note: entry.note ?? "",
-                            noteSpoiler: entry.noteSpoiler,
-                            editing: true,
-                          });
-                        }}
+                        onEdit={() => startEdit(entry)}
+                        onEditNote={() => startEdit(entry, true)}
                       />
                     );
                   }
@@ -756,7 +765,7 @@ export default function GameBoard() {
                 onPress={() => extras.onAdd(game.url)}
               />
             ) : null}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </ScoreLayout>
 
         {experiment.enabled &&
@@ -800,7 +809,7 @@ export default function GameBoard() {
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -815,6 +824,8 @@ interface EntryRowProps {
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
+  /** My row only: tapping my note opens the editor with the note focused. */
+  onEditNote?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
   onReport?: () => void;
   onReplies?: () => void;
@@ -839,6 +850,7 @@ function EntryRow({
   isMe,
   myAvatarUrl,
   onEdit,
+  onEditNote,
   onReport,
   onReplies,
   onPressPlayer,
@@ -1067,9 +1079,9 @@ function EntryRow({
                 <NoteBubble
                   note={entry.note}
                   tagged={isMe && entry.noteSpoiler}
-                  onPress={onEdit}
+                  onPress={onEditNote}
                   accessibilityLabel={
-                    onEdit
+                    onEditNote
                       ? `Your ${entry.noteSpoiler ? "spoiler " : ""}note: ${entry.note}`
                       : `Note: ${entry.note}`
                   }

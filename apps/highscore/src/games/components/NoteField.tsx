@@ -1,95 +1,101 @@
-// The optional note under a paste box: one quiet line, no label, no border
-// but a hairline underneath. A note is context for friends ("no hints",
-// "played together") and never changes the score, so the field stays out of
-// the way: an icon and a placeholder until someone types. The count shows
-// only near the cap. Rules: `../lib/scoreNotes.ts`; the server's are
-// `apps/backend/src/lib/scoreNotes.ts`.
-
-import { StyleSheet, TextInput, View } from "react-native";
+// An inline note beside Post. The whole row, including the icon, focuses the input.
+import { useState } from "react";
+import { Platform, StyleSheet, TextInput, View } from "react-native";
 import { bodyType, Checkbox, PixelIcon, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
 
-interface NoteFieldProps {
-  spoiler: boolean;
-  onSpoiler: (checked: boolean) => void;
+export interface NoteFieldProps {
   value: string;
   onChange: (text: string) => void;
+  /** Hide the note from friends who have not played yet. Offered once there is one. */
+  spoiler: boolean;
+  onSpoiler: (checked: boolean) => void;
   /** Return in the field: the surface's own post / save. */
   onSubmit?: () => void;
-  editable?: boolean;
+  autoFocus?: boolean;
   testID?: string;
 }
 
 export function NoteField({
   value,
+  onChange,
   spoiler,
   onSpoiler,
-  onChange,
   onSubmit,
-  editable = true,
+  autoFocus = false,
   testID,
 }: NoteFieldProps) {
+  const [focused, setFocused] = useState(false);
   const counter = scoreNoteCounter(value);
+  const tint = counter?.over ? tokens.status.danger : tokens.neon.pinkTint;
   return (
     <View>
-      <View style={[styles.row, counter?.over ? styles.rowOver : null]}>
-        <PixelIcon name="message" size={16} color={tokens.text.muted} />
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder={SCORE_NOTE_PLACEHOLDER}
-          placeholderTextColor={tokens.text.muted}
-          accessibilityLabel="Note on your score (optional)"
-          editable={editable}
-          // UTF-16 units: room past the cap so the count, not a silent stop,
-          // says it is too long.
-          maxLength={120}
-          returnKeyType="done"
-          {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
-          style={styles.input}
-          testID={testID}
-        />
-        {counter ? (
-          <Text
-            variant="caption"
-            tone={counter.over ? "danger" : "muted"}
-            testID={testID ? `${testID}-count` : undefined}
-          >
-            {counter.label}
-          </Text>
-        ) : null}
+      <View pointerEvents="none" style={styles.icon}>
+        <PixelIcon name="message" color={tint} />
       </View>
+      <TextInput
+        value={value}
+        // A note is one line that wraps: a pasted line break becomes a space.
+        onChangeText={(text) => onChange(text.replace(/\s*[\r\n]+\s*/g, " "))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder={SCORE_NOTE_PLACEHOLDER}
+        placeholderTextColor={focused ? tokens.text.secondary : tokens.neon.pinkTint}
+        accessibilityLabel="Note for friends (optional)"
+        multiline
+        autoFocus={autoFocus}
+        // UTF-16 units: room past the cap so the count, not a silent stop,
+        // says it is too long.
+        maxLength={120}
+        returnKeyType={onSubmit ? "send" : "done"}
+        // Return never adds a line. RN-Web only knows the older prop.
+        {...(Platform.OS === "web"
+          ? { blurOnSubmit: true, rows: 1 }
+          : { submitBehavior: "blurAndSubmit" as const })}
+        {...(onSubmit ? { onSubmitEditing: onSubmit } : {})}
+        style={[styles.input, (focused || counter?.over) && { borderBottomColor: tint }]}
+        testID={testID}
+      />
       {value.trim() ? (
-        <Checkbox
-          style={{ minHeight: 44, alignSelf: "flex-start" }}
-          label="Spoiler"
-          checked={spoiler}
-          onChange={onSpoiler}
-        />
+        <View style={styles.footer}>
+          <Checkbox style={styles.spoiler} label="Spoiler" checked={spoiler} onChange={onSpoiler} />
+          {counter ? (
+            <Text
+              variant="caption"
+              tone={counter.over ? "danger" : "muted"}
+              accessibilityLiveRegion="polite"
+              testID={testID ? `${testID}-count` : undefined}
+            >
+              {counter.over ? `Too long · ${counter.label}` : counter.label}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.border.default,
-  },
-  rowOver: { borderBottomColor: tokens.status.danger },
+  icon: { position: "absolute", top: 10, left: 0 },
   input: {
     ...bodyType(),
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: tokens.space.sm,
+    minHeight: 44,
+    maxHeight: 112,
+    paddingLeft: 24 + tokens.space.sm,
+    paddingRight: 0,
+    paddingTop: 11,
+    paddingBottom: 9,
+    borderBottomWidth: tokens.bezel,
+    borderBottomColor: "transparent",
     color: tokens.text.primary,
     // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
     fontSize: tokens.font.size.md,
-    // The browser's own focus ring would box a field drawn as a single line.
-    outlineStyle: "solid",
-    outlineWidth: 0,
+    lineHeight: 22,
+    textAlignVertical: "top",
+    ...(Platform.OS === "web"
+      ? ({ outlineStyle: "none", fieldSizing: "content", resize: "none" } as object)
+      : {}),
   },
+  footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  spoiler: { minHeight: 44 },
 });

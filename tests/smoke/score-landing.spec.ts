@@ -127,6 +127,7 @@ test("Add score lands on the detected game, then on a hand-picked one, once each
   await page.getByTestId("games-post").filter({ visible: true }).click();
   await page.getByTestId("share-game-score-input").filter({ visible: true }).fill("Solved in 4");
   await page.getByTestId(`share-game-row-${cliffle.id}`).filter({ visible: true }).click();
+  await page.getByTestId("share-game-post-suggestion").filter({ visible: true }).click();
   await expectLanded(page, me, cliffle);
 });
 

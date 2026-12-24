@@ -126,10 +126,17 @@ the sim build unless `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (public, in `eas.json`) 
 HighScore has no Workshop-style `/share` chooser — there is nothing to choose between, so
 `_layout.tsx` sends the iOS share intent straight to `/share/pick-game` and `app/share/index.tsx`
 renders the same `PickGame` screen. Every share affordance Workshop puts on its chooser has to live
-on `PickGame` instead; the detected-score card with the one-tap **Post** button is the one that
-matters. `PickGame` re-runs `detectSharedScore` over the live paste-box draft rather than the frozen
+on `PickGame` instead; a recognized share opens as the finished entry with **Post score** under it. `PickGame` re-runs `detectSharedScore` over the live paste-box draft rather than the frozen
 route params, so a share the iOS sheet stripped to a bare referral URL (`isResultlessShare`) shows a
 "paste your result" prompt that turns into a Post button as soon as the result is typed in.
+
+**The three score composers share their parts** (Add score, the board's `ScoreComposer`, the
+return-from-play `GameScorePasteSheet`):
+`ResultField`, `ScoreCheckPanel` and `ScoreActions`, with `ScoreReading` top right. The result stays in
+a sunken editable field. The unboxed note input sits beside a compact filled Post or Save button.
+Keep both above the keyboard. Allow the button to wrap on narrow screens or with a long label.
+Reserve speech bubbles for posted notes. On Add score,
+tapping a game only says which game the text is from (so it still gets its score check); Post posts.
 
 **A share is recognized and read on the device; the server confirms and stores.** The server
 hands each account its recognizers (`GET /v1/games/recognizers`: per My Games game its URL, names, the
@@ -150,7 +157,7 @@ Fallbacks, each the behaviour from before: no recognizers yet, a text the device
 or any game not in My Games (the device is never given anything about those) →
 `POST /v1/games/score-preview` (server recognition + reading); a game with no parse
 code on the device (untaught, or model-written and not yet reviewed) or a text its code cannot
-read → the card is up at once and the score comes from that game's `scores/preview`. The
+read → the entry is up at once and the score comes from that game's `scores/preview`. The
 preview still goes out in every case (wrong-game check, same-text warning, picker chips) and
 its reading replaces the device's; a post is parsed by the server whatever was on screen. On a
 cold start the check runs on the device reading alone until a games list says whether teach is
@@ -540,8 +547,9 @@ starts `insets.top` (~62pt) below the window top. keyboard-controller's `Keyboar
 measures its frame with `onLayout` (parent coordinates, not `measureInWindow`), so a screen-level
 one pads **short by exactly `insets.top`** — the focused field ends up ~60pt under the keyboard
 (the old Add-game URL footer did; iOS 26 applied 246pt against a 309pt keyboard). Pass
-`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx`, `GameBoard`
-and `onboarding/display-name` do.
+`keyboardVerticalOffset={insets.top}` (`useSafeAreaInsets`) as `AddGame.tsx` and
+`onboarding/display-name` do. `GameBoard` and `PickGame` use `KeyboardAwareScrollView` instead: its
+`bottomOffset` keeps Post or Save above the keyboard while a note is typed.
 
 A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` on that
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native

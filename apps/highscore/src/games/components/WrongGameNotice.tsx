@@ -1,7 +1,7 @@
-import { StyleSheet, View } from "react-native";
-import { Text, tokens } from "../../theme";
+import { Text } from "../../theme";
 import { recognizedGameLabel, wrongGameMatch } from "../lib/recognition";
 import { useRecognizedGame } from "../lib/useRecognizedGame";
+import { ComposerNotice } from "./ComposerNotice";
 
 /**
  * A heads-up under a score box when the text is recognizably a score for a
@@ -22,21 +22,10 @@ export function WrongGameNotice({
   const other = wrongGameMatch(useRecognizedGame(text), gameId);
   if (!other) return null;
   return (
-    <View style={styles.notice} testID="wrong-game-notice" accessibilityRole="alert">
+    <ComposerNotice testID="wrong-game-notice">
       <Text variant="label">
         This looks like a {recognizedGameLabel(other)} score, not {gameTitle}.
       </Text>
-    </View>
+    </ComposerNotice>
   );
 }
-
-const styles = StyleSheet.create({
-  notice: {
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.sm,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.status.warning,
-    backgroundColor: tokens.bg.surface,
-  },
-});

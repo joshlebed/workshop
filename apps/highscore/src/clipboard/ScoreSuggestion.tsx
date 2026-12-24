@@ -38,6 +38,7 @@ function ActiveSuggestion(props: Props) {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [review, setReview] = useState(false);
   const [note, setNote] = useState("");
+  const [noteSpoiler, setNoteSpoiler] = useState(false);
   const [posting, setPosting] = useState(false);
   const submit = useScoreWrite();
   const { showToast } = useToast();
@@ -61,6 +62,7 @@ function ActiveSuggestion(props: Props) {
       setOffer(null);
       setReview(false);
       setNote("");
+      setNoteSpoiler(false);
       setPosting(false);
     }
     function schedule() {
@@ -147,6 +149,7 @@ function ActiveSuggestion(props: Props) {
     setReview(false);
     setOffer(null);
     setNote("");
+    setNoteSpoiler(false);
   }
   async function post() {
     if (posting || !scoreNoteFits(note)) return;
@@ -179,6 +182,7 @@ function ActiveSuggestion(props: Props) {
         entrySource: "paste",
         basis: { updatedAt: null },
         note: draftScoreNote(note),
+        noteSpoiler,
       })
     )
       dismiss();
@@ -243,7 +247,12 @@ function ActiveSuggestion(props: Props) {
         <View style={styles.raw}>
           <Text>{raw}</Text>
         </View>
-        <NoteField value={note} onChange={setNote} />
+        <NoteField
+          value={note}
+          onChange={setNote}
+          spoiler={noteSpoiler}
+          onSpoiler={setNoteSpoiler}
+        />
         <Text variant="label" tone="secondary">
           Posting uploads this result and shows it to your friends on HighScore.
         </Text>

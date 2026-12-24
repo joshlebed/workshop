@@ -20,7 +20,7 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await page.getByRole("button", { name: "Yesterday", exact: true }).click();
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByTestId("games-day-picker")).toHaveAccessibleName(/Showing Yesterday/);
-    await page.getByRole("button", { name: "Open MapTap leaderboard" }).click();
+    await page.getByRole("button", { name: "Open MapTap board" }).click();
     const input = page.getByTestId("game-board-paste-input");
     await input.fill("MapTap 75/100");
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -51,12 +51,13 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     const draft = page.getByTestId("share-game-score-input");
     const add = page.getByTestId("share-game-add-games");
     await draft.fill("Score in progress");
-    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(320);
+    // The full column, less the button that clears the result.
+    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(300);
     await page.setViewportSize({ width: 834, height: 1210 });
     await expect(draft).toHaveValue("Score in progress");
     await expect.poll(async () => (await add.boundingBox())?.x).toBeGreaterThan(417);
     await expect(add).toBeInViewport({ ratio: 1 });
-    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(360);
+    await expect.poll(async () => (await draft.boundingBox())?.width).toBeGreaterThan(330);
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }

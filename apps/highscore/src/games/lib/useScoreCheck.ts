@@ -94,7 +94,7 @@ export interface ScoreCheck {
   confirmMismatch: () => void;
   cancelMismatch: () => void;
   setDirection: (direction: GameScoreDirection) => void;
-  /** "Post here anyway" on a wrong-game warning. */
+  /** "Keep it here" on a wrong-game warning. */
   dismissWrongGame: () => void;
   extras: () => ScorePostExtras;
 }
@@ -340,7 +340,7 @@ export function useScoreCheck(input: {
         overrodeRole,
         previewSeen: answer?.kind === "preview",
         // Post is open while the warning shows, so a post made with it on
-        // screen — via "Post here anyway" or the main button — is "here".
+        // screen, or after "Keep it here", is "here".
         postedHereDespite: preview?.teach?.wrongGame ? preview.teach.wrongGame.game.id : null,
         direction,
       }),

@@ -2,8 +2,8 @@
 //
 // Shown two ways (both driven by `useReturnToPaste`): automatically when you
 // return to the page after tapping Play, and manually via a card's "or paste
-// result" link. Mirrors the game-detail PasteSlot (monospace input, Enter
-// submits on web) but as a bottom sheet so it can ride on top of the card list.
+// result" link. The same composer parts as the game board and Add score
+// (ResultField, ScoreReading, ScoreActions), as a bottom sheet so it can ride on top of the card list.
 //
 // Holds a snapshot of the target item so the sheet keeps rendering its content
 // through the exit animation after the parent clears the target.
@@ -48,10 +48,13 @@ import {
   synthesizeSummarySpec,
 } from "@workshop/shared/summarySpec";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Avatar, Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
-import { NoteField } from "../components/NoteField";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
+import { GameIcon } from "../components/GameIcon";
+import { ResultField } from "../components/ResultField";
+import { ScoreActions } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { ScoreReading } from "../components/ScoreReading";
 import { WrongGameNotice } from "../components/WrongGameNotice";
 import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import { pasteSheetCaption } from "../lib/scorePreview";
@@ -71,9 +74,6 @@ interface PasteNote {
 interface GameScorePasteSheetProps<T extends PasteTarget> {
   /** Target game, or `null` when the sheet should be closed. */
   item: T | null;
-  userName: string | null;
-  userAvatarUrl?: string | null;
-
   /**
    * Parser for the target game (registry or user-taught); null/undefined =
    * none known. Drives the score preview under the input.
@@ -107,8 +107,6 @@ const MAX_CANDIDATES = 6;
 
 export function GameScorePasteSheet<T extends PasteTarget>({
   item,
-  userName,
-  userAvatarUrl,
   spec,
   onTeach,
   canReteach,
@@ -253,6 +251,8 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   };
 
   const blocked = (check.available && !check.canPost) || !scoreNoteFits(note);
+  // Only a link so far: ask for the result before anything else.
+  const noResult = check.view.kind === "no_result_text";
   const cleanNote = draftScoreNote(note);
   const noteToPost = cleanNote ? { note: cleanNote, noteSpoiler } : undefined;
   const submit = () => {
@@ -278,50 +278,37 @@ export function GameScorePasteSheet<T extends PasteTarget>({
       );
   };
 
-  // On web, Enter posts — results arrive via paste, so a newline keystroke is
-  // almost never intentional (Shift+Enter still inserts one). RN-Web's
-  // TextInput overwrites any custom onKeyDown with its own handler, which only
-  // routes Enter to onSubmitEditing when blurOnSubmit is set on a multiline.
-  const webProps =
-    Platform.OS === "web"
-      ? {
-          blurOnSubmit: true,
-          onSubmitEditing: submit,
-        }
-      : {};
-
   return (
     <Sheet
       visible={visible}
       onRequestClose={onClose}
       onClosed={() => setSnapshot(null)}
+      contentStyle={styles.content}
       testID="game-paste-sheet"
     >
       {snapshot ? (
         <>
           <View style={styles.header}>
-            <Avatar name={userName} imageUrl={userAvatarUrl} size="md" />
-            <Text variant="heading" numberOfLines={1} style={styles.headerText}>
+            <GameIcon gameId={snapshot.id} style={styles.icon} fallback={null} />
+            <Text variant="heading" numberOfLines={2} style={styles.headerText}>
               Played {snapshot.title}?
             </Text>
+            <ScoreReading check={check} testID="game-paste-check" />
           </View>
-          <TextInput
-            testID="game-paste-input"
+          <ResultField
             value={draft}
             onChangeText={editDraft}
-            placeholder="Paste your result"
-            placeholderTextColor={tokens.text.secondary}
-            multiline
-            maxLength={2000}
+            onSubmit={submit}
             autoFocus
-            style={styles.input}
-            {...webProps}
+            testID="game-paste-input"
           />
           {/* Before the preview and the teach chips: "this looks like another
               game's score" has to be read before "tap your score to rank it". */}
           {check.available ? (
             <ScoreCheckPanel
               check={check}
+              readingShown
+              postDisabled={blocked}
               testID="game-paste-check"
               {...(onPostToOther
                 ? {
@@ -409,29 +396,29 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               ) : null}
             </View>
           ) : null}
-          {/* Optional, and quiet until there is something to post. */}
-          {empty ? null : (
-            <NoteField
-              spoiler={noteSpoiler}
-              onSpoiler={setNoteSpoiler}
-              value={note}
-              onChange={setNote}
-              onSubmit={submit}
-              testID="game-paste-note"
-            />
-          )}
-          {/* Guideline 5.1.2: say where the score goes before the upload. */}
-          <Text variant="caption" tone="muted" testID="game-paste-consent">
-            Posting uploads this result and shows it to your friends on HighScore.
-          </Text>
-          <View style={styles.actions}>
+          <ScoreActions
+            note={
+              empty || noResult
+                ? null
+                : {
+                    value: note,
+                    onChange: setNote,
+                    spoiler: noteSpoiler,
+                    onSpoiler: setNoteSpoiler,
+                    testID: "game-paste-note",
+                  }
+            }
+            wrongGame={check.view.kind === "wrong_game"}
+            onSubmit={submit}
+            disabled={empty || blocked}
+            testID="game-paste-submit"
+          />
+          <View style={styles.footer}>
+            {/* Guideline 5.1.2: say where the score goes before the upload. */}
+            <Text variant="caption" tone="muted" style={styles.consent} testID="game-paste-consent">
+              Posting uploads this result and shows it to your friends on HighScore.
+            </Text>
             <Button label="Cancel" variant="ghost" onPress={onClose} />
-            <Button
-              label="Post score"
-              onPress={submit}
-              disabled={empty || blocked}
-              testID="game-paste-submit"
-            />
           </View>
         </>
       ) : null}
@@ -439,31 +426,15 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   );
 }
 
-// iOS Safari zooms the page when a focused input's font-size is under 16px,
-// and never zooms back out on blur. Inputs are ≥16px everywhere (DESIGN.md).
-const PASTE_INPUT_FONT_SIZE = tokens.font.size.md;
-
 const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
+    minHeight: 44,
   },
   headerText: { flex: 1, minWidth: 0 },
-  input: {
-    minHeight: 120,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.md,
-    color: tokens.text.primary,
-    fontSize: PASTE_INPUT_FONT_SIZE,
-    backgroundColor: tokens.bg.elevated,
-    textAlignVertical: "top",
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    lineHeight: PASTE_INPUT_FONT_SIZE + 6,
-  },
+  icon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
   teach: { gap: tokens.space.sm },
   chips: {
     flexDirection: "row",
@@ -488,10 +459,7 @@ const styles = StyleSheet.create({
     color: tokens.text.muted,
     textDecorationLine: "line-through",
   },
-  actions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: tokens.space.md,
-  },
+  content: { gap: tokens.space.md, paddingHorizontal: tokens.space.lg },
+  footer: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  consent: { flex: 1 },
 });

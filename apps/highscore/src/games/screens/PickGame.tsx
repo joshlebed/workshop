@@ -1,11 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import type { MyGame } from "@workshop/shared/games";
-import { formatScoreValue } from "@workshop/shared/games";
+import type { GamesResponse, MyGame } from "@workshop/shared/games";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
   Button,
@@ -14,19 +13,21 @@ import {
   EmptyState,
   PixelIcon,
   Screen,
-  scoreType,
   Text,
   tokens,
   useScreenLayout,
-  useToast,
 } from "../../theme";
 import { fetchMyGames } from "../api/games";
+import { ComposerNotice } from "../components/ComposerNotice";
 import { GameIcon } from "../components/GameIcon";
-import { NoteField } from "../components/NoteField";
+import { ResultField } from "../components/ResultField";
+import { ScoreActions, useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { ScoreReading } from "../components/ScoreReading";
 import { useScoreWrite } from "../hooks/useScoreWrite";
 import { recognizeLocally } from "../lib/localRecognition";
 import { recognizedGameLabel, recognizedGameTarget } from "../lib/recognition";
+import { rejectedView } from "../lib/scoreCheck";
 import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
 import {
   detectSharedScore,
@@ -37,22 +38,21 @@ import {
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { useLocalScoreRead } from "../lib/useLocalScoreRead";
 import { useRecognizedGame } from "../lib/useRecognizedGame";
-import {
-  type ScoreCheck,
-  type ScorePostExtras,
-  useScoreCheck,
-  useTeachAvailable,
-} from "../lib/useScoreCheck";
+import { type ScorePostExtras, useScoreCheck, useTeachAvailable } from "../lib/useScoreCheck";
 import { useSharePreview } from "../lib/useSharePreview";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 
-// The Games-surface score picker for the share flow (the leaderboard-list
-// picker's successor): a detected-score card with a one-tap Post button, a
-// paste box, and My Games rows. When the detected game isn't in My Games yet,
+// Add score: one thing at a time. An empty screen asks for a paste. A pasted
+// result becomes the player's entry (the game, the score, their text, a note
+// beside Post). The games list is
+// only the answer to "which game is this?": it opens by itself when nothing
+// recognized the text, and behind "Choose a game" when something did. Wide
+// windows keep it beside the entry. When the game isn't in My Games yet,
 // posting find-or-creates the catalog game and the upsert auto-adds it.
 export default function PickGame() {
   const { wide } = useScreenLayout();
+  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance();
   const params = useLocalSearchParams<{ url?: string; text?: string; via?: string }>();
   const sharedPayload = readSharedPayload(params);
   // Provenance for the score write: only the share-intent redirect in
@@ -60,12 +60,13 @@ export default function PickGame() {
   // arrived through the iOS share sheet (vs. a manual visit / in-app paste).
   const entrySource = firstParam(params.via) === "share-extension" ? "share_extension" : "paste";
   const [scoreDraft, setScoreDraft] = useState(sharedPayload);
-  // The optional note under the paste box.
   const [noteDraft, setNoteDraft] = useState("");
   const [noteSpoiler, setNoteSpoiler] = useState(false);
+  // The game picked from the list, which beats whatever the text looks like.
+  const [chosen, setChosen] = useState<ShareGameTarget | null>(null);
+  const [listOpen, setListOpen] = useState(false);
   const router = useRouter();
   const { token, routes } = useGamesRuntime();
-  const { showToast } = useToast();
   const submitScore = useScoreWrite();
 
   // Detect against the live draft, not the frozen share payload: the paste box
@@ -124,7 +125,7 @@ export default function PickGame() {
         : pickSuggestedGameTarget(detectedScore, myGames),
     [recognized, detectedScore, myGames],
   );
-  const suggestionLoading = !!detected && !!token && myGamesQuery.isPending && !suggestion;
+  const target = chosen ?? suggestion;
   // Teach v2: what the one-tap post will record, and the picker when nothing
   // read the score. Checked against the catalog game even when it is not in
   // My Games yet (posting adds it). Reading the score is always the server's.
@@ -139,28 +140,27 @@ export default function PickGame() {
   // score too (same code, same QuickJS as the server) and the check shows it
   // until the server's dry run lands — nothing on the card waits on a request.
   const localRead = useLocalScoreRead(recognizedHere, scoreDraft);
+  // What the device recognized only speaks for the game it recognized.
+  const targetId = chosen ? chosen.gameId : (recognized?.game.id ?? suggestion?.gameId ?? null);
+  const placedHere = recognizedHere?.game.id === targetId ? recognizedHere : null;
   const awaitingSharePreview = teachAvailable && !recognizedHere && shared === undefined;
   const check = useScoreCheck({
-    gameId: awaitingSharePreview ? null : (recognized?.game.id ?? suggestion?.gameId ?? null),
+    gameId: awaitingSharePreview && !chosen ? null : targetId,
     text: scoreDraft,
     periodKey: today,
     entry: "share",
     today,
-    ...(recognizedHere ? { recognizedBy: recognizedHere.method } : {}),
-    localRead,
+    ...(placedHere ? { recognizedBy: placedHere.method } : {}),
+    localRead: placedHere ? localRead : null,
   });
   // The server refused the text (a link or a title with no result in it).
   const serverResultless = shared?.kind === "rejected" || check.view.kind === "no_result_text";
 
   const postScore = (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
-    if (isResultlessShare(scoreDraft) || serverResultless) {
-      showToast({ message: "That's just a link. Paste your result.", tone: "danger" });
-      return;
-    }
     const note = draftScoreNote(noteDraft);
     // Posting by ID already adds the game. Only a registry-only match
     // needs a find-or-create request before the score can be sent.
-    const gameId = target.gameId ?? recognized?.game.id ?? null;
+    const gameId = target.gameId ?? (chosen ? null : (recognized?.game.id ?? null));
     if (
       submitScore({
         kind: "post",
@@ -187,7 +187,33 @@ export default function PickGame() {
     }
   };
 
-  const canPost = scoreDraft.trim().length > 0 && scoreNoteFits(noteDraft);
+  const empty = scoreDraft.trim().length === 0;
+  const resultless = !empty && (resultlessDraft || serverResultless);
+  const canPost =
+    !empty &&
+    !!target &&
+    !resultless &&
+    scoreNoteFits(noteDraft) &&
+    (!check.available || check.canPost);
+  const post = () => {
+    if (!target || !canPost) return;
+    postScore(check.available ? { ...target, extras: check.extras() } : target);
+  };
+  // Still working out the game: the server has the text, or My Games is loading.
+  const looking =
+    !empty &&
+    !target &&
+    !resultless &&
+    (awaitingSharePreview || (!!token && myGamesQuery.isPending));
+  const unplaced = !empty && !target && !resultless && !looking;
+  const showList = wide || unplaced || (listOpen && !empty);
+  const linkOf = detected ? `the ${detected.gameLabel} link` : null;
+  const refused = shared?.kind === "rejected" ? rejectedView(shared.reason) : check.view;
+  const resultlessCopy = linkOf
+    ? `That's only ${linkOf}. Paste your result.`
+    : refused.kind === "no_result_text"
+      ? refused.copy
+      : "That's just a link. Paste your result.";
 
   return (
     <Screen wide={wide} style={styles.root} testID="share-pick-game">
@@ -210,7 +236,8 @@ export default function PickGame() {
       </View>
 
       <KeyboardAwareScrollView
-        bottomOffset={tokens.space.lg}
+        // Keeps Post above the keyboard while the note is being typed.
+        bottomOffset={bottomOffset}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -220,220 +247,191 @@ export default function PickGame() {
           gap={tokens.space.lg}
           first={
             <>
-              <View style={styles.scoreBox}>
-                <TextInput
-                  testID="share-game-score-input"
-                  value={scoreDraft}
-                  onChangeText={setScoreDraft}
-                  placeholder="Paste score text"
-                  placeholderTextColor={tokens.text.secondary}
-                  // Opened by hand (home's Paste score) there is nothing to post yet,
-                  // so land in the box with the keyboard up. A share-intent arrival
-                  // already has its text; the Post button is the primary there.
-                  autoFocus={sharedPayload.length === 0}
-                  multiline
-                  maxLength={2000}
-                  style={styles.scoreInput}
-                />
-              </View>
-              {/* Optional, and quiet until there is something to post. */}
-              {scoreDraft.trim().length > 0 ? (
-                <NoteField
-                  spoiler={noteSpoiler}
-                  onSpoiler={setNoteSpoiler}
-                  value={noteDraft}
-                  onChange={setNoteDraft}
-                  testID="share-game-note"
-                />
+              {target ? (
+                <View style={styles.entryHeader} testID="share-game-detection-suggestion">
+                  <GameIcon
+                    gameId={target.gameId}
+                    style={styles.entryIcon}
+                    fallback={
+                      <View style={[styles.entryIcon, styles.iconFallback]}>
+                        <Text style={styles.iconGlyph}>🎮</Text>
+                      </View>
+                    }
+                  />
+                  <View style={styles.entryTitle}>
+                    <Text variant="game" numberOfLines={2}>
+                      {target.title}
+                    </Text>
+                    {target.gameId ? null : (
+                      <Text variant="caption" tone="muted">
+                        New · adds it to your games
+                      </Text>
+                    )}
+                  </View>
+                  <ScoreReading check={check} testID="share-game-check" />
+                </View>
               ) : null}
-              {detected ? (
-                <DetectedScoreSuggestion
-                  label={detected.gameLabel}
-                  suggestion={suggestion}
-                  loading={suggestionLoading}
-                  canPost={canPost}
-                  resultless={resultlessDraft || serverResultless}
-                  check={check}
-                  onPost={() => {
-                    if (!suggestion) return;
-                    postScore(
-                      check.available ? { ...suggestion, extras: check.extras() } : suggestion,
-                    );
-                  }}
-                />
+              <ResultField
+                onSpaceBelowCaret={onSpaceBelowCaret}
+                key="result"
+                value={scoreDraft}
+                onChangeText={setScoreDraft}
+                onSubmit={post}
+                // Opened by hand (home's Paste score) there is nothing to post yet,
+                // so land in the box with the keyboard up. A share-intent arrival
+                // already has its text; the Post button is the primary there.
+                autoFocus={sharedPayload.length === 0}
+                testID="share-game-score-input"
+              />
+              {empty ? (
+                <Text variant="label" tone="muted">
+                  {target
+                    ? "Copy it from the game, then paste it here."
+                    : "From any daily game. We'll work out which one."}
+                </Text>
+              ) : null}
+              {resultless ? (
+                <ComposerNotice testID="share-game-detection-resultless">
+                  <Text variant="label">{resultlessCopy}</Text>
+                </ComposerNotice>
+              ) : null}
+              {looking ? (
+                <View style={styles.looking} testID="share-game-detection-loading">
+                  <ActivityIndicator color={tokens.text.muted} size="small" />
+                  <Text variant="label" tone="muted">
+                    Finding the game…
+                  </Text>
+                </View>
+              ) : null}
+              {target && !empty && !resultless ? (
+                <>
+                  <ScoreCheckPanel
+                    check={check}
+                    readingShown
+                    testID="share-game-check"
+                    postDisabled={!canPost}
+                    onPostToOther={(gameId, title) =>
+                      postScore({
+                        gameId,
+                        title,
+                        url: myGames.find((mg) => mg.gameId === gameId)?.game.url ?? "",
+                        extras: {
+                          body: target.gameId
+                            ? { wrongGame: { gameId: target.gameId, choice: "there" } }
+                            : {},
+                          scoreDirection: null,
+                        },
+                      })
+                    }
+                  />
+                  <ScoreActions
+                    note={{
+                      value: noteDraft,
+                      onChange: setNoteDraft,
+                      spoiler: noteSpoiler,
+                      onSpoiler: setNoteSpoiler,
+                      testID: "share-game-note",
+                    }}
+                    wrongGame={check.view.kind === "wrong_game"}
+                    disabled={!canPost}
+                    onSubmit={post}
+                    testID="share-game-post-suggestion"
+                  />
+                  {wide ? null : (
+                    <Pressable
+                      accessibilityRole="button"
+                      aria-expanded={listOpen}
+                      onPress={() => setListOpen((open) => !open)}
+                      style={styles.switchGame}
+                      testID="share-game-choose"
+                    >
+                      <Text variant="label" tone="muted">
+                        Not {target.title}?{"  "}
+                        <Text variant="label" style={styles.link}>
+                          Choose a game
+                        </Text>
+                      </Text>
+                    </Pressable>
+                  )}
+                </>
               ) : null}
             </>
           }
         >
-          <View style={styles.gameSectionHeader}>
-            <Text variant="heading" style={styles.gameSectionTitle}>
-              Your games
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push(routes.addGame as Href)}
-            testID="share-game-add-games"
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-              styles.addGames,
-              (pressed || hovered) && styles.addGamesPressed,
-            ]}
-          >
-            <View style={styles.addGamesIcon}>
-              <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
-            </View>
-            <Text style={styles.addGamesLabel}>Add game</Text>
-            <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
-          </Pressable>
-          {myGamesQuery.isPending ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={tokens.accent.default} />
-            </View>
-          ) : myGamesQuery.isError ? (
-            <EmptyState
-              title="Couldn't load your games"
-              description={errorMessage(myGamesQuery.error)}
-              action={
-                <Button label="Retry" variant="secondary" onPress={() => myGamesQuery.refetch()} />
-              }
+          {showList ? (
+            <GameChoices
+              heading={unplaced ? "Which game is this?" : "Your games"}
+              query={myGamesQuery}
+              selectedId={targetId}
+              onChoose={(game) => {
+                setChosen(game);
+                setListOpen(false);
+              }}
+              onAddGame={() => router.push(routes.addGame as Href)}
             />
-          ) : myGames.length === 0 ? (
-            <EmptyState
-              title="No games yet"
-              description={
-                suggestion
-                  ? `Post above and we'll add ${suggestion.title} to your games.`
-                  : "Add a game above, then paste a score to post it here."
-              }
-            />
-          ) : (
-            <View style={styles.gameList}>
-              {myGames.map((mg) => {
-                const target = myGameTarget(mg);
-                return (
-                  <GameRow
-                    key={mg.gameId}
-                    title={mg.game.title}
-                    subtitle={shortHost(mg.game.url) ?? "Game"}
-                    gameId={mg.gameId}
-                    testID={`share-game-row-${mg.gameId}`}
-                    disabled={
-                      !canPost ||
-                      (target.gameId === suggestion?.gameId && check.available && !check.canPost)
-                    }
-                    onPress={() =>
-                      postScore(
-                        target.gameId === suggestion?.gameId && check.available
-                          ? { ...target, extras: check.extras() }
-                          : target,
-                      )
-                    }
-                  />
-                );
-              })}
-            </View>
-          )}
+          ) : null}
         </Columns>
       </KeyboardAwareScrollView>
     </Screen>
   );
 }
 
-// The one-tap post surface for an auto-detected score, under the paste box:
-// the game and Post, then the score we read (boxed, like the leaderboard rows)
-// beside "Not right?". The list below is the
-// fallback for "post it somewhere else".
-function DetectedScoreSuggestion({
-  label,
-  suggestion,
-  loading,
-  canPost,
-  resultless,
-  check,
-  onPost,
+/** My Games as plain rows: tap one to say which game the result is for. */
+function GameChoices({
+  heading,
+  query,
+  selectedId,
+  onChoose,
+  onAddGame,
 }: {
-  label: string;
-  suggestion: ShareGameTarget | null;
-  loading: boolean;
-  canPost: boolean;
-  resultless: boolean;
-  /** Teach v2: the dry run of this post and the picker. Renders nothing without it. */
-  check: ScoreCheck;
-  onPost: () => void;
+  heading: string;
+  query: Pick<
+    UseQueryResult<GamesResponse>,
+    "data" | "error" | "isPending" | "isError" | "refetch"
+  >;
+  selectedId: string | null;
+  onChoose: (game: ShareGameTarget) => void;
+  onAddGame: () => void;
 }) {
-  // The share carried the game's link but not the result text. Don't offer
-  // one-tap post — the paste field is right above, so ask for the result.
-  if (resultless) {
-    return (
-      <View style={styles.suggestionBox} testID="share-game-detection-resultless">
-        <Text variant="label">That's only the {label} link</Text>
-        <Text variant="caption" tone="muted">
-          Paste your result above.
-        </Text>
-      </View>
-    );
-  }
-
-  if (loading) {
-    return (
-      <View style={styles.suggestionBox} testID="share-game-detection-loading">
-        <View style={styles.loadingRow}>
-          <ActivityIndicator color={tokens.accent.default} size="small" />
-          <Text variant="game" numberOfLines={1}>
-            {label}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  // Recognised but nowhere to post it yet: the list below is the answer.
-  if (!suggestion) return null;
-
-  const scoreValue =
-    check.view.kind === "score" ? formatScoreValue(check.view.value, check.view.unit) : null;
-
+  const games = query.data?.games ?? [];
   return (
-    <View style={styles.suggestionBox} testID="share-game-detection-suggestion">
-      <View style={styles.suggestionHeader}>
-        <GameIcon
-          gameId={suggestion?.gameId}
-          style={styles.suggestionIcon}
-          fallback={
-            <View style={[styles.suggestionIcon, styles.gameThumbPlaceholder]}>
-              <Text style={styles.suggestionGlyph}>🎮</Text>
-            </View>
-          }
-        />
-        <View style={styles.suggestionText}>
-          <Text variant="game" numberOfLines={1}>
-            {suggestion.title}
-          </Text>
-          {suggestion.gameId ? null : (
-            <Text variant="caption" tone="muted" numberOfLines={1}>
-              Adds it to your games
-            </Text>
-          )}
+    <View>
+      <Text variant="heading" style={styles.choicesTitle}>
+        {heading}
+      </Text>
+      {query.isPending ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={tokens.accent.default} />
         </View>
-        <Button
-          label="Post"
-          size="md"
-          disabled={!canPost || (check.available && !check.canPost)}
-          onPress={onPost}
-          testID="share-game-post-suggestion"
+      ) : query.isError && !query.data ? (
+        <EmptyState
+          title="Couldn't load your games"
+          description={errorMessage(query.error)}
+          action={<Button label="Retry" variant="secondary" onPress={() => query.refetch()} />}
         />
-      </View>
-      <ScoreCheckPanel
-        check={check}
-        testID="share-game-check"
-        scoreRead={
-          scoreValue !== null ? (
-            <View style={styles.scoreValueBox} testID="share-game-score-value">
-              <Text style={styles.scoreValueText}>{scoreValue}</Text>
-            </View>
-          ) : undefined
-        }
-      />
+      ) : (
+        <View role="radiogroup" aria-label={heading}>
+          {games.map((mg) => (
+            <GameRow
+              key={mg.gameId}
+              game={mg}
+              selected={mg.gameId === selectedId}
+              onPress={() => onChoose(myGameTarget(mg))}
+            />
+          ))}
+        </View>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={onAddGame}
+        testID="share-game-add-games"
+        style={rowStyle}
+      >
+        <View style={[styles.rowIcon, styles.iconFallback]}>
+          <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
+        </View>
+        <Text style={styles.addGame}>Add game</Text>
+      </Pressable>
     </View>
   );
 }
@@ -442,54 +440,41 @@ function myGameTarget(mg: MyGame): ShareGameTarget {
   return { gameId: mg.gameId, title: mg.game.title, url: mg.game.url };
 }
 
+function rowStyle({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) {
+  return [styles.gameRow, (pressed || hovered) && styles.gameRowPressed];
+}
+
 function GameRow({
-  title,
-  subtitle,
-  gameId,
-  disabled,
+  game,
+  selected,
   onPress,
-  testID,
 }: {
-  title: string;
-  subtitle: string | null;
-  gameId: string;
-  disabled: boolean;
+  game: MyGame;
+  selected: boolean;
   onPress: () => void;
-  testID: string;
 }) {
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Post score to ${title}`}
-      accessibilityState={{ disabled }}
-      onPress={disabled ? undefined : onPress}
-      testID={testID}
-      style={({ pressed }) => [
-        styles.gameRow,
-        pressed && !disabled && styles.gameRowPressed,
-        disabled && styles.disabledRow,
-      ]}
+      role="radio"
+      aria-checked={selected}
+      accessibilityLabel={game.game.title}
+      onPress={onPress}
+      testID={`share-game-row-${game.gameId}`}
+      style={rowStyle}
     >
       <GameIcon
-        gameId={gameId}
-        style={styles.gameThumb}
+        gameId={game.gameId}
+        style={styles.rowIcon}
         fallback={
-          <View style={[styles.gameThumb, styles.gameThumbPlaceholder]}>
-            <Text style={styles.gameThumbGlyph}>🏆</Text>
+          <View style={[styles.rowIcon, styles.iconFallback]}>
+            <Text style={styles.iconGlyph}>🏆</Text>
           </View>
         }
       />
-      <View style={styles.rowBody}>
-        <Text variant="game" numberOfLines={1} style={styles.rowTitle}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
+      <Text variant="game" numberOfLines={1} style={styles.rowTitle}>
+        {game.game.title}
+      </Text>
+      {selected ? <PixelIcon name="check" size={24} color={tokens.neon.pink} /> : null}
     </Pressable>
   );
 }
@@ -506,16 +491,6 @@ function firstParam(value: string | string[] | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-function shortHost(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    return u.host.replace(/^www\./, "");
-  } catch {
-    return null;
-  }
-}
-
 const styles = StyleSheet.create({
   root: {
     backgroundColor: tokens.bg.canvas,
@@ -527,7 +502,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.sm,
     paddingRight: tokens.space.lg,
     paddingTop: tokens.space.xl,
-    paddingBottom: tokens.space.sm,
+    paddingBottom: tokens.space.lg,
   },
   navButton: {
     width: 40,
@@ -545,93 +520,33 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space.xxl,
     gap: tokens.space.lg,
   },
-  suggestionBox: {
-    gap: tokens.space.sm,
-    padding: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-    backgroundColor: tokens.bg.surface,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-  },
-  suggestionHeader: {
+  entryHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
+    // Room for the reading, so nothing moves when it arrives.
+    minHeight: 48,
   },
-  suggestionText: { flex: 1, minWidth: 0, gap: 2 },
-  suggestionIcon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
-  suggestionGlyph: { fontSize: 18, lineHeight: 22 },
-  // Same boxed numeral as the leaderboard rows.
-  scoreValueBox: {
-    flexShrink: 0,
-    minWidth: 32,
-    paddingHorizontal: tokens.space.sm,
-    paddingVertical: 4,
-    alignItems: "center",
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-  },
-  scoreValueText: { ...scoreType(10), lineHeight: 14, color: tokens.text.primary },
-  addGames: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    padding: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.neon.pink,
-    marginTop: -tokens.space.sm,
-  },
-  addGamesPressed: { backgroundColor: tokens.accent.muted },
-  addGamesIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  addGamesLabel: {
-    ...bodyType("semibold"),
-    flex: 1,
-    fontSize: tokens.font.size.md,
-    color: tokens.neon.pink,
-  },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  scoreBox: { gap: tokens.space.sm },
-  scoreInput: {
-    ...bodyType(),
-    minHeight: 116,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: tokens.space.md,
-    paddingVertical: tokens.space.md,
-    color: tokens.text.primary,
-    fontSize: tokens.font.size.md,
-    backgroundColor: tokens.bg.elevated,
-    textAlignVertical: "top",
-  },
-  gameSectionHeader: { gap: 2 },
-  gameSectionTitle: { fontSize: tokens.font.size.md },
-  gameList: { gap: tokens.space.sm },
+  entryIcon: { width: 40, height: 40, borderRadius: tokens.radius.sm },
+  entryTitle: { flex: 1, minWidth: 0, gap: 2 },
+  iconFallback: { alignItems: "center", justifyContent: "center" },
+  iconGlyph: { fontSize: 18, lineHeight: 24 },
+  looking: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm, minHeight: 24 },
+  switchGame: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  link: { color: tokens.neon.pinkTint, textDecorationLine: "underline" },
+  choicesTitle: { fontSize: tokens.font.size.md, marginBottom: tokens.space.xs },
   gameRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
-    padding: tokens.space.md,
+    minHeight: 52,
+    // The pressed fill bleeds past the text, so the text keeps the margin.
+    paddingHorizontal: tokens.space.sm,
+    marginHorizontal: -tokens.space.sm,
     borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.canvas,
-    minHeight: 76,
   },
   gameRowPressed: { backgroundColor: tokens.bg.surface },
-
-  disabledRow: { opacity: 0.55 },
-  rowBody: { flex: 1, minWidth: 0, gap: 2 },
-  rowTitle: { color: tokens.text.primary },
-  gameThumb: {
-    width: 44,
-    height: 44,
-    borderRadius: tokens.radius.sm,
-  },
-  gameThumbPlaceholder: { alignItems: "center", justifyContent: "center" },
-  gameThumbGlyph: {
-    fontSize: tokens.font.size.lg,
-  },
+  rowIcon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
+  rowTitle: { flex: 1, minWidth: 0 },
+  addGame: { ...bodyType("semibold"), fontSize: tokens.font.size.md, color: tokens.neon.pink },
 });

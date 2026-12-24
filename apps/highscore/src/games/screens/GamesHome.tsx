@@ -554,8 +554,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
 
       <GameScorePasteSheet<Game>
         item={pasteTarget}
-        userName={user?.displayName ?? null}
-        userAvatarUrl={user?.avatarUrl ?? null}
         spec={pasteTarget ? specForGame(pasteTarget) : null}
         // Admins can re-teach a game that already parses; everyone else only
         // gets the teach chips on a game's first paste (no spec yet). Registry

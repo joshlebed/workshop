@@ -20,6 +20,15 @@ export function scoreLanding(write: PendingScore, now: number): ScoreLanding {
   return { scope: scoreScope(write), write, gameId: write.gameId, saved: false, requestedAt: now };
 }
 
+/**
+ * The landing once the one a screen holds has ended. Compared by its write:
+ * the save replaces the object, and a scroll in that moment still holds the
+ * one from before it.
+ */
+export function endedLanding(current: ScoreLanding | null, ended: ScoreLanding) {
+  return current?.write === ended.write ? null : current;
+}
+
 export function landsOn(landing: ScoreLanding, gameId: string, url?: string): boolean {
   return landing.gameId === gameId || targets(landing.write, gameId, url);
 }

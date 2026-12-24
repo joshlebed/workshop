@@ -15,7 +15,7 @@ import {
 import { Platform } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import type { PendingScore } from "../lib/pendingScores";
-import { type ScoreLanding, scoreLanding } from "../lib/scoreLanding";
+import { endedLanding, type ScoreLanding, scoreLanding } from "../lib/scoreLanding";
 import { useGamesRuntime } from "../runtime";
 
 interface LandingRequests {
@@ -38,7 +38,7 @@ export function ScoreLandingProvider({ children }: { children: ReactNode }) {
       saved: (scope, gameId) =>
         setLanding((l) => (l?.scope === scope ? { ...l, gameId, saved: true } : l)),
       failed: (scope) => setLanding((l) => (l?.scope === scope ? null : l)),
-      clear: (done) => setLanding((l) => (l === done ? null : l)),
+      clear: (done) => setLanding((l) => endedLanding(l, done)),
     }),
     [],
   );

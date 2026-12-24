@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { ScrollViewInstance, ViewInstance } from "react-native";
+import type { ViewInstance } from "react-native";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import type { PendingScore } from "../../lib/pendingScores";
 import { boardLandingOffset, landingDone, landingShown, landsOn } from "../../lib/scoreLanding";
 import { useScoreLanding } from "../../state/scoreLanding";
@@ -21,7 +22,7 @@ export function useBoardLanding({
   fetching: boolean;
   bottomInset: number;
 }) {
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const standings = useRef<ViewInstance>(null);
   const myRow = useRef<ViewInstance>(null);
   const viewport = useRef(0);
