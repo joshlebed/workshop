@@ -103,7 +103,7 @@ import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailEx
  *   - Going past today on the day rail isn't offered.
  */
 export default function GameBoard() {
-  const { wide, fontScale } = useScreenLayout();
+  const { wide, available, fontScale } = useScreenLayout();
   const params = useLocalSearchParams<{
     id: string;
     date?: string;
@@ -474,51 +474,111 @@ export default function GameBoard() {
     />
   );
 
+  const phonePicker = header.dayPicker && !wide;
+  // At 375pt about 11 pixel glyphs fit beside the actions. Leave extra room
+  // for an unbroken word or a name that could otherwise run to three lines.
+  const longName = game.title.length > 18 || /\S{12}/u.test(game.title);
+  const width = available / Math.max(1, fontScale);
+  const split = phonePicker && (width < 375 || (header.poke && longName && width < 402));
+  const title = (
+    <Text
+      testID="game-board-title"
+      variant="game"
+      style={[
+        styles.titleLabel,
+        !split && longName && header.poke && width < 430 && styles.tightTitle,
+      ]}
+    >
+      {game.title}
+    </Text>
+  );
+  const hasStreak = streak >= STREAK_MIN_DAYS;
+  const streakBadge = hasStreak ? (
+    <View
+      style={styles.streak}
+      accessibilityLabel={`${streak} day streak`}
+      testID="game-board-streak"
+    >
+      <Text style={styles.streakFlame}>🔥</Text>
+      <Text style={styles.streakCount}>{streak}</Text>
+    </View>
+  ) : null;
+  const pickerLabel = [
+    !split && game.title,
+    `Showing ${dateLabel}`,
+    hasStreak && `${streak} day streak`,
+    "Change day",
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const dayColor = isToday ? tokens.text.secondary : tokens.neon.pinkTint;
+  const playColor = playedToday ? tokens.text.secondary : tokens.neon.pinkTint;
+  const challengeColor = playedToday ? tokens.neon.pinkTint : tokens.text.secondary;
+
   return (
     <View style={styles.root}>
       <Screen wide={wide && header.dayPicker} testID="game-board">
-        {/* Keep daily actions beside the title. Games outside My Games get Play alone. */}
         <View style={styles.headerNav}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => goBack(routes.home)}
-            testID="game-board-back"
-            hitSlop={10}
-            style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-          >
-            <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
-          </Pressable>
-          <GameIcon
-            gameId={game.id}
-            style={styles.titleBadge}
-            fallback={
-              <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
-                <Text style={styles.titleBadgeGlyph}>🎮</Text>
-              </View>
-            }
-          />
-          <View style={[styles.titleText, { flexBasis: 84 * fontScale }]}>
-            <Text
-              testID="game-board-title"
-              variant="game"
-              numberOfLines={2}
-              style={styles.titleLabel}
+          <View style={[styles.gameHeading, split && styles.fullHeading]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={() => goBack(routes.home)}
+              testID="game-board-back"
+              hitSlop={10}
+              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
             >
-              {game.title}
-            </Text>
-            {streak >= STREAK_MIN_DAYS ? (
-              <View
-                style={styles.streak}
-                accessibilityLabel={`${streak} day streak`}
-                testID="game-board-streak"
-              >
-                <Text style={styles.streakDot}>·</Text>
-                <Text style={styles.streakFlame}>🔥</Text>
-                <Text style={styles.streakCount}>{streak}</Text>
-              </View>
-            ) : null}
+              <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
+            </Pressable>
+            <GameIcon
+              gameId={game.id}
+              style={styles.titleBadge}
+              fallback={
+                <View style={[styles.titleBadge, styles.titleBadgePlaceholder]}>
+                  <Text style={styles.titleBadgeGlyph}>🎮</Text>
+                </View>
+              }
+            />
+            {split ? title : null}
           </View>
+          {phonePicker ? (
+            <DayPicker
+              selectedDate={date}
+              today={today}
+              onSelectDate={onDate}
+              testID="game-board-day-picker"
+              renderTrigger={(open) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={pickerLabel}
+                  testID="game-board-day-picker"
+                  onPress={open}
+                  style={({ pressed }) => [
+                    styles.boardPicker,
+                    split && styles.splitPicker,
+                    pressed && styles.navButtonPressed,
+                  ]}
+                >
+                  {!split ? title : null}
+                  <View style={styles.dayLine}>
+                    <View style={styles.dayLabel}>
+                      <PixelIcon name="calendar" size={16} color={dayColor} />
+                      <Text variant="label" style={{ color: dayColor, flexShrink: 1 }}>
+                        {dateLabel}
+                      </Text>
+                      <PixelIcon name="chevron-down" size={16} color={dayColor} />
+                    </View>
+                    {streakBadge}
+                  </View>
+                </Pressable>
+              )}
+            />
+          ) : (
+            <View style={styles.titleText}>
+              {title}
+              {streakBadge}
+            </View>
+          )}
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="link"
@@ -526,40 +586,30 @@ export default function GameBoard() {
               {...playLink}
               testID="game-board-title-link"
               style={({ pressed }) => [
-                header.play === "label" ? styles.playButton : styles.navButton,
+                header.play === "outlined" ? styles.playButton : styles.action,
                 pressed && styles.navButtonPressed,
               ]}
             >
-              <PixelIcon
-                name="play"
-                size={header.play === "label" ? 24 : 32}
-                color={playedToday ? tokens.text.muted : tokens.neon.pink}
-              />
-              {header.play === "label" ? (
-                <Text variant="body" tone="link">
-                  Play
-                </Text>
-              ) : null}
+              <PixelIcon name="play" size={24} color={playColor} />
+              <Text
+                variant={header.play === "outlined" ? "body" : "label"}
+                style={{ color: playColor }}
+              >
+                Play
+              </Text>
             </Pressable>
-            {header.dayPicker && !wide ? (
-              <View style={styles.calendarSlot}>
-                <DayPicker
-                  selectedDate={date}
-                  today={today}
-                  onSelectDate={onDate}
-                  testID="game-board-day-picker"
-                />
-              </View>
-            ) : null}
             {header.poke ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Poke or challenge friends in ${game.title}`}
+                accessibilityLabel={`Challenge or poke friends in ${game.title}`}
                 onPress={() => pokes.openMenu(challengeTarget)}
                 testID="game-board-poke"
-                style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+                style={({ pressed }) => [styles.action, pressed && styles.navButtonPressed]}
               >
-                <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
+                <PixelIcon name="poke" size={24} color={challengeColor} />
+                <Text variant="label" style={{ color: challengeColor }}>
+                  Challenge
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -1077,14 +1127,42 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
-  actions: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
-  // The home calendar can shrink. Reserve a full tap target on the board.
-  calendarSlot: { flexDirection: "row", width: 44 },
+  gameHeading: { flexDirection: "row", alignItems: "center" },
+  fullHeading: { width: "100%" },
+  boardPicker: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "flex-start",
+    gap: 2,
+    borderRadius: tokens.radius.sm,
+  },
+  splitPicker: { marginLeft: tokens.space.md, minWidth: 128 },
+  dayLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: tokens.space.xs,
+    maxWidth: "100%",
+  },
+  dayLabel: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, maxWidth: "100%" },
+  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, marginLeft: "auto" },
+  action: {
+    minWidth: 44,
+    minHeight: 48,
+    paddingHorizontal: tokens.space.xs,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    borderRadius: tokens.radius.sm,
+  },
   headerNav: {
     flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: tokens.space.xs,
+    paddingLeft: tokens.space.xs,
+    paddingRight: tokens.space.sm,
     rowGap: tokens.space.xs,
     paddingBottom: tokens.space.md,
   },
@@ -1111,7 +1189,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space.xxl * 2,
   },
   titleBadge: {
-    marginRight: tokens.space.xs,
+    marginRight: tokens.space.sm,
     width: 32,
     height: 32,
     borderRadius: tokens.radius.sm,
@@ -1120,18 +1198,15 @@ const styles = StyleSheet.create({
   // Emoji/glyph styles pin an explicit lineHeight ≥ fontSize — iOS clips a
   // glyph to the inherited line box otherwise (see app CLAUDE.md).
   titleBadgeGlyph: { fontSize: 18, lineHeight: 22 },
-  // Allow the streak to wrap before sacrificing title space. Only move the
-  // actions down when even six pixel glyphs (14pt each) would not fit.
   titleText: {
-    flexGrow: 1,
+    flex: 1,
     minWidth: 0,
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
-    columnGap: tokens.space.xs,
+    gap: tokens.space.xs,
   },
   titleLabel: { flexShrink: 1, maxWidth: "100%" },
-  // Streak: "· 🔥7" inline after the title, grey, no box.
+  tightTitle: { fontSize: 11, lineHeight: 18 },
   streak: {
     flexShrink: 0,
     flexDirection: "row",
@@ -1140,7 +1215,6 @@ const styles = StyleSheet.create({
   },
   // Emoji/glyph styles pin an explicit lineHeight ≥ fontSize — iOS clips a
   // glyph to the inherited (22px body) line box otherwise (see app CLAUDE.md).
-  streakDot: { ...scoreType(10), lineHeight: 16, color: tokens.text.muted, marginRight: 4 },
   streakFlame: { fontSize: 12, lineHeight: 16 },
   // Streak counts are score numerals (pixel face).
   streakCount: {

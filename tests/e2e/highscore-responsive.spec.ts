@@ -76,24 +76,58 @@ test("phone boards keep daily actions beside the name without library removal", 
     await page.goto(`${highscore}/games/${game.id}`);
     const title = page.getByTestId("game-board-title");
     await expect(title).toHaveText("Connections");
+    const day = page.getByTestId("game-board-day-picker");
+    const play = page.getByTestId("game-board-title-link");
+    const challenge = page.getByTestId("game-board-poke");
+    await expect(day).toContainText("Today");
+    await expect(play).toHaveText("Play");
+    await expect(challenge).toHaveText("Challenge");
     await page.evaluate(() => document.fonts.ready);
     for (const width of [440, 375, 320]) {
       await page.setViewportSize({ width, height: 812 });
-      const name = await title.boundingBox();
-      if (!name) throw new Error("Missing title");
-      let right = name.x + name.width;
-      for (const id of ["game-board-title-link", "game-board-day-picker", "game-board-poke"]) {
-        const button = await page.getByTestId(id).boundingBox();
-        if (!button) throw new Error(`Missing ${id}`);
-        expect(button.x).toBeGreaterThanOrEqual(right);
-        expect(button.width).toBeGreaterThanOrEqual(44);
-        expect(button.height).toBeGreaterThanOrEqual(44);
-        expect(button.y + button.height / 2).toBeCloseTo(name.y + name.height / 2, 0);
-        right = button.x + button.width;
-      }
-      expect(right).toBeLessThanOrEqual(width);
+      await expect
+        .poll(async () => {
+          const [name, picker, link, hand] = await Promise.all(
+            [title, day, play, challenge].map((el) => el.boundingBox()),
+          );
+          if (!name || !picker || !link || !hand) return false;
+          return (
+            [picker, link, hand].every((box) => box.width >= 44 && box.height >= 44) &&
+            picker.x + picker.width <= link.x &&
+            link.x + link.width <= hand.x &&
+            hand.x + hand.width <= width &&
+            link.y === hand.y &&
+            Math.abs(picker.y + picker.height / 2 - link.y - link.height / 2) < 1 &&
+            (width === 320
+              ? name.y + name.height <= picker.y
+              : name.y >= picker.y && name.y < link.y + link.height)
+          );
+        })
+        .toBe(true);
     }
     await expect(page.getByRole("button", { name: /Remove .* from My Games/i })).toHaveCount(0);
+    await page.setViewportSize({ width: 440, height: 812 });
+    await title.click();
+    await page.getByRole("button", { name: "Yesterday", exact: true }).click();
+    await expect(day).toContainText("Yesterday");
+    await expect(challenge).toHaveCount(0);
+    await day.click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(challenge).toBeVisible();
+
+    const playText = play.getByText("Play", { exact: true });
+    const challengeText = challenge.getByText("Challenge", { exact: true });
+    const color = (el: typeof play) => el.evaluate((node) => getComputedStyle(node).color);
+    const active = await color(playText);
+    const quiet = await color(challengeText);
+    expect(active).not.toBe(quiet);
+    await page
+      .getByTestId("game-board-paste-input")
+      .fill("Connections\nPuzzle #1292\n🟨🟨🟨🟨\n🟩🟩🟩🟩\n🟦🟦🟦🟦\n🟪🟪🟪🟪");
+    await page.getByRole("button", { name: "Post score", exact: true }).click();
+    await expect(play).toHaveAccessibleName("Play Connections again");
+    await expect(playText).toHaveCSS("color", quiet);
+    await expect(challengeText).toHaveCSS("color", active);
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }
