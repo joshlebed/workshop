@@ -6,6 +6,7 @@ import {
   catalogNoMatch,
   filterCatalogRows,
   friendsPlayLine,
+  gameAboutLine,
   mergeCatalogRows,
   playerCountLine,
   popularCatalogRows,
@@ -51,6 +52,24 @@ const friendRow = (id: string, key: string | null, friends: number, weight = 0, 
 });
 
 const ids = (rows: { game: { id: string } }[]) => rows.map((r) => r.game.id);
+
+describe("gameAboutLine", () => {
+  const about = (gameKey: string | null, url: string, title: string) =>
+    gameAboutLine({ ...game("x", gameKey, title), url });
+
+  it("is the type and the site", () => {
+    expect(about("wordle", "https://www.nytimes.com/games/wordle/index.html", "Wordle")).toBe(
+      "Word games · nytimes.com",
+    );
+  });
+
+  it("shows only what is known", () => {
+    // No type, a name that is only the site, and an address that is not one.
+    expect(about(null, "https://tidepool.example/play", "Tidepool")).toBe("tidepool.example");
+    expect(about(null, "https://Tidepool.example/play", "tidepool.example")).toBeNull();
+    expect(about("wordle", "wordle", "Wordle")).toBe("Word games");
+  });
+});
 
 describe("sortCatalogRows", () => {
   it("is one list, most played first, types mixed", () => {
@@ -459,11 +478,11 @@ describe("row builders", () => {
     expect(byId.get("globle")?.playedBefore).toBe(false);
   });
 
-  it("adds a game made from a link once, as yours, named by its site", () => {
+  it("adds a game made from a link once, as yours", () => {
     const plain = game("plain", null, "Plain");
     const rows = withLinkGames([row("wordle", "wordle", 1)], [plain, plain]);
     expect(ids(rows)).toEqual(["wordle", "plain"]);
-    expect(rows[1]).toMatchObject({ subtitle: "plain.example.com", inMyGames: true, friends: 0 });
+    expect(rows[1]).toMatchObject({ subtitle: null, inMyGames: true, friends: 0 });
     expect(withLinkGames(rows, [plain])).toHaveLength(2);
   });
 });

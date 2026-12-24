@@ -547,6 +547,19 @@ one "Add some games" button, no title or line, and no invite link. Rows on a fri
 and in Find games open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested).
 
+**Trying a game.** Play on the page of a game outside My Games makes it today's trial
+(`lib/trialGame.ts`, `state/trialGame.ts`): one game, in the device cache under one key that names the
+account and the day, removed with the rest when an account leaves the device. While it is set, the home
+shows "Trying today" above the cards, pinned outside the list's scroll (`games/TrialRow.tsx`): the name
+and Post open the game's page, the X stops it. On the empty home it sits with the card in the middle,
+because at the top a closed announcement would bring its X under the same finger. It ends when a screen
+sees the game in My Games, or with the day, and hides while a post that adds the game is out. Coming
+back from Play shows the usual paste sheet over the page itself (`useReturnToPaste` with a per-game
+scope, since the home's sheet only knows My Games) with **Post score and add game**. Only the page in
+front asks (`focused`), and a return on a later day asks nothing (`pendingPlayOnReturn`, which needs the
+clock, not the screen's `today`). A result already in the page's box, or a score posted today, asks for nothing. On
+the web Play stays a real link, so its `onPress` only records; it must never open or prevent anything.
+
 ## Find games (`/games/add`)
 
 A full screen, not a sheet (`games/AddGame.tsx`; the route, file and `add-game-*` testIDs keep their
@@ -564,6 +577,10 @@ game (`mergeCatalogRows`). A game a friend plays, listed or not, says who ("3 fr
 play it (the catalog read carries no names, so a name on a row is always a friend's).
 **It is one list, never sections with headers** (operator call): games you can still add first;
 among them what more of your friends play, then what more people play (`sortCatalogRows`).
+
+Under the name every row says what the game is, "Word games · nytimes.com" (`gameAboutLine`: the type
+its chip uses and the site; never "Other", never a site that is already the name), then that line. The
+page of a game outside My Games has the same line under its title.
 
 **Chips** (`catalogChips`), in order, each only while it would change the list: All; "Friends play";
 "Popular", which narrows nothing and orders by player count (`popularCatalogRows`), so it is absent

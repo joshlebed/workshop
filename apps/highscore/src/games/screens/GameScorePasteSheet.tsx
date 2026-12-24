@@ -100,6 +100,8 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
   onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, note?: PasteNote) => void;
   /** Teach v2's "Post to <other game>" on a wrong-game warning. */
   onPostToOther?: (game: { id: string; title: string }, scoreRaw: string, note?: PasteNote) => void;
+  /** The Post button's words; "Post score" unless posting does more than that. */
+  submitLabel?: string;
   onClose: () => void;
 }
 
@@ -113,6 +115,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   periodKey,
   onSubmit,
   onPostToOther,
+  submitLabel,
   onClose,
 }: GameScorePasteSheetProps<T>) {
   const [snapshot, setSnapshot] = useState<T | null>(item);
@@ -409,6 +412,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
                   }
             }
             wrongGame={check.view.kind === "wrong_game"}
+            label={submitLabel}
             onSubmit={submit}
             disabled={empty || blocked}
             testID="game-paste-submit"

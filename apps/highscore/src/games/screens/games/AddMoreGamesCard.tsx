@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, homeLayout, PixelIcon, Text, tokens } from "../../../theme";
 import { fetchGameCatalog } from "../../api/games";
@@ -136,11 +137,23 @@ const styles = StyleSheet.create({
  * The empty home: the card at full size and nothing above it,
  * friends or not. Replaces the old friends-first onboarding (no invite link:
  * the general invite link is retired).
+ *
+ * `trial` ("Trying today") sits with the card in the middle, not at the top: an
+ * announcement closed up there would otherwise bring its X under the same finger.
  */
-export function EmptyGamesHome({ onAddGame }: { onAddGame: () => void }) {
+export function EmptyGamesHome({
+  trial = null,
+  onAddGame,
+}: {
+  trial?: ReactNode;
+  onAddGame: () => void;
+}) {
   return (
     <ScrollView contentContainerStyle={emptyStyles.scroll} testID="games-empty-home">
-      <AddMoreGamesCard size="hero" onPress={onAddGame} />
+      {trial}
+      <View style={emptyStyles.card}>
+        <AddMoreGamesCard size="hero" onPress={onAddGame} />
+      </View>
     </ScrollView>
   );
 }
@@ -148,10 +161,12 @@ export function EmptyGamesHome({ onAddGame }: { onAddGame: () => void }) {
 const emptyStyles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
-    paddingHorizontal: homeLayout.horizontalInset,
+    gap: tokens.space.sm,
     paddingTop: tokens.space.lg,
     paddingBottom: homeLayout.bottomInset,
     // Nothing else is on this home: the card sits in the middle of it.
     justifyContent: "center",
   },
+  // The trial row brings its own side margins.
+  card: { paddingHorizontal: homeLayout.horizontalInset },
 });

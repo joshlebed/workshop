@@ -40,6 +40,7 @@ import {
 import { forgetPendingPlay } from "../games/lib/pendingPlay";
 import { POKES_NOTICE_DISMISSED_KEY } from "../games/lib/pokesNotice";
 import { clearStoredRecognizers } from "../games/lib/useGameRecognizers";
+import { forgetTrialGame } from "../games/state/trialGame";
 import { type AccountDeviceState, forgetAccountData } from "../lib/accountData";
 import { runAccountDeletion } from "../lib/accountDeletion";
 import { deviceCacheRemove } from "../lib/deviceCache";
@@ -52,6 +53,7 @@ const ACCOUNT_DEVICE_STATE: AccountDeviceState = {
     clearStoredRecognizers();
     clearExperiment();
     deviceCacheRemove(POKES_NOTICE_DISMISSED_KEY);
+    forgetTrialGame();
   },
   forgetPendingPlay,
   removeItem,

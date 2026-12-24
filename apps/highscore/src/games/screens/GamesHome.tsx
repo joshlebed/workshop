@@ -12,6 +12,9 @@
 // empty home (`games/AddMoreGamesCard.tsx`). The header's right side is
 // `HomeHeaderActions` (calendar, inbox, avatar).
 //
+// "Trying today" sits above the cards after Play on a game outside My Games, until
+// it is added or the day ends (`games/TrialRow.tsx`, `state/trialGame.ts`).
+//
 // The list is read-only. Reordering and removing live in Manage library
 // (`/games/manage`, `ManageLibrary.tsx`), reached from the library row pinned
 // above the list (`games/LibraryBar.tsx`) or by holding a card, which opens it
@@ -78,11 +81,13 @@ import { scoreLineLabel } from "../lib/scoreCheck";
 import { homeLanding } from "../lib/scoreLanding";
 import { isGameReteachable, specForGame, type TaughtScoreSpec } from "../lib/scoreSpecs";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
+import { isBeingAdded } from "../lib/trialGame";
 import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useScoreLanding } from "../state/scoreLanding";
 import { useSpoilers } from "../state/spoilers";
+import { useTrialGame } from "../state/trialGame";
 import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
@@ -90,6 +95,7 @@ import { GameCardList } from "./games/GameCardList";
 import type { GameCardListHandle } from "./games/gameCardListProps";
 import { HomeSidebarLinks } from "./games/HomeSidebarLinks";
 import { LibraryBar } from "./games/LibraryBar";
+import { TrialRow } from "./games/TrialRow";
 
 function hasScore(entry: GameStandingsEntry): boolean {
   return entry.scoreRaw != null && entry.scoreRaw.length > 0;
@@ -156,6 +162,17 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     [gamesQuery.data],
   );
   useGameRecognizers(myGameIds);
+  // A game played today without having it. Its card takes over once it is
+  // posted, which adds it.
+  const { trial, stop: stopTrial } = useTrialGame(user?.id, (id) => !!myGameIds?.has(id));
+  const trialRow =
+    trial && !isBeingAdded(trial, pendingScores) ? (
+      <TrialRow
+        game={trial}
+        onOpen={() => router.push(routes.game(trial.id, todayKey) as Href)}
+        onStop={stopTrial}
+      />
+    ) : null;
   // The bar floats over the list, so the list pads its tail to clear it and
   // toasts lift above it while this screen is mounted.
   const barVisible = !gamesQuery.isPending && !isEmpty;
@@ -224,7 +241,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     !reportTarget;
   const { promptItemId, markPlaying, dismiss, checkPending } = useReturnToPaste({
     deferToSuggestion: considerCopy,
-    todayKey,
     hasScoreForItem: hasMyScore,
     scope: "games",
   });
@@ -486,7 +502,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               />
             </View>
           ) : isEmpty ? (
-            <EmptyGamesHome onAddGame={openAddGame} />
+            <EmptyGamesHome trial={trialRow} onAddGame={openAddGame} />
           ) : (
             <>
               <LibraryBar
@@ -494,6 +510,9 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
                 scrolled={listScrolled}
                 onManage={() => openManage()}
               />
+              {/* Outside the list: a row put in above its cards while the home is
+                  covered by the game's page would sit scrolled out of view. */}
+              {trialRow}
               <GameCardList
                 ref={cardList}
                 userScroll={userScroll}
