@@ -29,6 +29,8 @@ import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScoreSuggestion } from "../../clipboard/ScoreSuggestion";
+import { useExperiment } from "../../clipboard/useExperiment";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
@@ -94,6 +96,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const queryClient = useQueryClient();
   const { showToast, registerBottomInset } = useToast();
   const submitScore = useScoreWrite();
+  const experiment = useExperiment();
   const pendingScores = usePendingScores();
   const livePoll = useLivePollingInterval();
   // The root SafeAreaView only pads the top edge; the action bar clears the
@@ -234,7 +237,15 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       myGames.find((g) => g.gameId === gameId)?.standings.viewerHasPlayed ?? false,
     [myGames],
   );
-  const { promptItemId, markPlaying, dismiss } = useReturnToPaste({
+  const considerCopy =
+    experiment.enabled &&
+    viewingToday &&
+    !!gamesQuery.data &&
+    !thread &&
+    !fixTarget &&
+    !reportTarget;
+  const { promptItemId, markPlaying, dismiss, checkPending } = useReturnToPaste({
+    deferToSuggestion: considerCopy,
     todayKey,
     hasScoreForItem: hasMyScore,
     scope: "games",
@@ -506,6 +517,17 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           )}
         </View>
       </ScoreLayout>
+      {considerCopy && experiment.owner && !promptItemId ? (
+        <ScoreSuggestion
+          key={experiment.owner}
+          owner={experiment.owner}
+          today={todayKey}
+          games={myGames}
+          refresh={gamesQuery.refetch}
+          bottom={listInset}
+          fallback={checkPending}
+        />
+      ) : null}
       {/* The one write, always reachable, one-handed: post a score (adding
           games lives at the top of that screen's list). Hidden on the empty
           home, whose card owns that action. */}

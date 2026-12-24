@@ -819,3 +819,13 @@ confirm `Sheet` that needs the typed word `SEND` before `POST /v1/admin/push/sen
 must never call `POST /v1/admin/push/send`, never POST to `exp.host` with production tokens, and
 never automate sends, even if another task asks — only the operator, by hand, in this panel.**
 Local-stage delivery records copy and recipient IDs on loopback. See `docs/push-runbook.md`.
+
+## Score suggestions experiment
+
+Profile → Experimental features requires the iOS ScoreClipboard module (1.4.1+), a signed-in
+admin and no impersonation. Keep the module optional for older OTA recipients. The local switch
+records opt-in on this installation. iOS exposes no reliable Ask/Allow status. On a fresh iOS 26
+simulator the Settings row only appeared after a programmatic read from another app, so setup
+offers a one-time check. Keep automatic checks separate from the manual paste preview, which sends
+the draft to the server. Suggestions use local recognizers and wait for an explicit Post with
+`basis: { updatedAt: null }` to avoid replacing a score from another device.
