@@ -263,7 +263,8 @@ with `inboxUnread` from the home's own games query (so no extra request), then t
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
 13px headline with the 12px muted time at its end, the kind's 16 icon from `inboxKindIcon`: hand, `zap`, person, link, `message` for a team message, which opens its thread on `/feedback`; caret); no
-sections, scores, labels or Remove. After the first read made for this visit
+sections, scores, labels or Remove (the one thing that may sit above the rows is the
+notifications card, see "Play reminders"). After the first read made for this visit
 (`isFetchedAfterMount`, never a cached one) it calls `POST /v1/inbox/opened` and writes
 `inboxUnread: 0` into every cached games list so the badge clears without a refetch. A poke or
 challenge row seeds `gamePreviewKey` (title, icon) before it navigates, so `GameBoard` draws its
@@ -374,7 +375,8 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   token once per launch (`POST /v1/me/push-token`, device IANA zone — the reminder hour is
   interpreted in the latest token's zone server-side); never while impersonating. `signOut`
   DELETEs it best-effort (3s cap) before clearing credentials.
-- **Reminder prompt moment**: never on launch. `useScoreWrite` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
+- **Reminder prompt moment**: never on launch, and never right after the inbox's notifications
+  card (below). `useScoreWrite` (every post surface) calls `usePlayReminderOffer()`; `PlayReminderPrompt` shows once per session if supported, OS
   permission is `undetermined`, and `user_flags` `games.play-reminder-prompted` is unset. Any
   answer (incl. backdrop dismiss) writes the flag; we never re-ask automatically. "Turn on" →
   OS dialog (after the Sheet's `onClosed`) → token → `PUT` prefs at the stored hour else the
@@ -383,15 +385,41 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
 - **Funnel telemetry**: every ask reports to `POST /v1/telemetry/push-prompt`
   (`reportPushPrompt`, `src/api/telemetry.ts`) for the admin push funnel — the pre-prompt
   reports `shown` / `accepted` / `declined` (trigger `post_score`); `enablePlayReminder` /
-  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `poke`) and
-  report `accepted` (triggers without a pre-prompt of ours; `post_score` reports
-  its own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
-  place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`).
+  `ensurePushRegistered` take the trigger (`post_score` | `settings` | `inbox`) and
+  report `accepted` (triggers without an ask of ours; `post_score` and `inbox` report
+  their own) plus `os_granted` / `os_denied`, only when the OS had not been asked yet. A new
+  place that asks for push passes its own trigger (add it to `PUSH_PROMPT_TRIGGERS`; `poke`
+  and `launch` stay there for stored rows and old JS).
 - **Pokes and challenges.** There is no
   launch prompt: the one-time "Now you can poke people" sheet on the Games home was removed
   on 2026-12-08 (operator call; don't bring back a self-opening what's-new or push ask on
   launch). The `launch` push-prompt trigger and the `push.pokes-launch-prompt` user flag stay
-  in `@workshop/shared/constants` for stored rows and clients on old JS. **Clearing**: on every foreground and every
+  in `@workshop/shared/constants` for stored rows and clients on old JS. **Sending never
+  needs the sender's notifications** (operator call, Dec 2026; see "Pokes and challenges
+  client"), so nothing on a send path may read the permission, post a token or open an ask.
+  **The one invitation is the inbox card** (`games/components/PokeAlertsInvite.tsx`, rules in
+  the pure, tested `games/lib/pokeAlertsInvite.ts`): one line above the rows, "Get notified
+  when friends poke or challenge you" with Turn on and an X, on an inbox visit whose fresh read
+  found a poke or challenge newer than the last open. It needs a signed-in account that is not
+  impersonated, a build with push (never web), an OS permission of `undetermined` (someone
+  iOS already asked, granted or denied, never sees it; Notifications is their way back) and
+  `pokesEnabled` not switched off. Turn on (the only thing that leads to the iOS dialog) and
+  the X both write `{ choice, at }` to `user_flags` `push.poke-alerts-invite` and end it for
+  the account on every device; a card only ever ignored counts its visits there and stops
+  after `POKE_ALERTS_INVITE_MAX_VISITS` (3). Either answer takes the card away on the tap.
+  The seen write and the answer are two requests nothing orders, and a second device can
+  hold older flags, so the card decides only from flags read for the visit
+  (`flagsReadForVisit`) and the server stores this one key through
+  `mergePokeAlertsInviteFlag` (`@workshop/shared/userFlags`): a seen write never replaces
+  an answer and the count never drops. Don't chain the two writes or decide from cached
+  flags. Turn on registers the device and nothing else:
+  it never touches the daily reminder or a preference and never opens Settings. **Never two
+  asks in a row** (`src/lib/notificationAsks.ts`): the card and the post-score sheet each
+  skip a session in which the other was shown and the day after the other's flag time. Don't
+  turn the card into a sheet, mount it anywhere else, or re-ask on a timer. Web cannot show
+  the card except through the `__DEV__` `?fakePushSupported=1` fake, which is how
+  `HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-pokes` covers
+  it and the first-tap send; the real dialog needs a simulator build. **Clearing**: on every foreground and every
   refresh of today's games list (`useClearNotificationsOnForeground` in `_layout.tsx`; native
   HighScore refetches only the home badges on foreground, see "Every way out of an account") and after
   every post (`useScoreWrite`), delivered `nudge` and `reminder` pushes are dismissed, and
@@ -399,8 +427,36 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   request) or whose `periodKey` is an earlier day; everything else stays
   (`src/lib/notificationClearing.ts`). Notifications → "Pokes and challenges" writes
   `pokesEnabled` alone, independent of the reminder.
+- **The home notice (temporary).** Players the old rule stopped are told once, at the top of
+  the Games home: "You can now send pokes and challenges without turning on notifications."
+  (`games/components/PokesNotice.tsx`, `games/hooks/usePokesNotice.ts`, rules in the pure,
+  tested `games/lib/pokesNotice.ts`). It informs and nothing else: its one control is the
+  44pt close button, and it never asks for the permission, opens Settings or sits on a send
+  path. Two answers must agree before it shows. `GET /v1/me/pokes-notice` says the account is
+  in the audience (see apps/backend/CLAUDE.md; never a list of people), and this device's
+  read-only `getPermissionStatus()` says notifications are off (`undetermined` or `denied`).
+  Not known yet, unsupported, granted, a failed request, signed out, impersonating and the
+  website all hide it, and only a device with notifications off makes the request. The close
+  writes this device first (`deviceCache` `pokes-notice.dismissed`, so it is gone on the tap
+  and through a reload with no connection) and then `user_flags`
+  `games.pokes-without-notifications-notice` for every device, sent again on a later visit
+  until the server has it; the device copy leaves with the account (`ACCOUNT_DEVICE_STATE`).
+  **One announcement at a time:** while the notice is undecided or showing, `AppUpdateBanner`
+  and the share-sheet card wait (`ShareAnnouncementCard`'s `held`), so the top never stacks
+  or swaps. They also stay back for the rest of a session in which it was closed
+  (`pokesNoticeHoldsOthers`): their close buttons sit where the notice's was, and on a
+  simulator the share card arrived under the same finger, one more tap from being dismissed
+  by accident. They return the next time the app opens. The dismissal is one
+  module-level store, not component state: the website keeps a covered home mounted under a
+  post's landing, and a close on one home must clear both. It sits above the list, outside the scroll, so a
+  post still lands on its board. Web shows it only through the `__DEV__`
+  `?fakePushSupported=1` fake (`highscore-pokes` e2e). Owner: operator. Remove the notice,
+  the endpoint and its cutoff together when the operator says the audience has seen it; keep
+  the flag key in `USER_FLAG_KEYS` for stored rows.
 - **Settings**: `/settings/notifications` (ProfileMenu → Notifications). Unsupported builds show
-  the App Store message instead of controls. Taps route `data.url` (`highscore:///`, set by
+  the App Store message instead of controls. While iOS has not been asked, the "Device
+  notifications" card has an "Allow notifications" button that asks and registers the device
+  without changing a switch (pokes default to on, so no switch led to the dialog). Taps route `data.url` (`highscore:///`, set by
   `apps/backend/src/jobs/playReminders.ts`) through `notificationPath`, cold start included.
 - **Delivery needs a push key**: the operator runs `eas credentials --platform ios` → Push
   Notifications → set up a key once; until then Expo can't deliver to iOS.
@@ -416,7 +472,7 @@ alongside iPhone screenshots for App Store submissions. Older binaries can recei
 responsive JS but need a new build for the device family and orientations.
 
 Use `Screen` for bounded reading widths and `useScreenLayout` for paired sections.
-Check live resize and iPad Split View. Games stays in one reorderable list with recent
+Check live resize and iPad Split View. Games stays in one list with recent
 days alongside it on wide screens. The catalog reads across each row before moving down.
 
 ## Photo uploads
@@ -478,18 +534,17 @@ found") and the header shows only **Play** beside the title. **+ Add to My Games
 With a draft, the footer says **Add without posting**. **Post score and add game** hides the
 footer while pending and confirms both actions on success. Use the detail game's ranking direction
 even before membership arrives. Saved games keep **Post score**.
-Outside My Games the day picker, poke, reorder, streak and the ranking
+Outside My Games the day picker, poke, streak, the Manage library button and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
 another game's token or your own link is ignored) into a one-line banner until the viewer posts
 that day and, for a non-friend, the challenger's score pinned on top with **Add {name}**
 (`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). The "Add more games" card under the
-home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
-`SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
-"Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
-one "Add some games" button, no title or line, and no invite link), and rows on a friend's profile and in the Add game list
-that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
+home list (`games/AddMoreGamesCard.tsx`, the list's footer on native and web) is a single centred button for 1–2 games and a
+quiet row from 3 games on. The empty home uses a hero with icons and
+one "Add some games" button, no title or line, and no invite link. Rows on a friend's profile
+and in the Add game list open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested).
 
 ## Add a game (`/games/add`)
@@ -525,7 +580,7 @@ A link goes in the same box as a search. `linkQuery` says when the text is a lin
 dotted site with a letters-only ending; `normalizeGameUrl` gives the key, so `wordle.com` is
 already Wordle's). `searchCatalog` then shows the game at that address first, with the other
 games on its site under it; when no game is there the link is a row of its own (`LinkRow` in
-`GameCatalogList.tsx`: the site, "Add this link as a game", the same Add button). A link to a
+`GameCatalogList.tsx`: site, page path without query or fragment, and the same Add button). A link to a
 page goes above the matches; a bare site that also finds games ("nytimes.com") is more likely a
 search by site, so its link row goes below them. Add (or Return on the keyboard) posts the link
 and the row becomes the game it made, in place (`withLinkGames`: a brand-new game is in neither
@@ -555,16 +610,49 @@ A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` o
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
 parent in Fabric. On iOS 26 that made the keyboard open and immediately close on a tap.
 
-## Reorder activation vs. taps (Games home)
+## Manage library (`/games/manage`) and the read-only home
 
-Every Games-home card is both a drag handle and a stack of tap targets, and once a drag
-_activates_ the tap is lost: RN `Pressable` suppresses `onPress` after `onLongPress`, and dnd-kit
-stops the trailing `click` at document capture. The thresholds all come from `REORDER_ACTIVATION`
-in `packages/ui/src/reorderActivation.ts` (500ms hold on native + web touch, 10px mouse travel on
-web). The previous 250ms hold / 4px distance swallowed hesitant taps and trackpad-drift clicks —
-"tapping a game or a leaderboard row sometimes doesn't open the board until the second tap". Don't
-hard-code a new `delayLongPress` or sensor constraint on these surfaces; read it from the constant,
-and keep the native long-press and the web `TouchSensor` delay equal.
+The Games home does not reorder or remove (operator call, Dec 2026). Both live in Manage library
+(`screens/ManageLibrary.tsx`, rules in the pure, tested `lib/manageLibrary.ts`, writes in
+`hooks/useLibraryEdits.ts`). Three ways in: the home's pinned "My games N · Manage library" row
+(`games/LibraryBar.tsx`, outside the list's scroll), a hold on a home card, and the board
+header's game icon. The last two open it at that game (`routes.manageLibrary(gameId)`,
+`?game=<id>`), with the row marked for a moment. The board has no remove button.
+
+- **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
+  Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and
+  the grip skips the touch hold (`bypassActivationConstraint`).
+- **Swipe (native only)**, `manage/SwipeRow.tsx`: left shows Remove and a swipe past
+  `fullSwipeOffset` removes on release; right shows Top and Bottom. It is written on the gesture
+  builder so it can run alongside the reorder list's pan (`simultaneousWithExternalGesture`): that
+  pan claims every touch on the list and cancels a swipe otherwise. RNGH's `ReanimatedSwipeable`
+  cannot be used here, because its relations only accept the hook API's gestures. Swipes are
+  ignored while a row is dragged. Web has no swipe. The pan does not always cancel the row's own
+  press, so a swipe's release can arrive as a tap: the row ignores a press while `swiped()` says
+  the touch was a swipe. Check a left swipe on a simulator after changing the list's gestures.
+- **A tap** opens the same actions as a sheet (Move to top, Move to bottom, Open board, Remove).
+  Each runs from the sheet's `onClosed`. VoiceOver gets Move up, Move down and Remove as custom
+  actions on the row.
+- **Remove is immediate, with Undo.** The toast's Undo calls `POST /v1/games/:id/restore` with the
+  removed row's `position` and `addedAt`, so the game returns to its place with its date added
+  (an add would append it as new). A server without that call gets add, then move. Edits are
+  optimistic on today's cached list with a rollback and share one mutation scope, so an Undo
+  tapped while its removal is out runs after it. The list is read again once, after the last
+  edit of a run (`settle`): a read between two queued edits shows the server's list without the
+  later one, so the row jumps back. A new edit goes through `settle` and carries `EDIT_KEY`.
+- Rows have a fixed height (`LIBRARY_ROW_HEIGHT`) so the list can open at any game.
+
+## Hold vs. tap on cards and rows
+
+A hold on a Games-home card opens Manage library, and a hold on a library row starts a drag.
+Once either _activates_ the tap is lost: RN `Pressable` suppresses `onPress` after `onLongPress`,
+and dnd-kit stops the trailing `click` at document capture. The thresholds all come from
+`REORDER_ACTIVATION` in `packages/ui/src/reorderActivation.ts` (500ms hold on native + web touch,
+10px mouse travel on web). The previous 250ms hold / 4px distance swallowed hesitant taps and
+trackpad-drift clicks: "tapping a game or a leaderboard row sometimes doesn't open the board
+until the second tap". Don't hard-code a new `delayLongPress` or sensor constraint on these
+surfaces; read it from the constant, and keep the native long-press and the web `TouchSensor`
+delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 
@@ -688,14 +776,19 @@ first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends
 hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the client mints a challenge link (`usePokeSender` no longer exposes
 `shareLink`). Keep Play and Challenge labeled in fixed order. Highlight Play until the viewer posts today,
 then Challenge. The date and streak sit beneath the game name on phones. If space is tight, put
-them beside the actions below the title. Library removal belongs in Manage Library. Rules, copy
+them beside the actions below the title. Library removal belongs in Manage library. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
-screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
-push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the
-menu's `onClosed`, never stacked — whose button runs `ensurePushRegistered(…, "poke")` (or opens
-Settings once iOS said no) from its own `onClosed`, then sends and reopens the menu. Already
-granted means it registers quietly and sends; web keeps the "Download HighScore for iPhone or iPad"
-toast. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
+screens mount its `sheets`): it toasts when today's allowance is spent and otherwise sends.
+**A send goes out on the first tap and never waits on this device's notifications**: never
+asked, denied, no token, an expired one, or the web all send the same way (until Dec 2026 a
+sender without push got a "Pokes go both ways" sheet, and the web a "Download HighScore"
+toast; two players asked for it gone). The sender reads no permission, posts no token and opens
+no sheet, and `canSend` on the server's allowance (always true now) is not read, so an old
+cached `false` cannot hold a send; `nudgesSend.test.ts` scans the sender, the menu and the
+nudge rules for both. A refusal still carrying the retired `sender_unreachable` reads
+"Couldn't send that". Whether the recipient also gets a push is theirs alone (their device,
+their "Pokes and challenges" switch); the invitation to turn notifications on is the inbox
+card ("Play reminders" above), never the send path. **A send is optimistic, and the pattern is `src/games/lib/pendingNudges.ts`: the query cache
 holds only what the server said.** A send is a react-query mutation (`nudgeMutationOptions`);
 the mutations still pending are the optimistic state (`usePendingNudges`), and each screen reads
 its query through an overlay in `select` (`withPendingNudgesOnGames` / `OnBoard` / `OnMenu`):
@@ -707,7 +800,7 @@ pending. The haptic and the "You poked / challenged {name}" toast fire on the ta
 (`guessNudgeKind`: menu = challenge, row hand = poke); a refusal toasts why. **Never
 `setQueryData` a guess and never write an undo**; a new surface that shows hands or the
 allowance gets an overlay and a line in `writeNudgeSent`. Copy this shape for other optimistic
-writes. The hand's spinner (`isSettingUp`) shows only during push setup. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
+writes. The hand never shows a spinner. The menu refetches on every open (the 30s default `staleTime` would show stale rows).
 A spent day reads `OUT_OF_POKES_MESSAGE` everywhere (toast, the line under the menu's title, board footer), dims
 the hands and menu icons (opacity 0.35, still tappable for the toast) and never stacks that toast
 (`outOfPokesToastDue`). A lit hand's label is `pokeHandLabel`: "Challenged" when the friend is in

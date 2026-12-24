@@ -1,31 +1,17 @@
-// Native (iOS / Android) Games-home card container.
+// Native (iOS / Android) Games-home card container: a plain virtualized list.
+// A hold anywhere on a card (`REORDER_ACTIVATION.longPressMs`, the threshold
+// that leaves hesitant taps alone; see packages/ui/src/reorderActivation.ts)
+// opens Manage library at that game, where reordering lives.
 //
-// Mirrors `ItemList.tsx`'s ordered-section wiring for a single flat ordered
-// list: long-press anywhere on a card (except the kebab menu) activates reorder
-// via `useReorderableDrag()` (`REORDER_ACTIVATION.longPressMs`, matched to the
-// web TouchSensor delay — see packages/ui/src/reorderActivation.ts for why a
-// shorter hold ate taps).
-//
-// The list owns its own scroll. It used to be a `NestedReorderableList` inside a
-// `ScrollViewContainer` — the library's nesting API — but Games home has no
-// sibling content to co-scroll (the header is pinned above the list, outside
-// it), so the outer ScrollView bought nothing and cost two things: RN's
-// VirtualizedList dev check fired "VirtualizedLists should never be nested
-// inside plain ScrollViews with the same orientation" on every launch, and
-// `scrollable={false}` disabled windowing, mounting every card up front.
+// The list owns its own scroll: the header is pinned above it, outside it.
 
 import type { MyGame } from "@workshop/shared/games";
-import { haptics, REORDER_ACTIVATION, REORDER_AUTOSCROLL } from "@workshop/ui";
-import { memo, useEffect, useImperativeHandle, useRef } from "react";
-import type { FlatList, ListRenderItemInfo } from "react-native";
-import { Pressable, StyleSheet, View } from "react-native";
-import ReorderableList, {
-  type ReorderableListReorderEvent,
-  useIsActive,
-  useReorderableDrag,
-} from "react-native-reorderable-list";
+import { haptics, REORDER_ACTIVATION } from "@workshop/ui";
+import { memo, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import type { ListRenderItemInfo } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { homeLayout, PullToRefresh, tokens } from "../../../theme";
-import type { GameCardListProps } from "./gameCardListProps";
+import { type GameCardListProps, scrolledReporter } from "./gameCardListProps";
 
 // The list is virtualized with cards of any height, so a card further down has
 // no position until the cards before it have been measured. Keep moving to the
@@ -79,7 +65,8 @@ function useScrollToGame(games: MyGame[]) {
 export function GameCardList({
   games,
   renderCard,
-  onReorder,
+  onHoldCard,
+  onScrolledChange,
   onRefresh,
   bottomInset = 0,
   footer = null,
@@ -88,32 +75,29 @@ export function GameCardList({
 }: GameCardListProps) {
   const { list, scrollToGame, stop, onScrollToIndexFailed } = useScrollToGame(games);
   useImperativeHandle(ref, () => ({ scrollToGame }));
+  const reportScroll = useMemo(() => scrolledReporter(onScrolledChange), [onScrolledChange]);
   return (
     <PullToRefresh onRefresh={onRefresh}>
-      <ReorderableList
+      <FlatList
         ref={list}
         onScrollToIndexFailed={onScrollToIndexFailed}
         onScrollBeginDrag={() => {
           stop();
           userScroll?.onScrollBeginDrag();
         }}
+        onScroll={(e) => reportScroll(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={32}
         data={games}
         keyExtractor={keyExtractor}
         renderItem={({ item }: ListRenderItemInfo<MyGame>) => (
-          <DraggableCard game={item} render={renderCard} />
+          <HoldableCard game={item} render={renderCard} onHold={onHoldCard} />
         )}
-        onReorder={({ from, to }: ReorderableListReorderEvent) =>
-          onReorder({ fromIndex: from, toIndex: to })
-        }
         contentContainerStyle={[
           styles.listContent,
           { paddingBottom: tokens.space.lg + bottomInset },
         ]}
         testID="games-home-list"
         ListFooterComponent={footer ? <View>{footer}</View> : undefined}
-        autoscrollThreshold={REORDER_AUTOSCROLL.threshold}
-        autoscrollSpeedScale={REORDER_AUTOSCROLL.speedScale}
-        shouldUpdateActiveItem
       />
     </PullToRefresh>
   );
@@ -123,22 +107,20 @@ function keyExtractor(game: MyGame): string {
   return game.gameId;
 }
 
-interface DraggableCardProps {
+interface HoldableCardProps {
   game: MyGame;
   render: GameCardListProps["renderCard"];
+  onHold: GameCardListProps["onHoldCard"];
 }
 
-// Whole-card reorder target — see ItemList.tsx's DraggableGameCard. The card's
-// own Pressables (cover / Play / title / standings) take
-// `onLongPressBody`; this transparent wrapper catches a long-press on the gaps
-// between them. The kebab menu stays out so a press there opens the menu, not a
-// drag. `accessible={false}` keeps the inner buttons reachable by VoiceOver.
-const DraggableCard = memo(function DraggableCard({ game, render }: DraggableCardProps) {
-  const drag = useReorderableDrag();
-  const isActive = useIsActive();
+// The card's own Pressables (cover / Play / title / standings) take
+// `onLongPressBody`; this transparent wrapper catches a hold on the gaps
+// between them. `accessible={false}` keeps the inner buttons reachable by
+// VoiceOver.
+const HoldableCard = memo(function HoldableCard({ game, render, onHold }: HoldableCardProps) {
   const onLongPressBody = () => {
     haptics.selection();
-    drag();
+    onHold(game);
   };
   return (
     <Pressable
@@ -146,7 +128,7 @@ const DraggableCard = memo(function DraggableCard({ game, render }: DraggableCar
       delayLongPress={REORDER_ACTIVATION.longPressMs}
       accessible={false}
     >
-      {render(game, isActive, onLongPressBody)}
+      {render(game, onLongPressBody)}
     </Pressable>
   );
 });

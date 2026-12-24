@@ -225,9 +225,10 @@ export async function loadActivationInputs(db: Db, now: Date, weeks = ACTIVATION
 
 const TRIGGER_LABELS: Record<string, string> = {
   post_score: "After a score (pre-prompt)",
-  poke: "Poke tap",
+  poke: "Poke tap (retired)",
   settings: "Notifications screen",
-  launch: "Pokes launch prompt",
+  launch: "Pokes launch prompt (retired)",
+  inbox: "Inbox card",
 };
 
 /**
@@ -265,7 +266,7 @@ export async function loadPushFunnel(db: Db, since: Date): Promise<AdminPushFunn
   return {
     label: "Push permission funnel",
     description:
-      "Users reaching each stage in the range, by what asked. Shown = the app's own sheet (after a score, pokes launch); the others ask directly. OS granted / denied = the iOS dialog's answer.",
+      "Users reaching each stage in the range, by what asked. Shown = the app's own ask (the sheet after a score, the inbox card); the others ask directly. OS granted / denied = the iOS dialog's answer.",
     rows: out,
   };
 }

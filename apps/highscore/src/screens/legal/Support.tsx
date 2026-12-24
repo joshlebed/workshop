@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL, SUPPORT_INTRO, SUPPORT_MAILTO, SUPPORT_SECTIONS } from "../../lib/legal";
+import { SUPPORT_INTRO, SUPPORT_MAILTO, SUPPORT_SECTIONS } from "../../lib/legal";
 import { LegalScreen } from "./LegalScreen";
 
 export default function Support() {
@@ -8,7 +8,8 @@ export default function Support() {
       title="Support"
       intro={SUPPORT_INTRO}
       sections={SUPPORT_SECTIONS}
-      contactLabel={`Email ${SUPPORT_EMAIL}`}
+      contactFirst
+      contactLabel="Email support"
       contactUrl={SUPPORT_MAILTO}
     />
   );

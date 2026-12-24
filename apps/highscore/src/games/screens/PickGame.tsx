@@ -397,7 +397,7 @@ function GameChoices({
   return (
     <View>
       <Text variant="heading" style={styles.choicesTitle}>
-        {heading}
+        {query.data && games.length === 0 ? "You haven’t added any games yet." : heading}
       </Text>
       {query.isPending ? (
         <View style={styles.center}>
@@ -409,7 +409,7 @@ function GameChoices({
           description={errorMessage(query.error)}
           action={<Button label="Retry" variant="secondary" onPress={() => query.refetch()} />}
         />
-      ) : (
+      ) : games.length > 0 ? (
         <View role="radiogroup" aria-label={heading}>
           {games.map((mg) => (
             <GameRow
@@ -420,7 +420,7 @@ function GameChoices({
             />
           ))}
         </View>
-      )}
+      ) : null}
       <Pressable
         accessibilityRole="button"
         onPress={onAddGame}

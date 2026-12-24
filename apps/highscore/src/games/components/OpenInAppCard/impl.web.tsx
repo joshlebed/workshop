@@ -3,8 +3,8 @@
 // require a user gesture. A same-domain HTTPS link could just reload this page.
 
 import { type CSSProperties, useEffect, useRef } from "react";
-import { StyleSheet, View } from "react-native";
-import { Button, Card, SECONDARY_FONT, Text, tokens } from "../../../theme";
+import { StyleSheet } from "react-native";
+import { Button, Card, SECONDARY_FONT, tokens } from "../../../theme";
 import { scheduleAppOpen, watchAppOpen } from "../../lib/appHandoff";
 import { canAutoOpenApp } from "../../lib/inAppBrowser";
 import type { OpenInAppCardProps } from "./impl";
@@ -57,13 +57,6 @@ export function OpenInAppCard({ appName, url, onContinue }: OpenInAppCardProps) 
 
   return (
     <Card style={styles.card} elevated>
-      <View style={styles.header}>
-        <Text style={styles.glyph}>🎮</Text>
-        <Text variant="title" style={styles.title}>
-          Open in {appName}
-        </Text>
-      </View>
-
       {/* Real anchor → the app's custom scheme. A user tap opens the installed
           app directly (no Universal Link / reload loop); `onOpenTap` arms the
           web fallback for anyone without the app. */}
@@ -88,7 +81,4 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  header: { alignItems: "center", gap: tokens.space.sm },
-  glyph: { fontSize: 40, lineHeight: 46 },
-  title: { textAlign: "center" },
 });

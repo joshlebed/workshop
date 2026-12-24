@@ -28,10 +28,10 @@ export const DELETE_CONFIRM_WORD = "delete";
  * everyone, and contributions to other people's lists go too.
  */
 export const ACCOUNT_DELETION_CONSEQUENCES = [
-  "Your name, photo and every list you own are deleted, for everyone on those lists.",
-  "On lists you joined, the items you added and your activity are deleted. The lists stay with their owners.",
-  "This is the same account you use on HighScore. Your scores, friends and streaks there are deleted too.",
-  "Signing in again starts a new, empty account.",
+  "Your name, photo and all lists you own are deleted for everyone.",
+  "Lists you joined stay. Your items and activity are deleted.",
+  "You also lose your HighScore account, scores, friends and streaks.",
+  "Signing in again creates an empty account.",
 ] as const;
 
 export type AccountDeletionBlockReason = "impersonating" | "signed-out";

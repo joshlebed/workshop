@@ -33,6 +33,7 @@ import {
   PENDING_GAME_SHARE_TOKEN_KEY,
   pendingLinkRoute,
 } from "../src/games/lib/inviteStash";
+import { manageLibraryRoute } from "../src/games/lib/manageLibrary";
 import { type GamesRoutes, GamesRuntimeProvider } from "../src/games/runtime";
 import { ScoreLandingProvider } from "../src/games/state/scoreLanding";
 import { ViewDayProvider } from "../src/games/state/viewDay";
@@ -77,6 +78,7 @@ const HIGHSCORE_GAMES_ROUTES: GamesRoutes = {
   friends: "/friends",
   share: "/share",
   addGame: "/games/add",
+  manageLibrary: manageLibraryRoute,
   game: gameRoute,
   friendProfile: (userId, via) =>
     `/friends/${encodeURIComponent(userId)}${via ? `?via=${encodeURIComponent(via)}` : ""}`,
@@ -340,6 +342,7 @@ function AuthGate() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="games/add" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="games/manage" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="games/[id]" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="friends/index" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="friends/[userId]/index" options={{ animation: "slide_from_right" }} />

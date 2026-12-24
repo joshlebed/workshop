@@ -320,7 +320,7 @@ export default function Activity() {
         </View>
       ) : events.length === 0 ? (
         <View style={styles.center}>
-          <EmptyState title="No activity yet" description="Changes to your lists show up here." />
+          <EmptyState title="No list changes yet" />
         </View>
       ) : filteredEvents.length === 0 ? (
         <View style={styles.center}>

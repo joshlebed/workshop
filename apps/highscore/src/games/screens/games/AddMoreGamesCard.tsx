@@ -1,19 +1,5 @@
-// "Add more games" (apps/highscore/CLAUDE.md → "Game detail for any game,
-// challenges, and "Add more games"): the one
-// way from home into the catalog. Three sizes from `addMoreGamesSize`:
-//
-//   hero  — the whole empty home: the icons and one "Add some games" button.
-//   large — under the last card while the player has 1–2 games: the icons
-//           and one "Add more games" button.
-//
-// No title, body or hint on either (operator review): the icons and the
-// button say it.
-//   row   — one quiet row from 3 games on.
-//
-// One action everywhere: open Add game. The icon strip is the catalog's most
-// played games the player doesn't have (the same cached query as Add game's
-// catalog view), so the card shows what is waiting rather than describing it.
-// Icons are bare: no frame or tile behind them.
+// The empty home shows a catalog preview. Once there are scores to look at,
+// keep a single button below 1–2 games and a quiet row from 3 games on.
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
@@ -37,7 +23,18 @@ interface AddMoreGamesCardProps {
 
 export function AddMoreGamesCard({ size, onPress }: AddMoreGamesCardProps) {
   if (size === "row") return <AddMoreGamesRow onPress={onPress} />;
-  return <AddMoreGamesPanel hero={size === "hero"} onPress={onPress} />;
+  if (size === "hero") return <AddMoreGamesHero onPress={onPress} />;
+  return (
+    <View style={styles.more} testID="games-add-more-card">
+      <Button
+        label={addMoreGamesButtonLabel(size)}
+        onPress={onPress}
+        size="md"
+        style={styles.fitButton}
+        testID="games-add-more-browse"
+      />
+    </View>
+  );
 }
 
 function AddMoreGamesRow({ onPress }: { onPress: () => void }) {
@@ -61,7 +58,7 @@ function AddMoreGamesRow({ onPress }: { onPress: () => void }) {
   );
 }
 
-function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => void }) {
+function AddMoreGamesHero({ onPress }: { onPress: () => void }) {
   const { token } = useGamesRuntime();
   const catalogQuery = useQuery({
     queryKey: queryKeys.games.catalog,
@@ -70,37 +67,28 @@ function AddMoreGamesPanel({ hero, onPress }: { hero: boolean; onPress: () => vo
     staleTime: 5 * 60_000,
   });
   const catalog = catalogQuery.data?.games ?? [];
-  const teaser = catalogTeaser(catalog, EMPTY_IDS, hero ? 10 : 5);
-  const tile = hero ? 52 : 36;
+  const teaser = catalogTeaser(catalog, EMPTY_IDS, 10);
 
   return (
-    <View
-      style={[styles.panel, hero && styles.panelHero]}
-      testID={hero ? "games-add-more-hero" : "games-add-more-card"}
-    >
+    <View style={styles.hero} testID="games-add-more-hero">
       <View style={styles.strip} accessibilityElementsHidden importantForAccessibility="no">
         {teaser.length > 0 ? (
           teaser.map((g) =>
             g.iconUrl ? (
-              <GameIcon
-                key={g.id}
-                gameId={g.id}
-                style={[styles.tile, { width: tile, height: tile }]}
-                fallback={null}
-              />
+              <GameIcon key={g.id} gameId={g.id} style={styles.tile} fallback={null} />
             ) : null,
           )
         ) : (
-          <PixelIcon name="gamepad" size={hero ? 32 : 24} color={tokens.neon.pink} />
+          <PixelIcon name="gamepad" size={32} color={tokens.neon.pink} />
         )}
       </View>
       <Button
-        label={addMoreGamesButtonLabel(hero ? "hero" : "large")}
+        label={addMoreGamesButtonLabel("hero")}
         onPress={onPress}
-        size={hero ? "lg" : "md"}
+        size="lg"
         // As wide as its label, centred under the icons; never full width.
         style={styles.fitButton}
-        testID={hero ? "games-add-more-hero-browse" : "games-add-more-browse"}
+        testID="games-add-more-hero-browse"
       />
     </View>
   );
@@ -118,16 +106,15 @@ const styles = StyleSheet.create({
   },
   rowHover: { backgroundColor: tokens.bg.elevated },
   rowLabel: { color: tokens.text.secondary },
-  panel: {
-    gap: tokens.space.md,
-    marginTop: tokens.space.md,
-    padding: tokens.space.md,
+  more: { marginTop: tokens.space.md },
+  hero: {
+    gap: tokens.space.xl,
+    padding: tokens.space.xl,
     borderRadius: tokens.radius.sm,
     borderWidth: tokens.bezel,
     borderColor: tokens.border.default,
     backgroundColor: tokens.bg.surface,
   },
-  panelHero: { padding: tokens.space.xl, gap: tokens.space.xl, marginTop: 0 },
   strip: {
     flexDirection: "row",
     gap: tokens.space.sm,
@@ -136,7 +123,7 @@ const styles = StyleSheet.create({
   },
   fitButton: { alignSelf: "center" },
   // Bare: the icon's own corners rounded like everything else, no frame.
-  tile: { borderRadius: tokens.radius.sm },
+  tile: { borderRadius: tokens.radius.sm, width: 52, height: 52 },
 });
 
 /**

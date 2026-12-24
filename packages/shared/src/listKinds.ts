@@ -77,7 +77,7 @@ export interface ListKindProfile {
   syncSources: readonly SyncSourceKind[];
   add: {
     mode: AddMode;
-    /** Whether "Paste many" is offered. */
+    /** Whether "Paste items" is offered. */
     bulk: boolean;
     /** The add surface's title. */
     title: string;
@@ -208,7 +208,7 @@ export const LIST_KINDS: Readonly<Record<ListKindKey, ListKindProfile>> = {
     add: { mode: "sync_only", bulk: false, title: "Add albums" },
     empty: {
       title: "No playlist connected",
-      description: "This shelf fills itself from a public Spotify playlist.",
+      description: "Albums sync from a public Spotify playlist.",
       action: "Connect a playlist",
     },
     cover: true,
@@ -243,12 +243,12 @@ export function featureCopy(
     case "todo":
       return {
         label: kind.done === "Done" ? "Check things off" : `Mark ${kind.done.toLowerCase()}`,
-        description: `Ticked ${kind.noun.many} move to a ${kind.done} section.`,
+        description: `Checked ${kind.noun.many} move to ${kind.done}.`,
       };
     case "letterboxd":
       return {
         label: "Letterboxd match",
-        description: "Suggest films everyone on this list has on their Letterboxd watchlist.",
+        description: "Add films on at least two members’ watchlists.",
       };
   }
 }
@@ -269,7 +269,7 @@ export function isSyncSourceOffered(
 export interface SyncSourceCopy {
   /** "Spotify playlist" */
   name: string;
-  /** "Connect a Spotify playlist" */
+  /** "Public Spotify playlist link" */
   connect: string;
   /** The config key the link goes in (`POST /v1/lists/:id/sources`). */
   configKey: "spotifyPlaylistUrl" | "letterboxdUrl";
@@ -281,17 +281,17 @@ export interface SyncSourceCopy {
 export const SYNC_SOURCE_COPY: Readonly<Record<SyncSourceKind, SyncSourceCopy>> = {
   spotify_playlist: {
     name: "Spotify playlist",
-    connect: "Connect a Spotify playlist",
+    connect: "Public Spotify playlist link",
     configKey: "spotifyPlaylistUrl",
     placeholder: "open.spotify.com/playlist/…",
-    help: "Adds every album on a public playlist, and new ones as they appear.",
+    help: "Syncs current and future albums.",
   },
   letterboxd_list: {
     name: "Letterboxd list",
-    connect: "Connect a Letterboxd list",
+    connect: "Public Letterboxd list link",
     configKey: "letterboxdUrl",
     placeholder: "letterboxd.com/you/list/…",
-    help: "Adds every film on a public list, and new ones as they appear.",
+    help: "Syncs current and future films.",
   },
 };
 

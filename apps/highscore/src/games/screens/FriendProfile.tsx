@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@workshop/api-client/api";
+import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import {
   acceptFriendRequestFrom,
@@ -92,6 +92,7 @@ export default function FriendProfileScreen() {
     refetchInterval: livePoll,
   });
   const profile = profileQuery.data;
+  const notFound = profileQuery.error instanceof ApiError && profileQuery.error.status === 404;
 
   const invalidateFriendsAndGames = () =>
     Promise.all([
@@ -269,8 +270,10 @@ export default function FriendProfileScreen() {
         ) : profileQuery.isError || !profile ? (
           <View style={styles.center}>
             <EmptyState
-              title="Couldn't load this profile"
-              description={errorMessage(profileQuery.error, "User not found.")}
+              title={notFound ? "Profile unavailable" : "Couldn't load this profile"}
+              description={
+                notFound ? undefined : errorMessage(profileQuery.error, "Try again in a moment.")
+              }
               action={
                 <Button label="Back" variant="secondary" onPress={() => goBack(routes.friends)} />
               }
@@ -362,7 +365,7 @@ export default function FriendProfileScreen() {
                 {isFriend && versus ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`See how you and ${firstName} stack up`}
+                    accessibilityLabel={`Compare scores with ${firstName}`}
                     onPress={() => router.push(routes.headToHead(userId) as Href)}
                     testID="friend-profile-head-to-head"
                     style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -391,7 +394,7 @@ export default function FriendProfileScreen() {
                     />
                     <View style={styles.versusCta}>
                       <Text style={styles.versusCtaLabel} testID="friend-profile-versus-cta">
-                        See how you and {firstName} stack up
+                        Compare scores
                       </Text>
                       <PixelIcon name="chevron-right" size={16} color={tokens.neon.pink} />
                     </View>

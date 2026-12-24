@@ -2,7 +2,9 @@
 // challenges" push switch. Reads/writes
 // `GET|PUT /v1/me/notification-prefs`; OS permission comes from the
 // `pushNotifications` facade, so web and pre-1.2.0 binaries get the
-// "update from the App Store" message instead of controls.
+// "update from the App Store" message instead of controls. While iOS has not
+// been asked, "Allow notifications" asks it and changes no switch (pokes are
+// on by default, so no switch would otherwise lead to the dialog).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -46,9 +48,6 @@ export default function NotificationSettings() {
     <Screen style={styles.root} testID="notification-settings">
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text variant="caption" tone="muted" style={styles.eyebrow}>
-            Settings
-          </Text>
           <Text variant="heading" numberOfLines={1} accessibilityRole="header">
             Notifications
           </Text>
@@ -77,7 +76,7 @@ function UnsupportedBuild() {
       <Text variant="heading">Daily play reminder</Text>
       <Text tone="secondary">
         {web
-          ? "Reminders come from the HighScore app for iPhone and iPad. Get it on the App Store to turn them on."
+          ? "Set a reminder in the iPhone or iPad app."
           : "Update HighScore on the App Store to turn on reminders."}
       </Text>
       <Button
@@ -159,6 +158,26 @@ function ReminderControls() {
     },
   });
 
+  // "Allow notifications": the system dialog and this device's token, nothing
+  // else. No preference changes; the reminder stays as it was.
+  const allow = useMutation({
+    mutationFn: async () => {
+      if (!token || !user) throw new Error("Not signed in");
+      const result = await ensurePushRegistered(token, user.id, "settings");
+      refreshPermission();
+      return result;
+    },
+    onSuccess: (result) => {
+      if (result === "ready") showToast({ message: "Notifications on", tone: "success" });
+      else if (result === "failed")
+        showToast({ message: "Couldn't turn on notifications", tone: "danger" });
+    },
+    onError: (e) => {
+      refreshPermission();
+      showToast({ message: errorMessage(e, "Couldn't turn on notifications"), tone: "danger" });
+    },
+  });
+
   // The push for pokes and challenges, independent of the reminder.
   // Turning it on asks iOS when iOS has never been asked.
   const savePokes = useMutation({
@@ -206,9 +225,20 @@ function ReminderControls() {
             : denied
               ? "Off for HighScore. Nothing can reach you until you allow notifications in Settings."
               : permission === "undetermined"
-                ? "Not asked yet — turning on a switch below will ask."
+                ? impersonating
+                  ? "Not asked yet on this device."
+                  : "Not allowed yet. Nothing below reaches this device until they are."
                 : "Checking…"}
         </Text>
+        {permission === "undetermined" && !impersonating ? (
+          <Button
+            label="Allow notifications"
+            variant="secondary"
+            loading={allow.isPending}
+            onPress={() => allow.mutate()}
+            testID="notification-allow"
+          />
+        ) : null}
         {denied ? (
           <Button
             label="Open Settings"
@@ -343,7 +373,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.md,
   },
   headerText: { flex: 1, minWidth: 0 },
-  eyebrow: { textTransform: "uppercase", letterSpacing: 1 },
   body: { padding: tokens.space.lg, gap: tokens.space.lg, paddingBottom: tokens.space.xxl },
   card: { gap: tokens.space.md },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },

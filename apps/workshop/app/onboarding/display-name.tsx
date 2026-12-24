@@ -47,8 +47,8 @@ export default function DisplayName() {
       >
         <View style={styles.form}>
           <View style={styles.intro}>
-            <Text variant="title">What should people call you?</Text>
-            <Text tone="secondary">Shown to people on your shared lists.</Text>
+            <Text variant="title">Choose a name</Text>
+            <Text tone="secondary">Visible to people on your shared lists.</Text>
           </View>
           <TextField
             label="Your name"

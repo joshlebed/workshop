@@ -70,7 +70,6 @@ export function HomeEmpty({
     <ListRow
       key={t.id}
       title={title}
-      subtitle={t.description}
       leading={
         <EmojiBadge
           emoji={t.defaults.emoji}
@@ -92,7 +91,7 @@ export function HomeEmpty({
 
   return (
     <View style={styles.root} testID="home-empty">
-      <SectionHeader title="Start with" />
+      <SectionHeader title="Create a list" />
       {/* The same names as the template picker (5, critique: home said
           "Movies to watch", the picker "Movie watchlist"). */}
       {starters().map((t) => row(t, t.displayName, `home-starter-${t.id}`))}

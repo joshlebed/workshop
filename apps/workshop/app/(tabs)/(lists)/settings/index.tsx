@@ -159,8 +159,7 @@ export default function Settings() {
           <ListRow title="Sign out" onPress={() => void onSignOut()} testID="sign-out" />
         </View>
 
-        {/* The destructive action alone, under a plain heading (DESIGN.md). */}
-        <Group title="Delete account">
+        <View style={styles.group}>
           <ListRow
             title={<Text style={styles.danger}>Delete account</Text>}
             subtitle="Also deletes your HighScore account"
@@ -168,7 +167,7 @@ export default function Settings() {
             onPress={() => router.push("/settings/delete-account")}
             testID="settings-delete-account"
           />
-        </Group>
+        </View>
 
         {showAdmin ? (
           <Group title="Admin">

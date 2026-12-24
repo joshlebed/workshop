@@ -4,6 +4,8 @@
 // `@workshop/shared/constants` (USER_FLAG_KEYS).
 
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
+import { mergePokeAlertsInviteFlag } from "@workshop/shared/userFlags";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { getDb } from "../db/client.js";
 import { userFlags } from "../db/schema.js";
@@ -59,4 +61,39 @@ export async function recordShareExtensionScore(db: Db, userId: string, at: Date
       updatedAt: at,
     })
     .onConflictDoNothing();
+}
+
+/**
+ * Write the inbox card's flag (`USER_FLAG_KEYS.pokeAlertsInvite`) and return
+ * what is now stored. Every other flag is a plain replace; this one is written
+ * twice by one card ("seen", then the answer) and by every device, so a write
+ * that arrives late or from a stale device must not undo an answer or lower
+ * the seen count (`mergePokeAlertsInviteFlag`). Holding the row makes that
+ * true for two requests at once: the insert waits for a concurrent first
+ * write, and the lock for a concurrent later one.
+ */
+export async function writePokeAlertsInviteFlag(
+  db: Db,
+  userId: string,
+  incoming: unknown,
+  now: Date,
+): Promise<unknown> {
+  const key = USER_FLAG_KEYS.pokeAlertsInvite;
+  const row = and(eq(userFlags.userId, userId), eq(userFlags.key, key));
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(userFlags)
+      .values({ userId, key, value: incoming, updatedAt: now })
+      .onConflictDoNothing()
+      .returning({ key: userFlags.key });
+    if (inserted.length > 0) return incoming;
+    const [stored] = await tx
+      .select({ value: userFlags.value })
+      .from(userFlags)
+      .where(row)
+      .for("update");
+    const value = mergePokeAlertsInviteFlag(stored?.value, incoming);
+    await tx.update(userFlags).set({ value, updatedAt: now }).where(row);
+    return value;
+  });
 }

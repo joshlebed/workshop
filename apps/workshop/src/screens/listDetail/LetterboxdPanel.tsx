@@ -144,10 +144,9 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
     <View style={styles.root}>
       {!connected ? (
         <Card style={styles.connectCard} elevated testID="letterboxd-connect-banner">
-          <Text variant="heading">Connect your Letterboxd</Text>
+          <Text variant="heading">Compare watchlists</Text>
           <Text variant="caption" tone="secondary">
-            Films on your watchlist and{" "}
-            {connectedCount === 1 ? "another member's" : "other members'"} show up here.
+            Find films that two or more of you want to see.
           </Text>
           <View style={styles.connectRow}>
             <TextField

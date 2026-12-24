@@ -76,6 +76,7 @@ test("phone boards keep daily actions beside the name without library removal", 
     await page.goto(`${highscore}/games/${game.id}`);
     const title = page.getByTestId("game-board-title");
     await expect(title).toHaveText("Connections");
+    const manage = page.getByRole("button", { name: "Manage Connections in your library" });
     const day = page.getByTestId("game-board-day-picker");
     const play = page.getByTestId("game-board-title-link");
     const challenge = page.getByTestId("game-board-poke");
@@ -87,12 +88,13 @@ test("phone boards keep daily actions beside the name without library removal", 
       await page.setViewportSize({ width, height: 812 });
       await expect
         .poll(async () => {
-          const [name, picker, link, hand] = await Promise.all(
-            [title, day, play, challenge].map((el) => el.boundingBox()),
+          const [icon, name, picker, link, hand] = await Promise.all(
+            [manage, title, day, play, challenge].map((el) => el.boundingBox()),
           );
-          if (!name || !picker || !link || !hand) return false;
+          if (!icon || !name || !picker || !link || !hand) return false;
           return (
-            [picker, link, hand].every((box) => box.width >= 44 && box.height >= 44) &&
+            [icon, picker, link, hand].every((box) => box.width >= 44 && box.height >= 44) &&
+            icon.x + icon.width <= name.x &&
             picker.x + picker.width <= link.x &&
             link.x + link.width <= hand.x &&
             hand.x + hand.width <= width &&

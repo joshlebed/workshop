@@ -1,5 +1,5 @@
 // Is the text in the Add-game search box a link? The box takes a game's name
-// or its link; a link is offered as its own row ("Add this link as a game").
+// or its link; a link shows its site and path in a separate row.
 // It is only ever text the player typed or pasted there: nothing here, or in
 // the screen, reads the clipboard.
 
@@ -12,11 +12,8 @@ export interface LinkQuery {
   host: string;
   /** The text as written, trimmed: what is sent to the server. */
   url: string;
-  /**
-   * The link names a page, not just a site ("nytimes.com/games/wordle"). A bare
-   * site may be a search by site that is still being typed.
-   */
-  hasPath: boolean;
+  /** Page path without query or fragment. A bare site may still be a search. */
+  path: string | null;
 }
 
 // Dotted labels and a letters-only ending of two or more: "wordle.com", not
@@ -34,5 +31,6 @@ export function linkQuery(query: string): LinkQuery | null {
   const host = (cut === -1 ? rest : rest.slice(0, cut)).toLowerCase();
   if (!HOST.test(host)) return null;
   const after = cut === -1 ? "" : rest.slice(cut);
-  return { key, host, url, hasPath: /^\/[^/?#]/.test(after) };
+  const path = /^\/[^/?#][^?#]*/.exec(after)?.[0] ?? null;
+  return { key, host, url, path };
 }

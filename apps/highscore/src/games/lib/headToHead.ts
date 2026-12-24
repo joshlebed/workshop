@@ -81,7 +81,7 @@ export function shortName(displayName: string | null | undefined): string {
 /** The whole empty state, one line. */
 export function emptyHeading(range: HeadToHeadRange): string {
   if (range === "all") return "No games in common yet";
-  return `No games in common in the last ${range} days`;
+  return "No games in common";
 }
 
 /**

@@ -35,3 +35,38 @@ export async function addToMyGames(
   if (!existing) throw new Error("user_games upsert failed");
   return { position: existing.position, addedAt: existing.addedAt, created: false };
 }
+
+/**
+ * Put a game back in My Games where it was: the undo of a removal. The caller
+ * sends the `position` and `addedAt` its removed row carried, so the game
+ * returns to its place and keeps its date added (a plain add would append it
+ * as new). A date in the future is read as now. Keeps the existing row when
+ * the game is already there. A new row passes through the same milestone
+ * writer as an add, which is a no-op for anyone who had the game before.
+ */
+export async function restoreToMyGames(
+  userId: string,
+  gameId: string,
+  row: { position: number | null; addedAt: Date },
+  db: DbClient = getDb(),
+): Promise<{ position: number | null; addedAt: Date; created: boolean }> {
+  const now = new Date();
+  const addedAt = row.addedAt.getTime() > now.getTime() ? now : row.addedAt;
+  const [inserted] = await db
+    .insert(userGames)
+    .values({ userId, gameId, position: row.position, addedAt })
+    .onConflictDoNothing()
+    .returning();
+  if (inserted) {
+    await recordGameMilestones(userId, gameId, db);
+    return { position: inserted.position, addedAt: inserted.addedAt, created: true };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(userGames)
+    .where(and(eq(userGames.userId, userId), eq(userGames.gameId, gameId)))
+    .limit(1);
+  if (!existing) throw new Error("user_games restore failed");
+  return { position: existing.position, addedAt: existing.addedAt, created: false };
+}

@@ -6,8 +6,7 @@
 // opens the game.
 //
 // Adding by link is one more row in the same shape (`LinkRow`): the search box
-// holds a link no game is at, so the link itself is a row ("playplain.app ·
-// Add this link as a game") with the same Add. The header's "By link" sheet is
+// holds a link no game is at, so the link itself is a row (site and path) with the same Add. The header's "By link" sheet is
 // the other way in (AddGame).
 // Data, ordering, filtering and the add mutations live at the call site
 // (AddGame); this file only renders.
@@ -247,12 +246,14 @@ function LinkRow({
         <Text style={styles.linkHost} numberOfLines={1}>
           {link.host}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
-          Add this link as a game
-        </Text>
+        {link.path ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {link.path}
+          </Text>
+        ) : null}
       </View>
       <AddButton
-        label={`Add ${link.host} as a game`}
+        label={`Add ${link.host}${link.path ?? ""} as a game`}
         adding={adding}
         onPress={onAdd}
         testID="add-game-link-add"

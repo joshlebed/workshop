@@ -42,8 +42,9 @@ describe("ACCOUNT_DELETION_CONSEQUENCES", () => {
   it("states the shared Workshop.dev impact rather than hiding it", () => {
     const copy = ACCOUNT_DELETION_CONSEQUENCES.join(" ");
     expect(copy).toContain("Workshop.dev");
-    expect(copy).toMatch(/cannot be undone/i);
-    expect(copy).toMatch(/permanently deleted/i);
+    expect(copy).toMatch(/can’t undo this/i);
+    expect(copy).toContain("Shared lists you own are deleted for everyone");
+    expect(copy).toContain("Signing in again creates an empty account");
   });
 });
 

@@ -1,5 +1,5 @@
 // The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"). No table stores
-// inbox rows: it is a read over three sources, received only, for the last
+// inbox rows: it is a read over several sources, received only, for the last
 // `INBOX_DAYS`:
 //
 // - `game_nudges` where the viewer is the recipient (`game_nudges_recipient_idx`):
@@ -8,6 +8,7 @@
 //   "{name} accepted your friend request";
 // - `challenge_link_joins` that made a friendship, on links the viewer minted:
 //   "{name} joined through your {game} challenge";
+// - `game_score_comments` in threads the viewer already joined;
 // - `player_messages` the team wrote to the viewer (lib/playerMessages.ts): a
 //   reply to their feedback or a direct message, under the team's name.
 //
@@ -33,6 +34,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { userFlags } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
+import { scoreReplyNotifications } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 
 /** Per-source safety cap on rows read; a week of pokes is far below it. */
@@ -86,7 +88,7 @@ function stillFriends(a: SQL, b: SQL): SQL {
     )`;
 }
 
-/** The four sources' FROM + WHERE, shared by the rows and the counts. */
+/** The sources' FROM + WHERE, shared by the rows and the counts. */
 function sources(viewerId: string, since: Date) {
   const viewer = sql`${viewerId}::uuid`;
   const sinceIso = since.toISOString();
@@ -116,6 +118,7 @@ function sources(viewerId: string, since: Date) {
         AND j.friendship_created
         AND j.created_at > ${sinceIso}::timestamptz
         AND ${stillFriends(viewer, sql`j.user_id`)}`,
+    replies: sql`FROM (${scoreReplyNotifications({ viewerId, since: sinceIso })}) r`,
     // On `player_messages_user_created_idx`.
     messages: sql`FROM player_messages m
       WHERE m.user_id = ${viewer} AND m.from_admin
@@ -124,7 +127,7 @@ function sources(viewerId: string, since: Date) {
 }
 
 /**
- * Unread inbox items: the same four sources and filters as `loadInbox`,
+ * Unread inbox items: the same sources and filters as `loadInbox`,
  * counted in SQL, newer than the last open. A viewer who has never opened the
  * inbox counts from `POKES_V2_LAUNCHED_AT`: pokes from before launch (pushed,
  * never badged) do not badge everyone at the switch, and the first ones after
@@ -146,6 +149,7 @@ export async function countInboxUnread(
       (SELECT count(*) ${s.nudges})
       + (SELECT count(*) ${s.accepted})
       + (SELECT count(*) ${s.joins})
+      + (SELECT count(*) ${s.replies})
       + (SELECT count(*) ${s.messages}) AS n`,
   );
   return Number(row?.n ?? 0);
@@ -173,6 +177,14 @@ type NudgeRow = PersonCols &
 type AcceptedRow = PersonCols & { at: Date | string };
 
 type JoinRow = PersonCols & GameCols & { link_id: string; period_key: string; at: Date | string };
+
+type ReplyRow = PersonCols &
+  GameCols & {
+    id: string;
+    period_key: string;
+    score_user_id: string;
+    at: Date | string;
+  };
 
 type MessageRow = {
   id: string;
@@ -207,7 +219,7 @@ function previewText(body: string): string {
 export async function loadInbox(viewerId: string, now: Date = new Date()): Promise<InboxResponse> {
   const db = getDb();
   const s = sources(viewerId, windowStart(now));
-  const [opened, nudgeRows, acceptedRows, joinRows, messageRows] = await Promise.all([
+  const [opened, nudgeRows, acceptedRows, joinRows, replyRows, messageRows] = await Promise.all([
     inboxOpenedAt(viewerId),
     executeRows<NudgeRow>(
       db,
@@ -233,6 +245,13 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         ) j
         JOIN games g ON g.id = j.game_id
         CROSS JOIN LATERAL (SELECT ${personSql(sql`j.user_id`)}) p`,
+    ),
+    executeRows<ReplyRow>(
+      db,
+      sql`SELECT r.id, r.period_key, r.score_user_id, r.created_at AS at, p.*, ${gameCols}
+        FROM (SELECT r.* ${s.replies} ORDER BY r.created_at DESC, r.id DESC LIMIT ${INBOX_SOURCE_LIMIT}) r
+        JOIN games g ON g.id = r.game_id
+        CROSS JOIN LATERAL (SELECT ${personSql(sql`r.author_id`)}) p`,
     ),
     executeRows<MessageRow>(
       db,
@@ -271,6 +290,17 @@ export async function loadInbox(viewerId: string, now: Date = new Date()): Promi
         kind: "link_joined",
         game: toGame(r),
         periodKey: r.period_key,
+      }),
+    ),
+    ...replyRows.map(
+      (r): InboxItem => ({
+        id: `reply:${r.id}`,
+        at: toIsoString(r.at),
+        user: toPerson(r),
+        kind: "score_reply",
+        game: toGame(r),
+        periodKey: r.period_key,
+        ownerId: r.score_user_id,
       }),
     ),
     ...messageRows.map(

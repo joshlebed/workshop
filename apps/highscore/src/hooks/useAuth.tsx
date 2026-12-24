@@ -38,9 +38,11 @@ import {
   PENDING_GAME_SHARE_TOKEN_KEY,
 } from "../games/lib/inviteStash";
 import { forgetPendingPlay } from "../games/lib/pendingPlay";
+import { POKES_NOTICE_DISMISSED_KEY } from "../games/lib/pokesNotice";
 import { clearStoredRecognizers } from "../games/lib/useGameRecognizers";
 import { type AccountDeviceState, forgetAccountData } from "../lib/accountData";
 import { runAccountDeletion } from "../lib/accountDeletion";
+import { deviceCacheRemove } from "../lib/deviceCache";
 import { setPushRegistrationPaused, unregisterPushToken } from "../lib/pushRegistration";
 
 // What an account leaves on this device besides the query cache. Cleared on
@@ -49,6 +51,7 @@ const ACCOUNT_DEVICE_STATE: AccountDeviceState = {
   clearDeviceCaches: () => {
     clearStoredRecognizers();
     clearExperiment();
+    deviceCacheRemove(POKES_NOTICE_DISMISSED_KEY);
   },
   forgetPendingPlay,
   removeItem,

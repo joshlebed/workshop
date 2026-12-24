@@ -19,7 +19,7 @@ describe("linkQuery", () => {
       key: "globle-game.com",
       host: "globle-game.com",
       url: "Globle-Game.com",
-      hasPath: false,
+      path: null,
     });
   });
 
@@ -34,13 +34,13 @@ describe("linkQuery", () => {
     expect(linkQuery("https://www.nytimes.com/games/wordle/index.html?x=1")).toMatchObject({
       key: "nytimes.com/games/wordle/index.html",
       host: "nytimes.com",
-      hasPath: true,
+      path: "/games/wordle/index.html",
     });
   });
 
   it("does not count a trailing slash or a query as a page", () => {
-    expect(linkQuery("https://globle-game.com/")?.hasPath).toBe(false);
-    expect(linkQuery("globle-game.com?ref=x")?.hasPath).toBe(false);
-    expect(linkQuery("globle-game.com/play")?.hasPath).toBe(true);
+    expect(linkQuery("https://globle-game.com/")?.path).toBeNull();
+    expect(linkQuery("globle-game.com?ref=x")?.path).toBeNull();
+    expect(linkQuery("globle-game.com/play#today")?.path).toBe("/play");
   });
 });

@@ -70,25 +70,20 @@ export interface ChallengeMenuSheetProps {
   visible: boolean;
   target: ChallengeMenuTarget | null;
   token: string | null;
-  /** Friends this device is getting ready to send to (push setup): a spinner. */
-  settingUpIds: ReadonlySet<string>;
   linkPending: boolean;
   onSend: (candidate: ChallengeCandidate, allowance: GamesNudgeAllowance) => void;
   onShareLink: () => void;
   onRequestClose: () => void;
-  onClosed: () => void;
 }
 
 export function ChallengeMenuSheet({
   visible,
   target,
   token,
-  settingUpIds,
   linkPending,
   onSend,
   onShareLink,
   onRequestClose,
-  onClosed,
 }: ChallengeMenuSheetProps) {
   const listRef = useAnimatedRef<ScrollViewInstance>();
   const [listGesture] = useState(() => Gesture.Native());
@@ -138,7 +133,7 @@ export function ChallengeMenuSheet({
     <CandidateRow
       key={c.id}
       candidate={c}
-      state={challengeRowState(c, settingUpIds, data?.allowance)}
+      state={challengeRowState(c, data?.allowance)}
       onPress={() => data && onSend(c, data.allowance)}
     />
   );
@@ -147,7 +142,6 @@ export function ChallengeMenuSheet({
     <Sheet
       visible={visible}
       onRequestClose={onRequestClose}
-      onClosed={onClosed}
       testID="challenge-menu"
       swipeToDismiss={{ listRef, listGesture }}
     >
@@ -326,17 +320,15 @@ function CandidateRow({
         avatarVersion: candidate.avatarVersion,
       }}
       accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
-      busy={state === "sending"}
       onPress={onPress}
-      disabled={sent || state === "sending"}
+      disabled={sent}
       testID={`challenge-menu-row-${candidate.id}`}
       action={
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={sent ? `Challenge sent to ${name}` : `Challenge ${name}`}
-          aria-disabled={sent || state === "sending"}
-          aria-busy={state === "sending"}
-          disabled={sent || state === "sending"}
+          aria-disabled={sent}
+          disabled={sent}
           onPress={onPress}
           style={[
             styles.hand,
@@ -346,15 +338,11 @@ function CandidateRow({
           ]}
           testID={`challenge-menu-hand-${candidate.id}`}
         >
-          {state === "sending" ? (
-            <ActivityIndicator size="small" color={tokens.text.secondary} />
-          ) : (
-            <PixelIcon
-              name="poke"
-              size={24}
-              color={sent ? tokens.neon.yellow : tokens.text.primary}
-            />
-          )}
+          <PixelIcon
+            name="poke"
+            size={24}
+            color={sent ? tokens.neon.yellow : tokens.text.primary}
+          />
         </Pressable>
       }
     />

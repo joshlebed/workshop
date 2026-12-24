@@ -192,12 +192,15 @@ export interface GameDetailHeaderButtons {
   dayPicker: boolean;
   /** The poke button, which opens the challenge menu. */
   poke: boolean;
+  /** The game icon opens Manage library at the saved game. */
+  manage: boolean;
 }
 
 /**
  * The game detail header. Outside My Games, Play stands alone.
- * In My Games: Play, the day picker and the poke button on
- * a current day whether or not the viewer has posted. No Copy:
+ * In My Games: Play, the day picker, the poke button on
+ * a current day whether or not the viewer has posted, and Manage library (the
+ * board itself removes nothing). No Copy:
  * the challenge menu's link row is the one place a link is made.
  */
 export function gameDetailHeaderButtons(input: {
@@ -206,7 +209,7 @@ export function gameDetailHeaderButtons(input: {
   isToday: boolean;
 }): GameDetailHeaderButtons {
   if (!input.inLibrary) {
-    return { play: "outlined", dayPicker: false, poke: false };
+    return { play: "outlined", dayPicker: false, poke: false, manage: false };
   }
-  return { play: "stacked", dayPicker: true, poke: input.isToday };
+  return { play: "stacked", dayPicker: true, poke: input.isToday, manage: true };
 }

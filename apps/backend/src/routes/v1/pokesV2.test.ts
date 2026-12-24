@@ -397,25 +397,189 @@ describe("sending", () => {
     expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [uli])).toEqual([]);
   });
 
-  it("still refuses: unposted poke, sender without a device, repeats, blocks, strangers", async () => {
+  it("still refuses: unposted poke, repeats, blocks, strangers", async () => {
     const other = await createGame("Other");
     await score(bob, other);
     const notPlayed = await nudge(alice, bob, other);
     expect(notPlayed.status).toBe(409);
     expect(await reason(notPlayed)).toBe("not_played");
 
-    await score(hank, gameA);
-    const noDevice = await nudge(hank, alice, gameA);
-    expect(noDevice.status).toBe(409);
-    expect(await reason(noDevice)).toBe("sender_unreachable");
-
     const again = await nudge(alice, bob, gameA);
     expect(again.status).toBe(409);
     expect(await reason(again)).toBe("already_nudged");
 
+    // Hank (no device) posts: he is on Alice's board from here on.
+    await score(hank, gameA);
+
     expect((await nudge(alice, gus, gameA)).status).toBe(404);
     const stranger = await makeUser("Stranger");
     expect((await nudge(alice, stranger, gameA)).status).toBe(404);
+  });
+});
+
+// Sending never depends on the sender's notifications (the
+// `sender_unreachable` refusal is gone): no device, no permission, a pruned
+// token and web all send. Only the recipient's device and setting decide
+// whether a push goes out, and every other rule still applies.
+describe("a sender without a device", () => {
+  const devicesOf = (userId: string) =>
+    rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [userId]);
+  const prefsOf = (userId: string) =>
+    rows(`SELECT 1 FROM notification_prefs WHERE user_id = $1`, [userId]);
+
+  let holly: string;
+  let wren: string;
+  let solo: string;
+
+  it("pokes on the first try: the friend's device gets the push, the inbox gets the row", async () => {
+    holly = await makeUser("Holly", { device: false });
+    wren = await makeUser("Wren");
+    await befriend(holly, wren);
+    solo = await createGame("Solo");
+    for (const u of [holly, wren]) await score(u, solo);
+    expect(await devicesOf(holly)).toEqual([]);
+    sendExpoPushMessages.mockClear();
+    const body = await json<SendBody>(nudge(holly, wren, solo), 201);
+    expect(body).toMatchObject({
+      kind: "poke",
+      nudges: { remaining: POKES_V2_DAILY_LIMIT - 1, nudgedUserIds: [wren] },
+    });
+    expect(Object.keys(body).sort()).toEqual(["kind", "nudges"]);
+    expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
+    expect(lastPush()).toEqual([
+      expect.objectContaining({
+        recipientId: wren,
+        to: `ExponentPushToken[${wren.slice(-4)}]`,
+        title: "Holly poked you in Solo",
+        data: expect.objectContaining({ kind: "nudge", userId: holly, gameId: solo }),
+      }),
+    ]);
+    expect(
+      await rows(
+        `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
+        [holly, wren],
+      ),
+    ).toEqual([{ kind: "poke", pushed: true }]);
+    const inbox = await json<{ items: { kind: string; user: { id: string } }[] }>(
+      inboxRoutes.request("/", { headers: authHeaders(wren) }),
+    );
+    expect(inbox.items).toEqual([
+      expect.objectContaining({ kind: "poke", user: expect.objectContaining({ id: holly }) }),
+    ]);
+    // Nothing was turned on for the sender along the way.
+    expect(await devicesOf(holly)).toEqual([]);
+    expect(await prefsOf(holly)).toEqual([]);
+  });
+
+  it("is told it may send on every read an installed app gates on", async () => {
+    // Apps on JS from before this change hold the send when `canSend` is false.
+    const board = await json<{ nudges: { canSend: boolean; remaining: number } }>(
+      gameRoutes.request(`/${solo}/leaderboard?period=${TODAY}`, { headers: authHeaders(holly) }),
+    );
+    expect(board.nudges).toMatchObject({ canSend: true, remaining: POKES_V2_DAILY_LIMIT - 1 });
+    const home = await json<{ nudges?: { canSend: boolean } }>(
+      gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(holly) }),
+    );
+    expect(home.nudges?.canSend).toBe(true);
+    const menu = await json<{ allowance: { canSend: boolean } }>(
+      gameRoutes.request(`/${solo}/challenge-candidates?periodKey=${TODAY}`, {
+        headers: authHeaders(holly),
+      }),
+    );
+    expect(menu.allowance.canSend).toBe(true);
+  });
+
+  it("reaches only what the recipient allows: pokes off or no device is inbox only", async () => {
+    const nia = await makeUser("Nadia", { device: false });
+    const quiet = await makeUser("Hushed", { pokesEnabled: false });
+    const bare = await makeUser("Bartok", { device: false });
+    const loud = await makeUser("Louie");
+    for (const f of [quiet, bare, loud]) await befriend(nia, f);
+    const g = await createGame("Reach");
+    sendExpoPushMessages.mockClear();
+    for (const f of [quiet, bare, loud]) {
+      expect(await json<SendBody>(nudge(nia, f, g), 201)).toMatchObject({ kind: "challenge" });
+    }
+    // One push, to the one friend with a device and pokes on.
+    expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
+    expect(lastPush()?.[0]).toMatchObject({
+      recipientId: loud,
+      title: "Nadia challenged you to Reach",
+    });
+    expect(
+      await rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [nia]),
+    ).toEqual(
+      expect.arrayContaining([
+        { recipient_id: quiet, pushed: false },
+        { recipient_id: bare, pushed: false },
+        { recipient_id: loud, pushed: true },
+      ]),
+    );
+    // Each of them has the inbox entry, push or not.
+    for (const f of [quiet, bare, loud]) {
+      const inbox = await json<{ items: { kind: string; user: { id: string } }[] }>(
+        inboxRoutes.request("/", { headers: authHeaders(f) }),
+      );
+      expect(inbox.items).toEqual([
+        expect.objectContaining({ kind: "challenge", user: expect.objectContaining({ id: nia }) }),
+      ]);
+    }
+    // The recipients' settings are untouched; the sender still has none.
+    expect(
+      await rows(`SELECT pokes_enabled FROM notification_prefs WHERE user_id = $1`, [quiet]),
+    ).toEqual([{ pokes_enabled: false }]);
+    expect(await prefsOf(bare)).toEqual([]);
+    expect(await prefsOf(nia)).toEqual([]);
+    expect(await devicesOf(nia)).toEqual([]);
+  });
+
+  it("keeps every other rule: own score for a poke, once a day, blocks, strangers, the day", async () => {
+    const ned = await makeUser("Nedra", { device: false });
+    const pat = await makeUser("Patsy");
+    const blocker = await makeUser("Blockade");
+    const stranger = await makeUser("Outlander");
+    for (const f of [pat, blocker]) await befriend(ned, f);
+    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [blocker, ned]);
+    const g = await createGame("Rules");
+    await score(pat, g);
+
+    const unposted = await nudge(ned, pat, g);
+    expect(unposted.status).toBe(409);
+    expect(await reason(unposted)).toBe("not_played");
+
+    await score(ned, g);
+    expect((await nudge(ned, pat, g)).status).toBe(201);
+    const again = await nudge(ned, pat, g);
+    expect(again.status).toBe(409);
+    expect(await reason(again)).toBe("already_nudged");
+
+    expect((await nudge(ned, blocker, g)).status).toBe(404);
+    expect((await nudge(ned, stranger, g)).status).toBe(404);
+    expect((await nudge(ned, ned, g)).status).toBe(400);
+    expect((await nudge(ned, pat, g, "2020-01-01")).status).toBe(400);
+    expect(await rows(`SELECT recipient_id FROM game_nudges WHERE sender_id = $1`, [ned])).toEqual([
+      { recipient_id: pat },
+    ]);
+  });
+
+  it(`stops at ${POKES_V2_DAILY_LIMIT} a day like anyone else`, async () => {
+    const max = await makeUser("Maxine", { device: false });
+    const g = await createGame("Capped");
+    const friends: string[] = [];
+    for (let i = 0; i <= POKES_V2_DAILY_LIMIT; i += 1) {
+      const friend = await makeUser(`Capfriend${i}`, { device: false });
+      await befriend(max, friend);
+      friends.push(friend);
+    }
+    for (const friend of friends.slice(0, POKES_V2_DAILY_LIMIT)) {
+      expect((await nudge(max, friend, g)).status).toBe(201);
+    }
+    const over = await nudge(max, friends[POKES_V2_DAILY_LIMIT] as string, g);
+    expect(over.status).toBe(429);
+    expect(await reason(over)).toBe("daily_limit");
+    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [max])).toHaveLength(
+      POKES_V2_DAILY_LIMIT,
+    );
   });
 });
 
@@ -634,6 +798,92 @@ interface InboxBody {
 }
 
 describe("inbox", () => {
+  it("notifies each prior commenter once per visible reply on that exact score", async () => {
+    const owner = await makeUser("Owner");
+    const first = await makeUser("First");
+    const second = await makeUser("Second");
+    const offline = await makeUser("Offline", { device: false });
+    const otherDay = await makeUser("OtherDay");
+    const outsider = await makeUser("Outsider");
+    const game = await createGame("Puzzle");
+    const yesterday = shiftPeriodKey(TODAY, -1);
+    for (const user of [first, second, offline, otherDay, outsider]) await befriend(owner, user);
+    await befriend(first, second);
+    await befriend(first, otherDay);
+    await befriend(second, otherDay);
+    await befriend(second, offline);
+    await score(owner, game);
+    await score(owner, game, yesterday);
+    const post = (as: string, requestId: string, day = TODAY) =>
+      gameRoutes.request(`/${game}/scores/${day}/${owner}/comments`, {
+        method: "POST",
+        headers: authHeaders(as),
+        body: JSON.stringify({ body: "Private spoiler", spoiler: true, requestId }),
+      });
+    const inbox = (viewer: string) =>
+      json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(viewer) }));
+    const badge = async (viewer: string) =>
+      (
+        await json<{ inboxUnread: number }>(
+          gameRoutes.request("/", { headers: authHeaders(viewer) }),
+        )
+      ).inboxUnread;
+
+    sendExpoPushMessages.mockClear();
+    await json(post(otherDay, "yesterday", yesterday), 201);
+    await json(post(first, "comment1"), 201);
+    await json(post(first, "comment2"), 201);
+    await json(post(outsider, "comment3"), 201);
+    await json(post(offline, "comment4"), 201);
+    expect(sendExpoPushMessages).not.toHaveBeenCalled();
+    await json(post(second, "comment5"), 201);
+    await json(post(second, "comment5"), 200);
+    expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
+    expect(lastPush()).toEqual([
+      expect.objectContaining({
+        recipientId: first,
+        data: expect.objectContaining({
+          kind: "score_reply",
+          url: `highscore:///games/${game}?date=${TODAY}&replies=${owner}`,
+        }),
+      }),
+    ]);
+    expect(JSON.stringify(lastPush())).not.toContain("Private spoiler");
+    for (const viewer of [first, offline]) {
+      const box = await inbox(viewer);
+      expect(box.items).toMatchObject([
+        {
+          kind: "score_reply",
+          user: { id: second },
+          game: { id: game },
+          periodKey: TODAY,
+          ownerId: owner,
+        },
+      ]);
+      expect(JSON.stringify(box)).not.toContain("Private spoiler");
+      expect(box.unreadCount).toBe(1);
+      expect(await badge(viewer)).toBe(1);
+    }
+    for (const viewer of [owner, second, otherDay, outsider]) {
+      expect((await inbox(viewer)).items).toEqual([]);
+    }
+
+    await json(post(owner, "comment6"), 201);
+    expect(
+      lastPush()
+        ?.map((m) => m.recipientId)
+        .sort(),
+    ).toEqual([first, second, outsider].sort());
+    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [first, second]);
+    expect(await badge(first)).toBe(1);
+    await json(post(second, "comment7"), 201);
+    expect(lastPush()?.map((m) => m.recipientId)).toEqual([owner]);
+    expect((await inbox(first)).items.map((i) => i.user.id)).toEqual([owner]);
+    sendExpoPushMessages.mockRejectedValueOnce(new Error("offline"));
+    await json(post(owner, "comment8"), 201);
+    expect(await badge(first)).toBe(2);
+  });
+
   it("shows a challenge with no scores, before and after the viewer posts", async () => {
     const box = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(dave) }));
     expect(box.items).toEqual([

@@ -29,7 +29,8 @@
     "./feedbackDesk": "./src/feedbackDesk.ts",
     "./feedback": "./src/feedback.ts",
     "./listKinds": "./src/listKinds.ts",
-    "./challengeLinks": "./src/challengeLinks.ts"
+    "./challengeLinks": "./src/challengeLinks.ts",
+    "./userFlags": "./src/userFlags.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",

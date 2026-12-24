@@ -121,7 +121,7 @@ import {
 } from "../../lib/scoreWrite.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
 import { teachModeFor } from "../../lib/teach/gate.js";
-import { addToMyGames } from "../../lib/userGames.js";
+import { addToMyGames, restoreToMyGames } from "../../lib/userGames.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
@@ -158,6 +158,12 @@ const previewScoreSchema = z.object({ scoreRaw: scoreRawSchema });
 const moveGameSchema = z.object({
   beforeGameId: z.union([z.string().uuid(), z.null()]).optional(),
   afterGameId: z.union([z.string().uuid(), z.null()]).optional(),
+});
+
+/** `position` is a Postgres `integer`; `addedAt` is the removed row's own date. */
+const restoreGameSchema = z.object({
+  position: z.number().int().min(-2147483648).max(2147483647).nullable(),
+  addedAt: z.string().datetime({ offset: true }),
 });
 
 const reactionEmojiSchema = z.object({
@@ -636,6 +642,54 @@ gameRoutes.delete("/:id", async (c) => {
   return ok(c, { ok: true });
 });
 
+/**
+ * POST /v1/games/:id/restore — undo a removal: the game goes back into My
+ * Games at the position and with the date added its removed row had. Any
+ * game can be restored (membership is not secret and a plain add reaches the
+ * same state); an existing membership is returned unchanged.
+ */
+gameRoutes.post(
+  "/:id/restore",
+  rateLimit({
+    family: "v1.games.restore",
+    limit: 60,
+    windowSec: 60,
+    key: (c) => c.get("userId") ?? null,
+  }),
+  async (c) => {
+    const userId = c.get("userId");
+    const gameId = uuidSchema.safeParse(c.req.param("id"));
+    if (!gameId.success) return err(c, "NOT_FOUND", "game not found");
+
+    const parsed = await parseJsonBody(c, restoreGameSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const db = getDb();
+    const [game] = await db
+      .select(gameShapeColumns)
+      .from(games)
+      .where(eq(games.id, gameId.data))
+      .limit(1);
+    if (!game) return err(c, "NOT_FOUND", "game not found");
+
+    const membership = await restoreToMyGames(
+      userId,
+      game.id,
+      { position: parsed.data.position, addedAt: new Date(parsed.data.addedAt) },
+      db,
+    );
+    const response: AddGameResponse = {
+      game: toGameShape(game),
+      userGame: {
+        gameId: game.id,
+        position: membership.position,
+        addedAt: toIsoString(membership.addedAt),
+      },
+    };
+    return ok(c, response);
+  },
+);
+
 gameRoutes.post(
   "/:id/move",
   rateLimit({
@@ -955,7 +1009,6 @@ const sendNudgeSchema = z.object({ userId: uuidSchema, periodKey: periodKeySchem
 
 const NUDGE_REFUSALS: Record<GameNudgeRefusal, string> = {
   not_played: "Post your score before poking a friend.",
-  sender_unreachable: "Turn on notifications to poke friends.",
   already_nudged: "You already poked them on this game today.",
   daily_limit: "You're out of pokes for today.",
 };
