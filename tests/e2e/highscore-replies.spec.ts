@@ -70,6 +70,17 @@ test("a bare score opens for repeated replies, and the closed board only shows t
     await expect(indicator).toHaveText("1");
     await page.getByText("A lucky guess").click();
     await expect(page.getByText("Nice one!")).toBeVisible();
+
+    await api(friend, "POST", `${scores}/${day}/${friend.user.id}/comments`, {
+      body: "Thanks!",
+      requestId: "owner-reply",
+    });
+    await page.goto(`${highscore}/inbox`);
+    await page.getByRole("button", { name: /Maya replied in a Wordle thread/ }).click();
+    await expect(page.getByRole("heading", { name: "Maya’s score" })).toBeVisible();
+    await expect(page.getByText("Thanks!")).toBeVisible();
+    await close.click();
+    await expect(input).toHaveCount(0);
   } finally {
     await api(friend, "DELETE", "/v1/users/me");
     await api(viewer, "DELETE", "/v1/users/me");

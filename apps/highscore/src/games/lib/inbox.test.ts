@@ -79,6 +79,19 @@ describe("inbox copy", () => {
 });
 
 describe("targets", () => {
+  it("opens a reply on its original game, day and score owner", () => {
+    const reply: InboxItem = { ...nudge(), kind: "score_reply", ownerId: "maya" };
+    expect(knownInboxItems([reply, { ...reply, ownerId: undefined }])).toEqual([reply]);
+    expect(inboxCopyText(reply)).toBe("Sam replied in a Wordle thread you joined");
+    expect(inboxKindIcon(reply.kind)).toBe("message");
+    expect(inboxRowTarget(reply, "2026-12-09")).toEqual({
+      kind: "game",
+      gameId: "g-1",
+      periodKey: "2026-12-08",
+      ownerId: "maya",
+    });
+  });
+
   it("opens the game's day for a nudge, the person otherwise", () => {
     expect(inboxRowTarget(nudge(), "2026-12-08")).toEqual({
       kind: "game",

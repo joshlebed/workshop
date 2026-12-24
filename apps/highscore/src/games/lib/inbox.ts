@@ -46,6 +46,12 @@ export function knownInboxItems(items: readonly unknown[] | null | undefined): I
       case "challenge":
       case "link_joined":
         return isGame(item.game) && typeof item.periodKey === "string";
+      case "score_reply":
+        return (
+          isGame(item.game) &&
+          typeof item.periodKey === "string" &&
+          typeof item.ownerId === "string"
+        );
       case "team_message":
         return (
           typeof item.text === "string" &&
@@ -73,6 +79,13 @@ export function inboxCopy(item: InboxItem): InboxCopyRun[] {
         { text: " joined through your " },
         { text: item.game.title, strong: true },
         { text: " challenge" },
+      ];
+    case "score_reply":
+      return [
+        name,
+        { text: " replied in a " },
+        { text: item.game.title, strong: true },
+        { text: " thread you joined" },
       ];
     case "team_message":
       return [
@@ -107,6 +120,7 @@ export function inboxKindIcon(
       return "user";
     case "link_joined":
       return "link";
+    case "score_reply":
     case "team_message":
       return "message";
   }
@@ -125,16 +139,20 @@ function isNudgeItem(item: InboxItem): item is InboxNudgeItem {
  * Where a tap on the row goes: a poke opens that game's day; a challenge opens
  * its day while that is the viewer's `today` (`isChallengeDayCurrent`, the
  * landing's and the game detail's rule), else today; a team message, its
- * thread on the feedback page; the rest, the person.
+ * thread on the feedback page. Score replies open the original score's thread.
+ * The remaining rows open the person's profile.
  */
 export type InboxRowTarget =
-  | { kind: "game"; gameId: string; periodKey: string }
+  | { kind: "game"; gameId: string; periodKey: string; ownerId?: string }
   | { kind: "thread"; threadId: string }
   | { kind: "profile"; userId: string };
 
 export function inboxRowTarget(item: InboxItem, today: string): InboxRowTarget {
   if (item.kind === "team_message") {
     return { kind: "thread", threadId: item.feedbackId ?? DIRECT_THREAD_ID };
+  }
+  if (item.kind === "score_reply") {
+    return { kind: "game", gameId: item.game.id, periodKey: item.periodKey, ownerId: item.ownerId };
   }
   if (isNudgeItem(item)) {
     const periodKey =

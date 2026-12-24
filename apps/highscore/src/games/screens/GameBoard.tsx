@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
+import { INBOX_DAYS } from "@workshop/shared/constants";
 import type {
   Game,
   GameLeaderboardResponse,
@@ -107,6 +108,7 @@ export default function GameBoard() {
   const params = useLocalSearchParams<{
     id: string;
     date?: string;
+    replies?: string;
     draft?: string;
     challenge?: string;
   }>();
@@ -126,17 +128,22 @@ export default function GameBoard() {
 
   const spoilers = useSpoilers(user?.id);
   const { today, viewDate: date, setViewDate } = useViewDay();
-  // The selected day lives in the shared view-day state (state/viewDay.tsx),
-  // so it sticks in both directions: arrive on the day home was showing, and
-  // leave home on the day you paged to here. `?date=` (home card taps and
-  // deep links) overrides the shared value once on mount; anything the rail
-  // can't show → today.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only param sync
+  const [replyTo, setReplyTo] = useState<{ ownerId: string; day: string } | null>(null);
+  // A push can navigate to an already mounted board. Sync each new link once,
+  // never on a day-picker change or midnight rollover. A score at the end of
+  // the picker can age out while the reply is still in the inbox.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only sync incoming route params
   useEffect(() => {
-    if (params.date != null) {
-      setViewDate(resolveRailDate(params.date, today, DAY_PICKER_LENGTH));
-    }
-  }, []);
+    if (params.date == null) return;
+    const length = DAY_PICKER_LENGTH + (params.replies ? INBOX_DAYS : 0);
+    const day = resolveRailDate(params.date, today, length);
+    setViewDate(day);
+    setReplyTo(
+      typeof params.replies === "string" && params.date === day
+        ? { ownerId: params.replies, day }
+        : null,
+    );
+  }, [params.date, params.replies, setViewDate]);
   // Edit (a 400) and Review (a 409) reopen the failed write by its opaque
   // mutation ID. Read once on mount: a later poll, response or route change
   // must never replace a draft the player is holding.
@@ -246,7 +253,6 @@ export default function GameBoard() {
   });
 
   // Guideline 1.2: long-press a friend's score to report it.
-  const [replyTo, setReplyTo] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   if (!gameId) {
@@ -362,7 +368,8 @@ export default function GameBoard() {
   const nudgeState = boardQuery.data?.nudges ?? null;
   const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
   const nudgeLabel = pokeAllowanceLabel(nudgeState, friendsOnBoard);
-  const thread = entries.find((e) => e.userId === replyTo);
+  const thread =
+    replyTo?.day === date ? entries.find((e) => e.userId === replyTo.ownerId) : undefined;
   const myEntry = entries.find((e) => e.userId === user?.id);
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
@@ -669,7 +676,9 @@ export default function GameBoard() {
                         rowRef={landing.myRow}
                         entry={entry}
                         onReplies={
-                          entry.commentCount == null ? undefined : () => setReplyTo(entry.userId)
+                          entry.commentCount == null
+                            ? undefined
+                            : () => setReplyTo({ ownerId: entry.userId, day: date })
                         }
                         game={game}
                         teachAvailable={teachAvailable}
@@ -687,7 +696,9 @@ export default function GameBoard() {
                       key={entry.userId}
                       entry={entry}
                       onReplies={
-                        entry.commentCount == null ? undefined : () => setReplyTo(entry.userId)
+                        entry.commentCount == null
+                          ? undefined
+                          : () => setReplyTo({ ownerId: entry.userId, day: date })
                       }
                       game={game}
                       teachAvailable={teachAvailable}

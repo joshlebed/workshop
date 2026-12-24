@@ -634,6 +634,92 @@ interface InboxBody {
 }
 
 describe("inbox", () => {
+  it("notifies each prior commenter once per visible reply on that exact score", async () => {
+    const owner = await makeUser("Owner");
+    const first = await makeUser("First");
+    const second = await makeUser("Second");
+    const offline = await makeUser("Offline", { device: false });
+    const otherDay = await makeUser("OtherDay");
+    const outsider = await makeUser("Outsider");
+    const game = await createGame("Puzzle");
+    const yesterday = shiftPeriodKey(TODAY, -1);
+    for (const user of [first, second, offline, otherDay, outsider]) await befriend(owner, user);
+    await befriend(first, second);
+    await befriend(first, otherDay);
+    await befriend(second, otherDay);
+    await befriend(second, offline);
+    await score(owner, game);
+    await score(owner, game, yesterday);
+    const post = (as: string, requestId: string, day = TODAY) =>
+      gameRoutes.request(`/${game}/scores/${day}/${owner}/comments`, {
+        method: "POST",
+        headers: authHeaders(as),
+        body: JSON.stringify({ body: "Private spoiler", spoiler: true, requestId }),
+      });
+    const inbox = (viewer: string) =>
+      json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(viewer) }));
+    const badge = async (viewer: string) =>
+      (
+        await json<{ inboxUnread: number }>(
+          gameRoutes.request("/", { headers: authHeaders(viewer) }),
+        )
+      ).inboxUnread;
+
+    sendExpoPushMessages.mockClear();
+    await json(post(otherDay, "yesterday", yesterday), 201);
+    await json(post(first, "comment1"), 201);
+    await json(post(first, "comment2"), 201);
+    await json(post(outsider, "comment3"), 201);
+    await json(post(offline, "comment4"), 201);
+    expect(sendExpoPushMessages).not.toHaveBeenCalled();
+    await json(post(second, "comment5"), 201);
+    await json(post(second, "comment5"), 200);
+    expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
+    expect(lastPush()).toEqual([
+      expect.objectContaining({
+        recipientId: first,
+        data: expect.objectContaining({
+          kind: "score_reply",
+          url: `highscore:///games/${game}?date=${TODAY}&replies=${owner}`,
+        }),
+      }),
+    ]);
+    expect(JSON.stringify(lastPush())).not.toContain("Private spoiler");
+    for (const viewer of [first, offline]) {
+      const box = await inbox(viewer);
+      expect(box.items).toMatchObject([
+        {
+          kind: "score_reply",
+          user: { id: second },
+          game: { id: game },
+          periodKey: TODAY,
+          ownerId: owner,
+        },
+      ]);
+      expect(JSON.stringify(box)).not.toContain("Private spoiler");
+      expect(box.unreadCount).toBe(1);
+      expect(await badge(viewer)).toBe(1);
+    }
+    for (const viewer of [owner, second, otherDay, outsider]) {
+      expect((await inbox(viewer)).items).toEqual([]);
+    }
+
+    await json(post(owner, "comment6"), 201);
+    expect(
+      lastPush()
+        ?.map((m) => m.recipientId)
+        .sort(),
+    ).toEqual([first, second, outsider].sort());
+    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [first, second]);
+    expect(await badge(first)).toBe(1);
+    await json(post(second, "comment7"), 201);
+    expect(lastPush()?.map((m) => m.recipientId)).toEqual([owner]);
+    expect((await inbox(first)).items.map((i) => i.user.id)).toEqual([owner]);
+    sendExpoPushMessages.mockRejectedValueOnce(new Error("offline"));
+    await json(post(owner, "comment8"), 201);
+    expect(await badge(first)).toBe(2);
+  });
+
   it("shows a challenge with no scores, before and after the viewer posts", async () => {
     const box = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(dave) }));
     expect(box.items).toEqual([
