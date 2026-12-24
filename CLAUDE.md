@@ -41,24 +41,8 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
   navigation and account transitions. Use a simulator or device for native behavior.
 - Before deploy run `pnpm run typecheck && pnpm run test && pnpm run lint`.
   CI also runs `pnpm run knip`, `pnpm run format:md:check` and platform checks.
-
-## Before and after evidence in PRs
-
-- Every PR that changes what a user sees or does must include **Before** and
-  **After** screenshots, videos, or both in the PR description. Capture the
-  running app on the base and head revisions with the same scratch data,
-  viewport, and starting state. For new features, show the previous entry
-  point and the new flow.
-- Cover every affected screen, meaningful state, and materially different
-  layout. Include relevant edge cases, such as empty results, errors, or
-  the keyboard open. Use paired screenshots for static changes and short
-  recordings for gestures, scrolling, motion, and multi-step interactions.
-  Verify native behavior on a simulator or device.
-- Inspect every capture for accuracy, legibility, and personal data. Embed
-  labeled comparisons with captions explaining what to look for. Link a
-  full gallery from the PR if needed. Replace stale media after revisions.
-  If a capture is blocked, identify the missing evidence and why in the PR.
-  Changes with no visible effect need no media.
+- For user-facing PRs, include enough before-and-after screenshots or video
+  to make the changes clear. Check for personal data before sharing.
 
 ## Cross-platform rules
 
