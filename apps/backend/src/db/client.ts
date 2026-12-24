@@ -6,8 +6,9 @@ import * as schema from "./schema.js";
 
 let cached: ReturnType<typeof drizzle> | null = null;
 
-// A real postgres-js option its types omit. Zero needs patches/postgres.patch,
-// or `sql.begin` crashes.
+// A real postgres-js option its types omit. Zero needs this package's
+// patches/postgres.patch, or `sql.begin` crashes. The patch is kept out of the
+// repo-root patches/, where any change forces new iOS builds of both apps.
 const NO_PIPELINE = { max_pipeline: 0 };
 
 export function connect(databaseUrl: string) {

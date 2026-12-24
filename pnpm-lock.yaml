@@ -10,7 +10,7 @@ patchedDependencies:
     path: patches/expo-share-intent.patch
   postgres:
     hash: 13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499
-    path: patches/postgres.patch
+    path: apps/backend/patches/postgres.patch
   react-native-nitro-modules:
     hash: 912320c09b103d9c6d6ba9f23d7513440596d3976c294a6b303726ebbdf39f72
     path: patches/react-native-nitro-modules.patch

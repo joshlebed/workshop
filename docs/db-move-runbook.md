@@ -3,7 +3,7 @@
 Owner: Josh. Moves the shared Workshop and HighScore production database from Neon to one
 Supabase Free project, `workshop-prod`, without failing a request. Delete this file,
 `apps/backend/src/db/router.ts`, `apps/backend/scripts/db-move.ts` and the `db/standby_url`
-parameter after Josh signs off. Keep `patches/postgres.patch`; Supabase's pooler needs it.
+parameter after Josh signs off. Keep `apps/backend/patches/postgres.patch`; Supabase's pooler needs it.
 
 **Only run `handoff` against production after Josh's live "go", every time.** Anything else
 that changes production needs the approvals in [the admin runbook](admin-runbook.md).
