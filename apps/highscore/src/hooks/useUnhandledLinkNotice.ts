@@ -24,20 +24,20 @@ export function useUnhandledLinkNotice(onHome: boolean): void {
     const url = takeUnhandledLink();
     if (!url) return;
     if (Platform.OS === "web") {
-      showToast({ message: "That page doesn’t exist." });
+      showToast({ message: "That page doesn’t exist" });
       return;
     }
     showToast({
       message: updateAvailable
-        ? "This link needs a newer version of HighScore."
-        : "This link doesn’t open in the app.",
+        ? "This link needs a newer version of HighScore"
+        : "This link doesn’t open in the app",
       durationMs: 0,
       actionLabel: "Open in browser",
       // Safari itself, never an in-app browser sheet (operator rule). Opening our
       // own link from the app goes to Safari and does not come back into the app.
       onAction: () => {
         Linking.openURL(url).catch(() => {
-          showToast({ message: "Couldn’t open the browser.", tone: "danger" });
+          showToast({ message: "Couldn’t open the browser", tone: "danger" });
         });
       },
     });

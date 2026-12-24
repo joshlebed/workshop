@@ -219,7 +219,7 @@ export default function GameBoard() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
     },
     onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't remove that game"), tone: "danger" });
     },
   });
 
@@ -232,8 +232,8 @@ export default function GameBoard() {
       if (data.applied) await queryClient.invalidateQueries({ queryKey: ["games"] });
       showToast({
         message: data.applied
-          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first.`
-          : "Noted. It changes when one more player asks for the same.",
+          ? `${title} now ranks ${data.game.scoreDirection === "asc" ? "lower" : "higher"} scores first`
+          : "The ranking changes when one more player agrees",
         tone: "success",
       });
     },
@@ -249,7 +249,7 @@ export default function GameBoard() {
   if (!gameId) {
     return (
       <Screen style={styles.center}>
-        <EmptyState title="Missing game id" />
+        <EmptyState title="Game not found" />
       </Screen>
     );
   }

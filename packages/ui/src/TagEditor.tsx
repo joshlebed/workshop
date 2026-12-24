@@ -112,7 +112,7 @@ export function TagEditor({
           onChangeText={setDraft}
           onSubmitEditing={addDraft}
           onBlur={addDraft}
-          placeholder={tags.length === 0 && suggestions.length === 0 ? "Add a tag" : "Add tag"}
+          placeholder="Add a tag"
           accessibilityLabel="Add a tag"
           autoCapitalize="none"
           autoCorrect={false}

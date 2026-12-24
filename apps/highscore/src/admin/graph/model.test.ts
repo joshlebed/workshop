@@ -5,6 +5,7 @@ import {
   adjacency,
   cohortLabel,
   cohorts,
+  countLabel,
   displayName,
   friendsOf,
   inferInviteTree,
@@ -94,6 +95,8 @@ describe("admin graph model", () => {
     expect(activityBand({ lastActiveDay: null }, now)).toBe("never");
     expect(displayName({ displayName: "  ", email: "pat@x.test" })).toBe("pat");
     expect(displayName({ displayName: null, email: null })).toBe("Unnamed");
+    expect(countLabel(1, "friend")).toBe("1 friend");
+    expect(countLabel(0, "score")).toBe("0 scores");
   });
 
   it("sorts users with never-active rows last either direction", () => {
@@ -117,22 +120,28 @@ describe("signupSourceLabel", () => {
       "Invited by A (friend invite link)",
     );
     expect(signupSourceLabel({ signupSource: "play_link", referredByUserId: "b" }, byId)).toBe(
-      "Signed up via B's play link",
+      "Signed up from B's play link",
     );
     expect(signupSourceLabel({ signupSource: "play_link", referredByUserId: "zz" }, byId)).toBe(
-      "Signed up via a play link (sharer not in this graph)",
+      "Signed up from a play link",
+    );
+  });
+
+  it("names a challenge link like the other invite links", () => {
+    expect(signupSourceLabel({ signupSource: "challenge_link", referredByUserId: "a" }, byId)).toBe(
+      "Invited by A (challenge link)",
     );
   });
 
   it("is honest about unknowns", () => {
     expect(signupSourceLabel({ signupSource: "friend_invite", referredByUserId: null }, byId)).toBe(
-      "Signed up from a friend invite link that no longer resolves",
+      "Signed up from a friend invite link, inviter unknown",
     );
     expect(signupSourceLabel({ signupSource: null, referredByUserId: null }, byId)).toBe(
-      "Signup source: not recorded (joined before attribution)",
+      "Signup source not recorded",
     );
     expect(signupSourceLabel({ signupSource: "none", referredByUserId: null }, byId)).toBe(
-      "Signup source: no referral (App Store / direct)",
+      "No referral (App Store or direct)",
     );
     expect(signupSourceLabel({}, byId)).toBeNull();
   });

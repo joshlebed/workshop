@@ -16,7 +16,7 @@ import {
   overlayTop,
 } from "./canvasControls";
 import { runCommunityLayout } from "./layouts";
-import { displayName, type GraphViewProps } from "./model";
+import { countLabel, displayName, type GraphViewProps } from "./model";
 
 export function ClusterGraphView({
   data,
@@ -151,11 +151,11 @@ export function ClusterGraphView({
         <div style={overlayGroup}>
           <CanvasButton
             palette={palette}
-            title="Toggle labels"
+            title="Show names"
             active={showLabels}
             onClick={() => setShowLabels((v) => !v)}
           >
-            Labels
+            Names
           </CanvasButton>
           <CanvasButton
             palette={palette}
@@ -183,7 +183,7 @@ export function ClusterGraphView({
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Reset view"
+            title="Fit"
             onClick={() => camera()?.reset({ duration: 300 })}
           >
             ⟲
@@ -195,12 +195,11 @@ export function ClusterGraphView({
           palette={palette}
           items={communities.map((c) => ({
             color: palette.series[c.id % palette.series.length] ?? palette.accent,
-            label: `${c.members.length === 1 ? "Solo" : `Group ${c.id + 1}`} · ${c.members.length} · ${displayName(c.anchor)}${selectedCommunity === c.id ? " ◀" : ""}`,
+            label: `${c.members.length === 1 ? "Solo" : `Group ${c.id + 1} · ${c.members.length}`} · ${displayName(c.anchor)}${selectedCommunity === c.id ? " ◀" : ""}`,
           }))}
         />
         <span style={{ fontSize: 12, color: palette.muted }}>
-          {communities.filter((c) => c.members.length > 1).length} friend groups (Louvain) · size =
-          friend count · hover to light up a neighbourhood
+          {countLabel(communities.filter((c) => c.members.length > 1).length, "friend group")}
         </span>
       </div>
     </div>

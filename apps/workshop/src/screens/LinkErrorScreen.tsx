@@ -23,7 +23,7 @@ export function LinkErrorScreen({
   testID,
 }: {
   title: string;
-  message: string;
+  message?: string;
   onRetry?: () => void;
   retrying?: boolean;
   testID?: string;

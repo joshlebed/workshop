@@ -105,6 +105,12 @@ describe("buildOgDescription", () => {
     );
   });
 
+  it("says View, not Join, for a view-only link", () => {
+    expect(buildOgDescription({ ...samplePreview, shareVisibility: "view" })).toBe(
+      "Leaderboard by Preview User · 5 items. View on Workshop.dev.",
+    );
+  });
+
   it("pluralises items correctly", () => {
     expect(buildOgDescription({ ...samplePreview, itemCount: 1 })).toBe(
       "Leaderboard by Preview User · 1 item. Join on Workshop.dev.",
@@ -406,7 +412,7 @@ describe("friend invite previews", () => {
     it("falls back to a generic description with no name", () => {
       const out = buildFriendOgDescription(null);
       expect(out).not.toContain("undefined");
-      expect(out).toContain("Workshop.dev");
+      expect(out).toContain("HighScore");
     });
   });
 

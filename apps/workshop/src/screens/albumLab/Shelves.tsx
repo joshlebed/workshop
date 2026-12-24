@@ -82,7 +82,7 @@ export function Shelves({ albums, picked, onOpen, onTogglePick, onPickMany }: Sh
         />
         {hiddenGroups > 0 && !open ? (
           <Text variant="caption" tone="muted">
-            {hiddenGroups} smaller groups hidden
+            {hiddenGroups} smaller group{hiddenGroups === 1 ? "" : "s"} hidden
           </Text>
         ) : null}
       </View>

@@ -100,8 +100,12 @@ export function SyncedFrom({ listId, itemKind, sources, isOwner, token }: Props)
     onSuccess: async (res) => {
       setUrl("");
       await refresh();
+      const added = res.addedCount ?? 0;
       showToast({
-        message: `Connected. ${countToast(res.addedCount ?? 0, kind.noun.one, kind.noun.many)}.`,
+        message:
+          added === 0
+            ? "Connected"
+            : `Connected. ${countToast(added, kind.noun.one, kind.noun.many)}.`,
         tone: "success",
       });
     },
@@ -130,7 +134,7 @@ export function SyncedFrom({ listId, itemKind, sources, isOwner, token }: Props)
     const name = sourceDisplayName(source.kind);
     const ok = await confirm({
       title: `Stop syncing from this ${name}?`,
-      message: `${kind.noun.many.charAt(0).toUpperCase()}${kind.noun.many.slice(1)} already here stay on the list. You can connect it again later.`,
+      message: `${kind.noun.many.charAt(0).toUpperCase()}${kind.noun.many.slice(1)} already here stay on the list.`,
       confirmLabel: "Stop syncing",
       destructive: true,
     });

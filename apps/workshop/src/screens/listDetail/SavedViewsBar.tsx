@@ -143,8 +143,8 @@ export function SavedViewsBar({
                 delayLongPress={450}
                 accessibilityHint={
                   canDelete(view)
-                    ? "Applies this saved filter. Long press to delete it."
-                    : "Applies this saved filter."
+                    ? "Applies this view. Long press to delete it."
+                    : "Applies this view."
                 }
                 testID={`saved-view-${viewSlug(view.name)}`}
               />
@@ -165,7 +165,7 @@ export function SavedViewsBar({
 
       <Sheet visible={saveOpen} onRequestClose={() => setSaveOpen(false)} testID="saved-view-sheet">
         <View style={styles.sheetHeader}>
-          <Text variant="heading">Save this view</Text>
+          <Text variant="heading">Name this view</Text>
           <Text variant="caption" tone="muted">
             {selectedTags.length > 0
               ? `Filtering ${selectedTags.map((t) => `“${t}”`).join(", ")}. Everyone on the list sees it.`

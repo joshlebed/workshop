@@ -264,9 +264,7 @@ function GamesStep({
         ) : games.length > 0 ? (
           <>
             <Text tone="secondary" style={styles.inviterCaption}>
-              {across
-                ? `What ${name} and the people you added play — add any to your home.`
-                : `${name} plays these — add any to your home.`}
+              {across ? `Games ${name} and the people you added play` : `Games ${name} plays`}
             </Text>
             <ScrollView
               style={styles.pickerScroll}
@@ -294,7 +292,7 @@ function GamesStep({
           </>
         ) : friendHasGames ? null : ( // have-them-all → nothing looks missing; explaining is noise
           <Text tone="secondary" style={styles.inviterCaption}>
-            {name} hasn't added any games yet. Add games anytime from the Games tab.
+            {name} hasn't added any games yet.
           </Text>
         )}
 

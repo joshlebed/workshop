@@ -44,7 +44,7 @@ export function GoogleSignInButton({
           if (!result) return;
           await onCredential(result);
         } catch (e) {
-          onError(e instanceof Error ? e : new Error("Google sign-in failed"));
+          onError(e instanceof Error ? e : new Error("Google sign-in didn't finish. Try again."));
         }
       }}
     />

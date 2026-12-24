@@ -75,7 +75,7 @@ export default function DeleteAccount() {
         contentContainerStyle={[styles.body, screenColumnStyle]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text variant="heading">Deleting your account is permanent</Text>
+        <Text variant="heading">This can't be undone</Text>
         <View style={styles.list}>
           {ACCOUNT_DELETION_CONSEQUENCES.map((line) => (
             <View key={line} style={styles.bullet}>

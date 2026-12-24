@@ -62,11 +62,6 @@ export function OpenInAppCard({ appName, url, onContinue }: OpenInAppCardProps) 
         <Text variant="title" style={styles.title}>
           Open in {appName}
         </Text>
-        <Text tone="secondary" style={styles.body}>
-          {autoOpen
-            ? `If ${appName} doesn’t open automatically, tap below or continue in your browser.`
-            : "Tap below to open the app, or continue in your browser."}
-        </Text>
       </View>
 
       {/* Real anchor → the app's custom scheme. A user tap opens the installed
@@ -77,7 +72,7 @@ export function OpenInAppCard({ appName, url, onContinue }: OpenInAppCardProps) 
       </a>
 
       <Button
-        label="Continue here instead"
+        label="Continue in browser"
         variant="ghost"
         onPress={continueOnWeb}
         testID="open-in-app-continue"
@@ -96,5 +91,4 @@ const styles = StyleSheet.create({
   header: { alignItems: "center", gap: tokens.space.sm },
   glyph: { fontSize: 40, lineHeight: 46 },
   title: { textAlign: "center" },
-  body: { textAlign: "center" },
 });

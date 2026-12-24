@@ -66,19 +66,13 @@ export default function AdminAnalytics() {
         leading="back"
         onLeadingPress={() => goBack("/")}
         leadingTestID="admin-analytics-close"
-        eyebrow="Admin"
         title="Workshop analytics"
         style={styles.header}
       />
 
       {!isAdmin ? (
         <View style={styles.body}>
-          <Card>
-            <Text variant="heading">Admins only</Text>
-            <Text tone="secondary" style={styles.gap}>
-              This dashboard is only available to Workshop admins.
-            </Text>
-          </Card>
+          <Text variant="heading">Admins only</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={[styles.body, screenColumnStyle]}>

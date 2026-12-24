@@ -120,7 +120,7 @@ export default function GameShareLanding() {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">Link missing token</Text>
+          <Text variant="title">Link not found</Text>
           <Text tone="secondary">Ask your friend to send you a fresh link.</Text>
           <Button
             label="Go home"
@@ -139,7 +139,7 @@ export default function GameShareLanding() {
         <Card style={styles.card} elevated>
           <Text variant="title">Couldn't open the link</Text>
           <Text tone="secondary" testID="game-share-no-viewer">
-            Check your connection and try again.
+            Check your connection.
           </Text>
           <Button
             label="Try again"
