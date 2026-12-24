@@ -41,6 +41,7 @@ import {
 import { type PokeRowStatus, pokeHandLabel } from "../lib/nudges";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
+import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
@@ -67,6 +68,8 @@ export interface StandingsRow {
   picked?: string;
   /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
   note?: string | null;
+  commentCount?: number;
+  onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
   /**
@@ -118,8 +121,7 @@ export interface StandingsCardProps {
   /** The viewer already played — the Play arrow stays, greyed out. */
   played?: boolean;
   /**
-   * Tap anywhere on the card → detail. The only parts that don't are the
-   * Play triangle and the Fix link.
+   * Tap the card → detail. Play, pokes, Fix and replies have their own actions.
    */
   onPressBody?: () => void;
   /**
@@ -287,8 +289,7 @@ export const StandingsCard = memo(function StandingsCard({
       </View>
 
       {/* Standings — only when there's something to show; an empty game
-          stays one header row tall. Rows are plain views: the card's own
-          press opens detail. */}
+          stays one header row tall. The card opens detail outside the row controls. */}
       {loading ? (
         <SkeletonRows />
       ) : emptyShown ? (
@@ -298,12 +299,18 @@ export const StandingsCard = memo(function StandingsCard({
       ) : (
         <View style={styles.standings}>
           {topRows.map((row) => (
-            <PlayerRow key={row.userId} row={row} isMe={row.userId === selfId} roomy={hands} />
+            <PlayerRow
+              key={row.userId}
+              row={row}
+              isMe={row.userId === selfId}
+              roomy={hands}
+              onLongPressBody={onLongPressBody}
+            />
           ))}
           {pinnedSelf ? (
             <>
               <View style={styles.pinnedDivider} />
-              <PlayerRow row={pinnedSelf} isMe roomy={hands} />
+              <PlayerRow row={pinnedSelf} isMe roomy={hands} onLongPressBody={onLongPressBody} />
             </>
           ) : null}
           {overflow > 0 ? (
@@ -322,10 +329,15 @@ interface PlayerRowProps {
   isMe: boolean;
   /** The card shows poke hands: rows are spaced for their tap targets. */
   roomy?: boolean;
+  onLongPressBody?: () => void;
 }
 
-function PlayerRow({ row, isMe, roomy }: PlayerRowProps) {
+function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
   const name = row.displayName ?? "Someone";
+  const replies =
+    row.onReplies && showReplyIndicator(row.commentCount, row.note, isMe)
+      ? row.onReplies
+      : undefined;
   const scoreValue =
     row.scoreValue != null && Number.isFinite(row.scoreValue) ? row.scoreValue : null;
   // Names are dropped from the row to save vertical space — the score sits
@@ -389,9 +401,29 @@ function PlayerRow({ row, isMe, roomy }: PlayerRowProps) {
         ) : null}
       </View>
       {/* Under the share text, one line; the board shows it whole. */}
-      {row.note ? (
+      {row.note || replies ? (
         <View style={styles.noteSlot}>
-          <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
+          {row.note ? (
+            <View style={styles.bubble}>
+              <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
+            </View>
+          ) : null}
+          {replies ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={replyActionLabel(name, isMe, row.commentCount ?? 0)}
+              onPress={replies}
+              onLongPress={onLongPressBody}
+              delayLongPress={REORDER_ACTIVATION.longPressMs}
+              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+              style={({ pressed }) => [styles.replyTarget, pressed && styles.playBtnHover]}
+            >
+              <ReplyIndicator
+                count={row.commentCount ?? 0}
+                testID={`game-card-replies-${row.userId}`}
+              />
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -593,7 +625,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
-  noteSlot: { paddingLeft: SCORE_INDENT, paddingRight: tokens.space.xs },
+  noteSlot: {
+    paddingLeft: SCORE_INDENT,
+    paddingRight: tokens.space.xs,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  bubble: { minWidth: 0, flexShrink: 1 },
+  replyTarget: { marginTop: 5, minWidth: 32, minHeight: 20, justifyContent: "center" },
   playerLine: {
     flex: 1,
     minWidth: 0,

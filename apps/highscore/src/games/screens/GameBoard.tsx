@@ -45,6 +45,7 @@ import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
+import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -823,23 +824,11 @@ function EntryRow({
     entry.scoreValue != null && Number.isFinite(entry.scoreValue) ? entry.scoreValue : null;
   const openPlayer = onPressPlayer ? () => onPressPlayer(entry.userId) : undefined;
   const count = entry.commentCount ?? 0;
-  const subject = isMe ? "your score" : `${name}’s score`;
-  const replyLabel = count
-    ? `${count} ${count === 1 ? "reply" : "replies"} on ${subject}`
-    : `Reply to ${subject}`;
+  const replyLabel = replyActionLabel(name, isMe, count);
   const indicator =
-    onReplies && (count > 0 || (entry.note && !isMe)) ? (
-      <View style={styles.indicator} testID={`game-board-replies-${entry.userId}`}>
-        <PixelIcon
-          name="message"
-          size={16}
-          color={count ? tokens.neon.pinkTint : tokens.text.secondary}
-        />
-        {count ? (
-          <Text variant="label" style={styles.replyCount}>
-            {count}
-          </Text>
-        ) : null}
+    onReplies && showReplyIndicator(entry.commentCount, entry.note, isMe) ? (
+      <View style={styles.indicator}>
+        <ReplyIndicator count={count} testID={`game-board-replies-${entry.userId}`} />
       </View>
     ) : null;
   // The accessible action lives on the share text. The row remains a larger
@@ -1162,13 +1151,7 @@ const styles = StyleSheet.create({
   },
   pressedEntry: { backgroundColor: tokens.bg.elevated },
   bubble: { flexShrink: 1, minWidth: 0 },
-  indicator: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xs,
-    marginTop: tokens.space.sm,
-  },
-  replyCount: { color: tokens.neon.pinkTint },
+  indicator: { marginTop: tokens.space.sm },
   entryLineMe: { backgroundColor: tokens.accent.muted },
   entryAvatar: { borderRadius: tokens.radius.sm },
   entryIdentityPressed: { opacity: 0.6 },

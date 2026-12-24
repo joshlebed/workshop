@@ -34,7 +34,7 @@ import { NoteBubble } from "./NoteBubble";
 interface Props {
   viewerId: string;
   token: string;
-  game: Pick<Game, "id" | "title" | "scoreUnit">;
+  game: Pick<Game, "id" | "title" | "scoreUnit"> | undefined;
   periodKey: string;
   day: string;
   entry: GameStandingsEntry | undefined;
@@ -56,18 +56,21 @@ const ListGesture =
     : GestureDetector;
 
 export function ScoreCommentsSheet(props: Props) {
-  const { entry, onClose } = props;
+  const { entry, game, onClose } = props;
   const insets = useSafeAreaInsets();
   const listRef = useAnimatedRef<ScrollViewInstance>();
   const [listGesture] = useState(() => Gesture.Native());
-  // This host is keyed by viewer, game and day. Dismissal keeps each player's
-  // unfinished reply in memory until the viewer leaves this board.
+  // The host is keyed by viewer and day. On Home it serves every game,
+  // so drafts must distinguish two results from the same friend.
   const [drafts] = useState(() => new Map<string, Draft>());
-  const [closingEntry, setClosingEntry] = useState(entry);
+  const [closingTarget, setClosingTarget] = useState<{
+    game: NonNullable<Props["game"]>;
+    entry: GameStandingsEntry;
+  }>();
   useEffect(() => {
-    if (entry) setClosingEntry(entry);
-  }, [entry]);
-  const target = entry ?? closingEntry;
+    if (entry && game) setClosingTarget({ entry, game });
+  }, [entry, game]);
+  const target = entry && game ? { entry, game } : closingTarget;
   const afterClose = useRef<(() => void) | undefined>(undefined);
   function dismiss(next?: () => void) {
     Keyboard.dismiss();
@@ -76,10 +79,10 @@ export function ScoreCommentsSheet(props: Props) {
   }
   return (
     <Sheet
-      visible={!!entry}
+      visible={!!entry && !!game}
       onRequestClose={() => dismiss()}
       onClosed={() => {
-        setClosingEntry(undefined);
+        setClosingTarget(undefined);
         afterClose.current?.();
         afterClose.current = undefined;
       }}
@@ -91,8 +94,9 @@ export function ScoreCommentsSheet(props: Props) {
       {target ? (
         <Thread
           {...props}
-          key={target.userId}
-          entry={target}
+          key={`${target.game.id}:${target.entry.userId}`}
+          game={target.game}
+          entry={target.entry}
           listRef={listRef}
           listGesture={listGesture}
           dismiss={dismiss}
@@ -118,12 +122,14 @@ function Thread({
   drafts,
 }: Props & {
   entry: GameStandingsEntry;
+  game: NonNullable<Props["game"]>;
   listRef: ReturnType<typeof useAnimatedRef<ScrollViewInstance>>;
   listGesture: ReturnType<typeof Gesture.Native>;
   dismiss: (next?: () => void) => void;
   drafts: Map<string, Draft>;
 }) {
   const owner = entry.userId;
+  const draftKey = `${game.id}:${owner}`;
   const mine = viewerId === owner;
   const name = entry.displayName || "Someone";
   const { height } = useWindowDimensions();
@@ -146,7 +152,7 @@ function Thread({
       .flatMap((p) => p.comments) ?? [];
   const [atTop, setAtTop] = useState(true);
   const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState(() => drafts.get(owner));
+  const [draft, setDraft] = useState(() => drafts.get(draftKey));
   const [menu, setMenu] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const text = draft?.body ?? "";
@@ -163,8 +169,8 @@ function Thread({
   const send = useMutation({
     mutationFn: api.send,
     onSuccess: (_, sent) => {
-      if (drafts.get(owner) === sent) {
-        drafts.delete(owner);
+      if (drafts.get(draftKey) === sent) {
+        drafts.delete(draftKey);
         setDraft(undefined);
       }
       scrollToLatest.current = true;
@@ -191,6 +197,7 @@ function Thread({
   useEffect(() => {
     if (total !== entry.commentCount && !query.isFetching) {
       void client.invalidateQueries({ queryKey: queryKeys.games.leaderboard(game.id, periodKey) });
+      void client.invalidateQueries({ queryKey: queryKeys.games.mine(periodKey) });
     }
   }, [client, entry.commentCount, game.id, periodKey, query.isFetching, total]);
   return (
@@ -397,7 +404,7 @@ function Thread({
                 body,
                 requestId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
               };
-              drafts.set(owner, next);
+              drafts.set(draftKey, next);
               setDraft(next);
               setProblem(null);
             }}
