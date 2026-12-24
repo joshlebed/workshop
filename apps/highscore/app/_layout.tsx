@@ -34,6 +34,7 @@ import {
   pendingLinkRoute,
 } from "../src/games/lib/inviteStash";
 import { manageLibraryRoute } from "../src/games/lib/manageLibrary";
+import { PLAYED_BEFORE_ROUTE } from "../src/games/lib/playedBefore";
 import { type GamesRoutes, GamesRuntimeProvider } from "../src/games/runtime";
 import { ScoreLandingProvider } from "../src/games/state/scoreLanding";
 import { ViewDayProvider } from "../src/games/state/viewDay";
@@ -78,6 +79,7 @@ const HIGHSCORE_GAMES_ROUTES: GamesRoutes = {
   friends: "/friends",
   share: "/share",
   addGame: "/games/add",
+  playedBefore: PLAYED_BEFORE_ROUTE,
   manageLibrary: manageLibraryRoute,
   game: gameRoute,
   friendProfile: (userId, via) =>

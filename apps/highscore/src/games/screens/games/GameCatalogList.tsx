@@ -1,4 +1,4 @@
-// The Add-game screen's list: one list of games, what your friends play first,
+// The Find games screen's list: one list of games, what your friends play first,
 // then what everyone plays, never split into sections (`sortCatalogRows`; the
 // chips above it narrow it instead). Each row is one-tap addable. Ruled rows,
 // not boxed cards, so the eye runs down icons and names; the right edge says
@@ -6,8 +6,8 @@
 // opens the game.
 //
 // Adding by link is one more row in the same shape (`LinkRow`): the search box
-// holds a link no game is at, so the link itself is a row (site and path) with the same Add. The header's "By link" sheet is
-// the other way in (AddGame).
+// holds a link no game is at, so the link itself is a row (site and path) with
+// the same Add. That is the only way to add by link.
 // Data, ordering, filtering and the add mutations live at the call site
 // (AddGame); this file only renders.
 

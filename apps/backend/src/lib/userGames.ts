@@ -1,7 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import type { PlayedBeforeGame } from "@workshop/shared/games";
+import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { userGames } from "../db/schema.js";
+import { gameScores, games, userGames } from "../db/schema.js";
 import { appendUserGamePosition } from "./gamePositions.js";
+import { gameShapeColumns, toGameShape } from "./gameShapes.js";
 import { recordGameMilestones } from "./milestones.js";
 import type { DbClient } from "./sql.js";
 
@@ -69,4 +71,42 @@ export async function restoreToMyGames(
     .limit(1);
   if (!existing) throw new Error("user_games restore failed");
   return { position: existing.position, addedAt: existing.addedAt, created: false };
+}
+
+/**
+ * The games `userId` has scores for that are not in their My Games, listed in
+ * the catalog or not. The count reads only the caller's own score rows, by
+ * index (`game_scores_user_created_idx`, or the primary key), before any game
+ * row is joined: its cost follows this player's history, never a game's.
+ */
+export async function loadPlayedBefore(
+  userId: string,
+  db: DbClient = getDb(),
+): Promise<PlayedBeforeGame[]> {
+  const played = db
+    .select({
+      gameId: gameScores.gameId,
+      scoreCount: sql<number>`count(*)::int`.as("score_count"),
+    })
+    .from(gameScores)
+    .where(
+      and(
+        eq(gameScores.userId, userId),
+        notInArray(
+          gameScores.gameId,
+          db
+            .select({ gameId: userGames.gameId })
+            .from(userGames)
+            .where(eq(userGames.userId, userId)),
+        ),
+      ),
+    )
+    .groupBy(gameScores.gameId)
+    .as("played");
+  const rows = await db
+    .select({ game: gameShapeColumns, scoreCount: played.scoreCount })
+    .from(played)
+    .innerJoin(games, eq(games.id, played.gameId))
+    .orderBy(desc(played.scoreCount), asc(games.title), asc(games.id));
+  return rows.map((r) => ({ game: toGameShape(r.game), scoreCount: r.scoreCount }));
 }

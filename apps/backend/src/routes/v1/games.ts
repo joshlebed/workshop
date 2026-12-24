@@ -121,7 +121,7 @@ import {
 } from "../../lib/scoreWrite.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
 import { teachModeFor } from "../../lib/teach/gate.js";
-import { addToMyGames, restoreToMyGames } from "../../lib/userGames.js";
+import { addToMyGames, loadPlayedBefore, restoreToMyGames } from "../../lib/userGames.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
@@ -471,7 +471,9 @@ gameRoutes.get("/discovery", async (c) => {
  * `playerCount` and whether it's already in My Games. Names nobody — the
  * privacy page promises no global leaderboard — and never lists an
  * unreviewed user-added URL (that is the content gate). Most played first;
- * the client groups by game type. Registered before the `/:id` routes so the
+ * the client groups by game type. `playedBefore` is the caller's own past
+ * games (scores kept, not in My Games), the one place an unlisted game can
+ * appear: only to the player who posted to it. Registered before the `/:id` routes so the
  * literal path isn't shadowed.
  */
 gameRoutes.get("/catalog", async (c) => {
@@ -500,6 +502,7 @@ gameRoutes.get("/catalog", async (c) => {
         playerCount: r.playerCount,
         inMyGames: ownedIds.has(r.game.id),
       })),
+    playedBefore: await loadPlayedBefore(userId),
   };
   return ok(c, response);
 });

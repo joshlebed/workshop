@@ -1,12 +1,14 @@
 import type { CatalogGame, DiscoveryGame, Game } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import {
+  catalogChipLabel,
   catalogChips,
   catalogNoMatch,
   filterCatalogRows,
   friendsPlayLine,
   mergeCatalogRows,
   playerCountLine,
+  popularCatalogRows,
   searchCatalog,
   sortCatalogRows,
   withLinkGames,
@@ -33,6 +35,13 @@ const row = (id: string, key: string | null, weight: number, title = id, inMyGam
   friends: 0,
   weight,
   inMyGames,
+  playedBefore: false,
+});
+
+/** A row you have scores for and no longer have in My Games. */
+const pastRow = (id: string, key: string | null, weight = 0) => ({
+  ...row(id, key, weight),
+  playedBefore: true,
 });
 
 /** A row `friends` of your friends play. */
@@ -125,6 +134,7 @@ describe("catalogChips", () => {
     ]);
     expect(chips.map((c) => [c.key, c.count])).toEqual([
       ["friends", 1],
+      ["popular", null],
       ["words", 1],
       ["geography", 1],
       ["other", 1],
@@ -143,10 +153,68 @@ describe("catalogChips", () => {
       catalogChips([row("wordle", "wordle", 1), row("connections", "connections", 2)]),
     ).toEqual([]);
     const chips = catalogChips([
-      friendRow("wordle", "wordle", 1),
+      friendRow("wordle", "wordle", 1, 3),
       row("connections", "connections", 2),
     ]);
     expect(chips).toEqual([{ key: "friends", title: "Friends play", count: 1 }]);
+  });
+
+  it("offers Popular only when friends' games keep the list out of player order", () => {
+    const keys = (rows: Parameters<typeof catalogChips>[0]) => catalogChips(rows).map((c) => c.key);
+    const globle = row("globle", "globle", 500);
+    expect(keys([friendRow("wordle", "wordle", 1, 3), globle])).toContain("popular");
+    // Already most played first: with no friends' games, or with theirs on top.
+    expect(keys([row("wordle", "wordle", 3), globle])).not.toContain("popular");
+    expect(keys([friendRow("wordle", "wordle", 1, 900), globle])).not.toContain("popular");
+  });
+
+  it("does not offer Popular to reorder only games you already have", () => {
+    const mine = [
+      { ...friendRow("wordle", "wordle", 1, 3), inMyGames: true },
+      row("globle", "globle", 500, "globle", true),
+    ];
+    const rows = [row("connections", "connections", 9), ...mine];
+    const popular = (added: string[]) =>
+      catalogChips(rows, { added }).some((c) => c.key === "popular");
+    expect(popular([])).toBe(false);
+    // Added on this visit, they keep their place, so there is an order to change.
+    expect(popular(["wordle", "globle"])).toBe(true);
+  });
+
+  it("runs Friends play, Popular, Played before, then the types", () => {
+    const chips = catalogChips([
+      friendRow("wordle", "wordle", 1, 3),
+      row("globle", "globle", 500),
+      pastRow("mystery", null),
+    ]);
+    expect(chips.map(catalogChipLabel)).toEqual([
+      "Friends play 1",
+      "Popular",
+      "Played before 1",
+      "Word games 1",
+      "Geography 1",
+      "Other 1",
+    ]);
+  });
+
+  it("counts the past games still to add, and keeps the chip while it is chosen", () => {
+    const rows = [pastRow("a", null), pastRow("b", null), row("wordle", "wordle", 3)];
+    const past = (options: Parameters<typeof catalogChips>[1]) =>
+      catalogChips(rows, options).find((c) => c.key === "past")?.count;
+    expect(past({})).toBe(2);
+    // Added on this visit, before and after the server knows.
+    expect(past({ added: ["a"] })).toBe(1);
+    expect(past({ added: ["a", "b"] })).toBeUndefined();
+    expect(past({ added: ["a", "b"], selected: "past" })).toBe(0);
+    expect(
+      catalogChips([{ ...pastRow("a", null), inMyGames: true }]).some((c) => c.key === "past"),
+    ).toBe(false);
+    // Nothing played before: no chip, even if the screen was opened on it.
+    expect(
+      catalogChips([row("wordle", "wordle", 3)], { selected: "past" }).some(
+        (c) => c.key === "past",
+      ),
+    ).toBe(false);
   });
 
   it("breaks ties by registry category order", () => {
@@ -180,6 +248,49 @@ describe("filterCatalogRows", () => {
 
   it("narrows to the games a friend plays", () => {
     expect(ids(filterCatalogRows(rows, "friends"))).toEqual(["wordle"]);
+  });
+
+  it("narrows to the games played before", () => {
+    const withPast = [...rows, pastRow("plain", null)];
+    expect(ids(filterCatalogRows(withPast, "past"))).toEqual(["plain"]);
+  });
+
+  it("keeps a game added by link under any chip", () => {
+    for (const chip of ["past", "geography", "friends"] as const) {
+      const without = ids(filterCatalogRows(rows, chip));
+      expect(without).not.toContain("mystery");
+      expect(ids(filterCatalogRows(rows, chip, ["mystery"]))).toEqual([...without, "mystery"]);
+    }
+  });
+});
+
+describe("popularCatalogRows", () => {
+  const rows = [
+    { ...friendRow("wordle", "wordle", 3, 40), subtitle: "3 friends · Sam, Alex +1" },
+    { ...friendRow("unlisted", null, 2), subtitle: "2 friends · Sam & Alex" },
+    { ...pastRow("past", null, 9), subtitle: "Your 4 scores come back" },
+    { ...row("globle", "globle", 500), subtitle: "500 players" },
+    { ...row("owned", null, 900, "Owned", true), subtitle: "900 players" },
+  ];
+
+  it("orders by player count, with a game you have still last", () => {
+    expect(ids(popularCatalogRows(rows))).toEqual([
+      "globle",
+      "wordle",
+      "past",
+      "unlisted",
+      "owned",
+    ]);
+    expect(ids(popularCatalogRows(rows, ["owned"]))[0]).toBe("owned");
+  });
+
+  it("shows the number it orders by, and leaves the other lines alone", () => {
+    const lines = Object.fromEntries(popularCatalogRows(rows).map((r) => [r.game.id, r.subtitle]));
+    expect(lines).toMatchObject({
+      wordle: "40 players",
+      unlisted: "2 friends · Sam & Alex",
+      past: "Your 4 scores come back",
+    });
   });
 });
 
@@ -314,6 +425,38 @@ describe("row builders", () => {
       weight: 3,
       inMyGames: true,
     });
+  });
+
+  it("marks the games played before, listed, a friend's or in neither read", () => {
+    const wordle = game("wordle", "wordle");
+    const theirs = game("theirs", null);
+    const gone = game("gone", null);
+    const rows = mergeCatalogRows(
+      [{ game: theirs, friends, inMyGames: false }],
+      [
+        { game: wordle, playerCount: 40, inMyGames: false },
+        { game: game("globle", "globle"), playerCount: 3, inMyGames: false },
+      ],
+      [
+        { game: wordle, scoreCount: 14 },
+        { game: theirs, scoreCount: 2 },
+        { game: gone, scoreCount: 1 },
+      ],
+    );
+    const byId = new Map(rows.map((r) => [r.game.id, r]));
+    expect(byId.get("wordle")).toMatchObject({
+      subtitle: "Your 14 scores come back",
+      weight: 40,
+      playedBefore: true,
+    });
+    expect(byId.get("theirs")).toMatchObject({ friends: 3, playedBefore: true });
+    expect(byId.get("gone")).toMatchObject({
+      subtitle: "Your 1 score comes back",
+      weight: 0,
+      inMyGames: false,
+      playedBefore: true,
+    });
+    expect(byId.get("globle")?.playedBefore).toBe(false);
   });
 
   it("adds a game made from a link once, as yours, named by its site", () => {
