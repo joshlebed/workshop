@@ -63,7 +63,7 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
   }
 });
 
-test("phone boards keep daily actions beside the name and removal below scores", async ({
+test("phone boards keep daily actions beside the name without library removal", async ({
   page,
 }) => {
   const viewer = await mintScratchUser("Header", { client: "highscore" });
@@ -77,7 +77,7 @@ test("phone boards keep daily actions beside the name and removal below scores",
     const title = page.getByTestId("game-board-title");
     await expect(title).toHaveText("Connections");
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [375, 320]) {
+    for (const width of [440, 375, 320]) {
       await page.setViewportSize({ width, height: 812 });
       const name = await title.boundingBox();
       if (!name) throw new Error("Missing title");
@@ -93,9 +93,7 @@ test("phone boards keep daily actions beside the name and removal below scores",
       }
       expect(right).toBeLessThanOrEqual(width);
     }
-    await expect(
-      page.getByTestId("game-board-scroll").getByTestId("game-board-remove"),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Remove .* from My Games/i })).toHaveCount(0);
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }

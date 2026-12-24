@@ -9,7 +9,7 @@ import type {
   GamesResponse,
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
-import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
+import { confirm, formatRelative, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { type Ref, useEffect, useState } from "react";
 import {
@@ -41,7 +41,7 @@ import {
   useToast,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
-import { fetchGameLeaderboard, fetchMyGames, removeGame } from "../api/games";
+import { fetchGameLeaderboard, fetchMyGames } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
@@ -83,9 +83,9 @@ import { useGamesRuntime } from "../runtime";
 import { type SpoilerGate, useSpoilers } from "../state/spoilers";
 import { useViewDay } from "../state/viewDay";
 import {
+  AddGameFooterButton,
   AlsoPlayLine,
   ChallengeBanner,
-  GameLibraryButton,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
 import { useBoardLanding } from "./gameDetail/useBoardLanding";
@@ -212,18 +212,6 @@ export default function GameBoard() {
     pending: pendingScores,
     fetching: boardQuery.isFetching,
     bottomInset: feedbackInset,
-  });
-
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => removeGame(id, token),
-    onSuccess: async () => {
-      haptics.medium();
-      goBack(routes.home);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that game"), tone: "danger" });
-    },
   });
 
   // Teach v2: whoever set a game's direction changes it outright; anyone
@@ -489,7 +477,7 @@ export default function GameBoard() {
   return (
     <View style={styles.root}>
       <Screen wide={wide && header.dayPicker} testID="game-board">
-        {/* Keep daily actions beside the title. Library changes live below the board. */}
+        {/* Keep daily actions beside the title. Games outside My Games get Play alone. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -740,24 +728,9 @@ export default function GameBoard() {
                 ) : null}
               </View>
             )}
-            {inLibrary ? (
-              <GameLibraryButton
-                action="remove"
-                title={game.title}
-                pending={removeMutation.isPending}
-                onPress={async () => {
-                  const ok = await confirm({
-                    title: `Remove ${game.title} from My Games?`,
-                    message: "Your past scores stay — re-adding the game brings them back.",
-                    confirmLabel: "Remove",
-                    destructive: true,
-                  });
-                  if (ok && gameId) removeMutation.mutate(gameId);
-                }}
-              />
-            ) : showAdd ? (
-              <GameLibraryButton
-                action={draft.trim() || noteDraft.trim() ? "addWithoutPosting" : "add"}
+            {showAdd ? (
+              <AddGameFooterButton
+                hasDraft={!!draft.trim() || !!noteDraft.trim()}
                 title={game.title}
                 pending={extras.addPending}
                 onPress={() => extras.onAdd(game.url)}

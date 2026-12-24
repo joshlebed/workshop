@@ -112,9 +112,9 @@ test("Play works by keyboard and the first pending Fermi score ranks lower first
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
     await expect(add).toHaveCount(0);
-    await expect(page.getByTestId("game-board-remove")).toHaveCount(0);
+    await expect(page.getByTestId("game-board-day-picker")).toHaveCount(0);
     release();
-    await expect(page.getByTestId("game-board-remove")).toBeVisible();
+    await expect(page.getByTestId("game-board-day-picker")).toBeVisible();
     await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
   } finally {
     release();

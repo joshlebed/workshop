@@ -64,14 +64,6 @@ export function addGame(url: string, token: string | null): Promise<AddGameRespo
   });
 }
 
-export function removeGame(gameId: string, token: string | null): Promise<{ ok: true }> {
-  return apiRequest<{ ok: true }>({
-    method: "DELETE",
-    path: `/v1/games/${gameId}`,
-    token,
-  });
-}
-
 export function moveGame(
   gameId: string,
   body: { beforeGameId: string | null; afterGameId: string | null },
