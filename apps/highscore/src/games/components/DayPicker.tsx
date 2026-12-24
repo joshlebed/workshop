@@ -5,7 +5,7 @@
 // Controlled: the parent owns `selectedDate` and the fetch keyed off it.
 // Future days aren't offered — daily puzzles have no future bucket.
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   bodyType,
@@ -23,6 +23,8 @@ export const DAY_PICKER_LENGTH = 30;
 
 export interface DayPickerProps {
   inline?: boolean;
+  /** A board can use its title and date as the button for the same calendar. */
+  renderTrigger?: (open: () => void) => ReactNode;
   /** Currently selected day, YYYY-MM-DD. */
   selectedDate: string;
   /** Today's key (YYYY-MM-DD) — the newest option. */
@@ -41,6 +43,7 @@ export function DayPicker({
   today,
   onSelectDate,
   inline = false,
+  renderTrigger,
   testID = "games-day-picker",
 }: DayPickerProps) {
   const [open, setOpen] = useState(false);
@@ -87,28 +90,32 @@ export function DayPicker({
           {recent.map((key) => dayOption(key, true))}
         </View>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Showing ${optionLabel(selectedDate, today)}. Change day`}
-        onPress={() => setOpen(true)}
-        hitSlop={8}
-        testID={testID}
-        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-          inline ? styles.allDays : styles.button,
-          (pressed || hovered) && styles.buttonHover,
-        ]}
-      >
-        <PixelIcon
-          name="calendar"
-          size={inline ? 16 : 24}
-          color={inline ? tokens.neon.pink : isToday ? tokens.text.secondary : tokens.neon.pink}
-        />
-        {inline ? (
-          <Text variant="label" tone="link">
-            All dates
-          </Text>
-        ) : null}
-      </Pressable>
+      {renderTrigger ? (
+        renderTrigger(() => setOpen(true))
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Showing ${optionLabel(selectedDate, today)}. Change day`}
+          onPress={() => setOpen(true)}
+          hitSlop={8}
+          testID={testID}
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+            inline ? styles.allDays : styles.button,
+            (pressed || hovered) && styles.buttonHover,
+          ]}
+        >
+          <PixelIcon
+            name="calendar"
+            size={inline ? 16 : 24}
+            color={inline ? tokens.neon.pink : isToday ? tokens.text.secondary : tokens.neon.pink}
+          />
+          {inline ? (
+            <Text variant="label" tone="link">
+              All dates
+            </Text>
+          ) : null}
+        </Pressable>
+      )}
 
       <Sheet
         scrollable={false}

@@ -632,7 +632,7 @@ The Games home does not reorder or remove (operator call, Dec 2026). Both live i
 Manage library" row (`games/LibraryBar.tsx`, outside the list's scroll; a wide home's sidebar has the
 same link) and Find games' header, which switches in place. Two open it at one game
 (`routes.manageLibrary(gameId)`, `?game=<id>`), with the row marked for a moment: a hold on a home
-card and the board header's sliders button. The board has no remove button.
+card and the board header's game icon. The board has no remove button.
 
 - **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
   Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and
@@ -791,7 +791,9 @@ A pull that starts in a scrolled list belongs to that list until release, even i
 Keep the native scroll gesture off web because it overrides the list’s directional CSS touch action. The list has no headers (`challengeMenuRows`: friends with the game, then the
 first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends" field sits above the list (`challengeMenuSearchRows`, never autofocused; the list keeps its height while typing and shrinks for the iOS keyboard). Each row's action is the hand drawn as a button (48x40,
 hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the client mints a challenge link (`usePokeSender` no longer exposes
-`shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
+`shareLink`). Keep Play and Challenge labeled in fixed order. Highlight Play until the viewer posts today,
+then Challenge. The date and streak sit beneath the game name on phones. If space is tight, put
+them beside the actions below the title. Library removal belongs in Manage library. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent and otherwise sends.
 **A send goes out on the first tap and never waits on this device's notifications**: never

@@ -22,7 +22,7 @@ test("swipe anywhere on the challenge sheet without activating a button or frien
     await seedSession(page, viewer.token);
     await page.goto(`${highscore}/`);
     await page.getByRole("button", { name: "Open MapTap board" }).click();
-    const open = page.getByRole("button", { name: "Poke or challenge friends in MapTap" });
+    const open = page.getByRole("button", { name: "Challenge or poke friends in MapTap" });
     const title = page.getByTestId("challenge-menu-title");
     const link = page.getByTestId("challenge-menu-link");
     const row = page.getByTestId(`challenge-menu-row-${friend.user.id}-open`);
@@ -112,8 +112,10 @@ test("Play works by keyboard and the first pending Fermi score ranks lower first
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
     await expect(add).toHaveCount(0);
+    await expect(page.getByTestId("game-board-day-picker")).toHaveCount(0);
     await expect(page.getByTestId("game-board-manage")).toHaveCount(0);
     release();
+    await expect(page.getByTestId("game-board-day-picker")).toBeVisible();
     await expect(page.getByTestId("game-board-manage")).toBeVisible();
     await expect(rows.first()).toHaveAttribute("data-testid", `game-board-row-${viewer.user.id}`);
   } finally {

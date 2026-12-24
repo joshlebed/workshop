@@ -185,15 +185,14 @@ export function addMoreGamesButtonLabel(size: Exclude<AddMoreGamesSize, "row">):
   return size === "hero" ? "Add some games" : "Add more games";
 }
 
-/** Which buttons the game detail's header shows, right of the title. */
+/** Actions in the game detail header. */
 export interface GameDetailHeaderButtons {
-  /** Give Play a visible label when it's the only action. */
-  play: "label" | "icon";
+  /** Only a game outside My Games gets a standalone outlined Play button. */
+  play: "outlined" | "stacked";
   dayPicker: boolean;
   /** The poke button, which opens the challenge menu. */
   poke: boolean;
-  /** Remove from My Games; otherwise Add lives below the board. */
-  /** The way into Manage library, at this game: where it is moved or removed. */
+  /** The game icon opens Manage library at the saved game. */
   manage: boolean;
 }
 
@@ -210,7 +209,7 @@ export function gameDetailHeaderButtons(input: {
   isToday: boolean;
 }): GameDetailHeaderButtons {
   if (!input.inLibrary) {
-    return { play: "label", dayPicker: false, poke: false, manage: false };
+    return { play: "outlined", dayPicker: false, poke: false, manage: false };
   }
-  return { play: "icon", dayPicker: true, poke: input.isToday, manage: true };
+  return { play: "stacked", dayPicker: true, poke: input.isToday, manage: true };
 }
