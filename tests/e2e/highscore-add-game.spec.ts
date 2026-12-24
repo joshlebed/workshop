@@ -118,7 +118,7 @@ test("a Listdle page is not added as a game; the game's own link still is", asyn
   const url = page.getByTestId("add-game-url-input");
   await url.fill("https://listdle.com/games/krillion");
   await expect(page.getByTestId("add-game-url-listdle")).toBeVisible();
-  await page.getByTestId("add-game-submit").click();
+  await expect(page.getByTestId("add-game-submit")).toBeDisabled();
   await url.press("Enter");
   await page.waitForTimeout(500);
   expect(posts).toEqual([]);
