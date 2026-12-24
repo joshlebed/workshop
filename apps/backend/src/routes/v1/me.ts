@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   DeletePushTokenRequest,
   NotificationPrefsResponse,
+  PokesNoticeResponse,
   PushTokenMutationResponse,
   RegisterPushTokenRequest,
   UpdateNotificationPrefsRequest,
@@ -15,6 +16,7 @@ import { notificationPrefs, pushTokens } from "../../db/schema.js";
 import { reminderTimezoneForUser, suggestPlayReminderHour } from "../../jobs/playReminders.js";
 import { getConfig } from "../../lib/config.js";
 import { recordMilestones } from "../../lib/milestones.js";
+import { pokesNoticeDue } from "../../lib/pokesNotice.js";
 import { refreshReminderSlotsQuietly } from "../../lib/reminderSlots.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
@@ -199,5 +201,15 @@ meRoutes.put("/notification-prefs", async (c) => {
   }
 
   const response: UpdateNotificationPrefsResponse = prefs;
+  return ok(c, response);
+});
+
+// The one-time "pokes no longer need notifications" notice on HighScore's
+// Games home. The app asks only when this device has notifications off, so the
+// token lookup behind it stays off every other request. An impersonating admin
+// is never shown a player's notice (and could not dismiss it for them).
+meRoutes.get("/pokes-notice", async (c) => {
+  const show = c.get("impersonatorUserId") ? false : await pokesNoticeDue(getDb(), c.get("userId"));
+  const response: PokesNoticeResponse = { show };
   return ok(c, response);
 });

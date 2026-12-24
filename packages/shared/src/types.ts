@@ -564,6 +564,15 @@ export type UpdateNotificationPrefsRequest =
 
 export type UpdateNotificationPrefsResponse = NotificationPrefs;
 
+/**
+ * `GET /v1/me/pokes-notice`: whether this account is in the audience for the
+ * "pokes no longer need notifications" notice and has not dismissed it. The
+ * app shows it only when the device's own permission check also agrees.
+ */
+export interface PokesNoticeResponse {
+  show: boolean;
+}
+
 // --- Lists ---
 
 export interface List {

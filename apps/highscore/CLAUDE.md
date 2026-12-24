@@ -427,6 +427,30 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   request) or whose `periodKey` is an earlier day; everything else stays
   (`src/lib/notificationClearing.ts`). Notifications → "Pokes and challenges" writes
   `pokesEnabled` alone, independent of the reminder.
+- **The home notice (temporary).** Players the old rule stopped are told once, at the top of
+  the Games home: "You can now send pokes and challenges without turning on notifications."
+  (`games/components/PokesNotice.tsx`, `games/hooks/usePokesNotice.ts`, rules in the pure,
+  tested `games/lib/pokesNotice.ts`). It informs and nothing else: its one control is the
+  44pt close button, and it never asks for the permission, opens Settings or sits on a send
+  path. Two answers must agree before it shows. `GET /v1/me/pokes-notice` says the account is
+  in the audience (see apps/backend/CLAUDE.md; never a list of people), and this device's
+  read-only `getPermissionStatus()` says notifications are off (`undetermined` or `denied`).
+  Not known yet, unsupported, granted, a failed request, signed out, impersonating and the
+  website all hide it, and only a device with notifications off makes the request. The close
+  writes this device first (`deviceCache` `pokes-notice.dismissed`, so it is gone on the tap
+  and through a reload with no connection) and then `user_flags`
+  `games.pokes-without-notifications-notice` for every device, sent again on a later visit
+  until the server has it; the device copy leaves with the account (`ACCOUNT_DEVICE_STATE`).
+  **One announcement at a time:** while the notice is undecided or showing, `AppUpdateBanner`
+  and the share-sheet card wait (`ShareAnnouncementCard`'s `held`), so the top never stacks
+  or swaps. They also stay back for the rest of a visit in which it was closed
+  (`pokesNoticeHoldsOthers`): their close buttons sit where the notice's was, and on a
+  simulator the share card arrived under the same finger, one more tap from being dismissed
+  by accident. They return the next time the home opens. It sits above the list, outside the scroll, so a
+  post still lands on its board. Web shows it only through the `__DEV__`
+  `?fakePushSupported=1` fake (`highscore-pokes` e2e). Owner: operator. Remove the notice,
+  the endpoint and its cutoff together when the operator says the audience has seen it; keep
+  the flag key in `USER_FLAG_KEYS` for stored rows.
 - **Settings**: `/settings/notifications` (ProfileMenu → Notifications). Unsupported builds show
   the App Store message instead of controls. While iOS has not been asked, the "Device
   notifications" card has an "Allow notifications" button that asks and registers the device

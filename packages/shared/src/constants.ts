@@ -148,6 +148,13 @@ export const USER_FLAG_KEYS = {
    * simply replace this one: see `mergePokeAlertsInviteFlag` in `./userFlags`.
    */
   pokeAlertsInvite: "push.poke-alerts-invite",
+  /**
+   * HighScore's Games home notice that pokes and challenges no longer need
+   * notifications. Client-authored `{ dismissedAt }`, written only when the
+   * player closes it; any value means dismissed, for the account on every
+   * device. Who is shown it: `apps/backend/src/lib/pokesNotice.ts`.
+   */
+  pokesNotice: "games.pokes-without-notifications-notice",
 } as const;
 
 /**

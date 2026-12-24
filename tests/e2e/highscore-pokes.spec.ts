@@ -343,3 +343,109 @@ test("the daily-reminder sheet never follows the inbox card", async ({ browser }
     for (const user of users) await api(user, "DELETE", "/v1/users/me").catch(() => undefined);
   }
 });
+
+// The Games home notice for players the old rule stopped (apps/highscore/CLAUDE.md →
+// "Play reminders"). Who is in the audience is a server rule over activity days
+// from before the change, which a browser test cannot backdate; that rule is
+// covered against real SQL in apps/backend/src/routes/v1/pokes-notice.test.ts.
+// Here the answer for one account is supplied and everything else is real.
+test("the home notice is never on the website or for a new account, and a close sticks", async ({
+  browser,
+}) => {
+  const NOTICE_FLAG = "games.pokes-without-notifications-notice";
+  let world: World | null = null;
+  try {
+    world = await makeWorld();
+    const { viewer, friend } = world;
+    const open = async (inAudience: boolean) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
+      await seedSession(page, viewer.token);
+      const asked: string[] = [];
+      page.on("request", (req) => {
+        if (/\/v1\/me\/pokes-notice/.test(req.url())) asked.push(req.method());
+      });
+      if (inAudience) {
+        await page.route("**/v1/me/pokes-notice", (route) =>
+          route.fulfill({ json: { show: true } }),
+        );
+      }
+      const visit = async (path: string) => {
+        asked.length = 0;
+        await page.goto(`${highscore}${path}`);
+        // The friend's poke hand, whatever it reads once a poke has gone out.
+        await expect(page.getByRole("button", { name: /Pokee/ }).first()).toBeVisible();
+        await page.waitForTimeout(1500);
+      };
+      return { page, asked, visit, context };
+    };
+
+    // The website has no notifications to be off: nothing shown, nothing asked.
+    const web = await open(true);
+    await web.visit("/");
+    await expect(web.page.getByTestId("pokes-notice")).toHaveCount(0);
+    expect(web.asked).toEqual([]);
+    await web.context.close();
+
+    // A new account on a build with push asks, and the real server says no.
+    const fresh = await open(false);
+    await fresh.visit("/?fakePushSupported=1");
+    expect(fresh.asked).toEqual(["GET"]);
+    await expect(fresh.page.getByTestId("pokes-notice")).toHaveCount(0);
+    expect(await api(viewer, "GET", "/v1/me/pokes-notice")).toEqual({ show: false });
+    await fresh.context.close();
+
+    // An account the server names, on a phone that was never asked.
+    const { page, asked, visit } = await open(true);
+    const pushCalls: string[] = [];
+    page.on("request", (req) => {
+      if (/push-token|notification-prefs|push-prompt/.test(req.url())) pushCalls.push(req.url());
+    });
+    // An older binary too, so the update banner is also due: one at a time.
+    const phone = "/?fakePushSupported=1&fakeInstalledVersion=1.2.0";
+    const updateBanner = page.getByTestId("app-update-banner");
+    await visit(phone);
+    const notice = page.getByTestId("pokes-notice");
+    await expect(notice).toHaveText(
+      "You can now send pokes and challenges without turning on notifications.",
+    );
+    await expect(updateBanner).toHaveCount(0);
+    // One control, and it is a full-size target.
+    await expect(notice.getByRole("button")).toHaveCount(1);
+    const close = page.getByTestId("pokes-notice-dismiss");
+    const box = await close.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+
+    // It is not in the way of a send, and a send does not close it.
+    await page.getByRole("button", { name: "Poke Pokee" }).first().click();
+    await expect(page.getByTestId("toast-success")).toHaveText("You poked Pokee");
+    const inbox = await api<{ items: { kind: string }[] }>(friend, "GET", "/v1/inbox");
+    expect(inbox.items.filter((i) => i.kind === "poke")).toHaveLength(1);
+    await expect(notice).toBeVisible();
+
+    await close.click();
+    await expect(notice).toHaveCount(0);
+    // Nothing takes its place under the same finger on this visit.
+    await page.waitForTimeout(1000);
+    await expect(updateBanner).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await api<{ flags: Record<string, unknown> }>(viewer, "GET", "/v1/users/me/flags"))
+            .flags[NOTICE_FLAG],
+      )
+      .toMatchObject({ dismissedAt: expect.any(String) });
+    // It informed and nothing else: no ask, no device, no preference.
+    expect(pushCalls).toEqual([]);
+
+    // A reload does not even ask again, whatever the server would say, and
+    // the announcement that waited is back.
+    await visit(phone);
+    await expect(notice).toHaveCount(0);
+    expect(asked).toEqual([]);
+    await expect(updateBanner).toBeVisible();
+  } finally {
+    await destroy(world);
+  }
+});

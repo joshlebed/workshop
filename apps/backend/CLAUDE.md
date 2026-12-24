@@ -870,6 +870,31 @@ Before the merge, a seen write that arrived after a quick X erased the dismissal
 card came back. Merge another key only if two of its writes can race; `user-flags.test.ts`
 pins both the merge and the plain replace.
 
+## The pokes notice audience (`GET /v1/me/pokes-notice`, temporary)
+
+HighScore's Games home tells players the old rule stopped that pokes and challenges no
+longer need notifications. `lib/pokesNotice.ts` decides who, in one statement, and returns
+only `{ show }`:
+
+- a `user_activity_days` row with `client = 'highscore'`, `platform = 'ios'` and
+  `day < '2026-12-24'` (`POKES_NOTICE_CUTOFF_DAY`, a fixed UTC day, never "N days ago": an
+  account that first opens HighScore for iOS on or after it never ages in, and Workshop or
+  web activity does not count),
+- no `push_tokens` row for the account, and
+- no `user_flags` row under `games.pokes-without-notifications-notice` (the app writes it
+  only on a close, so any value means dismissed; a plain replace is safe).
+
+An impersonated session gets `show: false` without the read, and activity days are never
+written for impersonated requests, so an admin cannot put an account in the audience. The
+app adds the device's own permission check and asks only from a device with notifications
+off, which keeps the token lookup off every other request; don't fold it into the flags
+read or the games list. Activity days carry a platform only from 2026-10-29 (earlier,
+backfilled days are `unknown`), so an account last on iOS before then is not in the
+audience. Never replace the rule with a list of people. An older server
+has no route (404) and the app shows nothing. `pokes-notice.test.ts` pins each clause.
+Owner: operator. Remove the route, the rule and the app's notice together when the operator
+says the audience has seen it.
+
 ## Activation milestones (`user_milestones`, `lib/milestones.ts`)
 
 One row per (user, key) for the first time a user reached a day-1 milestone; the admin "2-3-1"
