@@ -153,10 +153,7 @@ export default function PickGame() {
 
   const postScore = (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
     if (isResultlessShare(scoreDraft) || serverResultless) {
-      showToast({
-        message: "That's just a link. Paste your result text to post a score.",
-        tone: "danger",
-      });
+      showToast({ message: "That's just a link. Paste your result.", tone: "danger" });
       return;
     }
     const note = draftScoreNote(noteDraft);
@@ -206,7 +203,7 @@ export default function PickGame() {
         </Pressable>
         <View style={styles.headerTitleBlock}>
           <Text variant="title" style={styles.title}>
-            Add score
+            Post score
           </Text>
         </View>
       </View>
@@ -358,13 +355,13 @@ function DetectedScoreSuggestion({
   onPost: () => void;
 }) {
   // The share carried the game's link but not the result text. Don't offer
-  // one-tap post — the paste field is right below, so ask for the result.
+  // one-tap post — the paste field is right above, so ask for the result.
   if (resultless) {
     return (
       <View style={styles.suggestionBox} testID="share-game-detection-resultless">
-        <Text variant="label">{label} link detected</Text>
+        <Text variant="label">That's only the {label} link</Text>
         <Text variant="caption" tone="muted">
-          We got the link but not your result. Paste your result below to post a score.
+          Paste your result above.
         </Text>
       </View>
     );
@@ -407,7 +404,7 @@ function DetectedScoreSuggestion({
           </Text>
           {suggestion.gameId ? null : (
             <Text variant="caption" tone="muted" numberOfLines={1}>
-              New · adds it to your games
+              Adds it to your games
             </Text>
           )}
         </View>
@@ -447,7 +444,7 @@ function GameRow({
   testID,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: string | null;
   gameId: string;
   disabled: boolean;
   onPress: () => void;
@@ -479,9 +476,11 @@ function GameRow({
         <Text variant="game" numberOfLines={1} style={styles.rowTitle}>
           {title}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
-          {subtitle}
-        </Text>
+        {subtitle ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
     </Pressable>

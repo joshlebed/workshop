@@ -209,7 +209,12 @@ export async function rememberShareList(listId: string): Promise<void> {
   await setItem(LAST_SHARE_LIST_KEY, listId).catch(() => {});
 }
 
-/** "Saving from nytimes.com" / "Saving shared text" for the picker's caption. */
+/** "From nytimes.com" / "Shared text" for the picker's caption. */
 export function shareCaption(p: SharePayload): string {
-  return p.url ? `Saving from ${hostOf(p.url)}` : "Saving shared text";
+  return p.url ? `From ${hostOf(p.url)}` : "Shared text";
+}
+
+/** The sign-in screen's line when a share arrived signed out. */
+export function shareSignInPrompt(p: SharePayload): string {
+  return p.url ? `Sign in to save this from ${hostOf(p.url)}.` : "Sign in to save what you shared.";
 }

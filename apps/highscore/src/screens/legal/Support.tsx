@@ -5,7 +5,6 @@ export default function Support() {
   return (
     <LegalScreen
       testID="support-screen"
-      eyebrow="Help"
       title="Support"
       intro={SUPPORT_INTRO}
       sections={SUPPORT_SECTIONS}

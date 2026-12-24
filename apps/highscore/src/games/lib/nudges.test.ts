@@ -48,9 +48,7 @@ describe("messages", () => {
     expect(pokeBlockedMessage("denied")).toBe(
       "Turn on notifications for HighScore in Settings to poke friends",
     );
-    expect(pokeBlockedMessage("outdated")).toBe(
-      "Update HighScore from the App Store and enable notifications to send pokes",
-    );
+    expect(pokeBlockedMessage("outdated")).toBe("Update HighScore to send pokes");
     expect(pokeBlockedMessage("unsupported")).toBe(
       "Download HighScore for iPhone or iPad and enable notifications to send pokes",
     );

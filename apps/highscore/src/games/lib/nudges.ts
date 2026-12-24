@@ -22,7 +22,7 @@ export function pokeBlockedMessage(
   if (readiness === "impersonating") return IMPERSONATING_POKE_MESSAGE;
   // An installed app too old to have notifications: updating is the fix.
   if (readiness === "outdated") {
-    return "Update HighScore from the App Store and enable notifications to send pokes";
+    return "Update HighScore to send pokes";
   }
   if (readiness === "denied") {
     return "Turn on notifications for HighScore in Settings to poke friends";
@@ -37,7 +37,7 @@ export function pokeBlockedMessage(
 export const POKE_SEND_FAILED_MESSAGE = "Couldn't send that";
 
 /** A poke or challenge tapped while an admin views someone else's account. */
-export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking.";
+export const IMPERSONATING_POKE_MESSAGE = "Stop impersonating before poking";
 
 /**
  * Why push registration did not end in `ready`, as the toast's key. Only a

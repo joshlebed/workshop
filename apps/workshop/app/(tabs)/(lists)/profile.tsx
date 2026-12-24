@@ -42,8 +42,7 @@ export default function EditProfile() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const trimmed = name.trim();
-  const nameError =
-    trimmed.length === 0 ? "A name is needed so people on your lists know who you are." : null;
+  const nameError = trimmed.length === 0 ? "Enter a name." : null;
 
   const flushName = useCallback(() => {
     if (timerRef.current) {
@@ -152,7 +151,7 @@ export default function EditProfile() {
           <View style={styles.avatarButtons}>
             <Button
               testID="profile-photo-pick"
-              label={avatarUrl ? "Change photo" : "Upload photo"}
+              label={avatarUrl ? "Change photo" : "Add a photo"}
               variant="secondary"
               loading={photoBusy}
               disabled={photoBusy}
@@ -161,7 +160,7 @@ export default function EditProfile() {
             {avatarUrl ? (
               <Button
                 testID="profile-photo-remove"
-                label="Remove photo"
+                label="Remove"
                 variant="ghost"
                 disabled={photoBusy}
                 onPress={() => void savePhoto(null)}

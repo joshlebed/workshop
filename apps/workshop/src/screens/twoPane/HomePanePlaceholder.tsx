@@ -17,9 +17,6 @@ export function HomePanePlaceholder() {
         <Text variant="heading" headerRole={1} style={styles.text}>
           Open a list
         </Text>
-        <Text tone="secondary" style={styles.text}>
-          Pick one on the left, or start a new one.
-        </Text>
         <Button
           label="New list"
           variant="secondary"

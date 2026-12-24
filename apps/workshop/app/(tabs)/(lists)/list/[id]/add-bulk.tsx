@@ -35,7 +35,7 @@ const BULK_LIMIT = 50;
 /**
  * Bulk-paste flow: one item per line. Strips blanks and leading bullet/number
  * markers, de-duplicates within the paste and against the list
- * (case-insensitive, "3 already on the list, skipped"), and POSTs in chunks
+ * (case-insensitive, "3 already on the list"), and POSTs in chunks
  * of 50. Lines go in bottom-up so the list shows them in the pasted order
  * (new items land on top). If a chunk fails, the lines that did go in are
  * removed from the box so a retry never adds them twice.
@@ -72,7 +72,6 @@ export default function AddBulk() {
   const parsed = useMemo(() => parsePasteLines(paste), [paste]);
   const { fresh, skipped } = useMemo(() => splitAgainstList(parsed, existing), [parsed, existing]);
   const canSubmit = fresh.length > 0;
-  const overLimit = fresh.length > BULK_LIMIT;
 
   const mutation = useMutation<{ created: number }, Error, void>({
     // A bulk add is a create: `success`, on the tap.
@@ -122,21 +121,25 @@ export default function AddBulk() {
         key: FAILURE_TOAST_KEY,
         message:
           added > 0
-            ? `Added ${added}, then something went wrong. The rest are still here.`
+            ? `Added ${added}. Couldn't add the rest. Try again.`
             : failureMessage(e, "Couldn't add those."),
         tone: "danger",
       });
     },
   });
 
-  const skippedNote = skipped.length > 0 ? `${skipped.length} already on the list, skipped` : null;
-  const countLabel =
+  // Nothing new to add says so once, without the count beside it.
+  const statusLine =
     fresh.length === 0
       ? skipped.length > 0
-        ? "Everything here is already on the list."
-        : "Nothing to add yet."
-      : `${fresh.length} ${fresh.length === 1 ? "item" : "items"} to add`;
-  const statusLine = [countLabel, skippedNote].filter(Boolean).join(" · ");
+        ? "Everything here is already on the list"
+        : ""
+      : [
+          `${fresh.length} ${fresh.length === 1 ? "item" : "items"} to add`,
+          skipped.length > 0 ? `${skipped.length} already on the list` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
 
   // Web: Escape closes, ⌘Enter adds everything (5.7b).
   const isFocused = useIsFocused();
@@ -156,9 +159,7 @@ export default function AddBulk() {
           title="Paste many"
         />
         <View style={[styles.body, screenColumnStyle]} testID="add-bulk-unavailable">
-          <Text tone="secondary">
-            {`${kind.empty.description} New ${kind.noun.many} arrive when it syncs.`}
-          </Text>
+          <Text tone="secondary">Albums come from the linked Spotify playlist.</Text>
         </View>
       </Screen>
     );
@@ -182,19 +183,7 @@ export default function AddBulk() {
         bottomOffset={tokens.space.lg}
       >
         <Text variant="label" tone="secondary" style={styles.regular}>
-          One item per line. Numbers and bullets at the start of a line (
-          <Text variant="label" style={styles.code}>
-            1.
-          </Text>
-          ,{" "}
-          <Text variant="label" style={styles.code}>
-            -
-          </Text>
-          ,{" "}
-          <Text variant="label" style={styles.code}>
-            *
-          </Text>
-          ) are left out.
+          One item per line.
         </Text>
 
         <TextField
@@ -209,15 +198,12 @@ export default function AddBulk() {
           accessibilityLabel="Paste items, one per line"
         />
 
-        <View style={styles.countRow}>
-          <Text variant="caption" tone="muted" testID="add-bulk-count">
-            {statusLine}
-          </Text>
-        </View>
-        {overLimit ? (
-          <Text variant="caption" tone="muted" testID="add-bulk-batches">
-            Added in batches of {BULK_LIMIT}.
-          </Text>
+        {statusLine ? (
+          <View style={styles.countRow}>
+            <Text variant="caption" tone="muted" testID="add-bulk-count">
+              {statusLine}
+            </Text>
+          </View>
         ) : null}
 
         {fresh.length > 0 ? (
@@ -234,7 +220,7 @@ export default function AddBulk() {
               ))}
               {fresh.length > 8 ? (
                 <Text variant="caption" tone="muted" style={styles.previewMore}>
-                  + {fresh.length - 8} more
+                  and {fresh.length - 8} more
                 </Text>
               ) : null}
             </View>
@@ -271,11 +257,6 @@ const styles = StyleSheet.create({
     gap: tokens.space.lg,
   },
   regular: { fontWeight: tokens.font.weight.regular },
-  // Inherits the size of the sentence it sits in.
-  code: {
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-    color: tokens.text.secondary,
-  },
   input: {
     minHeight: 220,
     maxHeight: 360,

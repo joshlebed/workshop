@@ -218,7 +218,7 @@ function wouldIntroduceRetiredGameList(
 }
 
 function retiredGameListResponse(c: Parameters<typeof err>[0]) {
-  return err(c, "VALIDATION", "Game leaderboards now live in the Games tab.", {
+  return err(c, "VALIDATION", "Game leaderboards moved to the HighScore app.", {
     code: "legacy_game_lists_retired",
   });
 }

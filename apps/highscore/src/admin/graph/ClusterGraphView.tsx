@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { boundsOf, runCommunityLayout } from "./layouts";
-import { adjacency, displayName, type GraphViewProps } from "./model";
+import { adjacency, countLabel, displayName, type GraphViewProps } from "./model";
 import { type CanvasEdge, type CanvasNode, NativeGraphCanvas } from "./NativeGraphCanvas";
 import { ChromeButton, ChromeLegend, ChromeTop } from "./nativeChrome";
 
@@ -90,7 +90,7 @@ export function ClusterGraphView({
         >
           <ChromeTop>
             <ChromeButton
-              label="Labels"
+              label="Names"
               active={showLabels}
               onPress={() => setShowLabels((v) => !v)}
               palette={palette}
@@ -107,9 +107,12 @@ export function ClusterGraphView({
             palette={palette}
             items={layout.communities.map((c) => ({
               color: colorOf(c.id),
-              label: `${c.members.length === 1 ? "Solo" : `Group ${c.id + 1}`} · ${c.members.length} · ${displayName(c.anchor)}${selectedCommunity === c.id ? " ◀" : ""}`,
+              label: `${c.members.length === 1 ? "Solo" : `Group ${c.id + 1} · ${c.members.length}`} · ${displayName(c.anchor)}${selectedCommunity === c.id ? " ◀" : ""}`,
             }))}
-            note={`${layout.communities.filter((c) => c.members.length > 1).length} friend groups (Louvain) · size = friend count · tap a user to light up their neighbourhood`}
+            note={countLabel(
+              layout.communities.filter((c) => c.members.length > 1).length,
+              "friend group",
+            )}
           />
         </NativeGraphCanvas>
       ) : null}

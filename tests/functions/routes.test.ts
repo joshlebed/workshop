@@ -331,7 +331,7 @@ describe("page titles are escaped exactly once", () => {
       params: { token: "tok" },
       next: passThrough(),
     });
-    expect(titleOf(await named.text())).toBe("Sam &lt;&amp; Co&gt; on Workshop.dev");
+    expect(titleOf(await named.text())).toBe("Sam &lt;&amp; Co&gt; on HighScore");
 
     const generic = await friendPage({
       request,
@@ -340,7 +340,7 @@ describe("page titles are escaped exactly once", () => {
       next: passThrough(),
     });
     const html = await generic.text();
-    expect(titleOf(html)).toBe("Add a friend · Workshop.dev");
+    expect(titleOf(html)).toBe("Add a friend · HighScore");
     expect(metaValues(html, "og:image")).toEqual([
       "https://workshop-a2v.pages.dev/og/friend/tok.png",
     ]);

@@ -161,7 +161,6 @@ export function ChallengeMenuSheet({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Send a challenge link for ${target?.gameTitle ?? "this game"}`}
         aria-busy={linkPending}
         onPress={onShareLink}
         disabled={linkPending}

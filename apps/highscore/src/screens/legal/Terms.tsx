@@ -11,7 +11,6 @@ export default function Terms() {
   return (
     <LegalScreen
       testID="terms-screen"
-      eyebrow="The rules"
       title="Terms of use"
       intro={TERMS_INTRO}
       effectiveDate={TERMS_EFFECTIVE_DATE}

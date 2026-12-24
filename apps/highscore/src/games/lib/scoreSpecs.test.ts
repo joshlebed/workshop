@@ -10,7 +10,7 @@ describe("scorePreviewCaption", () => {
   const localMiss = previewScore("Wordle 1,127 X/6", wordleSpec);
 
   it("with no server preview, says what the local parser reads — as before", () => {
-    expect(scorePreviewCaption(null, localScore)).toBe("Recording score: 3");
+    expect(scorePreviewCaption(null, localScore)).toBe("Score: 3");
     expect(scorePreviewCaption(null, localMiss)).toBe(
       "Couldn't read a score in this. It'll post as “Played”.",
     );
@@ -20,8 +20,8 @@ describe("scorePreviewCaption", () => {
   it("prefers the server's reading over the local one", () => {
     // The server fixed Worldle's date bug; the local registry regex has not.
     const server = { parseStatus: "score" as const, scoreValue: 5, scoreSummary: "🟩 2·5 5/6" };
-    expect(scorePreviewCaption(server, localMiss)).toBe("Recording score: 5");
-    expect(scorePreviewCaption(server, null)).toBe("Recording score: 5");
+    expect(scorePreviewCaption(server, localMiss)).toBe("Score: 5");
+    expect(scorePreviewCaption(server, null)).toBe("Score: 5");
   });
 
   it("tells a loss from a share the game's code could not read", () => {
