@@ -753,6 +753,41 @@ export const SCORECARDS = [
     ["#waffle123 2/5", "5/5"],
   ),
   card(
+    "wafflegame.net/daily",
+    "Waffle",
+    // Swap letters to finish a waffle of six words. The score is the stars,
+    // one per swap left (0 to 5, higher wins): `0/5` is a solve with no swap to
+    // spare, `X/5` is unsolved. The streak and its club tag are dropped. The
+    // site's other games (#numble, #deluxewaffle, #waffleroyale) stay unread.
+    String.raw`
+  const n = get(/^#waffle\d+ ([0-5X])\/5(?![\d\/])/im);
+  if (n) return result(/x/i.test(n) ? null : +n, lines(/^[🟩⬜⭐⬛]{5}$/u));`,
+    [
+      example(
+        "#waffle1797 0/5\n\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n\n🔥 streak: 1\nwafflegame.net",
+        0,
+        "🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "#waffle1798 3/5\n\n🟩🟩🟩🟩🟩\n🟩⭐🟩⬜🟩\n🟩🟩⭐🟩🟩\n🟩⬜🟩⭐🟩\n🟩🟩🟩🟩🟩\n\n🔥 streak: 12\n🥉 #wafflebronzeteam\nwafflegame.net",
+        3,
+        "🟩🟩🟩🟩🟩\n🟩⭐🟩⬜🟩\n🟩🟩⭐🟩🟩\n🟩⬜🟩⭐🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "#waffle1798 X/5\n\n🟩🟩⬛🟩🟩\n🟩⬜🟩⬜⬛\n🟩🟩🟩🟩🟩\n⬛⬜🟩⬜🟩\n🟩🟩🟩⬛🟩\n\n💔 streak: 0\nwafflegame.net",
+        null,
+        "🟩🟩⬛🟩🟩\n🟩⬜🟩⬜⬛\n🟩🟩🟩🟩🟩\n⬛⬜🟩⬜🟩\n🟩🟩🟩⬛🟩",
+      ),
+    ],
+    [
+      "#numble273 5/5\n🟩⭐🟩⬜🟩⭐🟩\nwafflegame.net/numberwaffle",
+      "#deluxewaffle120 4/5\nwafflegame.net/deluxe",
+      "#waffleroyale300 2/5\nwafflegame.net/royale",
+      "#waffle1797",
+      "3/5",
+    ],
+  ),
+  card(
     "chainle.io",
     "Chainle",
     String.raw`
@@ -1202,6 +1237,79 @@ export const SCORECARDS = [
       "Draw the Plot · Practice\n🟪 🟦 🟨 🟪 🟨\n4,072 / 5,000\nhttps://drawtheplot.com/draw-the-plot/",
       "4,072 / 5,000",
       "Draw the Plot · December 21, 2026",
+    ],
+  ),
+  card(
+    "geogridgame.com",
+    "GeoGrid",
+    // Fill a 3×3 grid with countries. Each cell scores the share of players who
+    // gave the same answer and an empty one scores 100, so 900 is an empty
+    // board and lower wins. "Mode: On" is unlimited guesses, which the site
+    // ranks apart: marked ♾️. The USA, Gazette, custom and 1v1 boards are other
+    // puzzles and stay unread; their links tell them apart.
+    String.raw`
+  if (/geogridgame\.com\/(?:usa|gazette|create|challenge)\b/i.test(s)) return;
+  const mode = get(/^Board #\d+ \| ♾\uFE0F? Mode: (On|Off)\b/mu);
+  const m = s.match(/^((?:[^\nA-Za-z]+\n){3})?Score: (\d{1,3}(?:\.\d+)?)(?: \| Rank: ([\d,]+\/[\d,]+))?[ \t]*$/mu);
+  if (!mode || !m || Number(m[2]) > 900) return;
+  return result(Number(m[2]), m[1]?.trim(),
+    [m[3] && "Rank " + m[3], mode === "On" && "♾️"].filter(Boolean).join(" · "));`,
+    [
+      example(
+        "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4 | Rank: 1,843/1,865\nBoard #992 | ♾️ Mode: Off\nhttps://geogridgame.com/s/AbCdEf1234",
+        810.4,
+        "🔷❌❌\n❌❌❌\n❌❌❌\nRank 1,843/1,865",
+      ),
+      example(
+        "🇳🇿🇯🇵🇨🇱\n🇫🇯🇰🇷🇨🇦\n🇹🇴🇵🇪🇪🇨\nScore: 96.3 | Rank: 212/1,865\nBoard #992 | ♾️ Mode: On\nhttps://geogridgame.com/board/992",
+        96.3,
+        "🇳🇿🇯🇵🇨🇱\n🇫🇯🇰🇷🇨🇦\n🇹🇴🇵🇪🇪🇨\nRank 212/1,865 · ♾️",
+      ),
+      example(
+        "🟩⚡️🌈\n🔷🟩❌\n🟩🔷⚡️\nScore: 214\nBoard #992 | ♾️ Mode: Off\nhttps://geogridgame.com",
+        214,
+        "🟩⚡️🌈\n🔷🟩❌\n🟩🔷⚡️",
+      ),
+      // The share of one achievement.
+      example(
+        "🚀🟩🟩\n🟩🟩🟩\n🟩🟩🟩\nScore: 120.5 | Rank: 300/1,865\n🚀 Peak Performance  | ★★\nTop square beats 60% of players\nBoard #992 | ♾️ Mode: On for 23.4% of games\nhttps://geogridgame.com",
+        120.5,
+        "🚀🟩🟩\n🟩🟩🟩\n🟩🟩🟩\nRank 300/1,865 · ♾️",
+      ),
+    ],
+    [
+      "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4 | Rank: 40/52\nBoard #234 | ♾️ Mode: Off\nhttps://geogridgame.com/usa/234",
+      "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4\nBoard #12 | ♾️ Mode: Off\nhttps://geogridgame.com/gazette/12",
+      "GeoGrid 1v1 Challenge\n🔷💩❌\n❌❌❌\n❌❌❌\nYou: 640.2 | Opponent: 700\nhttps://geogridgame.com",
+      "Up for a daily geography challenge? Try this board!\nhttps://geogridgame.com/board/992",
+      "Score: 810.4",
+    ],
+  ),
+  card(
+    "percentle.gg",
+    "Percentle",
+    // Seven percentage questions, 100 points each less the distance from the
+    // answer: a total out of 700, higher wins. Past editions are marked
+    // PRACTICE (UNRANKED) and stay unread.
+    String.raw`
+  const n = get(/^Percentle #\d+[ \t]*\n(\d{1,3})\/700[ \t]*$/m);
+  if (n && +n <= 700) return result(+n, lines(/^[🟦🟩🟨🟧⬛]{7}$/u));`,
+    [
+      example(
+        "Percentle #048\n612/700\n🟦🟩🟨🟦🟩🟧🟦\nhttps://www.percentle.gg",
+        612,
+        "🟦🟩🟨🟦🟩🟧🟦",
+      ),
+      example(
+        "Percentle #047\n0/700\n⬛⬛⬛⬛⬛⬛⬛\nhttps://www.percentle.gg",
+        0,
+        "⬛⬛⬛⬛⬛⬛⬛",
+      ),
+    ],
+    [
+      "Percentle #048 · PRACTICE (UNRANKED)\n612/700\n🟦🟩🟨🟦🟩🟧🟦\nhttps://www.percentle.gg/play/2026-12-22",
+      "Percentle #048",
+      "612/700",
     ],
   ),
 ];
