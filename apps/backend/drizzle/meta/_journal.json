@@ -561,6 +561,27 @@
       "when": 1797272569583,
       "tag": "0079_feedback_image_only",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798075100976,
+      "tag": "0080_feedback_build_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798127349900,
+      "tag": "0081_score_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798128702202,
+      "tag": "0082_comment_spoilers",
+      "breakpoints": true
     }
   ]
 }

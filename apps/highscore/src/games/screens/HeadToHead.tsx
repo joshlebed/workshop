@@ -4,7 +4,6 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { fetchHeadToHead } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { HeadToHeadDay, HeadToHeadGame, HeadToHeadRange } from "@workshop/shared/friends";
-import { formatScoreValue } from "@workshop/shared/games";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -26,6 +25,7 @@ import { GameIcon } from "../components/GameIcon";
 import { RECORD_COLOR, RecordBar } from "../components/RecordBar";
 import {
   emptyHeading,
+  gameAverages,
   RANGE_OPTIONS,
   recentForm,
   shortDate,
@@ -177,55 +177,42 @@ function FormStrip({ days }: { days: HeadToHeadDay[] }) {
   );
 }
 
-/**
- * Average scores as two bars on one scale. The better average is lit yellow
- * (the spotlight colour); a tie lights neither.
- */
-function AverageBars({
-  viewer,
-  friend,
-  friendName,
-  lowerWins,
-  format,
-}: {
-  viewer: number;
-  friend: number;
-  friendName: string;
-  lowerWins: boolean;
-  format: (v: number) => string;
-}) {
-  const max = Math.max(viewer, friend, 0);
-  const viewerBetter = lowerWins ? viewer < friend : viewer > friend;
-  const friendBetter = lowerWins ? friend < viewer : friend > viewer;
-  const rows = [
-    { key: "you", name: "You", value: viewer, better: viewerBetter },
-    { key: "them", name: friendName, value: friend, better: friendBetter },
-  ];
+/** Play counts and averages cover the whole range, including days played alone. */
+function PlayerStats({ row, friendName }: { row: HeadToHeadGame; friendName: string }) {
+  const averages = gameAverages(row);
+  const showAverage = averages.viewer !== null || averages.friend !== null;
   return (
-    <View style={styles.avgBlock}>
-      <View style={styles.avgHead}>
-        <Text style={styles.label}>Average score</Text>
-        <Text style={styles.label}>{lowerWins ? "Lower is better" : "Higher is better"}</Text>
-      </View>
-      {rows.map((r) => (
-        <View key={r.key} style={styles.avgRow}>
-          <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.avgName}>
-            {r.name}
-          </Text>
-          <View style={styles.avgTrack}>
-            <View
-              style={[
-                styles.avgBar,
-                { width: `${max > 0 ? Math.max((r.value / max) * 100, 2) : 2}%` },
-                r.better && styles.avgBarBetter,
-              ]}
-            />
-          </View>
-          <Text style={[styles.avgValue, r.better && styles.avgValueBetter]}>
-            {format(r.value)}
+    <View style={styles.playerStats}>
+      {showAverage ? (
+        <View style={styles.summary}>
+          <Text style={styles.label}>Average score</Text>
+          <Text variant="caption" tone="secondary">
+            {row.game.scoreDirection === "asc" ? "Lower is better" : "Higher is better"}
           </Text>
         </View>
-      ))}
+      ) : null}
+      {(["viewer", "friend"] as const).map((side) => {
+        const plays = row[side].plays;
+        const best = averages.best === side;
+        return (
+          <View key={side} style={styles.playerRow}>
+            <Text variant="label" numberOfLines={1} style={styles.playerName}>
+              {side === "viewer" ? "You" : friendName}
+            </Text>
+            <Text variant="caption" tone="secondary">
+              {plays === 1 ? "1 play" : `${plays} plays`}
+            </Text>
+            {showAverage ? (
+              <View style={styles.average}>
+                {best ? <Text style={styles.best}>Best</Text> : null}
+                <Text style={[styles.avgValue, best && styles.avgValueBetter]}>
+                  {averages[side] ?? "–"}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -245,8 +232,6 @@ function GameCard({ row, friendName }: { row: HeadToHeadGame; friendName: string
   const pct = winPercent(row);
   const streak = streakLabel(row.days, friendName);
   const form = recentForm(row.days, FORM_DAYS);
-  const unit = row.game.scoreUnit;
-  const avg = (v: number) => formatScoreValue(Math.round(v * 10) / 10, unit);
   return (
     <View style={styles.card} testID={`h2h-game-${row.game.id}`}>
       <View style={styles.gameHead}>
@@ -282,37 +267,26 @@ function GameCard({ row, friendName }: { row: HeadToHeadGame; friendName: string
         </View>
       </View>
 
-      <RecordBar wins={row.wins} ties={row.ties} losses={row.losses} />
-
-      <View style={styles.stats}>
-        <View style={styles.statPair}>
-          <Stat value={String(row.viewer.plays)} label="You played" />
-          <Stat value={String(row.friend.plays)} label={`${friendName} played`} />
-        </View>
-        <View style={styles.statPair}>
-          <Stat value={String(row.sharedDays)} label="Matchups" />
-          <Stat value={pct === null ? "–" : `${pct}%`} label="You won" />
+      <View style={styles.formBlock}>
+        <RecordBar wins={row.wins} ties={row.ties} losses={row.losses} />
+        <View style={styles.summary}>
+          <Text variant="caption" tone="secondary">
+            {row.sharedDays === 1 ? "1 matchup" : `${row.sharedDays} matchups`}
+          </Text>
+          {pct !== null ? <Text variant="caption">You won {pct}%</Text> : null}
         </View>
       </View>
 
       {form.length > 0 ? (
         <View style={styles.formBlock}>
           <Text style={styles.label}>
-            {form.length < row.days.length ? `Last ${form.length} matchups` : "Matchups"}
+            {form.length < row.days.length ? `Last ${form.length} matchups` : "Recent results"}
           </Text>
           <FormStrip days={form} />
         </View>
       ) : null}
 
-      {row.viewer.averageScore !== null && row.friend.averageScore !== null ? (
-        <AverageBars
-          viewer={row.viewer.averageScore}
-          friend={row.friend.averageScore}
-          friendName={friendName}
-          lowerWins={row.game.scoreDirection === "asc"}
-          format={avg}
-        />
-      ) : null}
+      <PlayerStats row={row} friendName={friendName} />
     </View>
   );
 }
@@ -524,7 +498,6 @@ const styles = StyleSheet.create({
   centered: { textAlign: "center" },
 
   stats: { flexDirection: "row", flexWrap: "wrap", gap: tokens.space.sm },
-  statPair: { flexDirection: "row", gap: tokens.space.sm, flexGrow: 1, flexBasis: 152 },
   stat: {
     flexGrow: 1,
     flexBasis: 72,
@@ -579,21 +552,32 @@ const styles = StyleSheet.create({
   gameRecordValue: { ...scoreType(14), color: tokens.text.primary },
 
   label: { ...sectionLabelType(), color: tokens.text.secondary },
-  avgBlock: { gap: 6 },
-  avgHead: { flexDirection: "row", justifyContent: "space-between", gap: tokens.space.sm },
-  avgRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  avgName: { width: 64 },
-  avgTrack: { flex: 1, height: 8, justifyContent: "center" },
-  avgBar: { height: 8, borderRadius: 2, backgroundColor: tokens.border.default },
-  avgBarBetter: { backgroundColor: tokens.neon.yellow },
-  avgValue: {
-    ...scoreType(10),
-    lineHeight: 14,
-    minWidth: 56,
-    textAlign: "right",
-    color: tokens.text.secondary,
+  summary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: tokens.space.xs,
   },
-  avgValueBetter: { color: tokens.neon.yellow },
+  playerStats: {
+    gap: tokens.space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.border.default,
+    paddingTop: tokens.space.md,
+  },
+  playerRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  playerName: { flex: 1, minWidth: 0 },
+  average: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: tokens.space.sm,
+    width: "44%",
+    flexWrap: "wrap",
+  },
+  best: { ...sectionLabelType(), color: tokens.text.primary },
+  avgValue: { ...scoreType(11), color: tokens.text.secondary },
+  avgValueBetter: { color: tokens.text.primary },
   formBlock: { gap: tokens.space.xs },
   form: { flexDirection: "row", gap: 3 },
   formCell: { flex: 1, maxWidth: 16, height: 12, borderRadius: 2 },

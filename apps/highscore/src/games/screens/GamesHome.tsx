@@ -29,9 +29,12 @@ import { type Href, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScoreSuggestion } from "../../clipboard/ScoreSuggestion";
+import { useExperiment } from "../../clipboard/useExperiment";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
+import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Button,
   EmptyState,
@@ -50,12 +53,15 @@ import {
   HomeActionBar,
   homeActionBarListInset,
 } from "../components/HomeActionBar";
+import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
+import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
+import { formatGameDateLabel } from "../lib/gameDate";
 import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { withPendingNudgesOnGames } from "../lib/pendingNudges";
@@ -69,6 +75,7 @@ import { useGameRecognizers } from "../lib/useGameRecognizers";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { useScoreLanding } from "../state/scoreLanding";
+import { useSpoilers } from "../state/spoilers";
 import { useViewDay } from "../state/viewDay";
 import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
@@ -90,6 +97,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const queryClient = useQueryClient();
   const { showToast, registerBottomInset } = useToast();
   const submitScore = useScoreWrite();
+  const experiment = useExperiment();
   const pendingScores = usePendingScores();
   const livePoll = useLivePollingInterval();
   // The root SafeAreaView only pads the top edge; the action bar clears the
@@ -97,6 +105,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const insets = useSafeAreaInsets();
 
   const { today: todayKey, viewDate, setViewDate } = useViewDay();
+  const spoilers = useSpoilers(user?.id);
   const gamesKey = queryKeys.games.mine(todayKey);
 
   // The header day picker re-dates every card's standings. The home play→paste loop
@@ -110,6 +119,11 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // the per-game board. Both are absent for an account without the capability.
   const teachAvailable = useTeachAvailable();
   const pokes = usePokeSender();
+  const openProfile = useOpenProfile();
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
+    null,
+  );
   const [fixTarget, setFixTarget] = useState<FixScoreTarget | null>(null);
 
   const pendingNudges = usePendingNudges();
@@ -158,6 +172,12 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
+
+  const replyGame =
+    thread?.day === viewDate ? myGames.find((g) => g.gameId === thread.gameId)?.game : undefined;
+  const replyEntry = replyGame
+    ? viewStandings.get(replyGame.id)?.entries.find((entry) => entry.userId === thread?.ownerId)
+    : undefined;
 
   // Coming back from (or making) a post: its game's card scrolls into view.
   const cardList = useRef<GameCardListHandle>(null);
@@ -219,7 +239,15 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       myGames.find((g) => g.gameId === gameId)?.standings.viewerHasPlayed ?? false,
     [myGames],
   );
-  const { promptItemId, markPlaying, dismiss } = useReturnToPaste({
+  const considerCopy =
+    experiment.enabled &&
+    viewingToday &&
+    !!gamesQuery.data &&
+    !thread &&
+    !fixTarget &&
+    !reportTarget;
+  const { promptItemId, markPlaying, dismiss, checkPending } = useReturnToPaste({
+    deferToSuggestion: considerCopy,
     todayKey,
     hasScoreForItem: hasMyScore,
     scope: "games",
@@ -236,6 +264,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     taught?: TaughtScoreSpec;
     extras?: ScorePostExtras;
     note?: string;
+    noteSpoiler?: boolean;
   }) => {
     if (
       submitScore({
@@ -279,6 +308,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         viewerPosted: posted,
         allowance: pokeAllowance,
       });
+      const gate = spoilers(mg.game, posted);
       const rows: StandingsRow[] = entries.map((entry) => {
         const scoreLine = scoreLineLabel(entry, mg.game, teachAvailable);
         return {
@@ -294,7 +324,15 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           scoreUnit: mg.game.scoreUnit ?? null,
           ...(entry.adjusted ? { adjusted: true } : {}),
           ...(scoreLine ? { picked: scoreLine } : {}),
-          ...(entry.note ? { note: entry.note } : {}),
+          ...(entry.note
+            ? {
+                note: entry.note,
+                noteSpoiler: entry.noteSpoiler,
+                hiddenNote: entry.noteSpoiler ? gate : undefined,
+              }
+            : {}),
+          commentCount: entry.commentCount,
+          onReplies: () => setThread({ gameId: mg.gameId, ownerId: entry.userId, day: viewDate }),
           ...(hands && entry.userId !== user?.id
             ? {
                 poke: {
@@ -384,6 +422,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       teachAvailable,
       router,
       markPlaying,
+      spoilers,
       viewStandings,
       viewDate,
       viewingToday,
@@ -489,6 +528,17 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           )}
         </View>
       </ScoreLayout>
+      {considerCopy && experiment.owner && !promptItemId ? (
+        <ScoreSuggestion
+          key={experiment.owner}
+          owner={experiment.owner}
+          today={todayKey}
+          games={myGames}
+          refresh={gamesQuery.refetch}
+          bottom={listInset}
+          fallback={checkPending}
+        />
+      ) : null}
       {/* The one write, always reachable, one-handed: post a score (adding
           games lives at the top of that screen's list). Hidden on the empty
           home, whose card owns that action. */}
@@ -502,7 +552,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       {/* Opposite corner from the "+", centred on its disc. */}
       <FeedbackButton lift={HOME_ACTION_DISC_CENTER - FEEDBACK_BUTTON_HEIGHT / 2} />
 
-      <GameScorePasteSheet
+      <GameScorePasteSheet<Game>
         item={pasteTarget}
         spec={pasteTarget ? specForGame(pasteTarget) : null}
         // Admins can re-teach a game that already parses; everyone else only
@@ -514,8 +564,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         // it is only offered where it can succeed.
         {...(pasteTarget && (!pasteTarget.hasParser || user?.isAdmin)
           ? {
-              onTeach: (game: Game, scoreRaw: string, taught: TaughtScoreSpec, note?: string) =>
-                post({ game, scoreRaw, taught, ...(note ? { note } : {}) }),
+              onTeach: (game, scoreRaw, taught, note) => post({ game, scoreRaw, taught, ...note }),
             }
           : {})}
         periodKey={todayKey}
@@ -524,7 +573,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
             game,
             scoreRaw,
             ...(extras ? { extras } : {}),
-            ...(note ? { note } : {}),
+            ...note,
           })
         }
         onPostToOther={(other, scoreRaw, note) => {
@@ -533,7 +582,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           post({
             game: other,
             scoreRaw,
-            ...(note ? { note } : {}),
+            ...note,
             ...(pasteTarget
               ? {
                   extras: {
@@ -547,6 +596,26 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         onClose={dismiss}
       />
 
+      {user && token ? (
+        <ScoreCommentsSheet
+          key={JSON.stringify([user.id, viewDate])}
+          viewerId={user.id}
+          token={token}
+          game={replyGame}
+          gate={
+            replyGame
+              ? spoilers(replyGame, !!viewStandings.get(replyGame.id)?.viewerHasPlayed)
+              : undefined
+          }
+          entry={replyEntry}
+          periodKey={viewDate}
+          day={formatGameDateLabel(viewDate, todayKey)}
+          onClose={() => setThread(null)}
+          onProfile={openProfile}
+          onReport={setReportTarget}
+        />
+      ) : null}
+      <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
       <FixScoreSheet target={fixTarget} today={todayKey} onClose={() => setFixTarget(null)} />
       {pokes.sheets}
     </Screen>

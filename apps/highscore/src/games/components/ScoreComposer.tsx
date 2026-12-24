@@ -24,6 +24,9 @@ interface ScoreComposerProps {
   /** The optional note; on an edit it starts as the stored one. */
   note: string;
   baselineNote: string | null;
+  noteSpoiler?: boolean;
+  baselineNoteSpoiler?: boolean;
+  onChangeNoteSpoiler: (checked: boolean) => void;
   onChangeNote: (v: string) => void;
   /** An edit opened from the note starts in it. Otherwise nothing is focused:
    *  the keyboard would cover the note and Save before the player picks one. */
@@ -58,6 +61,9 @@ export function ScoreComposer({
   onSpaceBelowCaret,
   note,
   baselineNote,
+  noteSpoiler,
+  baselineNoteSpoiler,
+  onChangeNoteSpoiler,
   onChangeNote,
   focusNote = false,
   gameId,
@@ -74,7 +80,10 @@ export function ScoreComposer({
   const trimmed = draft.trim();
   const empty = trimmed.length === 0;
   // An edit can change the text, the note, or both.
-  const unchanged = isEdit && trimmed === baseline.trim() && !scoreNoteChanged(note, baselineNote);
+  const unchanged =
+    isEdit &&
+    trimmed === baseline.trim() &&
+    !scoreNoteChanged(note, baselineNote, noteSpoiler, baselineNoteSpoiler);
   // Teach v2: what the post will record, and the picker when nothing read it.
   // Off (and silent) for an account without the capability.
   const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
@@ -127,6 +136,8 @@ export function ScoreComposer({
               : {
                   value: note,
                   onChange: onChangeNote,
+                  spoiler: !!noteSpoiler,
+                  onSpoiler: onChangeNoteSpoiler,
                   autoFocus: isEdit && focusNote,
                   testID: "game-board-note-input",
                 }

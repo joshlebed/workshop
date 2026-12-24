@@ -30,5 +30,6 @@ export const upsertScoreSchema = z.object({
   // The player's note (`lib/scoreNotes.ts`). Absent = keep the stored one;
   // null or blank = clear it.
   note: scoreNoteInputSchema.optional(),
+  noteSpoiler: z.boolean().optional(),
   expectedUpdatedAt: expectedUpdatedAtSchema,
 });

@@ -18,6 +18,7 @@ import {
 } from "@workshop/shared/gameRegistry";
 import type { CatalogGame, DiscoveryGame, Game } from "@workshop/shared/games";
 import { linkQuery } from "./linkQuery";
+import { isListdleLink } from "./listdle";
 import { searchFold } from "./searchText";
 
 export interface CatalogRow {
@@ -191,7 +192,8 @@ export interface CatalogSearch {
  * friend's game still comes before everyone's. A link finds the game at that
  * address first (`linkGameIds`: links added on this visit and the game each
  * became), then the other games on its site; when no game is at that address
- * the link itself is offered.
+ * the link itself is offered. A Listdle page is about a game but is not one, so
+ * it answers with nothing and the screen says why.
  */
 export function searchCatalog(
   rows: readonly CatalogRow[],
@@ -200,6 +202,7 @@ export function searchCatalog(
 ): CatalogSearch {
   const q = searchFold(query);
   if (!q) return { rows: [...rows], link: null };
+  if (isListdleLink(query)) return { rows: [], link: null };
   const link = linkQuery(query);
   if (!link) {
     return {

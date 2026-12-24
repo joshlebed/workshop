@@ -4,12 +4,15 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
+import { copyToClipboard } from "@workshop/ui/clipboard";
 import { goBack } from "@workshop/ui/navigation";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ImpersonationStatus } from "../admin/ImpersonationPanel";
 import { blockedUsersQueryKey, fetchBlockedUsers, unblockUser } from "../api/moderation";
+import { ExperimentSheet } from "../clipboard/ExperimentSheet";
+import { useExperiment } from "../clipboard/useExperiment";
 import { useAuth } from "../hooks/useAuth";
 import {
   ACCOUNT_DELETION_CONSEQUENCES,
@@ -18,6 +21,8 @@ import {
   type DeletionStep,
   nextDeletionStep,
 } from "../lib/accountDeletion";
+import { BUILD_INFO } from "../lib/buildInfo";
+import { buildDetails, buildLabel } from "../lib/buildInfoModel";
 import { Avatar, Button, PixelIcon, sectionLabelType, Text, tokens, useToast } from "../theme";
 
 /**
@@ -28,6 +33,8 @@ import { Avatar, Button, PixelIcon, sectionLabelType, Text, tokens, useToast } f
 export function AdminGroup() {
   const { user, impersonation } = useAuth();
   const router = useRouter();
+  const experiment = useExperiment();
+  const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Impersonation swaps the whole session — drop every cached query so no
@@ -46,6 +53,30 @@ export function AdminGroup() {
           onPress={() => router.push("/admin")}
           testID="open-admin"
         />
+      ) : null}
+      {experiment.owner ? (
+        <>
+          <LinkRow
+            label="Experimental features"
+            detail={
+              experiment.enabled
+                ? "Score suggestions on"
+                : experiment.paused
+                  ? "Score suggestions paused"
+                  : "Try score suggestions"
+            }
+            onPress={() => setOpen(true)}
+            testID="open-experiments"
+          />
+          <ExperimentSheet
+            key={experiment.owner}
+            owner={experiment.owner}
+            enabled={experiment.enabled}
+            paused={experiment.paused}
+            visible={open}
+            close={() => setOpen(false)}
+          />
+        </>
       ) : null}
       <ImpersonationStatus onSessionChanged={onAuthSessionChanged} />
     </Group>
@@ -328,8 +359,49 @@ export function DeleteAccountSection() {
   );
 }
 
+/**
+ * The page's last line: the running version and commit, quiet until needed.
+ * A tap copies the full details, so a player can paste them to support.
+ */
+export function BuildFooter() {
+  const { showToast } = useToast();
+  const label = buildLabel(BUILD_INFO);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`App version ${label}. Copy build details`}
+      onPress={() =>
+        void copyToClipboard(buildDetails(BUILD_INFO)).then((copied) =>
+          showToast({
+            message: copied
+              ? "Build details copied"
+              : "Couldn't copy the build details. Try again.",
+            icon: copied ? "copy" : undefined,
+            tone: copied ? "success" : "danger",
+          }),
+        )
+      }
+      testID="profile-build"
+      style={({ pressed, hovered }) => [
+        styles.buildFooter,
+        (pressed || hovered) && styles.textActionHover,
+      ]}
+    >
+      <Text variant="caption" tone="secondary">
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   textActionHover: { opacity: 0.7 },
+  buildFooter: {
+    alignSelf: "center",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: tokens.space.lg,
+  },
   // A group is a small section label + ruled rows. Rows are tight; groups are
   // separated by the page's body gap.
   group: { gap: tokens.space.xs },

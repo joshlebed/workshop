@@ -180,6 +180,18 @@ describe("runCatalogAudit", () => {
     );
   });
 
+  it("hands every listed game, and no candidate, to the Listdle comparison", async () => {
+    const report = await runCatalogAudit(new Date("2026-10-20T00:00:00Z"));
+    expect(report.listedGames).toHaveLength(report.totals.listed);
+    expect(report.listedGames[0]).toEqual({
+      title: "Wordle",
+      normalizedUrl: "nytimes.com/games/wordle",
+      gameKey: "wordle",
+      category: "words",
+    });
+    expect(report.listedGames.map((g) => g.normalizedUrl)).not.toContain("tiledle.example");
+  });
+
   it("proposes only taught candidates, never the flagged title, and names the untaught", async () => {
     const md = renderCatalogAuditMarkdown(await runCatalogAudit(new Date("2026-10-20T00:00:00Z")));
     expect(md).toContain(

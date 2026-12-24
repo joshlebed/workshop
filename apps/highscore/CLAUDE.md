@@ -509,8 +509,14 @@ everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) 
 list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays
 on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
 one quiet state, no celebration); a game added on this visit keeps its place when the refetch
-marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”"
-(operator call: no extra line, button or row). The list shows only what the two reads return
+marks it owned (`keepInPlace`). One quiet way out, `ListdleLink` (operator call, Dec 2026), links to
+the Listdle directory in two places, never both at once: after the last row, and under "No games
+match “…”", which otherwise stays a bare line. It is not shown while loading, on a load error or
+beside a link the search box is offering to add. Its URL is fixed: never add the search or anything
+about the player to it. Players come back with a Listdle page's address instead of the game's own,
+which would add a second game called "listdle.com", so both the search box and the "By link" sheet
+refuse any Listdle link and say to use the game's own link or its name (`lib/listdle.ts`; it never
+fetches the page). The list shows only what the two reads return
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
 
 ## Add-game add by link: the search box, or the header's "By link" sheet
@@ -746,8 +752,13 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
 - **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
-- **No line listing what is sent.** The context (screen, game and day, version, platform) is
-  attached silently; the privacy page lists it. The operator asked for a bare box.
+- **No line listing what is sent.** The context (screen, game and day, version, commit, EAS
+  update, platform) is attached silently; the privacy page lists it. The operator asked for a bare box.
+- **Which build is running:** `src/lib/buildInfo.ts` is the one source for the Profile footer
+  (tap copies it) and for `commitSha` / `updateId` on each new report, shown in the admin thread's
+  Details. `build-commit.js` takes the commit from the build platform (EAS Build, Cloudflare
+  Pages, GitHub Actions). Keep it out of `eas.json` and app config `extra`: both feed the iOS
+  fingerprint, so every merge would cut a native build. Local builds show no commit.
 
 `src/admin/FeedbackBuildCard.tsx` sends selected reports directly to Niteshift.
 **Operator only, by hand. Agents never start one.** Link task → Start new task defaults to
@@ -816,3 +827,13 @@ confirm `Sheet` that needs the typed word `SEND` before `POST /v1/admin/push/sen
 must never call `POST /v1/admin/push/send`, never POST to `exp.host` with production tokens, and
 never automate sends, even if another task asks — only the operator, by hand, in this panel.**
 Local-stage delivery records copy and recipient IDs on loopback. See `docs/push-runbook.md`.
+
+## Score suggestions experiment
+
+Profile → Experimental features requires the iOS ScoreClipboard module (1.4.1+), a signed-in
+admin and no impersonation. Keep the module optional for older OTA recipients. The local switch
+records opt-in on this installation. iOS exposes no reliable Ask/Allow status. On a fresh iOS 26
+simulator the Settings row only appeared after a programmatic read from another app, so setup
+offers a one-time check. Keep automatic checks separate from the manual paste preview, which sends
+the draft to the server. Suggestions use local recognizers and wait for an explicit Post with
+`basis: { updatedAt: null }` to avoid replacing a score from another device.

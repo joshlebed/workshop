@@ -142,7 +142,12 @@ export function buildContentReportNotification(
   reason: string,
   snapshot: string | null,
 ): Notification {
-  const what = contentKind === "score" ? "a score post" : "their profile";
+  const what =
+    contentKind === "comment"
+      ? "a score comment"
+      : contentKind === "score"
+        ? "a score post"
+        : "their profile";
   const quoted = snapshot ? ` — "${snapshot.replace(/\s+/g, " ").slice(0, 120)}"` : "";
   return {
     content: `🚨 content report — ${reporter} reported ${target} (${what}, ${reason})${quoted} · target id ${targetId} · act within 24h: docs/moderation-runbook.md`,

@@ -133,6 +133,7 @@ export interface GameScore extends ScoreCodeFields, ScorePickFields {
   scoreRaw: string;
   /** The player's own note on this score (see `SCORE_NOTE_MAX_LENGTH`). Absent from older servers. */
   note?: string | null;
+  noteSpoiler?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -185,12 +186,15 @@ export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
    * graph (G2c). Always present; empty when nobody has reacted.
    */
   reactions: ScoreReactionSummary[];
+  /** Replies visible to this viewer, excluding the player's note. Absent on older servers. */
+  commentCount?: number;
   /**
    * The player's own note on this score — "no hints", "played together",
    * "left hand only". Context for friends; it never changes the score or the
    * rank. Null when there is none; absent from older servers.
    */
   note?: string | null;
+  noteSpoiler?: boolean;
 }
 
 /** A period's standings block for one game — drives the leaderboard card. */
@@ -297,10 +301,12 @@ export function scoreNoteLength(note: string): number {
  */
 export interface SetScoreNoteRequest {
   note: string | null;
+  noteSpoiler?: boolean;
 }
 
 export interface SetScoreNoteResponse {
   note: string | null;
+  noteSpoiler?: boolean;
 }
 
 /** The viewer's nudge allowance and what they can still do on one board. */
@@ -595,6 +601,7 @@ export interface UpsertGameScoreRequest {
   entrySource?: GameScoreEntrySource;
   /** The player's note (`SCORE_NOTE_MAX_LENGTH`). Absent keeps the stored one; null clears it. */
   note?: string | null;
+  noteSpoiler?: boolean;
   /**
    * Optimistic concurrency: the `updatedAt` of the caller's row the player
    * saw, or null when they saw none. The post lands only while the row is
@@ -895,6 +902,9 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // perceptle.io wraps perceptle.com's daily game (same puzzle numbers and share
   // text). Only the home page: its other modes (unlimited, duels) stay their own.
   { variant: /^perceptle\.io$/i, key: "perceptle.com" },
+  // Waffle's home page is its daily puzzle. Only the home page: Number Waffle and
+  // the site's other games are their own.
+  { variant: /^wafflegame\.net$/i, key: "wafflegame.net/daily" },
 ];
 
 /**

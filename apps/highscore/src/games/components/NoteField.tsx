@@ -1,12 +1,15 @@
 // An inline note beside Post. The whole row, including the icon, focuses the input.
 import { useState } from "react";
 import { Platform, StyleSheet, TextInput, View } from "react-native";
-import { bodyType, PixelIcon, Text, tokens } from "../../theme";
+import { bodyType, Checkbox, PixelIcon, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
 
 export interface NoteFieldProps {
   value: string;
   onChange: (text: string) => void;
+  /** Hide the note from friends who have not played yet. Offered once there is one. */
+  spoiler: boolean;
+  onSpoiler: (checked: boolean) => void;
   /** Return in the field: the surface's own post / save. */
   onSubmit?: () => void;
   autoFocus?: boolean;
@@ -16,6 +19,8 @@ export interface NoteFieldProps {
 export function NoteField({
   value,
   onChange,
+  spoiler,
+  onSpoiler,
   onSubmit,
   autoFocus = false,
   testID,
@@ -24,7 +29,7 @@ export function NoteField({
   const counter = scoreNoteCounter(value);
   const tint = counter?.over ? tokens.status.danger : tokens.neon.pinkTint;
   return (
-    <View style={styles.note}>
+    <View>
       <View pointerEvents="none" style={styles.icon}>
         <PixelIcon name="message" color={tint} />
       </View>
@@ -51,24 +56,26 @@ export function NoteField({
         style={[styles.input, (focused || counter?.over) && { borderBottomColor: tint }]}
         testID={testID}
       />
-      {counter ? (
-        <Text
-          variant="caption"
-          tone={counter.over ? "danger" : "muted"}
-          style={styles.counter}
-          accessibilityLiveRegion="polite"
-          testID={testID ? `${testID}-count` : undefined}
-        >
-          {counter.over ? `Too long · ${counter.label}` : counter.label}
-        </Text>
+      {value.trim() ? (
+        <View style={styles.footer}>
+          <Checkbox style={styles.spoiler} label="Spoiler" checked={spoiler} onChange={onSpoiler} />
+          {counter ? (
+            <Text
+              variant="caption"
+              tone={counter.over ? "danger" : "muted"}
+              accessibilityLiveRegion="polite"
+              testID={testID ? `${testID}-count` : undefined}
+            >
+              {counter.over ? `Too long · ${counter.label}` : counter.label}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Reserve the full placeholder. On narrower surfaces Post wraps to the right below it.
-  note: { flexGrow: 1, flexShrink: 1, flexBasis: 204, minWidth: 0 },
   icon: { position: "absolute", top: 10, left: 0 },
   input: {
     ...bodyType(),
@@ -89,8 +96,6 @@ const styles = StyleSheet.create({
       ? ({ outlineStyle: "none", fieldSizing: "content", resize: "none" } as object)
       : {}),
   },
-  counter: {
-    alignSelf: "flex-end",
-    paddingTop: tokens.space.xs,
-  },
+  footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  spoiler: { minHeight: 44 },
 });

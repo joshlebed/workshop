@@ -31,6 +31,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { requestAccountDeletion } from "../api/users";
+import { clearExperiment } from "../clipboard/preferences";
 import {
   PENDING_CHALLENGE_LINK_TOKEN_KEY,
   PENDING_FRIEND_INVITE_TOKEN_KEY,
@@ -45,7 +46,10 @@ import { setPushRegistrationPaused, unregisterPushToken } from "../lib/pushRegis
 // What an account leaves on this device besides the query cache. Cleared on
 // every way out of an account (`leaveAccount` below).
 const ACCOUNT_DEVICE_STATE: AccountDeviceState = {
-  clearDeviceCaches: clearStoredRecognizers,
+  clearDeviceCaches: () => {
+    clearStoredRecognizers();
+    clearExperiment();
+  },
   forgetPendingPlay,
   removeItem,
 };

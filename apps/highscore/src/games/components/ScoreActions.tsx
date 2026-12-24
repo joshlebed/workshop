@@ -38,7 +38,11 @@ export function ScoreActions({
   if (!note && wrongGame) return null;
   return (
     <View style={styles.actions}>
-      {note ? <NoteField {...note} onSubmit={onSubmit} /> : null}
+      {note ? (
+        <View style={styles.note}>
+          <NoteField {...note} onSubmit={onSubmit} />
+        </View>
+      ) : null}
       {wrongGame ? null : (
         <Button
           label={label}
@@ -61,5 +65,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: tokens.space.sm,
   },
+  // Reserve the full placeholder. On narrower surfaces Post wraps to the right below it.
+  note: { flexGrow: 1, flexShrink: 1, flexBasis: 204, minWidth: 0 },
   submit: { paddingHorizontal: tokens.space.md, maxWidth: "100%" },
 });

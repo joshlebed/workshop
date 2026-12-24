@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, bodyType, glow, PixelIcon, Sheet, Text, tokens } from "../../../../theme";
+import { isListdleLink, LISTDLE_PAGE_HELP, LISTDLE_PAGE_TITLE } from "../../../lib/listdle";
 
 interface AddByUrlSheetProps {
   visible: boolean;
@@ -35,8 +36,9 @@ function LinkForm({ adding, onRequestClose, onSubmit }: Omit<AddByUrlSheetProps,
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
   const url = draft.trim();
+  const listdlePage = isListdleLink(url);
   const submit = () => {
-    if (url && !adding) onSubmit(url);
+    if (url && !listdlePage && !adding) onSubmit(url);
   };
 
   return (
@@ -97,10 +99,21 @@ function LinkForm({ adding, onRequestClose, onSubmit }: Omit<AddByUrlSheetProps,
         ) : null}
       </View>
 
+      {listdlePage ? (
+        <Text
+          variant="label"
+          tone="secondary"
+          accessibilityLiveRegion="polite"
+          testID="add-game-url-listdle"
+        >
+          {LISTDLE_PAGE_TITLE}. {LISTDLE_PAGE_HELP}
+        </Text>
+      ) : null}
+
       <Button
         label="Add game"
         onPress={submit}
-        disabled={!url || adding}
+        disabled={!url || listdlePage || adding}
         loading={adding}
         testID="add-game-submit"
       />

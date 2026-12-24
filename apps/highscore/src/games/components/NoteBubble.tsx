@@ -4,24 +4,17 @@
 // small rotated square that shares the bezel. The viewer's own note is
 // tappable and opens the score editor, where the note field lives.
 
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { bodyType, Text, tokens } from "../../theme";
+
+import { SpoilerTag } from "./Spoilers";
 
 const TAIL = 8;
 const TAIL_SMALL = 6;
 
-/** The bubble's tail, on its top edge. `style` places it and matches the frame's state. */
-function NoteTail({ size, style }: { size: number; style?: StyleProp<ViewStyle> }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={[styles.tail, { width: size, height: size, top: -size / 2 - 1 }, style]}
-    />
-  );
-}
-
 interface NoteBubbleProps {
   note: string;
+  tagged?: boolean;
   /** One line, smaller: the home leaderboard row. */
   compact?: boolean;
   /** The viewer's own note: tap to edit the score (and its note). */
@@ -32,6 +25,7 @@ interface NoteBubbleProps {
 
 export function NoteBubble({
   note,
+  tagged,
   compact = false,
   onPress,
   accessibilityLabel,
@@ -40,7 +34,19 @@ export function NoteBubble({
   const tail = compact ? TAIL_SMALL : TAIL;
   const body = (pressed: boolean) => (
     <>
-      <NoteTail size={tail} style={[{ left: compact ? 8 : 12 }, pressed && styles.pressedFill]} />
+      <View
+        style={[
+          styles.tail,
+          {
+            width: tail,
+            height: tail,
+            top: -tail / 2 - 1,
+            left: compact ? 8 : 12,
+          },
+          pressed && styles.pressedFill,
+        ]}
+      />
+      {tagged ? <SpoilerTag /> : null}
       <Text
         style={compact ? styles.textCompact : styles.text}
         numberOfLines={compact ? 1 : undefined}

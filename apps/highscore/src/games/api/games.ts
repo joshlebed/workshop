@@ -170,11 +170,12 @@ export function setScoreNote(
   periodKey: string,
   note: string | null,
   token: string | null,
+  noteSpoiler?: boolean,
 ): Promise<SetScoreNoteResponse> {
   return apiRequest<SetScoreNoteResponse>({
     method: "PUT",
     path: `/v1/games/${gameId}/scores/${periodKey}/note`,
-    body: { note },
+    body: { note, noteSpoiler },
     token,
   });
 }

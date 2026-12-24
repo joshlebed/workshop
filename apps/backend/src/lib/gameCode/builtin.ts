@@ -17,6 +17,8 @@
 //   - A loss is an explicit `null` ("no result"): Wordle / Worldle / Tradle /
 //     Satle `X/6`, Travle `(N away)`, Framed with no 🟩. Anything else the
 //     parser does not recognize throws, so it is stored as `failed`.
+//   - Satle's block here predates the all-red `6/6` loss. Its current code is
+//     the `satle` entry in scorecards.ts, installed with `admin:game-code`.
 
 // biome-ignore-all lint/complexity/noUselessStringRaw: every block is String.raw so a regex added later keeps its backslashes
 

@@ -67,11 +67,13 @@ import {
   sortCatalogRows,
   withLinkGames,
 } from "../../lib/catalogSections";
+import { isListdleLink, LISTDLE_PAGE_HELP, LISTDLE_PAGE_TITLE } from "../../lib/listdle";
 import { goBack } from "../../lib/navigation";
 import { useGamesRuntime } from "../../runtime";
 import { useToday } from "../../state/viewDay";
 import { AddByUrlSheet } from "./addByUrl/AddByUrlSheet";
 import { GameCatalogList } from "./GameCatalogList";
+import { ListdleLink } from "./ListdleLink";
 
 export function AddGame() {
   const { wide } = useScreenLayout();
@@ -212,11 +214,16 @@ export function AddGame() {
     },
   });
 
-  const empty = search.link ? null : settling ? (
+  const empty = search.link ? null : isListdleLink(query) ? (
+    <EmptyState title={LISTDLE_PAGE_TITLE} description={LISTDLE_PAGE_HELP} />
+  ) : settling ? (
     <ActivityIndicator color={tokens.accent.default} />
   ) : allRows.length > 0 ? (
-    // Games exist; the search found none of them. Just the line.
-    <EmptyState title={catalogNoMatch(query)} />
+    // Games exist; the search found none of them: the line, and where else to look.
+    <>
+      <EmptyState title={catalogNoMatch(query)} />
+      <ListdleLink />
+    </>
   ) : failed ? (
     <EmptyState
       title="Couldn't load games"
@@ -324,6 +331,9 @@ export function AddGame() {
             onAddLink={addLink}
             onRefresh={refetchAll}
             empty={empty}
+            // The end of the list. Not under a link the player is about to add:
+            // they already have their game.
+            end={rows.length > 0 && !search.link ? <ListdleLink /> : undefined}
             bottomInset={insets.bottom}
             testIDPrefix="catalog-games"
           />

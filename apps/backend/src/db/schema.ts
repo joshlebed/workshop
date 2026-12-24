@@ -902,6 +902,7 @@ export const gameScores = pgTable(
      * score deletes it with the row. NULL = no note; never blank.
      */
     note: text("note"),
+    noteSpoiler: boolean("note_spoiler").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
@@ -1103,6 +1104,46 @@ export const gameScoreReactions = pgTable(
       name: "game_score_reactions_score_fk",
     }).onDelete("cascade"),
     scoreIdx: index("game_score_reactions_score_idx").on(t.gameId, t.periodKey, t.scoreUserId),
+  }),
+);
+
+/** One chronological thread per score. A repost updates its parent in place. */
+export const gameScoreComments = pgTable(
+  "game_score_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    gameId: uuid("game_id").notNull(),
+    scoreUserId: uuid("score_user_id").notNull(),
+    periodKey: text("period_key").notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    requestId: text("request_id").notNull(),
+    body: text("body").notNull(),
+    spoiler: boolean("spoiler").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    scoreFk: foreignKey({
+      columns: [t.gameId, t.scoreUserId, t.periodKey],
+      foreignColumns: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
+      name: "game_score_comments_score_fk",
+    }).onDelete("cascade"),
+    thread: index("game_score_comments_thread_idx").on(
+      t.gameId,
+      t.periodKey,
+      t.scoreUserId,
+      t.createdAt,
+      t.id,
+    ),
+    replay: uniqueIndex("game_score_comments_author_request_idx").on(t.authorId, t.requestId),
+    bodyCheck: check(
+      "game_score_comments_body_check",
+      sql`char_length(${t.body}) between 1 and 280 and ${t.body} = btrim(${t.body})`,
+    ),
   }),
 );
 
@@ -1370,7 +1411,7 @@ export const userBlocks = pgTable(
  * User reports of objectionable content (Guideline 1.2). One row per report;
  * the operator is pinged in #workshop-admin as each lands and acts within 24h
  * (see docs/moderation-runbook.md). `content_kind` says what was reported:
- * `profile` (name / photo) or `score` (a pasted result, located by
+ * `profile` (name / photo), `comment` (identified by comment_id) or `score` (a pasted result, located by
  * `game_id` + `period_key`). Rows outlive the reported content on purpose —
  * they are the audit trail for the eject decision.
  */
@@ -1389,7 +1430,9 @@ export const contentReports = pgTable(
     periodKey: text("period_key"),
     reason: text("reason").notNull(),
     details: text("details"),
-    /** Snapshot of the offending text at report time (name or score paste). */
+    /** Retain the reported identifier after the comment itself disappears. */
+    commentId: uuid("comment_id"),
+    /** Snapshot of the offending text at report time. */
     contentSnapshot: text("content_snapshot"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
@@ -1428,6 +1471,9 @@ export const feedback = pgTable(
     client: text("client"),
     platform: text("platform"),
     appVersion: text("app_version"),
+    /** The JS that was running: its commit, and its EAS update on native. Null when not reported. */
+    commitSha: text("commit_sha"),
+    updateId: text("update_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },

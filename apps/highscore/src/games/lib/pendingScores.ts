@@ -26,6 +26,7 @@ type Post = Target & {
   extras?: ScorePostExtras;
   taught?: TaughtScoreSpec;
   note?: string | null;
+  noteSpoiler?: boolean;
   /** Move is a post followed by a clear, in that order. */
   moveFrom?: string;
   /** Pin the revision at tap time. A queued post may inherit its predecessor's confirmed revision. */
@@ -35,7 +36,7 @@ export type ScoreBasis = { updatedAt: string | null; predecessorId?: number };
 export type ScoreWrite = { title: string; periodKey: string } & (
   | Post
   | { kind: "clear"; gameId: string }
-  | { kind: "note"; gameId: string; note: string | null }
+  | { kind: "note"; gameId: string; note: string | null; noteSpoiler?: boolean }
 );
 export type PendingScore = ScoreWrite & {
   viewer: PostedScoreViewer;
@@ -96,7 +97,9 @@ function project(
 ) {
   const { viewer, timestamp } = write;
   if (write.kind === "note")
-    return entries.map((e) => (e.userId === viewer.id ? { ...e, note: write.note } : e));
+    return entries.map((e) =>
+      e.userId === viewer.id ? { ...e, note: write.note, noteSpoiler: write.noteSpoiler } : e,
+    );
   const direction = game?.scoreDirection ?? "desc";
   if (
     write.kind === "clear" ||
@@ -127,7 +130,7 @@ function project(
     scoreValue,
     createdAt: timestamp,
     updatedAt: timestamp,
-    ...(write.note !== undefined ? { note: write.note } : {}),
+    ...(write.note !== undefined ? { note: write.note, noteSpoiler: write.noteSpoiler } : {}),
     ...(picked ? { scoreSource: "picked" } : {}),
     ...(reading?.loss || scoreValue !== null
       ? {

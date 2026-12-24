@@ -172,7 +172,7 @@ describe("composerScoreWrite", () => {
   });
   const write = (
     d: ScoreDraft,
-    stored?: { scoreRaw: string | null; note?: string | null },
+    stored?: { scoreRaw: string | null; note?: string | null; noteSpoiler?: boolean },
     pending: PendingScore[] = [],
   ) =>
     composerScoreWrite({
@@ -184,6 +184,18 @@ describe("composerScoreWrite", () => {
       periodKey,
     });
   const target = { gameId: game.id, title: game.title, periodKey };
+
+  it("restores the spoiler selection and saves a flag-only edit as a note", () => {
+    const tagged = restore(post(770, { note: "double E", noteSpoiler: true }));
+    expect(tagged.noteSpoiler).toBe(true);
+    const stored = { scoreRaw: share(770), note: "double E", noteSpoiler: true };
+    expect(write(tagged, stored)).toBeNull();
+    expect(write({ ...tagged, noteSpoiler: false }, stored)).toMatchObject({
+      kind: "note",
+      note: "double E",
+      noteSpoiler: false,
+    });
+  });
 
   it("sends nothing for a blank draft", () => {
     expect(write(draft("   "))).toBeNull();

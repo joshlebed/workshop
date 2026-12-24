@@ -39,10 +39,14 @@ describe("GameBoard row accessibility", () => {
   const board = readFileSync(join(__dirname, "..", "screens", "GameBoard.tsx"), "utf8");
 
   it("keeps a score row out of the native accessibility tree so its hand is reachable", () => {
-    const row = board.slice(board.indexOf("style={[styles.entryBox"));
-    const before = board.slice(0, board.indexOf("style={[styles.entryBox"));
+    const before = board.slice(0, board.indexOf("testID={`game-board-score-row-"));
     const tag = before.slice(before.lastIndexOf("<Pressable"));
     expect(tag).toContain('accessible={Platform.OS === "web" ? undefined : false}');
-    expect(row).toContain("onLongPress={onReport}");
+    expect(tag).toContain("onLongPress={onReport}");
+    expect(tag).toContain("onPress={onReplies}");
+    const share = board.slice(0, board.indexOf("testID={`game-board-score-$"));
+    const button = share.slice(share.lastIndexOf("<Pressable"));
+    expect(button).toContain("accessible={!!onReplies}");
+    expect(button).toContain("onPress={onReplies}");
   });
 });

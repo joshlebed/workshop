@@ -99,7 +99,7 @@ describe("game merge", () => {
     expect(cols.map((c) => c.column_name).sort()).toEqual([...GAME_SCORE_COLUMNS].sort());
   });
 
-  it("moves scores, players, reactions and pokes, keeps the main row's score on a clash, and moves the parser", async () => {
+  it("moves scores, players, replies, reactions and pokes, keeps the main row's score on a clash, and moves the parser", async () => {
     const main = await addGame("playplain.app");
     const extra = await addGame("playplain.app/play", {
       parse_code: parseCode,
@@ -113,6 +113,11 @@ describe("game merge", () => {
     await rows(
       `INSERT INTO game_score_reactions (game_id, period_key, score_user_id, reactor_user_id, emoji)
        VALUES ($1, '2026-11-20', $2, $4, '🔥'), ($1, '2026-11-20', $3, $4, '👍')`,
+      [extra, p[0], p[1], p[3]],
+    );
+    await rows(
+      `INSERT INTO game_score_comments (game_id, period_key, score_user_id, author_id, request_id, body)
+       VALUES ($1, '2026-11-20', $2, $4, 'first', 'Nice!'), ($1, '2026-11-20', $3, $4, 'second', 'Wow!')`,
       [extra, p[0], p[1], p[3]],
     );
     await rows("INSERT INTO user_games (user_id, game_id) VALUES ($1, $3), ($2, $3), ($2, $4)", [
@@ -155,6 +160,9 @@ describe("game merge", () => {
       [main],
     );
     expect(reactions.map((r) => r.score_user_id)).toEqual([p[0]]);
+    expect(await rows("SELECT body FROM game_score_comments WHERE game_id = $1", [main])).toEqual([
+      { body: "Nice!" },
+    ]);
     const players = await rows<{ user_id: string }>(
       "SELECT user_id FROM user_games WHERE game_id = $1 ORDER BY user_id",
       [main],

@@ -26,8 +26,14 @@ export function draftScoreNote(draft: string): string | null {
 }
 
 /** Whether the field's note differs from the stored one (blank = none). */
-export function scoreNoteChanged(draft: string, current: string | null | undefined): boolean {
-  return draftScoreNote(draft) !== (current ?? null);
+export function scoreNoteChanged(
+  draft: string,
+  current: string | null | undefined,
+  spoiler?: boolean,
+  storedSpoiler?: boolean,
+): boolean {
+  const note = draftScoreNote(draft);
+  return note !== (current ?? null) || (!!note && !!spoiler !== !!storedSpoiler);
 }
 
 /** Whether the field's note can be sent: none, or one within the cap. */
@@ -45,10 +51,12 @@ export function noteForPost(
   draft: string,
   current: string | null | undefined,
   isEdit: boolean,
+  spoiler?: boolean,
+  storedSpoiler?: boolean,
 ): string | null | undefined {
   const note = draftScoreNote(draft);
   if (!isEdit) return note ?? undefined;
-  return scoreNoteChanged(draft, current) ? note : undefined;
+  return scoreNoteChanged(draft, current, spoiler, storedSpoiler) ? note : undefined;
 }
 
 /** "72/80" near the cap (null until then); `over` once it no longer fits. */
@@ -72,18 +80,19 @@ export interface ScoreNoteTarget {
   gameId: string;
   periodKey: string;
   userId: string;
+  noteSpoiler?: boolean;
 }
 
 function withNote(
   entries: GameStandingsEntry[],
-  userId: string,
+  { userId, noteSpoiler }: ScoreNoteTarget,
   note: string | null,
 ): GameStandingsEntry[] | null {
   let changed = false;
   const next = entries.map((entry) => {
     if (entry.userId !== userId) return entry;
     changed = true;
-    return { ...entry, note };
+    return { ...entry, note, noteSpoiler };
   });
   return changed ? next : null;
 }
@@ -98,7 +107,7 @@ export function applyScoreNoteToGames(
   let changed = false;
   const games = data.games.map((mg) => {
     if (mg.gameId !== target.gameId || mg.standings.periodKey !== target.periodKey) return mg;
-    const entries = withNote(mg.standings.entries, target.userId, note);
+    const entries = withNote(mg.standings.entries, target, note);
     if (!entries) return mg;
     changed = true;
     return { ...mg, standings: { ...mg.standings, entries } };
@@ -113,6 +122,6 @@ export function applyScoreNoteToBoard(
   note: string | null,
 ): GameLeaderboardResponse | undefined {
   if (!data || data.gameId !== target.gameId || data.periodKey !== target.periodKey) return data;
-  const entries = withNote(data.entries, target.userId, note);
+  const entries = withNote(data.entries, target, note);
   return entries ? { ...data, entries } : data;
 }

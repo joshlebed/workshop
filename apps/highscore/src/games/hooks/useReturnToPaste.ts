@@ -25,6 +25,7 @@ interface PlayTarget {
 }
 
 interface UseReturnToPasteArgs {
+  deferToSuggestion?: boolean;
   todayKey: string;
   /** Latest "has the viewer logged a score for this game today" predicate. */
   hasScoreForItem: (itemId: string) => boolean;
@@ -40,6 +41,7 @@ export function useReturnToPaste({
   todayKey,
   hasScoreForItem,
   scope = "list",
+  deferToSuggestion = false,
 }: UseReturnToPasteArgs) {
   const [promptItemId, setPromptItemId] = useState<string | null>(null);
   // Read the freshest predicate/day inside the AppState listener without
@@ -63,11 +65,12 @@ export function useReturnToPaste({
   }, [scope]);
 
   useEffect(() => {
+    if (deferToSuggestion) return;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") checkPending();
     });
     return () => sub.remove();
-  }, [checkPending]);
+  }, [checkPending, deferToSuggestion]);
 
   // The share-sheet pathway supersedes the play-then-paste prompt. Sharing a
   // game result foregrounds the app — which arms this prompt via the AppState
@@ -100,5 +103,5 @@ export function useReturnToPaste({
     setPromptItemId(null);
   }, []);
 
-  return { promptItemId, markPlaying, openPasteFor, dismiss };
+  return { promptItemId, markPlaying, openPasteFor, dismiss, checkPending };
 }

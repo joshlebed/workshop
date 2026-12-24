@@ -61,6 +61,7 @@ export default function PickGame() {
   const entrySource = firstParam(params.via) === "share-extension" ? "share_extension" : "paste";
   const [scoreDraft, setScoreDraft] = useState(sharedPayload);
   const [noteDraft, setNoteDraft] = useState("");
+  const [noteSpoiler, setNoteSpoiler] = useState(false);
   // The game picked from the list, which beats whatever the text looks like.
   const [chosen, setChosen] = useState<ShareGameTarget | null>(null);
   const [listOpen, setListOpen] = useState(false);
@@ -170,7 +171,7 @@ export default function PickGame() {
         periodKey: today,
         entrySource,
         ...(target.extras ? { extras: target.extras } : {}),
-        ...(note ? { note } : {}),
+        ...(note ? { note, noteSpoiler } : {}),
       })
     ) {
       setViewDate(today);
@@ -327,6 +328,8 @@ export default function PickGame() {
                     note={{
                       value: noteDraft,
                       onChange: setNoteDraft,
+                      spoiler: noteSpoiler,
+                      onSpoiler: setNoteSpoiler,
                       testID: "share-game-note",
                     }}
                     wrongGame={check.view.kind === "wrong_game"}

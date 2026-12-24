@@ -2,8 +2,8 @@
 // blocks and content reports. Type-only module exported via the `./moderation`
 // subpath (like `./friends`).
 
-/** What a report is about: the user's profile (name / photo) or one score post. */
-export type ReportContentKind = "profile" | "score";
+/** What a report is about: the user's profile (name / photo) a score or a reply. */
+export type ReportContentKind = "profile" | "score" | "comment";
 
 export type ReportReason = "abusive" | "offensive" | "spam" | "other";
 
@@ -17,6 +17,7 @@ export interface CreateReportRequest {
   /** Required when `contentKind === "score"`. */
   gameId?: string;
   periodKey?: string;
+  commentId?: string;
 }
 
 export interface CreateReportResponse {

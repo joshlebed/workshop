@@ -127,6 +127,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
 import { handleScorePreviewV2, handleScoreUpsertV2, registerGameTeachRoutes } from "./gameTeach.js";
 import { resolveLinkPreview } from "./link-preview.js";
+import { scoreCommentRoutes } from "./scoreComments.js";
 
 const addGameSchema = z.object({
   url: z.string().min(1, "url required").max(2000, "url too long"),
@@ -183,6 +184,7 @@ function toScoreShape(row: {
   parseStatus: string | null;
   scoreSummary: string | null;
   note?: string | null;
+  noteSpoiler?: boolean;
   createdAt: Date | string;
   updatedAt: Date | string;
 }): GameScore {
@@ -194,6 +196,7 @@ function toScoreShape(row: {
     scoreRaw: row.scoreRaw,
     ...scoreCodeFields(row),
     note: row.note ?? null,
+    ...(row.noteSpoiler && { noteSpoiler: true }),
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt),
   };
@@ -213,6 +216,7 @@ gameRoutes.use("*", async (c, next) => {
 // Workshop → HighScore cutover: Workshop clients get 410 from the sunset date.
 gameRoutes.use("*", workshopGamesSunset());
 gameRoutes.use("*", requireAuth);
+gameRoutes.route("/", scoreCommentRoutes);
 
 gameRoutes.get("/", async (c) => {
   const userId = c.get("userId");
@@ -692,7 +696,11 @@ gameRoutes.put(
     const note = parsed.data.note === undefined ? undefined : validateScoreNote(parsed.data.note);
     if (note && !note.ok) return err(c, "VALIDATION", note.message, { code: note.code });
     const noteChange = note
-      ? ({ kind: "set", note: note.note } as const)
+      ? ({
+          kind: "set",
+          note: note.note,
+          noteSpoiler: !!note.note && !!parsed.data.noteSpoiler,
+        } as const)
       : ({ kind: "keep" } as const);
 
     const db = getDb();
@@ -888,7 +896,7 @@ gameRoutes.put(
     const db = getDb();
     const [row] = await db
       .update(gameScores)
-      .set({ note: result.note })
+      .set({ note: result.note, noteSpoiler: !!result.note && !!parsed.data.noteSpoiler })
       .where(
         and(
           eq(gameScores.gameId, gameId.data),
@@ -896,10 +904,13 @@ gameRoutes.put(
           eq(gameScores.periodKey, periodKey.data),
         ),
       )
-      .returning({ note: gameScores.note });
+      .returning({ note: gameScores.note, noteSpoiler: gameScores.noteSpoiler });
     if (!row) return err(c, "NOT_FOUND", "score not found");
 
-    const response: SetScoreNoteResponse = { note: row.note };
+    const response: SetScoreNoteResponse = {
+      note: row.note,
+      ...(row.noteSpoiler && { noteSpoiler: true }),
+    };
     return ok(c, response);
   },
 );

@@ -43,6 +43,10 @@ export interface CreateFeedbackRequest {
   periodKey?: string;
   /** Keys of images uploaded for this message, at most `FEEDBACK_MAX_IMAGES`. */
   imageKeys?: string[];
+  /** Full commit of the JS that was running. Absent when the build doesn't know it. */
+  commitSha?: string;
+  /** EAS update that was running (native only). */
+  updateId?: string;
 }
 
 export interface CreateFeedbackResponse {
@@ -71,6 +75,9 @@ export interface AdminFeedbackItem {
   client: string | null;
   platform: string | null;
   appVersion: string | null;
+  /** Commit and EAS update the sender was running. Null when unknown, absent from an older backend. */
+  commitSha?: string | null;
+  updateId?: string | null;
   /** Builds this row was sent in, newest first. Absent from a pre-build backend. */
   builds?: AdminFeedbackBuildRef[];
   /** URLs of the images attached to this row. Absent from a pre-images backend. */

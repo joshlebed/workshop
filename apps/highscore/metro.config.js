@@ -1,5 +1,9 @@
 const { getDefaultConfig } = require("expo/metro-config");
+const { exposeBuildCommit } = require("./build-commit");
 const { devApiProxy } = require("./dev-api-proxy");
+
+// Before Metro starts its transform workers, which inherit this environment.
+exposeBuildCommit(process.env);
 
 // Expo's monorepo defaults already watch each workspace package and resolve
 // from both the project and workspace-root node_modules. Combined with
