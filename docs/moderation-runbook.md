@@ -30,7 +30,7 @@ This page is the operator half of that promise.
 3. **Decide.**
    - Objectionable → eject (step 4). Deleting the account removes the content and the
      user in one step; that is Apple's required outcome.
-   - Not objectionable → mark resolved so the queue stays honest:
+   - Not objectionable → mark resolved so the queue stays honest (`db-connect.sh --write`):
      ```sql
      update content_reports set resolved_at = now()
        where target_user_id = '<uuid>' and resolved_at is null;

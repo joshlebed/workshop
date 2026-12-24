@@ -1,6 +1,7 @@
 import { handle, type LambdaEvent } from "@hono/aws-lambda";
 import { buildApp } from "./app.js";
 import { runDailyDigestJob } from "./jobs/dailyDigest.js";
+import { runDbShadowJob } from "./jobs/dbShadow.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";
 import { runDiscordMergedJob } from "./jobs/discordMerged.js";
 import { runNeonQuotaJob } from "./jobs/neonQuota.js";
@@ -22,11 +23,14 @@ const JOBS = [
   "discord-merged",
   "daily-digest",
   "neon-quota",
+  "db-shadow",
 ] as const;
 type JobName = (typeof JOBS)[number];
 
 interface JobEvent {
   job: JobName;
+  /** `db-shadow` only. */
+  compare?: boolean;
 }
 
 function jobOf(event: unknown): JobEvent["job"] | null {
@@ -61,6 +65,8 @@ export async function handler(
       return runJob("daily-digest", () => runDailyDigestJob());
     case "neon-quota":
       return runJob("neon-quota", () => runNeonQuotaJob());
+    case "db-shadow":
+      return runJob("db-shadow", () => runDbShadowJob((event as JobEvent).compare === true));
     default:
       // Start QuickJS alongside auth/DB work on the first games request.
       // Starting it at module load competes with the first S3 read for CPU,
