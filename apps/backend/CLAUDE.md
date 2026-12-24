@@ -346,7 +346,9 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   `formatShareBody` in the shared registry untouched: `builtin.parity.test.ts` requires a
   registry formatter and the seed block to agree, so a registry game formatted only in the
   DB (Wordle, Framed, Strands, Spelling Bee) is formatted by the server and the client's
-  local fallback stays the cleaned text.
+  local fallback stays the cleaned text. To change a registry game that has a parser or
+  formatter, edit its registry entry and add a `scorecards.ts` entry under its `game_key`:
+  the parity test then holds the registry to that scorecard instead of the seed (Satle).
 - **History is re-read by `admin:reread-scores`** (`scripts/reread-scores.ts`, core in
   `lib/gameCode/reread.ts`) — the spec's one-off re-read and the successor to
   `rescore-game.ts`. Dry run by default; `--apply` is an operator decision, never something to

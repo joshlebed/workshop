@@ -155,6 +155,13 @@ function greensSparkline(raw: string, headerPattern: RegExp): string | null {
   return fraction ? `${sparkline} ${fraction}` : sparkline;
 }
 
+// Satle writes `6/6` whether the sixth guess landed or not, so only the grid
+// says which. Matches `6/6` when the first run of squares after it is exactly
+// six 🟥. A final 🟩, another number of squares or no grid at all is not a loss.
+const SATLE_SQUARE = "(?:🟥|🟧|🟨|🟩|⬜|⬛)";
+const SATLE_ALL_RED = `6/6(?:(?!${SATLE_SQUARE})[\\s\\S])*(?:🟥\\uFE0F?\\s*){6}(?!\\s*${SATLE_SQUARE})`;
+const SATLE_LOSS_RE = new RegExp(`Satle\\s*#\\d+\\s+${SATLE_ALL_RED}`, "i");
+
 const KEYCAP_DIGITS = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
 
 function toKeycapDigits(text: string): string {
@@ -289,14 +296,19 @@ export const GAME_REGISTRY: GameDefinition[] = [
     catalog: true,
     scoreDirection: "asc",
     category: "geography",
-    // "Satle #449 5/6" → 5
-    spec: { rules: [{ kind: "capture", pattern: "Satle\\s*#\\d+\\s+(\\d+)/6" }] },
+    // "Satle #449 5/6" → 5. `6/6` over six 🟥 is a loss: no score, like `X/6`.
+    spec: {
+      rules: [{ kind: "capture", pattern: `Satle\\s*#\\d+\\s+(?!${SATLE_ALL_RED})(\\d+)/6` }],
+    },
     identifyPatterns: [/\bsatle\b/i],
     identifyUrlPatterns: [/satle\.ca/i],
     shareTextPatterns: [/\bsatle\s*#\s*\d+/i, /\bsatle\.ca\b/i],
     // Shape: `🛰Satle #468 6/6\n🟥🟥🟥🟥🟥🟩\nhttps://satle.ca`
     // Pull the `N/6` fraction off the header and append it to the grid.
+    // Any change here also goes in the stored code (`satle` in the backend's
+    // lib/gameCode/scorecards.ts).
     formatShareBody(raw) {
+      if (SATLE_LOSS_RE.test(raw)) return "🟥🟥🟥🟥🟥🟥 X/6";
       const lines = nonEmptyLines(stripUrlSubstrings(raw));
       const header = lines.find((l) => /satle/i.test(l));
       const grid = lines.find((l) => isGridOnlyLine(l) && !/satle/i.test(l));
