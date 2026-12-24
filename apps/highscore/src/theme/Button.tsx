@@ -9,7 +9,7 @@ import {
 import { glow, tokens } from "./tokens";
 import { buttonType } from "./type";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "contrast";
+type Variant = "primary" | "filled" | "secondary" | "ghost" | "danger" | "contrast";
 type Size = "md" | "lg";
 
 export interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
@@ -27,7 +27,7 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
 /**
  * Neon-sign button ("Neon Signage" v2): transparent fill, 2px bezel, lit
  * label. Primary is the pink sign — border + label in `primary` with
- * `primary.glow`; it is the only glowing variant.
+ * `primary.glow`; filled gives a compact primary action more weight.
  */
 export function Button({
   label,
@@ -56,7 +56,7 @@ export function Button({
         styles.base,
         size === "lg" ? styles.sizeLg : styles.sizeMd,
         variantStyle[variant],
-        variant === "primary" && !isDisabled ? glowStyle : null,
+        (variant === "primary" || variant === "filled") && !isDisabled ? glowStyle : null,
         pressed && !isDisabled ? pressedStyle[variant] : null,
         isDisabled && !loading ? disabledStyle[variant] : null,
         style,
@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
 
 const variantStyle: Record<Variant, ViewStyle> = {
   primary: { borderColor: tokens.neon.pink },
+  filled: { borderColor: tokens.neon.pink, backgroundColor: tokens.neon.pink },
   secondary: { borderColor: tokens.border.default },
   ghost: { borderColor: "transparent" },
   danger: { borderColor: tokens.status.danger },
@@ -111,6 +112,7 @@ const variantStyle: Record<Variant, ViewStyle> = {
 
 const pressedStyle: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: tokens.accent.muted },
+  filled: { borderColor: tokens.neon.pinkTint, backgroundColor: tokens.neon.pinkTint },
   secondary: { backgroundColor: tokens.bg.elevated },
   ghost: { backgroundColor: tokens.bg.elevated },
   danger: { backgroundColor: "rgba(255,77,94,0.12)" },
@@ -119,6 +121,7 @@ const pressedStyle: Record<Variant, ViewStyle> = {
 
 const labelColor: Record<Variant, string> = {
   primary: tokens.neon.pink,
+  filled: tokens.text.onAccent,
   secondary: tokens.text.primary,
   ghost: tokens.text.primary,
   danger: tokens.status.danger,
@@ -127,6 +130,7 @@ const labelColor: Record<Variant, string> = {
 
 // Disabled: kill the neon — plain purple bezel, secondary label, no glow.
 const disabledStyle: Record<Variant, ViewStyle> = {
+  filled: { borderColor: tokens.border.default, backgroundColor: "transparent" },
   primary: { borderColor: tokens.border.default },
   secondary: { borderColor: tokens.border.default },
   ghost: { borderColor: "transparent" },

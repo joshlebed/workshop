@@ -38,6 +38,18 @@ test("a pasted result becomes an entry with a note, and a chosen game is checked
     await page.getByTestId(`share-game-row-${wordle}`).click();
     await expect(page.getByTestId("share-game-check-read")).toHaveText("4");
 
+    // At phone width the note and Post share one row below the result.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(note).toHaveAttribute("placeholder", "Add a note for friends");
+    const noteBox = await note.boundingBox();
+    const postBox = await post.boundingBox();
+    if (!noteBox || !postBox) throw new Error("Missing score actions");
+    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(postBox.x);
+    expect(Math.abs(noteBox.y - postBox.y)).toBeLessThan(4);
+    await note.fill("x".repeat(79));
+    await expect(page.getByTestId("share-game-note-count")).toHaveText("79/80");
+    await expect(post).toBeEnabled();
+
     // Over the limit says so and holds Post; Return posts once it fits.
     await note.fill("x".repeat(81));
     await expect(page.getByTestId("share-game-note-count")).toHaveText("Too long · 81/80");

@@ -3,7 +3,7 @@
 // Shown two ways (both driven by `useReturnToPaste`): automatically when you
 // return to the page after tapping Play, and manually via a card's "or paste
 // result" link. The same composer parts as the game board and Add score
-// (ResultField, ScoreReading, NoteField), as a bottom sheet so it can ride on top of the card list.
+// (ResultField, ScoreReading, ScoreActions), as a bottom sheet so it can ride on top of the card list.
 //
 // Holds a snapshot of the target item so the sheet keeps rendering its content
 // through the exit animation after the parent clears the target.
@@ -51,8 +51,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
 import { GameIcon } from "../components/GameIcon";
-import { NoteField } from "../components/NoteField";
 import { ResultField } from "../components/ResultField";
+import { ScoreActions } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { ScoreReading } from "../components/ScoreReading";
 import { WrongGameNotice } from "../components/WrongGameNotice";
@@ -275,6 +275,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
       visible={visible}
       onRequestClose={onClose}
       onClosed={() => setSnapshot(null)}
+      contentStyle={styles.content}
       testID="game-paste-sheet"
     >
       {snapshot ? (
@@ -293,9 +294,6 @@ export function GameScorePasteSheet<T extends PasteTarget>({
             autoFocus
             testID="game-paste-input"
           />
-          {empty || noResult ? null : (
-            <NoteField value={note} onChange={setNote} onSubmit={submit} testID="game-paste-note" />
-          )}
           {/* Before the preview and the teach chips: "this looks like another
               game's score" has to be read before "tap your score to rank it". */}
           {check.available ? (
@@ -390,21 +388,23 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               ) : null}
             </View>
           ) : null}
-          {/* Guideline 5.1.2: say where the score goes before the upload. */}
-          <Text variant="caption" tone="muted" testID="game-paste-consent">
-            Posting uploads this result and shows it to your friends on HighScore.
-          </Text>
-          <View style={styles.actions}>
+          <ScoreActions
+            note={
+              empty || noResult
+                ? null
+                : { value: note, onChange: setNote, testID: "game-paste-note" }
+            }
+            wrongGame={check.view.kind === "wrong_game"}
+            onSubmit={submit}
+            disabled={empty || blocked}
+            testID="game-paste-submit"
+          />
+          <View style={styles.footer}>
+            {/* Guideline 5.1.2: say where the score goes before the upload. */}
+            <Text variant="caption" tone="muted" style={styles.consent} testID="game-paste-consent">
+              Posting uploads this result and shows it to your friends on HighScore.
+            </Text>
             <Button label="Cancel" variant="ghost" onPress={onClose} />
-            {check.view.kind === "wrong_game" ? null : (
-              <Button
-                label="Post score"
-                onPress={submit}
-                disabled={empty || blocked}
-                style={styles.submit}
-                testID="game-paste-submit"
-              />
-            )}
           </View>
         </>
       ) : null}
@@ -445,6 +445,7 @@ const styles = StyleSheet.create({
     color: tokens.text.muted,
     textDecorationLine: "line-through",
   },
-  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  submit: { flex: 1 },
+  content: { gap: tokens.space.md, paddingHorizontal: tokens.space.lg },
+  footer: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  consent: { flex: 1 },
 });

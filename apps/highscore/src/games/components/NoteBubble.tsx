@@ -11,7 +11,7 @@ const TAIL = 8;
 const TAIL_SMALL = 6;
 
 /** The bubble's tail, on its top edge. `style` places it and matches the frame's state. */
-export function NoteTail({ size = TAIL, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
+function NoteTail({ size, style }: { size: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View
       pointerEvents="none"

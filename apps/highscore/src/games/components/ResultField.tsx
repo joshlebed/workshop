@@ -1,8 +1,6 @@
 // Where a result is pasted: a sunken field that always looks like one, empty or
-// filled, and grows to show the whole result rather than scroll it. The note
-// under it is the raised speech bubble, so the two boxes read as "what the game
-// said" and "what I say". Shared by Add score, the game board and the
-// return-from-play sheet.
+// filled, and grows to show the whole result rather than scroll it. Shared by Add score,
+// the game board and the return-from-play sheet.
 
 import { useRef, useState } from "react";
 import {

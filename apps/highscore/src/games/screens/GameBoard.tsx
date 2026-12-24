@@ -44,7 +44,8 @@ import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
-import { COMPOSER_ACTIONS_CLEARANCE, ScoreComposer } from "../components/ScoreComposer";
+import { useScoreActionsClearance } from "../components/ScoreActions";
+import { ScoreComposer } from "../components/ScoreComposer";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
@@ -195,6 +196,7 @@ export default function GameBoard() {
     entries: boardQuery.data?.entries ?? [],
   });
   const inLibrary = extras.inLibrary;
+  const actionsClearance = useScoreActionsClearance(!inLibrary);
   const landing = useBoardLanding({
     gameId,
     gameUrl: game?.url,
@@ -584,7 +586,7 @@ export default function GameBoard() {
         >
           <KeyboardAwareScrollView
             // Keeps Save above the keyboard while the note is being typed.
-            bottomOffset={COMPOSER_ACTIONS_CLEARANCE}
+            bottomOffset={actionsClearance}
             // Posting closes the keyboard and scrolls to my row: one of them moves it.
             disableScrollOnKeyboardHide
             ref={landing.scroll}

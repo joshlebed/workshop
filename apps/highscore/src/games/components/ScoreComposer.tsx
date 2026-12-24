@@ -5,13 +5,10 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens } from "../../theme";
 import { scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";
 import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
-import { NOTE_CLEARANCE, NoteField } from "./NoteField";
 import { ResultField } from "./ResultField";
+import { ScoreActions } from "./ScoreActions";
 import { ScoreCheckPanel } from "./ScoreCheckPanel";
 import { ScoreReading } from "./ScoreReading";
-
-/** What the keyboard leaves visible under the result: the note, the buttons and a margin. */
-export const COMPOSER_ACTIONS_CLEARANCE = NOTE_CLEARANCE + tokens.space.md + 44 + tokens.space.sm;
 
 interface ScoreComposerProps {
   mode: "new" | "edit";
@@ -46,7 +43,7 @@ interface ScoreComposerProps {
 
 // The my-slot in compose mode: my row on the board before it is posted, or
 // while it is changed. Same parts as the posted row, in the same places: who,
-// the score, the share text, the note bubble. "new" posts a first result,
+// the score, the share text, the note. "new" posts a first result,
 // "edit" fixes a botched paste. Edit pre-fills the field and disables Save
 // until something actually changes.
 export function ScoreComposer({
@@ -112,15 +109,6 @@ export function ScoreComposer({
         onSubmit={submitIfReady}
         testID="game-board-paste-input"
       />
-      {composing && !noResult ? (
-        <NoteField
-          value={note}
-          onChange={onChangeNote}
-          onSubmit={submitIfReady}
-          autoFocus={isEdit && focusNote}
-          testID="game-board-note-input"
-        />
-      ) : null}
       <ScoreCheckPanel
         check={check}
         readingShown
@@ -128,38 +116,44 @@ export function ScoreComposer({
         postDisabled={!canSubmit}
         onPostToOther={(id, title) => onPostToOther({ id, title })}
       />
-      {isEdit || (!empty && !wrongGame) ? (
-        <View style={styles.actions}>
-          {isEdit ? (
-            <Button
-              label="Cancel"
-              variant="ghost"
-              onPress={onCancel}
-              testID="game-board-edit-cancel"
-            />
-          ) : null}
-          {wrongGame ? null : (
-            <Button
-              label={isEdit ? "Save" : inLibrary ? "Post score" : "Post score and add game"}
-              onPress={submit}
-              disabled={!canSubmit}
-              style={styles.submit}
-              testID="game-board-paste-submit"
-            />
-          )}
-        </View>
+      {composing ? (
+        <ScoreActions
+          note={
+            noResult
+              ? null
+              : {
+                  value: note,
+                  onChange: onChangeNote,
+                  autoFocus: isEdit && focusNote,
+                  testID: "game-board-note-input",
+                }
+          }
+          wrongGame={wrongGame}
+          label={isEdit ? "Save" : inLibrary ? "Post score" : "Post score and add game"}
+          onSubmit={submitIfReady}
+          disabled={!canSubmit}
+          testID="game-board-paste-submit"
+        />
       ) : null}
       {isEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClear}
-          style={styles.clear}
-          testID="game-board-clear-score"
-        >
-          <Text variant="label" tone="danger">
-            Clear score
-          </Text>
-        </Pressable>
+        <View style={styles.actions}>
+          <Button
+            label="Cancel"
+            variant="ghost"
+            onPress={onCancel}
+            testID="game-board-edit-cancel"
+          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClear}
+            style={styles.clear}
+            testID="game-board-clear-score"
+          >
+            <Text variant="label" tone="danger">
+              Clear score
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -182,7 +176,6 @@ const styles = StyleSheet.create({
   },
   entryNameWrap: { flex: 1, minWidth: 0, gap: 2 },
   entryName: { fontSize: tokens.font.size.sm, color: tokens.text.primary },
-  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  submit: { flex: 1 },
+  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   clear: { alignSelf: "center", minHeight: 44, justifyContent: "center", padding: tokens.space.sm },
 });

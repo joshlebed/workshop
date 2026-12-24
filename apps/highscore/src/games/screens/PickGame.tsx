@@ -20,8 +20,8 @@ import {
 import { fetchMyGames } from "../api/games";
 import { ComposerNotice } from "../components/ComposerNotice";
 import { GameIcon } from "../components/GameIcon";
-import { NOTE_CLEARANCE, NoteField } from "../components/NoteField";
 import { ResultField } from "../components/ResultField";
+import { ScoreActions, useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
 import { ScoreReading } from "../components/ScoreReading";
 import { useScoreWrite } from "../hooks/useScoreWrite";
@@ -44,14 +44,15 @@ import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 
 // Add score: one thing at a time. An empty screen asks for a paste. A pasted
-// result becomes the player's entry (the game, the score, their text, the note
-// bubble friends will see) with one Post button under it. The games list is
+// result becomes the player's entry (the game, the score, their text, a note
+// beside Post). The games list is
 // only the answer to "which game is this?": it opens by itself when nothing
 // recognized the text, and behind "Choose a game" when something did. Wide
 // windows keep it beside the entry. When the game isn't in My Games yet,
 // posting find-or-creates the catalog game and the upsert auto-adds it.
 export default function PickGame() {
   const { wide } = useScreenLayout();
+  const actionsClearance = useScoreActionsClearance();
   const params = useLocalSearchParams<{ url?: string; text?: string; via?: string }>();
   const sharedPayload = readSharedPayload(params);
   // Provenance for the score write: only the share-intent redirect in
@@ -235,7 +236,7 @@ export default function PickGame() {
 
       <KeyboardAwareScrollView
         // Keeps Post above the keyboard while the note is being typed.
-        bottomOffset={POST_CLEARANCE}
+        bottomOffset={actionsClearance}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -302,12 +303,6 @@ export default function PickGame() {
               ) : null}
               {target && !empty && !resultless ? (
                 <>
-                  <NoteField
-                    value={noteDraft}
-                    onChange={setNoteDraft}
-                    onSubmit={post}
-                    testID="share-game-note"
-                  />
                   <ScoreCheckPanel
                     check={check}
                     readingShown
@@ -327,15 +322,17 @@ export default function PickGame() {
                       })
                     }
                   />
-                  {check.view.kind === "wrong_game" ? null : (
-                    <Button
-                      label="Post score"
-                      size="lg"
-                      disabled={!canPost}
-                      onPress={post}
-                      testID="share-game-post-suggestion"
-                    />
-                  )}
+                  <ScoreActions
+                    note={{
+                      value: noteDraft,
+                      onChange: setNoteDraft,
+                      testID: "share-game-note",
+                    }}
+                    wrongGame={check.view.kind === "wrong_game"}
+                    disabled={!canPost}
+                    onSubmit={post}
+                    testID="share-game-post-suggestion"
+                  />
                   {wide ? null : (
                     <Pressable
                       accessibilityRole="button"
@@ -483,9 +480,6 @@ function readSharedPayload(params: { url?: string | string[]; text?: string | st
   if (text) return text;
   return firstParam(params.url) ?? "";
 }
-
-/** What the keyboard leaves visible under the result: the note, Post and a margin. */
-const POST_CLEARANCE = NOTE_CLEARANCE + tokens.space.lg + 52 + tokens.space.sm;
 
 function firstParam(value: string | string[] | undefined): string | null {
   const raw = Array.isArray(value) ? value[0] : value;

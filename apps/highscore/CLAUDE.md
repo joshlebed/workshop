@@ -131,10 +131,11 @@ route params, so a share the iOS sheet stripped to a bare referral URL (`isResul
 "paste your result" prompt that turns into a Post button as soon as the result is typed in.
 
 **The three score composers share their parts** (Add score, the board's `ScoreComposer`, the
-return-from-play `GameScorePasteSheet`): `ResultField`, `NoteField`, `ScoreCheckPanel`, Post, in that
-order, with `ScoreReading` top right. A composer is the player's row before it is posted, not a form:
-the result stays in a sunken field that grows to show all of it, and the note is written in the same speech bubble
-the board shows, hung from the result. Don't box these parts or add a second lit button. On Add score,
+return-from-play `GameScorePasteSheet`):
+`ResultField`, `ScoreCheckPanel` and `ScoreActions`, with `ScoreReading` top right. The result stays in
+a sunken editable field. The unboxed note input sits beside a compact filled Post or Save button.
+Keep both above the keyboard. Allow the button to wrap on narrow screens or with a long label.
+Reserve speech bubbles for posted notes. On Add score,
 tapping a game only says which game the text is from (so it still gets its score check); Post posts.
 
 **A share is recognized and read on the device; the server confirms and stores.** The server
