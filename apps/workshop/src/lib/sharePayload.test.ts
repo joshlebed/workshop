@@ -163,7 +163,16 @@ describe("sharedItemRequest", () => {
 });
 
 describe("sharePickOrder", () => {
-  const lists = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const lists = [
+    { id: "a", itemKind: null },
+    { id: "b", itemKind: "movie" },
+    { id: "c", itemKind: "plain" },
+  ] as const;
+  it("excludes sync-only shelves even when last used", () => {
+    const shelf = { id: "s", itemKind: "spotify_album" } as const;
+    expect(sharePickOrder([shelf, ...lists], shelf.id)).toEqual(lists);
+    expect(sharePickOrder([shelf], null)).toEqual([]);
+  });
   it("floats the last-used list to the top and keeps the rest in order", () => {
     expect(sharePickOrder(lists, "c").map((l) => l.id)).toEqual(["c", "a", "b"]);
   });

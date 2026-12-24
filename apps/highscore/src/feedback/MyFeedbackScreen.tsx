@@ -116,7 +116,6 @@ export default function MyFeedbackScreen() {
       ) : (
         <EmptyState
           title="No feedback yet"
-          description="Feedback you send and replies from HighScore will appear here."
           action={
             <Button label="New feedback" testID="my-feedback-send" onPress={() => openFeedback()} />
           }

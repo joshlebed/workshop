@@ -17,6 +17,7 @@ interface LegalScreenProps {
   intro: string;
   effectiveDate?: string;
   sections: LegalSection[];
+  contactFirst?: boolean;
   contactLabel: string;
   contactUrl: string;
   footnote?: string;
@@ -28,11 +29,20 @@ export function LegalScreen({
   intro,
   effectiveDate,
   sections,
+  contactFirst,
   contactLabel,
   contactUrl,
   footnote,
   testID,
 }: LegalScreenProps) {
+  const contact = (
+    <Button
+      label={contactLabel}
+      size="lg"
+      testID={`${testID}-contact`}
+      onPress={() => openExternalUrl(contactUrl)}
+    />
+  );
   return (
     <Screen style={styles.root} testID={testID}>
       <View style={styles.header}>
@@ -64,6 +74,8 @@ export function LegalScreen({
           ) : null}
         </View>
 
+        {contactFirst ? contact : null}
+
         {sections.map((section) => (
           <Card key={section.heading} style={styles.section}>
             <Text variant="heading">{section.heading}</Text>
@@ -85,12 +97,7 @@ export function LegalScreen({
           </Card>
         ))}
 
-        <Button
-          label={contactLabel}
-          size="lg"
-          testID={`${testID}-contact`}
-          onPress={() => openExternalUrl(contactUrl)}
-        />
+        {contactFirst ? null : contact}
 
         {footnote ? (
           <Text variant="caption" tone="muted" style={styles.footnote}>

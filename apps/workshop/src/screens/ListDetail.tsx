@@ -196,6 +196,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   const inboxOn = hasModule(list.modules, "sources");
   const todoOn = hasModule(list.modules, "todo");
   const letterboxdOn = hasModule(list.modules, "letterboxd");
+  const soloMatchOwner = letterboxdOn && isOwner && members.length < 2;
   const copy = completionCopy(itemKind);
 
   const itemsQuery = useQuery({
@@ -830,7 +831,8 @@ export function ListDetail({ list, members, sources, token }: Props) {
       const actor = lastRefreshedByName ? ` by ${lastRefreshedByName}` : "";
       return line(`${parts.length > 0 ? "synced" : "Synced"} ${rel}${actor}`);
     }
-    if (totalRowsUnfiltered === 0) return line() || "Empty";
+    if (totalRowsUnfiltered === 0)
+      return line() || (itemKind === "movie" && !letterboxdOn ? null : "Empty");
     // The count is what's left to do, not the archive (2.10).
     if (todoOn) {
       if (openCount === 0) {
@@ -841,6 +843,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     return line(itemCountLabel(openCount, itemKind));
   }, [
     hasSources,
+    letterboxdOn,
     refreshing,
     members.length,
     lastRefreshedAt,
@@ -1029,7 +1032,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
             ? `Nothing in this list is tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")}.`
             : tagFilterActive
               ? `Nothing tagged ${selectedTags.map((t) => `“${t}”`).join(" and ")} matches “${filter.trim()}”.`
-              : `Nothing in this list matches “${filter.trim()}”.`
+              : undefined
         }
         action={
           <Button
@@ -1168,17 +1171,25 @@ export function ListDetail({ list, members, sources, token }: Props) {
                         illustration={<ListEmptyHalo accent={accent} emoji={list.emoji} />}
                         title="No films in common yet"
                         description={
-                          members.length < 2
-                            ? "Share this list. Films on both your Letterboxd watchlists show up here."
+                          soloMatchOwner
+                            ? "Invite someone to compare watchlists."
                             : "Films on two members' Letterboxd watchlists show up here."
                         }
                         action={
-                          <Button
-                            label="Check for matches"
-                            onPress={() => refreshMutation.mutate()}
-                            loading={refreshing}
-                            testID="list-detail-empty-refresh"
-                          />
+                          soloMatchOwner ? (
+                            <Button
+                              label="Share list"
+                              onPress={() => setShareOpen(true)}
+                              testID="list-detail-empty-share"
+                            />
+                          ) : (
+                            <Button
+                              label="Check for matches"
+                              onPress={() => refreshMutation.mutate()}
+                              loading={refreshing}
+                              testID="list-detail-empty-refresh"
+                            />
+                          )
                         }
                       />
                     </View>
@@ -1233,7 +1244,11 @@ export function ListDetail({ list, members, sources, token }: Props) {
                 ) : (
                   <EmptyState
                     motion
-                    illustration={<ListEmptyHalo accent={accent} emoji={list.emoji} />}
+                    illustration={
+                      itemKind === "movie" ? undefined : (
+                        <ListEmptyHalo accent={accent} emoji={list.emoji} />
+                      )
+                    }
                     title={kind.empty.title}
                     description={kind.empty.description}
                     accessibilityLabel={
@@ -1458,21 +1473,24 @@ function ListTitleBlock({
       />
       <View style={styles.titleText}>
         <ListNameEditor name={list.name} onRename={onRename} style={styles.titleName} />
-        <View style={styles.sublineRow}>
-          {members.length > 1 ? <MemberStack members={members} /> : null}
-          {subline ? (
-            <Text
-              variant="caption"
-              tone="muted"
-              style={styles.subline}
-              testID="list-detail-subline"
-            >
-              {subline}
-            </Text>
-          ) : (
-            <Skeleton.Block width={120} height={12} />
-          )}
-        </View>
+        {/* null hides the row. The cached header uses an empty string while loading. */}
+        {subline !== null ? (
+          <View style={styles.sublineRow}>
+            {members.length > 1 ? <MemberStack members={members} /> : null}
+            {subline ? (
+              <Text
+                variant="caption"
+                tone="muted"
+                style={styles.subline}
+                testID="list-detail-subline"
+              >
+                {subline}
+              </Text>
+            ) : (
+              <Skeleton.Block width={120} height={12} />
+            )}
+          </View>
+        ) : null}
       </View>
     </View>
   );

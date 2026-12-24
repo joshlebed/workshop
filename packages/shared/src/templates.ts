@@ -165,7 +165,7 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     },
     requiresSource: {
       kind: "spotify_playlist",
-      promptCopy: "Adds every album on the playlist, and new ones as they appear.",
+      promptCopy: "Sync all albums, including new additions.",
     },
   },
   {
@@ -181,14 +181,14 @@ export const LIST_TEMPLATES: readonly ListTemplate[] = [
     },
     requiresSource: {
       kind: "letterboxd_list",
-      promptCopy: "Adds every film on the list, and new ones as they appear.",
+      promptCopy: "Sync all films, including new additions.",
     },
   },
   {
     id: "letterboxd_match",
     displayName: "Letterboxd match",
-    defaultName: "Films we all want to see",
-    description: "Films everyone on the list wants to see",
+    defaultName: "Films in common",
+    description: "Films on at least two members’ watchlists",
     group: "import",
     defaults: {
       itemKind: "movie",

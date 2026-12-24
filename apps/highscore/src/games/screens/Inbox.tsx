@@ -144,7 +144,7 @@ export default function InboxScreen() {
           <ScrollView contentContainerStyle={styles.emptyScroll} testID="inbox-empty-scroll">
             <View style={styles.center} testID="inbox-empty">
               <EmptyState
-                title="Nothing yet"
+                title="Your inbox is empty"
                 description="Replies, pokes, challenges, friend updates and messages from HighScore show up here."
               />
             </View>

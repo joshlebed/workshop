@@ -52,10 +52,10 @@ export function accountDeletionBlockReason(state: {
  * deleting here deletes there. Hiding that would make the confirmation a lie.
  */
 export const ACCOUNT_DELETION_CONSEQUENCES = [
-  "Your profile, scores, streaks, reactions and friends are permanently deleted.",
-  "This is the same account you use on Workshop.dev — your lists, items and activity there are deleted too.",
-  "Shared lists you own are deleted for everyone you shared them with.",
-  "This cannot be undone, and signing in again creates a brand-new empty account.",
+  "You lose your profile, scores, streaks, reactions and friends.",
+  "Your Workshop.dev account, lists, items and activity are deleted too.",
+  "Shared lists you own are deleted for everyone.",
+  "You can’t undo this. Signing in again creates an empty account.",
 ] as const;
 
 /**

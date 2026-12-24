@@ -58,7 +58,7 @@ const CASES: Case[] = [
     modules: ["todo", "ranking"],
     holds: "Movies",
     switches: ["Mark watched", "Letterboxd match"],
-    syncedFrom: "Connect a Letterboxd list",
+    syncedFrom: "Public Letterboxd list link",
   },
   {
     name: "tv",
@@ -82,7 +82,7 @@ const CASES: Case[] = [
     modules: ["ranking"],
     holds: "Albums",
     switches: ["Mark listened"],
-    syncedFrom: "Connect a Spotify playlist",
+    syncedFrom: "Public Spotify playlist link",
   },
 ];
 

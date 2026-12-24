@@ -15,4 +15,4 @@ export function isListdleLink(text: string): boolean {
 }
 
 export const LISTDLE_PAGE_TITLE = "That’s a Listdle page";
-export const LISTDLE_PAGE_HELP = "Open the game and paste its own link, or search for it by name.";
+export const LISTDLE_PAGE_HELP = "Paste the game’s own link or search by name.";

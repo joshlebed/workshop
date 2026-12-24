@@ -80,7 +80,7 @@ export default function CreateListType() {
       <ScrollView contentContainerStyle={[styles.body, screenColumnStyle]}>
         {share ? (
           <Text tone="secondary" style={styles.lead}>
-            What you shared goes in first.
+            Spotify and Letterboxd imports skip shared items.
           </Text>
         ) : null}
         {groupTemplates().map((group) => (
@@ -106,7 +106,7 @@ export default function CreateListType() {
                   />
                 }
                 title={tpl.displayName}
-                subtitle={tpl.description}
+                subtitle={group.id === "watch_read" ? undefined : tpl.description}
                 trailing={
                   pendingTemplateId === tpl.id ? (
                     <ActivityIndicator color={tokens.text.muted} accessibilityLabel="Creating" />

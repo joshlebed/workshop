@@ -486,10 +486,10 @@ another game's token or your own link is ignored) into a one-line banner until t
 that day and, for a non-friend, the challenger's score pinned on top with **Add {name}**
 (`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). The "Add more games" card under the
 home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
-`SortableContext` on web, never a drag item; under 3 games a compact box of bare icons and one
-"Add more games" button sized to its label and centred, one row from 3), the empty home (the same card as a hero: icons and
-one "Add some games" button, no title or line, and no invite link), and rows on a friend's profile and in the Add game list
-that open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
+`SortableContext` on web, never a drag item) is a single centred button for 1–2 games and a
+quiet row from 3 games on. The empty home uses a hero with icons and
+one "Add some games" button, no title or line, and no invite link. Rows on a friend's profile
+and in the Add game list open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested).
 
 ## Add a game (`/games/add`)
@@ -525,7 +525,7 @@ A link goes in the same box as a search. `linkQuery` says when the text is a lin
 dotted site with a letters-only ending; `normalizeGameUrl` gives the key, so `wordle.com` is
 already Wordle's). `searchCatalog` then shows the game at that address first, with the other
 games on its site under it; when no game is there the link is a row of its own (`LinkRow` in
-`GameCatalogList.tsx`: the site, "Add this link as a game", the same Add button). A link to a
+`GameCatalogList.tsx`: site, page path without query or fragment, and the same Add button). A link to a
 page goes above the matches; a bare site that also finds games ("nytimes.com") is more likely a
 search by site, so its link row goes below them. Add (or Return on the keyboard) posts the link
 and the row becomes the game it made, in place (`withLinkGames`: a brand-new game is in neither

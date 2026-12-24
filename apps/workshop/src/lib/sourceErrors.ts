@@ -17,8 +17,8 @@ export type SourceErrorContext = "settings" | "creation";
 const COPY: Record<string, Record<SourceErrorContext, string>> = {
   // --- Spotify playlist ---
   INVALID_PLAYLIST_URL: {
-    settings: "That isn't a Spotify playlist link. Check it and try again.",
-    creation: "That isn't a Spotify playlist link. Check it and try again.",
+    settings: "Paste a Spotify playlist link.",
+    creation: "Paste a Spotify playlist link.",
   },
   PLAYLIST_NOT_AVAILABLE: {
     settings:
@@ -31,8 +31,8 @@ const COPY: Record<string, Record<SourceErrorContext, string>> = {
   },
   // --- Letterboxd list ---
   INVALID_LETTERBOXD_URL: {
-    settings: "That isn't a Letterboxd list link. Check it and try again.",
-    creation: "That isn't a Letterboxd list link. Check it and try again.",
+    settings: "Paste a Letterboxd list link.",
+    creation: "Paste a Letterboxd list link.",
   },
   LIST_NOT_FOUND: {
     settings: "Couldn't find the linked Letterboxd list. Check that it still exists.",

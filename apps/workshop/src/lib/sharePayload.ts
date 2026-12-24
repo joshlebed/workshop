@@ -13,6 +13,7 @@
 import { getItem, removeItem, setItem } from "@workshop/api-client/storage";
 import type { CreateItemRequest, ItemContent, ItemKind, LinkPreview } from "@workshop/shared";
 import { linkPreviewToItemContent } from "@workshop/shared/linkContent";
+import { listKind } from "@workshop/shared/listKinds";
 
 export interface SharePayload {
   url: string | null;
@@ -114,7 +115,7 @@ function hostOf(url: string): string {
 /**
  * Lists whose add surface takes a free line (or a link) can be saved into
  * straight from the share picker. Search-backed lists (movies, shows, books)
- * and album shelves open their add surface with the payload prefilled.
+ * open their add surface with the payload prefilled. Sync-only lists are hidden.
  */
 export function canQuickSave(itemKind: ItemKind | null): boolean {
   return itemKind === null || itemKind === "link" || itemKind === "plain";
@@ -155,14 +156,15 @@ export function sharedItemRequest(
   };
 }
 
-/** The last list a share went into floats to the top of the picker, marked. */
-export function sharePickOrder<T extends { id: string }>(
-  lists: readonly T[],
+/** Show only lists that accept new items, with the last used destination first. */
+export function sharePickOrder<T extends { id: string; itemKind: ItemKind | null }>(
+  allLists: readonly T[],
   lastListId: string | null,
 ): T[] {
-  if (!lastListId) return [...lists];
+  const lists = allLists.filter((list) => listKind(list.itemKind).add.mode !== "sync_only");
+  if (!lastListId) return lists;
   const last = lists.find((l) => l.id === lastListId);
-  return last ? [last, ...lists.filter((l) => l.id !== lastListId)] : [...lists];
+  return last ? [last, ...lists.filter((l) => l.id !== lastListId)] : lists;
 }
 
 /** Parse a stashed share, honouring the TTL. Pure; `now` is injectable. */

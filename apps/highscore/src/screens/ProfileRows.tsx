@@ -333,8 +333,8 @@ export function DeleteAccountSection() {
       {step === "idle" ? (
         <>
           <Text variant="caption" tone="secondary">
-            Deleting removes your HighScore and Workshop.dev account and all of its data. This
-            cannot be undone.
+            This permanently deletes your account and all your data in both HighScore and
+            Workshop.dev.
           </Text>
           <View style={dangerStyles.actionRow}>
             <Button

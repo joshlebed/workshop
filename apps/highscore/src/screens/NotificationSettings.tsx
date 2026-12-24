@@ -46,9 +46,6 @@ export default function NotificationSettings() {
     <Screen style={styles.root} testID="notification-settings">
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text variant="caption" tone="muted" style={styles.eyebrow}>
-            Settings
-          </Text>
           <Text variant="heading" numberOfLines={1} accessibilityRole="header">
             Notifications
           </Text>
@@ -77,7 +74,7 @@ function UnsupportedBuild() {
       <Text variant="heading">Daily play reminder</Text>
       <Text tone="secondary">
         {web
-          ? "Reminders come from the HighScore app for iPhone and iPad. Get it on the App Store to turn them on."
+          ? "Set a reminder in the iPhone or iPad app."
           : "Update HighScore on the App Store to turn on reminders."}
       </Text>
       <Button
@@ -343,7 +340,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.md,
   },
   headerText: { flex: 1, minWidth: 0 },
-  eyebrow: { textTransform: "uppercase", letterSpacing: 1 },
   body: { padding: tokens.space.lg, gap: tokens.space.lg, paddingBottom: tokens.space.xxl },
   card: { gap: tokens.space.md },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: tokens.space.md },

@@ -169,6 +169,8 @@ export function filterCatalogRows(
 export interface CatalogLinkOffer {
   /** The site, as the row's name: "playplain.app". */
   host: string;
+  /** The page below the site, when present. */
+  path: string | null;
   /** What to send to the server. */
   url: string;
   /** `linkQuery`'s key, to remember which game the link became. */
@@ -224,9 +226,10 @@ export function searchCatalog(
     rows: sameSite,
     link: {
       host: link.host,
+      path: link.path,
       url: link.url,
       key: link.key,
-      position: link.hasPath || sameSite.length === 0 ? "first" : "last",
+      position: link.path || sameSite.length === 0 ? "first" : "last",
     },
   };
 }

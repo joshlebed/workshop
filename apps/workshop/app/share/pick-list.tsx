@@ -55,11 +55,10 @@ const KIND_LABEL: Partial<Record<ItemKind, string>> = {
   tv: "TV",
   book: "Books",
   link: "Links",
-  spotify_album: "Album shelf",
 };
 
 /**
- * The share extension's list picker (UX pass 4.4). Lists in home order with
+ * The share picker excludes sync-only shelves. Lists appear in home order with
  * the last one a share went into on top, marked. On a list that takes a free
  * line or a link, one tap saves the share and lands on the list with the new
  * row highlighted and "Added to …"; search-backed lists open their add
@@ -245,7 +244,7 @@ export default function PickList() {
         ) : lists.length === 0 ? (
           <ScrollView contentContainerStyle={[styles.listContent, screenColumnStyle]}>
             <Text tone="secondary" style={styles.emptyLead}>
-              No lists yet.
+              {listsQuery.data?.lists.length ? "No lists to add to." : "No lists yet."}
             </Text>
             {newListRow}
           </ScrollView>

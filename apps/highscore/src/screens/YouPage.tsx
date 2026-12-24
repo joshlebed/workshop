@@ -464,7 +464,7 @@ function ProfileEditor({ onDone }: { onDone: () => void }) {
           <View style={styles.hintRow}>
             {trimmed.length === 0 ? (
               <Text variant="caption" tone="secondary" style={styles.hintText}>
-                Pick a name so friends can find you on the board.
+                Friends see this name on the scoreboard.
               </Text>
             ) : null}
             {name.length >= 30 ? (

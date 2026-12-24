@@ -10,7 +10,7 @@ describe("sourceErrorMessage", () => {
   describe("spotify, settings context (default)", () => {
     it("returns the invalid-URL copy for INVALID_PLAYLIST_URL", () => {
       expect(sourceErrorMessage(apiErr("INVALID_PLAYLIST_URL"), "fallback")).toBe(
-        "That isn't a Spotify playlist link. Check it and try again.",
+        "Paste a Spotify playlist link.",
       );
     });
 
@@ -42,7 +42,7 @@ describe("sourceErrorMessage", () => {
 
     it("matches the settings copy for INVALID_PLAYLIST_URL", () => {
       expect(sourceErrorMessage(apiErr("INVALID_PLAYLIST_URL"), "fallback", "creation")).toBe(
-        "That isn't a Spotify playlist link. Check it and try again.",
+        "Paste a Spotify playlist link.",
       );
     });
   });
@@ -50,7 +50,7 @@ describe("sourceErrorMessage", () => {
   describe("letterboxd, settings context (default)", () => {
     it("returns the invalid-URL copy for INVALID_LETTERBOXD_URL", () => {
       expect(sourceErrorMessage(apiErr("INVALID_LETTERBOXD_URL"), "fallback")).toBe(
-        "That isn't a Letterboxd list link. Check it and try again.",
+        "Paste a Letterboxd list link.",
       );
     });
 

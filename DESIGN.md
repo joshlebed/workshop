@@ -176,8 +176,8 @@ Rules the primitives encode:
 - **Card.** Used sparingly; never nested. Default to no container.
 - **Settings screens** (Workshop `/settings`, list settings) are `SectionHeader` groups of
   `ListRow`s, not button stacks. Edits autosave with a quiet "Saving… / Saved" in the header
-  trailing slot; the destructive action sits alone at the bottom under a plain heading
-  ("Delete list"), never "Danger zone".
+  trailing slot. The destructive action sits alone at the bottom. Omit the heading when it
+  would repeat the account deletion action.
 - **Home row** (Workshop): badge, name, one second line (count · last activity · age), a small
   member avatar stack and an unread count `Badge` as trailing. The pin `Icon` marks pinned rows
   under a "Pinned" `SectionHeader`.

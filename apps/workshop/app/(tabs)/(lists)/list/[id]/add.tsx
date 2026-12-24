@@ -210,7 +210,7 @@ export default function AddItem() {
       trailing={
         list && kind.add.bulk ? (
           <Button
-            label="Paste many"
+            label="Paste items"
             variant="ghost"
             size="md"
             testID="add-item-bulk-link"

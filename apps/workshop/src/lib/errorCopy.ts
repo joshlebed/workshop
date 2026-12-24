@@ -56,8 +56,8 @@ export function linkLoadError(error: unknown): {
 } {
   if (isNotFound(error)) {
     return {
-      title: "This link doesn't open a list anymore",
-      message: "The owner may have turned sharing off or reset the link. Ask them for a new one.",
+      title: "List unavailable",
+      message: "Ask the owner for a new link.",
       notFound: true,
     };
   }

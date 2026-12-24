@@ -60,7 +60,7 @@ describe("list kind registry", () => {
     expect(isSyncSourceOffered(null, "letterboxd_list")).toBe(false);
   });
 
-  it("makes source-fed kinds without manual add sync-only and skips Paste many there", () => {
+  it("makes source-fed kinds without manual add sync-only and skips Paste items there", () => {
     expect(LIST_KINDS.spotify_album.add.mode).toBe("sync_only");
     expect(LIST_KINDS.spotify_album.add.bulk).toBe(false);
     for (const k of KINDS) {
@@ -71,13 +71,13 @@ describe("list kind registry", () => {
   it("names every toggle in the list's own words", () => {
     expect(featureCopy("movie", "todo")).toEqual({
       label: "Mark watched",
-      description: "Ticked films move to a Watched section.",
+      description: "Checked films move to Watched.",
     });
     expect(featureCopy("book", "todo").label).toBe("Mark read");
     expect(featureCopy("link", "todo").label).toBe("Mark tried");
     expect(featureCopy("spotify_album", "todo").label).toBe("Mark listened");
     expect(featureCopy("plain", "todo").label).toBe("Check things off");
-    expect(featureCopy(null, "todo").description).toBe("Ticked items move to a Done section.");
+    expect(featureCopy(null, "todo").description).toBe("Checked items move to Done.");
     expect(featureCopy("movie", "letterboxd").label).toBe("Letterboxd match");
     for (const k of KINDS) {
       for (const f of TOGGLE_FEATURES) {
@@ -94,7 +94,7 @@ describe("list kind registry", () => {
     expect(sourceDisplayName("letterboxd_list")).toBe("Letterboxd list");
     expect(sourceDisplayName("letterboxd_match")).toBe("Members' Letterboxd watchlists");
     expect(sourceDisplayName("mystery")).toBe("Linked list");
-    expect(SYNC_SOURCE_COPY.spotify_playlist.connect).toBe("Connect a Spotify playlist");
+    expect(SYNC_SOURCE_COPY.spotify_playlist.connect).toBe("Public Spotify playlist link");
   });
 
   it("keeps its module order in step with MODULE_NAMES", () => {

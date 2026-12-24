@@ -200,7 +200,6 @@ export function ShareListSheet({
                 <RadioRow
                   key={opt}
                   label={SHARE_VISIBILITY_LABELS[opt].title}
-                  description={SHARE_VISIBILITY_LABELS[opt].help}
                   selected={visibility === opt}
                   onSelect={() => {
                     if (opt === visibility) return;

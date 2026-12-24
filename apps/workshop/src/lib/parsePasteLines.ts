@@ -1,6 +1,6 @@
 /**
  * Splits a paste blob into a clean, de-duplicated list of titles. Powers the
- * "Paste many" flow on the add screen.
+ * "Paste items" flow on the add screen.
  *
  * Drops blank lines; strips leading markers a user might have copied with
  * their list — "1.", "2)", "- ", "• ", "* "; trims surrounding whitespace.

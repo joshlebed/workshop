@@ -785,8 +785,7 @@ export default function ListSettings() {
                           // Matching reads each member's watchlist, so it
                           // points to Settings → Connections first.
                           <ListRow
-                            title="Connect your Letterboxd"
-                            subtitle="Matching needs your Letterboxd username."
+                            title="Connect Letterboxd"
                             chevron
                             onPress={() => router.push("/settings")}
                             style={styles.inlineRow}
