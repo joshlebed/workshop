@@ -27,7 +27,7 @@ import {
 } from "react-native";
 import { PixelIcon, PullToRefresh, tokens } from "../../../theme";
 import { gripStyle, LibraryRow } from "./LibraryRow";
-import { FOCUS_MARK_MS, type LibraryListProps } from "./libraryListProps";
+import { FOCUS_MARK_MS, type LibraryListProps, useTopOnViewChange } from "./libraryListProps";
 
 const GRIP = "data-library-grip";
 
@@ -37,6 +37,9 @@ function startedOnGrip(event: Event): boolean {
 
 export function LibraryList({
   games,
+  reorderable,
+  rowLine,
+  viewKey,
   focusGameId = null,
   onReorder,
   onOpenActions,
@@ -99,11 +102,14 @@ export function LibraryList({
     return () => clearTimeout(unmark);
   }, [focusGameId, hasFocusRow]);
 
+  useTopOnViewChange(viewKey, () => scroller.current?.scrollTo({ y: 0, animated: false }));
+
   return (
     <DndContext sensors={sensors} onDragEnd={handleDragEnd} collisionDetection={closestCenter}>
       <PullToRefresh onRefresh={onRefresh}>
         <ScrollView
           ref={scroller}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: tokens.space.lg + bottomInset }}
           testID="manage-library-list"
         >
@@ -113,6 +119,8 @@ export function LibraryList({
               <SortableRow
                 key={game.gameId}
                 game={game}
+                line={rowLine(game)}
+                reorderable={reorderable}
                 marked={markedId === game.gameId}
                 rowRef={rowRef}
                 onOpenActions={onOpenActions}
@@ -128,17 +136,22 @@ export function LibraryList({
 
 function SortableRow({
   game,
+  line,
+  reorderable,
   marked,
   rowRef,
   onOpenActions,
 }: {
   game: MyGame;
+  line: string;
+  reorderable: boolean;
   marked: boolean;
   rowRef: (gameId: string, node: ViewInstance | null) => void;
   onOpenActions: (game: MyGame) => void;
 }) {
   const { setNodeRef, transform, transition, listeners, attributes, isDragging } = useSortable({
     id: game.gameId,
+    disabled: !reorderable,
   });
   const { gameId } = game;
   const setRef = useCallback(
@@ -163,27 +176,32 @@ function SortableRow({
       ref={setRef}
       style={webStyle}
       {...((listeners ?? {}) as unknown as Record<string, unknown>)}
-      {...(stripButtonRole(attributes) as unknown as Record<string, unknown>)}
+      // Not while reordering is off: dnd-kit would mark the whole row
+      // `aria-disabled`, and its tap still opens the actions.
+      {...((reorderable ? stripButtonRole(attributes) : {}) as unknown as Record<string, unknown>)}
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${game.game.title}, actions`}
+        accessibilityLabel={[game.game.title, line, "actions"].filter(Boolean).join(", ")}
         onPress={() => onOpenActions(game)}
         testID={`library-row-press-${gameId}`}
       >
         <LibraryRow
           game={game}
+          line={line}
           marked={marked}
           lifted={isDragging}
           trailing={
             // `touchAction: none`: a touch on the grip drags, it never scrolls.
-            <View
-              style={[gripStyle, { touchAction: "none", cursor: "grab" } as object]}
-              testID={`library-grip-${gameId}`}
-              {...({ [GRIP]: "" } as object)}
-            >
-              <PixelIcon name="grip" size={24} color={tokens.text.secondary} />
-            </View>
+            reorderable ? (
+              <View
+                style={[gripStyle, { touchAction: "none", cursor: "grab" } as object]}
+                testID={`library-grip-${gameId}`}
+                {...({ [GRIP]: "" } as object)}
+              >
+                <PixelIcon name="grip" size={24} color={tokens.text.secondary} />
+              </View>
+            ) : null
           }
         />
       </Pressable>

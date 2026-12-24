@@ -335,7 +335,7 @@ export function searchCatalog(
 }
 
 /** "nytimes.com" from "https://www.nytimes.com/games/wordle"; the raw text when it isn't a URL. */
-function siteOf(url: string): string {
+export function siteOf(url: string): string {
   const m = /^[a-z]+:\/\/(?:www\.)?([^/?#]+)/i.exec(url);
   return m?.[1] ?? url;
 }

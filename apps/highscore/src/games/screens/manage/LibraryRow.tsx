@@ -1,5 +1,5 @@
 // One game in Manage library: icon, name, a quiet second line and, at the
-// right, whatever the list puts there (the drag grip). Presentation only; the
+// right, whatever the list puts there (the drag grip, while reordering is on). Presentation only; the
 // native and web lists wrap it in their own gestures.
 
 import type { MyGame } from "@workshop/shared/games";
@@ -7,24 +7,26 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
-import { addedLabel, LIBRARY_ROW_HEIGHT } from "../../lib/manageLibrary";
+import { LIBRARY_ROW_HEIGHT } from "../../lib/manageLibrary";
 
 const COVER = 40;
 
 export function LibraryRow({
   game,
+  line,
   trailing,
   marked,
   lifted,
 }: {
   game: MyGame;
+  /** The quiet second line; empty for none. */
+  line: string;
   trailing: ReactNode;
   /** The row this screen was opened at. */
   marked?: boolean;
   /** Being dragged. */
   lifted?: boolean;
 }) {
-  const added = addedLabel(game.addedAt);
   return (
     <View
       style={[styles.row, marked && styles.marked, lifted && styles.lifted]}
@@ -41,9 +43,9 @@ export function LibraryRow({
         <Text variant="game" numberOfLines={1} style={styles.title}>
           {game.game.title}
         </Text>
-        {added ? (
+        {line ? (
           <Text variant="caption" tone="muted" numberOfLines={1}>
-            {added}
+            {line}
           </Text>
         ) : null}
       </View>

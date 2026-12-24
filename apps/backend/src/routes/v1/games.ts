@@ -24,6 +24,8 @@ import type {
   ScoreConflictDetails,
   ScoreReactionSummary,
   SendGameNudgeResponse,
+  SetGameOrderRequest,
+  SetGameOrderResponse,
   SetGameScoreSpecResponse,
   SetScoreNoteResponse,
   SetScoreReactionResponse,
@@ -55,6 +57,7 @@ import {
 import { isAdminUser } from "../../lib/admin.js";
 import { blockedIdsFor } from "../../lib/blocks.js";
 import { loadChallengeCandidates } from "../../lib/challengeCandidates.js";
+import { callerIp } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import {
   containsObjectionableContent,
@@ -75,7 +78,7 @@ import {
   resolvePostedScore,
   scoreCodeFields,
 } from "../../lib/gameCodeService.js";
-import { moveUserGamePosition } from "../../lib/gamePositions.js";
+import { moveUserGamePosition, setUserGameOrder } from "../../lib/gamePositions.js";
 import { RECOGNITION_SURFACE_THRESHOLD } from "../../lib/gameRecognition.js";
 import {
   loadGameRecognizers,
@@ -93,6 +96,7 @@ import {
   loadGameStandings,
   loadReactionsForScores,
   loadStandingsByGame,
+  loadViewerActivityByGame,
   loadViewerStreaksByGame,
   reactionKey,
   visibleUserIds,
@@ -159,6 +163,10 @@ const moveGameSchema = z.object({
   beforeGameId: z.union([z.string().uuid(), z.null()]).optional(),
   afterGameId: z.union([z.string().uuid(), z.null()]).optional(),
 });
+
+const setGameOrderSchema = z.object({
+  gameIds: z.array(z.string().uuid()).min(1).max(2000),
+}) satisfies z.ZodType<SetGameOrderRequest>;
 
 /** `position` is a Postgres `integer`; `addedAt` is the removed row's own date. */
 const restoreGameSchema = z.object({
@@ -251,9 +259,10 @@ gameRoutes.get("/", async (c) => {
     );
 
   const gameIds = rows.map((r) => r.game.id);
-  const [standingsByGame, streaksByGame, pokes] = await Promise.all([
+  const [standingsByGame, streaksByGame, activityByGame, pokes] = await Promise.all([
     loadStandingsByGame(userId, gameIds, periodKey),
     loadViewerStreaksByGame(userId, gameIds, periodKey),
+    loadViewerActivityByGame(userId, gameIds, periodKey),
     loadHomePokes(userId, periodKey),
   ]);
 
@@ -269,12 +278,15 @@ gameRoutes.get("/", async (c) => {
       viewerHasPlayed: entries.some((e) => e.userId === userId),
       viewerStreak: streaksByGame.get(r.game.id) ?? 0,
     };
+    const activity = activityByGame.get(r.game.id);
     return {
       gameId: r.game.id,
       position: r.position,
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
       standings,
+      recentScoreCount: activity?.recentScoreCount ?? 0,
+      lastPlayedOn: activity?.lastPlayedOn ?? null,
       ...(pokes.nudges
         ? {
             nudgedUserIds: pokes.nudges.nudgedByGame.get(r.game.id) ?? [],
@@ -626,6 +638,30 @@ gameRoutes.get(
     const response: GameRecognizersResponse = {
       recognizers: await loadGameRecognizers(userId),
       generatedAt: new Date().toISOString(),
+    };
+    return ok(c, response);
+  },
+);
+
+/**
+ * PUT /v1/games/order — save the whole order of My Games in one call (Manage
+ * library's "Use as my order" and its Undo). A list that no longer matches the
+ * library still saves: see `SetGameOrderRequest`. Registered before the `/:id`
+ * routes so the literal path isn't shadowed.
+ */
+gameRoutes.put(
+  "/order",
+  rateLimit({
+    family: "v1.games.order",
+    limit: 60,
+    windowSec: 60,
+    key: (c) => c.get("userId") ?? callerIp(c),
+  }),
+  async (c) => {
+    const parsed = await parseJsonBody(c, setGameOrderSchema);
+    if (!parsed.ok) return parsed.response;
+    const response: SetGameOrderResponse = {
+      gameIds: await setUserGameOrder(c.get("userId"), parsed.data.gameIds, getDb()),
     };
     return ok(c, response);
   },

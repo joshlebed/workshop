@@ -655,9 +655,32 @@ card and the board header's game icon. The board has no remove button.
   tapped while its removal is out runs after it. The list is read again once, after the last
   edit of a run (`settle`): a read between two queued edits shows the server's list without the
   later one, so the row jumps back. A new edit goes through `settle` and carries `EDIT_KEY`.
+- **Search, chips and Sort are a view for the visit** (`LibraryViewState` → `libraryView`): screen
+  state, never saved, and home keeps the player's order. `reorderable` is true only for the whole
+  list in My order. Otherwise there is no grip, hold-to-drag, swipe right, Move row or VoiceOver
+  move, because a position in a partial or sorted list says nothing about the real order. Remove
+  and its Undo always act on the real order. `LibraryStatusLine` says why reordering is off.
+- **Use as my order** saves the whole library in the sort shown, including games a search or chip
+  hides, with `PUT /v1/games/order`; its Undo sends the earlier ids through the same call. The
+  toast waits for the server. On failure (a 404 from a server without the call included) the
+  order rolls back and the sorted view returns in the same step (`onFailed`, called from the
+  mutation's own `onError`: a callback passed to `mutate` runs after `onSettled`). A failed Undo's
+  toast stays with Try again, because the earlier order is nowhere else. There is no fallback to
+  single moves, which could stop halfway.
+- **A saved order renumbers every position**, so once one is saved in the visit (`orderSaved`) an
+  Undo of a removal also moves the game between the neighbours it had on screen at the tap
+  (`libraryPlace`). Never look them up when the request runs: the list may have been read again
+  without the game. Its toast gives a number only while the whole list shows in My order.
+- **The list may not match the library** when an order is saved (edited on another device):
+  unknown ids are ignored and games left out keep their order after the listed ones. The client's
+  `withOrder` and the backend's `setUserGameOrder` follow the same rule; change them together.
+- **The line under a game is the number the sort goes by** (`libraryRowLine`), from
+  `recentScoreCount` and `lastPlayedOn` on `GET /v1/games`. A server without them shows the date
+  added and is not offered the two sorts that need them. `fetchMyGames` drops malformed values.
 - Rows have a fixed height (`LIBRARY_ROW_HEIGHT`) so the list can open at any game.
 - **Under the last game**: "N games you played before" (`games/PlayedBeforeRow.tsx`, absent at zero
-  or when the server doesn't say), which opens Find games on that chip, then "Find more games".
+  or when the server doesn't say), which opens Find games on that chip, then "Find more games". Both
+  stay under a sorted list and are hidden while a search or chip narrows it (`view.narrowed`).
 
 ## Hold vs. tap on cards and rows
 

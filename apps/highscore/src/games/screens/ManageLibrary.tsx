@@ -6,7 +6,11 @@
 // Remove and a long swipe removes at once; a swipe right shows Top and
 // Bottom. A tap opens the same actions as a sheet, which is also the only way
 // to them on web. Removing is immediate, with an Undo that puts the game back
-// in its place with its date added (`useLibraryEdits`). Rules:
+// in its place with its date added (`useLibraryEdits`).
+//
+// Search, chips and a sort change what this visit shows, never the player's
+// order: reordering is off until the whole list is back in "My order", and
+// "Use as my order" is the one way a sort is saved. Rules:
 // `lib/manageLibrary.ts`.
 
 import { useQuery } from "@tanstack/react-query";
@@ -14,8 +18,9 @@ import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { MyGame } from "@workshop/shared/games";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
@@ -27,14 +32,21 @@ import {
   tokens,
   useScreenLayout,
 } from "../../theme";
-import { fetchGameCatalog, fetchMyGames } from "../api/games";
+import { fetchGameCatalog, fetchGameDiscovery, fetchMyGames } from "../api/games";
 import { HeaderLink } from "../components/HeaderLink";
 import { useLibraryEdits } from "../hooks/useLibraryEdits";
+import { catalogNoMatch } from "../lib/catalogSections";
 import {
-  LIBRARY_HINT_TOUCH,
-  LIBRARY_HINT_WEB,
+  LIBRARY_VIEW,
+  type LibraryViewState,
+  libraryChips,
   libraryEdgeMove,
   libraryMove,
+  libraryRowLine,
+  librarySortOptions,
+  libraryView,
+  orderSavedMessage,
+  sortLibrary,
 } from "../lib/manageLibrary";
 import { goBack } from "../lib/navigation";
 import { pastGamesCount } from "../lib/playedBefore";
@@ -43,7 +55,10 @@ import { useViewDay } from "../state/viewDay";
 import { AddMoreGamesCard } from "./games/AddMoreGamesCard";
 import { PlayedBeforeRow } from "./games/PlayedBeforeRow";
 import { type LibraryAction, LibraryActionsSheet } from "./manage/LibraryActionsSheet";
+import { LibraryControls } from "./manage/LibraryControls";
 import { LibraryList } from "./manage/LibraryList";
+import { LibraryStatusLine } from "./manage/LibraryStatusLine";
+import { SortSheet } from "./manage/SortSheet";
 
 export function ManageLibrary() {
   const { wide } = useScreenLayout();
@@ -60,8 +75,28 @@ export function ManageLibrary() {
     queryFn: () => fetchMyGames(today, token),
     enabled: !!token,
   });
-  const games = gamesQuery.data?.games ?? [];
-  const edits = useLibraryEdits();
+  const games = useMemo(() => gamesQuery.data?.games ?? [], [gamesQuery.data]);
+  // Who plays what, for the "Friends play" chip: the read Find games uses.
+  const discoveryQuery = useQuery({
+    queryKey: queryKeys.games.discovery(),
+    queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
+    enabled: !!token,
+  });
+  const friendGameIds = useMemo(
+    () => new Set(discoveryQuery.data?.games.map((g) => g.game.id)),
+    [discoveryQuery.data],
+  );
+  const [state, setState] = useState<LibraryViewState>(LIBRARY_VIEW);
+  const [sortOpen, setSortOpen] = useState(false);
+  const chips = useMemo(() => libraryChips(games, friendGameIds), [games, friendGameIds]);
+  const view = useMemo(
+    () => libraryView(games, state, friendGameIds),
+    [games, state, friendGameIds],
+  );
+  const { reorderable, sort } = view;
+  const rowLine = useCallback((game: MyGame) => libraryRowLine(game, sort, today), [sort, today]);
+
+  const edits = useLibraryEdits(reorderable);
   const [target, setTarget] = useState<MyGame | null>(null);
   const targetIndex = target ? games.findIndex((g) => g.gameId === target.gameId) : -1;
 
@@ -82,17 +117,32 @@ export function ManageLibrary() {
   const onReorder = useCallback(
     ({ fromIndex, toIndex }: { fromIndex: number; toIndex: number }) => {
       const move = libraryMove(games, fromIndex, toIndex);
-      if (move) edits.move(move);
+      if (reorderable && move) edits.move(move);
     },
-    [games, edits],
+    [games, edits, reorderable],
   );
   const onMoveToEdge = useCallback(
     (game: MyGame, edge: "top" | "bottom") => {
       const move = libraryEdgeMove(games, game.gameId, edge);
-      if (move) edits.move(move);
+      if (reorderable && move) edits.move(move);
     },
-    [games, edits],
+    [games, edits, reorderable],
   );
+  const onOpenActions = useCallback((game: MyGame) => {
+    Keyboard.dismiss();
+    setTarget(game);
+  }, []);
+  // The whole library in this sort, whatever the search and chip leave out.
+  // If the save fails the sorted view comes back, to try again from.
+  const saveSortAsOrder = () => {
+    const { reversed } = state;
+    setState((s) => ({ ...s, sort: "manual", reversed: false }));
+    edits.saveOrder(
+      sortLibrary(games, sort, reversed).map((g) => g.gameId),
+      orderSavedMessage(sort, reversed),
+      () => setState((s) => (s.sort === "manual" ? { ...s, sort, reversed } : s)),
+    );
+  };
   const onAction = (game: MyGame, action: LibraryAction) => {
     if (action === "open") router.push(routes.game(game.gameId) as Href);
     else if (action === "remove") edits.remove(game);
@@ -155,36 +205,83 @@ export function ManageLibrary() {
         </View>
       ) : (
         <>
-          <Text variant="caption" tone="muted" style={styles.hint} testID="manage-library-hint">
-            {Platform.OS === "web" ? LIBRARY_HINT_WEB : LIBRARY_HINT_TOUCH}
-          </Text>
-          <View style={styles.body}>
+          <LibraryControls
+            view={state}
+            sort={sort}
+            chips={chips}
+            activeChip={view.chip}
+            onQuery={(query) => setState((s) => ({ ...s, query }))}
+            onChip={(chip) => setState((s) => ({ ...s, chip }))}
+            onOpenSort={() => {
+              Keyboard.dismiss();
+              setSortOpen(true);
+            }}
+          />
+          <LibraryStatusLine
+            view={view}
+            reversed={state.reversed}
+            total={games.length}
+            onUseOrder={saveSortAsOrder}
+          />
+          {/* The list shrinks above the keyboard while searching. The offset is
+              the root layout's top inset, as on Find games. */}
+          <KeyboardAvoidingView
+            style={styles.body}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            keyboardVerticalOffset={insets.top}
+          >
             <LibraryList
-              games={games}
+              games={view.games}
+              reorderable={reorderable}
+              rowLine={rowLine}
+              viewKey={[sort, state.reversed, view.chip, state.query].join()}
               focusGameId={focusGameId}
               onReorder={onReorder}
-              onOpenActions={setTarget}
+              onOpenActions={onOpenActions}
               onRemove={edits.remove}
               onMoveToEdge={onMoveToEdge}
               onRefresh={() => gamesQuery.refetch()}
               bottomInset={insets.bottom}
+              header={
+                view.games.length === 0 ? (
+                  <View style={styles.noMatch}>
+                    <EmptyState title={catalogNoMatch(state.query)} />
+                  </View>
+                ) : null
+              }
               footer={
-                <View style={styles.footer}>
-                  {playedBeforeRow}
-                  <AddMoreGamesCard size="row" rowLabel="Find more games" onPress={openFindGames} />
-                </View>
+                // The end of the whole library, not of a search or a chip.
+                view.narrowed ? null : (
+                  <View style={styles.footer}>
+                    {playedBeforeRow}
+                    <AddMoreGamesCard
+                      size="row"
+                      rowLabel="Find more games"
+                      onPress={openFindGames}
+                    />
+                  </View>
+                )
               }
             />
-          </View>
+          </KeyboardAvoidingView>
         </>
       )}
 
       <LibraryActionsSheet
         game={target}
+        reorderable={reorderable}
         isFirst={targetIndex === 0}
         isLast={targetIndex === games.length - 1}
         onAction={onAction}
         onClose={() => setTarget(null)}
+      />
+      <SortSheet
+        visible={sortOpen}
+        options={librarySortOptions(games)}
+        sort={sort}
+        reversed={state.reversed}
+        onChoose={(choice) => setState((s) => ({ ...s, ...choice }))}
+        onClose={() => setSortOpen(false)}
       />
     </Screen>
   );
@@ -209,11 +306,8 @@ const styles = StyleSheet.create({
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
   title: { flex: 1, minWidth: 0 },
-  hint: {
-    paddingHorizontal: homeLayout.horizontalInset,
-    paddingBottom: tokens.space.sm,
-  },
   body: { flex: 1, minHeight: 0, borderTopWidth: 1, borderTopColor: tokens.border.subtle },
+  noMatch: { paddingVertical: tokens.space.xl },
   footer: { paddingHorizontal: homeLayout.horizontalInset },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: tokens.space.lg },
 });

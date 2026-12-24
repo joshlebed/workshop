@@ -19,7 +19,7 @@ import ReorderableList, {
 import { PixelIcon, PullToRefresh, tokens } from "../../../theme";
 import { LIBRARY_ROW_HEIGHT } from "../../lib/manageLibrary";
 import { gripStyle, LibraryRow } from "./LibraryRow";
-import { FOCUS_MARK_MS, type LibraryListProps } from "./libraryListProps";
+import { FOCUS_MARK_MS, type LibraryListProps, useTopOnViewChange } from "./libraryListProps";
 import { type ListPanGesture, SwipeRow, type SwipeRowHandle } from "./SwipeRow";
 
 interface RowContext {
@@ -27,6 +27,8 @@ interface RowContext {
   dragging: SharedValue<boolean>;
   width: number;
   count: number;
+  reorderable: boolean;
+  rowLine: LibraryListProps["rowLine"];
   markedId: string | null;
   /** The one row whose actions are showing. */
   openRow: { current: SwipeRowHandle | null };
@@ -42,6 +44,9 @@ const FOCUS_SCROLL_FROM_INDEX = 5;
 
 export function LibraryList({
   games,
+  reorderable,
+  rowLine,
+  viewKey,
   focusGameId = null,
   onReorder,
   onOpenActions,
@@ -91,12 +96,19 @@ export function LibraryList({
     openRow.current = null;
   };
 
+  useTopOnViewChange(viewKey, () => {
+    closeOpenRow();
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  });
+
   const context = useMemo<RowContext>(
     () => ({
       listPan,
       dragging,
       width,
       count: games.length,
+      reorderable,
+      rowLine,
       markedId,
       openRow,
       onOpenActions,
@@ -109,6 +121,8 @@ export function LibraryList({
       dragging,
       width,
       games.length,
+      reorderable,
+      rowLine,
       markedId,
       onOpenActions,
       onRemove,
@@ -129,6 +143,9 @@ export function LibraryList({
             getItemLayout={getItemLayout}
             onScrollToIndexFailed={() => {}}
             onScrollBeginDrag={closeOpenRow}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            dragEnabled={reorderable}
             // The list reads this with the builder API; its prop is typed
             // against the gesture library's newer hook objects.
             panGesture={listPan as unknown as ReorderableListProps<MyGame>["panGesture"]}
@@ -175,7 +192,9 @@ const Row = memo(function Row({ game, index }: { game: MyGame; index: number }) 
   const lifted = useIsActive();
   const swipe = useRef<SwipeRowHandle>(null);
   if (!context) return null;
-  const { openRow, count } = context;
+  const { openRow, count, reorderable } = context;
+  const canMoveUp = reorderable && index > 0;
+  const canMoveDown = reorderable && index < count - 1;
 
   const closeOthers = () => {
     if (!openRow.current || openRow.current === swipe.current) return;
@@ -189,6 +208,7 @@ const Row = memo(function Row({ game, index }: { game: MyGame; index: number }) 
     drag();
   };
   const { title } = game.game;
+  const line = context.rowLine(game);
 
   return (
     <SwipeRow
@@ -197,8 +217,9 @@ const Row = memo(function Row({ game, index }: { game: MyGame; index: number }) 
       title={title}
       listPan={context.listPan}
       dragging={context.dragging}
-      canMoveUp={index > 0}
-      canMoveDown={index < count - 1}
+      reorderable={reorderable}
+      canMoveUp={canMoveUp}
+      canMoveDown={canMoveDown}
       onSwipeStart={closeOthers}
       onOpenChange={(open) => {
         if (open) openRow.current = swipe.current;
@@ -209,11 +230,11 @@ const Row = memo(function Row({ game, index }: { game: MyGame; index: number }) 
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={title}
+        accessibilityLabel={line ? `${title}, ${line}` : title}
         accessibilityHint="Opens actions for this game"
         accessibilityActions={[
-          ...(index > 0 ? [{ name: "moveUp", label: "Move up" }] : []),
-          ...(index < count - 1 ? [{ name: "moveDown", label: "Move down" }] : []),
+          ...(canMoveUp ? [{ name: "moveUp", label: "Move up" }] : []),
+          ...(canMoveDown ? [{ name: "moveDown", label: "Move down" }] : []),
           { name: "remove", label: "Remove from My Games" },
         ]}
         onAccessibilityAction={({ nativeEvent }) => {
@@ -232,23 +253,26 @@ const Row = memo(function Row({ game, index }: { game: MyGame; index: number }) 
           }
           context.onOpenActions(game);
         }}
-        onLongPress={startDrag}
+        onLongPress={reorderable ? startDrag : undefined}
         delayLongPress={REORDER_ACTIVATION.longPressMs}
         testID={`library-row-press-${game.gameId}`}
       >
         <LibraryRow
           game={game}
+          line={line}
           marked={context.markedId === game.gameId}
           lifted={lifted}
           trailing={
-            <Pressable
-              accessible={false}
-              onPressIn={startDrag}
-              style={gripStyle}
-              testID={`library-grip-${game.gameId}`}
-            >
-              <PixelIcon name="grip" size={24} color={tokens.text.secondary} />
-            </Pressable>
+            reorderable ? (
+              <Pressable
+                accessible={false}
+                onPressIn={startDrag}
+                style={gripStyle}
+                testID={`library-grip-${game.gameId}`}
+              >
+                <PixelIcon name="grip" size={24} color={tokens.text.secondary} />
+              </Pressable>
+            ) : null
           }
         />
       </Pressable>

@@ -8,9 +8,9 @@ import type {
   GameStandingsEntry,
   ScoreReactionSummary,
 } from "@workshop/shared/games";
-import { computeGameStreak, shiftPeriodKey } from "@workshop/shared/games";
+import { computeGameStreak, RECENT_SCORE_DAYS, shiftPeriodKey } from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { type DbGame, gameScoreReactions, gameScores, users } from "../db/schema.js";
 import { toIsoOrNull } from "./dates.js";
@@ -19,6 +19,7 @@ import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
 import { visibleCommentCount } from "./scoreComments.js";
+import { executeRows } from "./sql.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
 
@@ -220,6 +221,66 @@ export async function loadViewerStreaksByGame(
   for (const gameId of gameIds) {
     const streak = computeGameStreak(daysByGame.get(gameId) ?? new Set<string>(), today);
     if (streak > 0) byGame.set(gameId, streak);
+  }
+  return byGame;
+}
+
+export interface ViewerGameActivity {
+  /** Days with a score in the last `RECENT_SCORE_DAYS`, counting `today`. */
+  recentScoreCount: number;
+  /** The day of the latest score. */
+  lastPlayedOn: string;
+}
+
+/**
+ * What Manage library sorts by: how often the viewer posted lately and when
+ * they last did, per game; a game they never posted in is omitted. This runs
+ * on every `GET /v1/games`, so the cost must not grow with a player's history:
+ * per game, the count reads only the window and the latest day only one row,
+ * both from the primary key (game, user, day). The latest day has no upper
+ * bound: a score for a day the viewer's clock has not reached (they flew west)
+ * is still their latest.
+ */
+export async function loadViewerActivityByGame(
+  viewerId: string,
+  gameIds: string[],
+  today: string,
+): Promise<Map<string, ViewerGameActivity>> {
+  const byGame = new Map<string, ViewerGameActivity>();
+  if (gameIds.length === 0) return byGame;
+  const since = shiftPeriodKey(today, 1 - RECENT_SCORE_DAYS);
+  const ids = sql.join(
+    gameIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const rows = await executeRows<{
+    game_id: string;
+    recent_score_count: number;
+    last_played_on: string | null;
+  }>(
+    getDb(),
+    sql`
+      SELECT mine.game_id,
+             (SELECT COUNT(*)::int
+              FROM game_scores s
+              WHERE s.game_id = mine.game_id
+                AND s.user_id = ${viewerId}
+                AND s.period_key BETWEEN ${since} AND ${today}) AS recent_score_count,
+             (SELECT s.period_key
+              FROM game_scores s
+              WHERE s.game_id = mine.game_id
+                AND s.user_id = ${viewerId}
+              ORDER BY s.period_key DESC
+              LIMIT 1) AS last_played_on
+      FROM unnest(ARRAY[${ids}]) AS mine(game_id)
+    `,
+  );
+  for (const r of rows) {
+    if (r.last_played_on === null) continue;
+    byGame.set(r.game_id, {
+      recentScoreCount: Number(r.recent_score_count),
+      lastPlayedOn: r.last_played_on,
+    });
   }
   return byGame;
 }
