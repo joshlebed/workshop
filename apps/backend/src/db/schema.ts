@@ -903,6 +903,14 @@ export const gameScores = pgTable(
      */
     note: text("note"),
     noteSpoiler: boolean("note_spoiler").notNull().default(false),
+    /**
+     * The opt-in (`global_score_consents.id`) this score was posted under, or
+     * NULL. It counts toward the anonymous daily global best only while it
+     * equals its player's current opt-in, so opting out orphans every stamp
+     * at once and opting in again never brings an old score back. No foreign
+     * key on purpose: a dangling stamp is what "revoked" looks like.
+     */
+    globalConsentId: uuid("global_consent_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
@@ -924,6 +932,24 @@ export const gameScores = pgTable(
     ),
   }),
 );
+
+/**
+ * Players who chose to have their scores counted in the anonymous daily global
+ * best (`lib/globalBest.ts`). A row is the opt-in; opting out deletes it. No
+ * row is the default: scores go to friends only. Each opt-in gets a new `id`,
+ * which posts stamp on `game_scores.global_consent_id`. Written only by
+ * `PUT /v1/me/global-best`, never while impersonating.
+ */
+export const globalScoreConsents = pgTable("global_score_consents", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  id: uuid("id").notNull().defaultRandom(),
+  client: text("client"),
+  platform: text("platform"),
+  appVersion: text("app_version"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
 
 /**
  * One row per (user, client app, platform, app version, UTC day) on which the

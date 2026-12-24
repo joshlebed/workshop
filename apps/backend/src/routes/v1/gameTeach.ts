@@ -44,6 +44,7 @@ import { RECOGNITION_SURFACE_THRESHOLD } from "../../lib/gameRecognition.js";
 import { recognitionModeFor, recognizeGameForUser } from "../../lib/gameRecognitionService.js";
 import { addedGameShape, todayPeriodKey, toGameShape } from "../../lib/gameShapes.js";
 import { loadGameStandings } from "../../lib/gameStandings.js";
+import { loadGlobalBest } from "../../lib/globalBest.js";
 import { logger } from "../../lib/logger.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
@@ -228,6 +229,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
           previewSeen: parsed.data.previewSeen,
           entrySource,
           note: noteChange,
+          impersonated: !!c.get("impersonatorUserId"),
           guard,
         }),
     );
@@ -262,6 +264,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
   // recognition's queries (bounded, but several) must not queue in front of
   // the block every post returns.
   const standings = await loadGameStandings(userId, game, periodKey);
+  const globalBest = await loadGlobalBest(userId, game, periodKey);
   const check =
     parsed.data.previewSeen === true
       ? null
@@ -272,6 +275,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
     score: toScoreShape(saved.row),
     ...(saved.teach ? { teach: saved.teach } : {}),
     standings,
+    ...(globalBest ? { globalBest } : {}),
     ...(check ? { check } : {}),
   };
   return ok(c, response);

@@ -264,6 +264,39 @@ export interface GamesResponse {
   inboxUnread?: number;
 }
 
+/**
+ * How many opted-in players need a score in one game on one day before its
+ * global best is shown. With fewer, the number would say too much about whose
+ * it is.
+ */
+export const GLOBAL_BEST_MIN_PLAYERS = 3;
+
+/**
+ * One game's best score of one day across every player who opted in, friends
+ * or not. A bare number on purpose: who holds it, whether it is tied and how
+ * many players count are never sent, including to the player who holds it.
+ */
+export interface GlobalBest {
+  /** Null until `GLOBAL_BEST_MIN_PLAYERS` opted-in players have a score that day. */
+  scoreValue: number | null;
+  /** The viewer's own choice: scores they post count (`PUT /v1/me/global-best`). */
+  sharing: boolean;
+  /** The viewer's score for this day was posted under that choice. */
+  scoreShared: boolean;
+}
+
+/** `GET` / `PUT /v1/me/global-best`. */
+export interface GlobalBestSettings {
+  sharing: boolean;
+}
+
+/** `PUT /v1/me/global-best` */
+export interface UpdateGlobalBestRequest {
+  sharing: boolean;
+  /** With `sharing: true`: also count this score, which the player already posted. */
+  score?: { gameId: string; periodKey: string } | undefined;
+}
+
 /** `GET /v1/games/:id/leaderboard?period=` */
 export interface GameLeaderboardResponse {
   gameId: string;
@@ -275,6 +308,11 @@ export interface GameLeaderboardResponse {
    * servers and on past days — treat that as "no nudging".
    */
   nudges?: GameNudgeState;
+  /**
+   * The day's anonymous global best. Absent on older servers and for a game
+   * nothing can read a score from.
+   */
+  globalBest?: GlobalBest;
 }
 
 /** Longest player note on a score, in characters (code points). */
@@ -518,6 +556,8 @@ export interface UpsertGameScoreResponse {
    * of refetching every game.
    */
   standings?: GameStandings;
+  /** As on `GameLeaderboardResponse`, with this post counted if it counts. */
+  globalBest?: GlobalBest;
   /**
    * What a preview would have said, for a post made without seeing one
    * (`previewSeen` not true) — the client shows it on the row after the
@@ -535,6 +575,8 @@ export interface ClearGameScoreResponse {
    * when the game does not exist.
    */
   standings?: GameStandings;
+  /** As on `GameLeaderboardResponse`, without the cleared score. */
+  globalBest?: GlobalBest;
 }
 
 /** Post-hoc advice about a score that was posted before its preview arrived. */

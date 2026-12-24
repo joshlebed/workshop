@@ -198,10 +198,10 @@ export function executeWrite(
     return board;
   }
   async function clear(gameId: string) {
-    const { standings } = await clearGameScore(gameId, periodKey, token);
+    const { standings, globalBest } = await clearGameScore(gameId, periodKey, token);
     if (!active() || !standings) return;
     prepare(gameId);
-    writeBoardStandings(client, gameId, standings);
+    writeBoardStandings(client, gameId, standings, globalBest);
     client.setQueryData<GamesResponse>(
       mine,
       (list) =>

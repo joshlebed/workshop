@@ -15,6 +15,11 @@ This page is the operator half of that promise.
 | Report                        | Profile page **Report** (name/photo) and **Report this score…** on long press, or **Report** on a reply → `POST /v1/reports` → `content_reports` row + `#workshop-admin` ping                                                                                                                |
 | Block                         | Profile page **Block** → `POST /v1/users/:id/block` → drops the friendship + pending requests (scores are friends-only, so the pair vanish from each other's boards on the next fetch), refuses every re-friend path, pings `#workshop-admin`. Unblock lives in Edit profile → Blocked users |
 
+A block does not change the daily global best. It is one anonymous number, the same for everyone,
+from players who opted in. Changing it per viewer would reveal who holds it. The number has no
+Report action, so a bogus one arrives as feedback from that game's board (the report includes the
+game and day). Removing the offending score, as for a reported one, removes it from the global best.
+
 ## The 24-hour loop
 
 1. **A report lands.** Discord `#workshop-admin` gets

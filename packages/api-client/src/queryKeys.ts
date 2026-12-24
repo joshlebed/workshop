@@ -28,6 +28,8 @@ export const queryKeys = {
     flags: ["users", "flags"] as const,
     /** `GET /v1/me/notification-prefs` — daily-play reminder settings. */
     notificationPrefs: ["users", "notificationPrefs"] as const,
+    /** `GET /v1/me/global-best`: whether my scores count toward the daily global best. */
+    globalBest: ["users", "globalBest"] as const,
   },
   client: {
     /** `GET /v1/client/release` — the operator-set App Store update nudge. */

@@ -4,15 +4,18 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
+import { queryKeys } from "@workshop/api-client/queryKeys";
 import { copyToClipboard } from "@workshop/ui/clipboard";
 import { goBack } from "@workshop/ui/navigation";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ImpersonationStatus } from "../admin/ImpersonationPanel";
+import { fetchGlobalBestSettings } from "../api/globalBest";
 import { blockedUsersQueryKey, fetchBlockedUsers, unblockUser } from "../api/moderation";
 import { ExperimentSheet } from "../clipboard/ExperimentSheet";
 import { useExperiment } from "../clipboard/useExperiment";
+import { GlobalBestSheet } from "../games/components/GlobalBestSheet";
 import { useAuth } from "../hooks/useAuth";
 import {
   ACCOUNT_DELETION_CONSEQUENCES,
@@ -124,6 +127,43 @@ export function LinkRow({
       </View>
       {chevron ? <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} /> : null}
     </Pressable>
+  );
+}
+
+/** Whether my scores count toward the daily global best. Opens the choice. */
+export function GlobalBestRow() {
+  const { token } = useAuth();
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: queryKeys.users.globalBest,
+    queryFn: () => fetchGlobalBestSettings(token),
+    enabled: !!token,
+  });
+  const sharing = query.data?.sharing;
+  // Never offer a choice over an unknown one: a tap then reads it again.
+  return (
+    <>
+      <LinkRow
+        label="Global best"
+        detail={
+          sharing === undefined
+            ? query.isError
+              ? "Couldn't load. Tap to try again."
+              : "Loading…"
+            : sharing
+              ? "Your scores count, without your name"
+              : "Your scores don't count"
+        }
+        onPress={() => (sharing === undefined ? void query.refetch() : setOpen(true))}
+        testID="open-global-best"
+      />
+      <GlobalBestSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        token={token}
+        sharing={sharing ?? false}
+      />
+    </>
   );
 }
 

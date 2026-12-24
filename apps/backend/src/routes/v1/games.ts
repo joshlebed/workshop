@@ -97,6 +97,7 @@ import {
   reactionKey,
   visibleUserIds,
 } from "../../lib/gameStandings.js";
+import { loadGlobalBest } from "../../lib/globalBest.js";
 import { avatarVersionSql } from "../../lib/images.js";
 import { countInboxUnread } from "../../lib/inbox.js";
 import {
@@ -743,6 +744,7 @@ gameRoutes.put(
               reading: unpickedReading(scored),
               entrySource,
               note: noteChange,
+              impersonated: !!c.get("impersonatorUserId"),
             },
             db,
             guard,
@@ -774,9 +776,11 @@ gameRoutes.put(
       scoreRaw: parsed.data.scoreRaw,
     });
 
+    const globalBest = await loadGlobalBest(userId, game, parsed.data.periodKey);
     const response: UpsertGameScoreResponse = {
       ...(membership.created ? { added: addedGameShape(game, membership) } : {}),
       score: toScoreShape(row),
+      ...(globalBest ? { globalBest } : {}),
     };
     return ok(c, response);
   },
@@ -856,12 +860,21 @@ gameRoutes.delete(
       );
 
     const [game] = await db
-      .select({ id: games.id, scoreDirection: games.scoreDirection })
+      .select({
+        id: games.id,
+        scoreDirection: games.scoreDirection,
+        gameKey: games.gameKey,
+        parseCode: games.parseCode,
+      })
       .from(games)
       .where(eq(games.id, gameId.data))
       .limit(1);
     const response: ClearGameScoreResponse = { ok: true };
-    if (game) response.standings = await loadGameStandings(userId, game, periodKey.data);
+    if (game) {
+      response.standings = await loadGameStandings(userId, game, periodKey.data);
+      const globalBest = await loadGlobalBest(userId, game, periodKey.data);
+      if (globalBest) response.globalBest = globalBest;
+    }
     return ok(c, response);
   },
 );
@@ -939,6 +952,8 @@ gameRoutes.get("/:id/leaderboard", async (c) => {
   );
 
   const response: GameLeaderboardResponse = { gameId: game.id, periodKey, entries };
+  const globalBest = await loadGlobalBest(userId, game, periodKey);
+  if (globalBest) response.globalBest = globalBest;
   // Nudging is offered once the viewer has played, and only for a current day.
   if (isNudgeablePeriod(periodKey) && entries.some((e) => e.userId === userId)) {
     response.nudges = await loadNudgeState(

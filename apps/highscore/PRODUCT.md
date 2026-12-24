@@ -45,7 +45,9 @@ Source: [design brief](DESIGN.md) "Identity in one line" and "Typography".
 ## Anti-references
 
 - Global leaderboards and strangers. Scores go to friends only, and the privacy
-  page says there is no global leaderboard.
+  page says there is no global leaderboard. The daily global best is not one: it is
+  a single anonymous number per game and day, from players who opted in. Never add
+  ranks, names, counts or an all-time record to it.
 - Light mode, rounded soft cards, scanline overlays, confetti physics.
 - Workshop's calm list aesthetic or any token imported from `@workshop/ui`.
 - Notifications on launch or on a timer. The play reminder is offered after a post,

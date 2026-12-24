@@ -55,6 +55,7 @@ describe("saveScore with the sandbox down", () => {
     if (!wordle) throw new Error("no seeded Wordle");
 
     const { row, teach } = await saveScore({
+      impersonated: false,
       context: {},
       userId: josh,
       game: wordle,
