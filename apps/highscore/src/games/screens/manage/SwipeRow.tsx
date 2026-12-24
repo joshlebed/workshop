@@ -47,6 +47,8 @@ export interface SwipeRowProps {
   listPan: ListPanGesture;
   /** True while a row is being dragged: swipes are ignored. */
   dragging: SharedValue<boolean>;
+  /** False: no swipe right (the list is sorted or narrowed). */
+  reorderable: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
   /** A swipe on this row has started: other rows put their actions away. */
@@ -64,6 +66,7 @@ export function SwipeRow({
   title,
   listPan,
   dragging,
+  reorderable,
   canMoveUp,
   canMoveDown,
   onSwipeStart,
@@ -79,6 +82,7 @@ export function SwipeRow({
   // Which actions are showing, so VoiceOver only reaches what is on screen.
   const [open, setOpen] = useState<"remove" | "moves" | null>(null);
   const armAt = fullSwipeOffset(width);
+  const movesWidth = reorderable ? MOVES_WIDTH : 0;
 
   const close = useCallback(() => {
     x.value = withTiming(0, { duration: snapMs, easing: Easing.out(Easing.cubic) });
@@ -123,7 +127,7 @@ export function SwipeRow({
     })
     .onUpdate((e) => {
       if (dragging.value) return;
-      const next = Math.max(-width, Math.min(MOVES_WIDTH, start.value + e.translationX));
+      const next = Math.max(-width, Math.min(movesWidth, start.value + e.translationX));
       x.value = next;
       const nowArmed = next <= armAt;
       if (nowArmed !== armed.value) {
@@ -146,8 +150,8 @@ export function SwipeRow({
       const to =
         coast < -SWIPE_REMOVE_WIDTH / 2
           ? -SWIPE_REMOVE_WIDTH
-          : coast > MOVES_WIDTH / 2
-            ? MOVES_WIDTH
+          : movesWidth > 0 && coast > movesWidth / 2
+            ? movesWidth
             : 0;
       x.value = withTiming(to, timing);
       runOnJS(opened)(to < 0 ? "remove" : to > 0 ? "moves" : null);

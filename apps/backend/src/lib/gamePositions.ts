@@ -9,7 +9,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { userGames } from "../db/schema.js";
 import { computeBetween, POSITION_SPACING, shouldRebalanceForOverflow } from "./positions.js";
-import type { DbClient } from "./sql.js";
+import { type DbClient, executeRows } from "./sql.js";
 
 interface MoveArgs {
   userId: string;
@@ -143,6 +143,51 @@ async function rebalanceUserGames(userId: string, db: DbClient): Promise<void> {
     WHERE user_games.user_id = ${userId}
       AND user_games.game_id = renumbered.game_id
   `);
+}
+
+/**
+ * Rewrite the viewer's whole order in one statement: the listed games first,
+ * in the order given (a repeated id counts once, at its first place), then any
+ * game the list leaves out, in the order those already had. Ids that are not
+ * in My Games are ignored. Returns the resulting order.
+ */
+export async function setUserGameOrder(
+  userId: string,
+  gameIds: string[],
+  db: DbClient,
+): Promise<string[]> {
+  const listed = sql.join(
+    gameIds.map((id, i) => sql`(${id}::uuid, ${i}::int)`),
+    sql`, `,
+  );
+  const rows = await executeRows<{ game_id: string; position: number }>(
+    db,
+    sql`
+      WITH listed AS (
+        SELECT game_id, MIN(ord) AS ord
+        FROM (VALUES ${listed}) AS t(game_id, ord)
+        GROUP BY game_id
+      ), renumbered AS (
+        SELECT mine.game_id,
+               (ROW_NUMBER() OVER (
+                 ORDER BY listed.ord ASC NULLS LAST,
+                          mine.position ASC NULLS LAST,
+                          mine.added_at ASC,
+                          mine.game_id ASC
+               ) * ${POSITION_SPACING})::int AS new_position
+        FROM user_games mine
+        LEFT JOIN listed ON listed.game_id = mine.game_id
+        WHERE mine.user_id = ${userId}
+      )
+      UPDATE user_games
+      SET position = renumbered.new_position
+      FROM renumbered
+      WHERE user_games.user_id = ${userId}
+        AND user_games.game_id = renumbered.game_id
+      RETURNING user_games.game_id, user_games.position
+    `,
+  );
+  return rows.sort((a, b) => a.position - b.position).map((r) => r.game_id);
 }
 
 /** `MAX(position) + spacing` so a newly added game sorts at the bottom. */

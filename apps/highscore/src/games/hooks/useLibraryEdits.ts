@@ -1,5 +1,5 @@
-// The writes behind Manage library: move, remove and the Undo that puts a
-// removed game back. Each is optimistic on today's cached My Games (the list
+// The writes behind Manage library: move, save a whole order, remove, and the
+// Undo of the last two. Each is optimistic on today's cached My Games (the list
 // the Games home reads) with a rollback, and they run one at a time in the
 // order tapped (a mutation scope), so an Undo tapped while its removal is
 // still out lands after it. The list is read again once, after the last edit
@@ -10,15 +10,19 @@ import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { GamesResponse, MyGame } from "@workshop/shared/games";
 import { haptics } from "@workshop/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useToast } from "../../theme";
-import { addGame, moveGame, removeGame, restoreGame } from "../api/games";
+import { addGame, moveGame, removeGame, restoreGame, setGameOrder } from "../api/games";
 import {
   type LibraryMove,
+  type LibraryPlace,
+  libraryPlace,
   type RemovedGame,
   removedMessage,
+  restoredMessage,
   withGameMoved,
   withGameRestored,
+  withOrder,
   withoutGame,
 } from "../lib/manageLibrary";
 import { useGamesRuntime } from "../runtime";
@@ -28,7 +32,24 @@ const SCOPE = { id: "games-library-edits" };
 /** Every edit here, so one can tell whether others are still waiting their turn. */
 const EDIT_KEY = ["games", "library-edit"] as const;
 
-export function useLibraryEdits() {
+/** An Undo of a removal, and where the list showed the game once it was back. */
+interface Restore {
+  removed: RemovedGame;
+  place: LibraryPlace | null;
+}
+
+interface OrderSave {
+  gameIds: string[];
+  /** The toast once it is saved. */
+  message: string;
+  /** This save is itself an Undo: it offers no other. */
+  undo?: true;
+  /** Runs with the rollback when nothing was saved. */
+  onFailed?: () => void;
+}
+
+/** `inMyOrder`: the screen shows the whole list in the player's order. */
+export function useLibraryEdits(inMyOrder: boolean) {
   const { token } = useGamesRuntime();
   const { today } = useViewDay();
   const queryClient = useQueryClient();
@@ -36,6 +57,17 @@ export function useLibraryEdits() {
   const gamesKey = queryKeys.games.mine(today);
   // Removals whose toast should go away: undone, or refused by the server.
   const retired = useRef(new Set<RemovedGame>());
+
+  // For a toast shown after its edit: the view may have changed since the tap.
+  const showsMyOrder = useRef(inMyOrder);
+  useEffect(() => {
+    showsMyOrder.current = inMyOrder;
+  }, [inMyOrder]);
+  // Saving a whole order renumbers every position, so from then on the one a
+  // removed game carries may not say where it sat.
+  const orderSaved = useRef(false);
+  // The only save whose Undo (or whose failed Undo's Try again) is still offered.
+  const undoable = useRef<OrderSave | null>(null);
 
   const read = () => queryClient.getQueryData<GamesResponse>(gamesKey);
   const write = (next: GamesResponse) => queryClient.setQueryData<GamesResponse>(gamesKey, next);
@@ -76,11 +108,79 @@ export function useLibraryEdits() {
     onSettled: settle,
   });
 
-  const restoreMutation = useMutation<unknown, Error, RemovedGame>({
+  const orderMutation = useMutation<unknown, Error, OrderSave, { previous: string[] }>({
     mutationKey: EDIT_KEY,
     scope: SCOPE,
-    mutationFn: async (removed) => {
-      const { game } = removed;
+    mutationFn: ({ gameIds }) => setGameOrder(gameIds, token),
+    onMutate: async ({ gameIds }) => {
+      undoable.current = null;
+      await queryClient.cancelQueries({ queryKey: gamesKey });
+      const current = read();
+      if (current) write(withOrder(current, gameIds));
+      return { previous: current?.games.map((g) => g.gameId) ?? [] };
+    },
+    onSuccess: (_data, save, { previous }) => {
+      orderSaved.current = true;
+      if (save.undo || previous.length === 0) {
+        showToast({ message: save.message });
+        return;
+      }
+      undoable.current = save;
+      showToast({
+        message: save.message,
+        actionLabel: "Undo",
+        onAction: () =>
+          orderMutation.mutate({
+            gameIds: previous,
+            message: "Your earlier order is back",
+            undo: true,
+          }),
+        isCurrent: () => undoable.current === save,
+      });
+    },
+    onError: (e, save, ctx) => {
+      const current = read();
+      // By id, not the earlier list: a game removed meanwhile stays removed.
+      if (current && ctx) write(withOrder(current, ctx.previous));
+      save.onFailed?.();
+      const message =
+        e instanceof ApiError && e.status === 404
+          ? "Couldn't save that order yet. Try again in a few minutes."
+          : errorMessage(e, "Couldn't save that order");
+      if (!save.undo) {
+        showToast({ message, tone: "danger" });
+        return;
+      }
+      // The earlier order is only in this save, so it stays until it is sent
+      // again, closed, or another order is saved.
+      undoable.current = save;
+      showToast({
+        message,
+        tone: "danger",
+        durationMs: 0,
+        actionLabel: "Try again",
+        onAction: () => orderMutation.mutate(save),
+        isCurrent: () => undoable.current === save,
+      });
+    },
+    onSettled: settle,
+  });
+
+  /** False when the game is back but could not be put in its place. */
+  const moveToPlace = async (gameId: string, place: LibraryPlace | null) => {
+    if (!place) return true;
+    try {
+      await moveGame(gameId, place, token);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const restoreMutation = useMutation<boolean, Error, Restore>({
+    mutationKey: EDIT_KEY,
+    scope: SCOPE,
+    mutationFn: async ({ removed: { game }, place }) => {
       try {
         await restoreGame(game.gameId, { position: game.position, addedAt: game.addedAt }, token);
       } catch (e) {
@@ -88,37 +188,41 @@ export function useLibraryEdits() {
         // it back to its place (it gets a new date added).
         if (!(e instanceof ApiError) || e.status !== 404) throw e;
         await addGame(game.game.url, token);
-        const games = read()?.games ?? [];
-        const at = games.findIndex((g) => g.gameId === game.gameId);
-        const beforeGameId = games[at - 1]?.gameId ?? null;
-        const afterGameId = games[at + 1]?.gameId ?? null;
-        if (at >= 0 && (beforeGameId || afterGameId)) {
-          await moveGame(game.gameId, { beforeGameId, afterGameId }, token);
-        }
+        return moveToPlace(game.gameId, place);
       }
+      return orderSaved.current ? moveToPlace(game.gameId, place) : true;
     },
-    onMutate: async (removed) => {
-      membershipChanged.current = true;
-      await queryClient.cancelQueries({ queryKey: gamesKey });
-      const current = read();
-      if (current) write(withGameRestored(current, removed));
+    onSuccess: (inPlace, { removed: { game } }) => {
+      // A number means nothing in a sorted or narrowed list.
+      const at =
+        inPlace && showsMyOrder.current
+          ? (read()?.games.findIndex((g) => g.gameId === game.gameId) ?? -1)
+          : -1;
+      showToast({ message: restoredMessage(game.game.title, at) });
     },
-    onSuccess: (_data, removed) => {
-      const at = read()?.games.findIndex((g) => g.gameId === removed.game.gameId) ?? -1;
-      showToast({
-        message:
-          at >= 0
-            ? `${removed.game.game.title} is back at number ${at + 1}`
-            : `${removed.game.game.title} is back`,
-      });
-    },
-    onError: (e, removed) => {
+    onError: (e, { removed }) => {
       const current = read();
       if (current) write(withoutGame(current, removed.game.gameId).list);
       showToast({ message: errorMessage(e, "Couldn't put that game back"), tone: "danger" });
     },
     onSettled: settle,
   });
+
+  const restore = (removed: RemovedGame) => {
+    retired.current.add(removed);
+    membershipChanged.current = true;
+    void queryClient.cancelQueries({ queryKey: gamesKey });
+    // Its place is taken now, from the list on screen: by the time the
+    // request runs, the list may have been read again without the game.
+    let place: LibraryPlace | null = null;
+    const current = read();
+    if (current) {
+      const list = withGameRestored(current, removed);
+      write(list);
+      place = libraryPlace(list.games, removed.game.gameId);
+    }
+    restoreMutation.mutate({ removed, place });
+  };
 
   const removeMutation = useMutation<unknown, Error, RemovedGame>({
     mutationKey: EDIT_KEY,
@@ -135,6 +239,12 @@ export function useLibraryEdits() {
 
   return {
     move: (move: LibraryMove) => moveMutation.mutate(move),
+    /**
+     * Makes `gameIds` the player's order. The toast's Undo puts the earlier
+     * one back; `onFailed` runs with the rollback when nothing was saved.
+     */
+    saveOrder: (gameIds: string[], message: string, onFailed: () => void) =>
+      orderMutation.mutate({ gameIds, message, onFailed }),
     /** Removes at once; the toast's Undo puts the game back where it was. */
     remove: (game: MyGame) => {
       const current = read();
@@ -151,10 +261,7 @@ export function useLibraryEdits() {
       showToast({
         message: removedMessage(game.game.title),
         actionLabel: "Undo",
-        onAction: () => {
-          retired.current.add(removed);
-          restoreMutation.mutate(removed);
-        },
+        onAction: () => restore(removed),
         isCurrent: () => !retired.current.has(removed),
       });
     },

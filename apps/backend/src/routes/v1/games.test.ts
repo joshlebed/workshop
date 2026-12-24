@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { CATALOG_GAME_DEFINITIONS } from "@workshop/shared/gameRegistry";
-import type { GameStandingsEntry } from "@workshop/shared/games";
+import type { GameStandingsEntry, MyGame } from "@workshop/shared/games";
 import { normalizeGameUrl } from "@workshop/shared/games";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -691,6 +691,140 @@ describe("POST /v1/games/:id/move", () => {
       body: JSON.stringify({ beforeGameId: null, afterGameId: null }),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("PUT /v1/games/order — save the whole order", () => {
+  const sorter = "00000000-0000-4000-8000-00000000050a";
+  const ids: string[] = [];
+  async function setOrder(body: unknown, asUser = sorter) {
+    return gameRoutes.request("/order", {
+      method: "PUT",
+      headers: authHeaders(asUser),
+      body: JSON.stringify(body),
+    });
+  }
+  const order = async (asUser = sorter) => (await myGames(asUser)).games.map((g) => g.gameId);
+  const positions = async () =>
+    (
+      await rows<{ position: number | null }>(
+        `SELECT position FROM user_games WHERE user_id = $1 ORDER BY position`,
+        [sorter],
+      )
+    ).map((r) => r.position);
+
+  beforeAll(async () => {
+    await rows(
+      `INSERT INTO users (id, email, display_name) VALUES ($1, 'sorter@example.com', 'Sorter')`,
+      [sorter],
+    );
+    for (const n of ["one", "two", "three", "four"]) {
+      ids.push((await addGame(`https://order-${n}.example.com/`, sorter)).game.id);
+    }
+  });
+
+  it("rewrites every position with the move route's spacing, and undoes with the earlier list", async () => {
+    const [a, b, c, d] = ids as [string, string, string, string];
+    const res = await setOrder({ gameIds: [d, b, a, c] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ gameIds: [d, b, a, c] });
+    expect(await order()).toEqual([d, b, a, c]);
+    expect(await positions()).toEqual([1024, 2048, 3072, 4096]);
+
+    // A single move still finds room between two neighbours.
+    const move = await gameRoutes.request(`/${c}/move`, {
+      method: "POST",
+      headers: authHeaders(sorter),
+      body: JSON.stringify({ beforeGameId: d, afterGameId: b }),
+    });
+    expect(await move.json()).toEqual({ position: 1536, rebalanced: false });
+
+    expect((await setOrder({ gameIds: ids })).status).toBe(200);
+    expect(await order()).toEqual(ids);
+  });
+
+  it("keeps games the list leaves out after it, in the order they had, placed or not", async () => {
+    const [a, b, c, d] = ids as [string, string, string, string];
+    await rows(`UPDATE user_games SET position = NULL WHERE user_id = $1 AND game_id = $2`, [
+      sorter,
+      b,
+    ]);
+    expect(await order()).toEqual([a, c, d, b]);
+    const res = await setOrder({ gameIds: [d] });
+    expect(await res.json()).toEqual({ gameIds: [d, a, c, b] });
+    expect(await order()).toEqual([d, a, c, b]);
+    expect(await positions()).toEqual([1024, 2048, 3072, 4096]);
+    await setOrder({ gameIds: ids });
+  });
+
+  it("ignores ids that are not in My Games and repeats, and never adds a game", async () => {
+    const [a, b, c, d] = ids as [string, string, string, string];
+    const stranger = (await addGame("https://order-stranger.example.com/", otherUserId)).game.id;
+    const theirs = await order(otherUserId);
+    const res = await setOrder({
+      gameIds: [c, stranger, "00000000-0000-4000-8000-00000000dead", a, c, b, d],
+    });
+    expect(await res.json()).toEqual({ gameIds: [c, a, b, d] });
+    expect(await order()).toEqual([c, a, b, d]);
+    // Another player's order is untouched.
+    expect(await order(otherUserId)).toEqual(theirs);
+    await gameRoutes.request(`/${stranger}`, {
+      method: "DELETE",
+      headers: authHeaders(otherUserId),
+    });
+  });
+
+  it("rejects an empty or malformed list, and needs a session", async () => {
+    for (const body of [{}, { gameIds: [] }, { gameIds: ["nope"] }]) {
+      expect((await setOrder(body)).status).toBe(400);
+    }
+    const anonymous = await gameRoutes.request("/order", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gameIds: ids }),
+    });
+    expect(anonymous.status).toBe(401);
+  });
+});
+
+describe("GET /v1/games — the viewer's recent scores and last played day per game", () => {
+  const player = "00000000-0000-4000-8000-00000000ac71";
+  const friend = "00000000-0000-4000-8000-00000000ac72";
+
+  it("counts the last 30 days including the day asked for, for the viewer only", async () => {
+    await rows(
+      `INSERT INTO users (id, email, display_name) VALUES
+         ($1, 'activity@example.com', 'Player'), ($2, 'activity-friend@example.com', 'Friend')`,
+      [player, friend],
+    );
+    const busy = (await addGame("https://activity-busy.example.com/", player)).game.id;
+    const lapsed = (await addGame("https://activity-lapsed.example.com/", player)).game.id;
+    const never = (await addGame("https://activity-never.example.com/", player)).game.id;
+    const post = (gameId: string, uid: string, day: string) =>
+      rows(
+        `INSERT INTO game_scores (game_id, user_id, period_key, score_raw) VALUES ($1, $2, $3, 'x')`,
+        [gameId, uid, day],
+      );
+    // June 30 reaches back to June 1: May 31 is the first day out of the window.
+    for (const day of ["2026-06-30", "2026-06-12", "2026-06-01", "2026-05-31"]) {
+      await post(busy, player, day);
+    }
+    await post(lapsed, player, "2026-02-03");
+    await post(never, friend, "2026-06-30");
+
+    const read = async (period: string) =>
+      ((await myGames(player, period)).games as unknown as MyGame[]).map((g) => [
+        g.gameId,
+        g.recentScoreCount,
+        g.lastPlayedOn,
+      ]);
+    expect(await read("2026-06-30")).toEqual([
+      [busy, 3, "2026-06-30"],
+      [lapsed, 0, "2026-02-03"],
+      [never, 0, null],
+    ]);
+    // Their clock is a day behind the latest score: still their latest, not yet counted.
+    expect((await read("2026-06-29"))[0]).toEqual([busy, 3, "2026-06-30"]);
   });
 });
 

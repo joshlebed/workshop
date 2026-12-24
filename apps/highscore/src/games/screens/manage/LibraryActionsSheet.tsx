@@ -11,6 +11,7 @@ export type LibraryAction = "top" | "bottom" | "open" | "remove";
 
 export function LibraryActionsSheet({
   game,
+  reorderable,
   isFirst,
   isLast,
   onAction,
@@ -18,6 +19,8 @@ export function LibraryActionsSheet({
 }: {
   /** Null = closed. */
   game: MyGame | null;
+  /** False while the list is sorted or narrowed: no Move rows. */
+  reorderable: boolean;
   isFirst: boolean;
   isLast: boolean;
   onAction: (game: MyGame, action: LibraryAction) => void;
@@ -50,20 +53,24 @@ export function LibraryActionsSheet({
           <Text variant="game" accessibilityRole="header" numberOfLines={2} style={styles.title}>
             {current.game.title}
           </Text>
-          <ActionRow
-            icon="chevron-up"
-            label="Move to top"
-            disabled={isFirst}
-            onPress={() => choose("top")}
-            testID="library-action-top"
-          />
-          <ActionRow
-            icon="chevron-down"
-            label="Move to bottom"
-            disabled={isLast}
-            onPress={() => choose("bottom")}
-            testID="library-action-bottom"
-          />
+          {reorderable ? (
+            <>
+              <ActionRow
+                icon="chevron-up"
+                label="Move to top"
+                disabled={isFirst}
+                onPress={() => choose("top")}
+                testID="library-action-top"
+              />
+              <ActionRow
+                icon="chevron-down"
+                label="Move to bottom"
+                disabled={isLast}
+                onPress={() => choose("bottom")}
+                testID="library-action-bottom"
+              />
+            </>
+          ) : null}
           <ActionRow
             icon="trophy"
             label="Open board"

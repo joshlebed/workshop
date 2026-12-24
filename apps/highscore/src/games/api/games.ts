@@ -14,6 +14,8 @@ import type {
   GameShareLinkPreview,
   GamesResponse,
   SendGameNudgeResponse,
+  SetGameOrderRequest,
+  SetGameOrderResponse,
   SetGameScoreSpecResponse,
   SetScoreNoteResponse,
   UpsertGameScoreRequest,
@@ -47,13 +49,35 @@ export async function fetchGameShareLink(
   return gameShareLinkPreviewSchema.parse(raw);
 }
 
-export function fetchMyGames(periodKey: string, token: string | null): Promise<GamesResponse> {
+// Absent on older servers. A value of the wrong shape is read as absent too: a
+// bad count must not cost the player their list.
+const gameActivitySchema = z
+  .object({
+    recentScoreCount: z.number().int().nonnegative(),
+    lastPlayedOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+  })
+  .or(z.unknown().transform(() => ({})));
+
+export async function fetchMyGames(
+  periodKey: string,
+  token: string | null,
+): Promise<GamesResponse> {
   const params = new URLSearchParams({ period: periodKey });
-  return apiRequest<GamesResponse>({
+  const response = await apiRequest<GamesResponse>({
     method: "GET",
     path: `/v1/games?${params.toString()}`,
     token,
   });
+  return {
+    ...response,
+    games: response.games.map(({ recentScoreCount, lastPlayedOn, ...game }) => ({
+      ...game,
+      ...gameActivitySchema.parse({ recentScoreCount, lastPlayedOn }),
+    })),
+  };
 }
 
 export function addGame(url: string, token: string | null): Promise<AddGameResponse> {
@@ -99,6 +123,22 @@ export function moveGame(
     method: "POST",
     path: `/v1/games/${gameId}/move`,
     body,
+    token,
+  });
+}
+
+/**
+ * `PUT /v1/games/order` — save the whole order of My Games. A server from
+ * before this call answers 404.
+ */
+export function setGameOrder(
+  gameIds: string[],
+  token: string | null,
+): Promise<SetGameOrderResponse> {
+  return apiRequest<SetGameOrderResponse>({
+    method: "PUT",
+    path: "/v1/games/order",
+    body: { gameIds } satisfies SetGameOrderRequest,
     token,
   });
 }

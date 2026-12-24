@@ -227,6 +227,31 @@ export interface MyGame extends UserGame {
    * as pokes.
    */
   challengedUserIds?: string[];
+  /**
+   * How many days of this game the viewer has posted a score for in the last
+   * `RECENT_SCORE_DAYS`, counting `periodKey` itself. Absent on older servers.
+   */
+  recentScoreCount?: number;
+  /** The day (`YYYY-MM-DD`) of the viewer's latest score; null = none. Absent on older servers. */
+  lastPlayedOn?: string | null;
+}
+
+/** The window `MyGame.recentScoreCount` counts. */
+export const RECENT_SCORE_DAYS = 30;
+
+/**
+ * `PUT /v1/games/order` — save the whole order of My Games. The library may
+ * have changed on another device since the list was read: an id that is not in
+ * it is ignored (saving an order never adds a game), and a game the list
+ * leaves out keeps its place after the listed ones.
+ */
+export interface SetGameOrderRequest {
+  gameIds: string[];
+}
+
+export interface SetGameOrderResponse {
+  /** My Games in the order saved. */
+  gameIds: string[];
 }
 
 /**
