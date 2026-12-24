@@ -60,7 +60,8 @@ export function CanvasButton({
       type="button"
       onClick={onClick}
       title={title}
-      aria-label={title}
+      // A worded button is named by its words; the tooltip names only a glyph (+, −, ⟲, ▶).
+      aria-label={typeof children === "string" && /[a-z]/i.test(children) ? undefined : title}
       style={{
         minWidth: 30,
         height: 30,

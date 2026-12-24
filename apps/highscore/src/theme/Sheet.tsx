@@ -137,7 +137,7 @@ export function Sheet({
         <Animated.View pointerEvents="none" style={[styles.backdrop, backdropStyle]} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close sheet"
+          accessibilityLabel="Close"
           style={styles.backdropPress}
           onPress={onRequestClose}
         />

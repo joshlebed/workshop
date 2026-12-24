@@ -23,9 +23,8 @@ export function WrongGameNotice({
   if (!other) return null;
   return (
     <ComposerNotice testID="wrong-game-notice">
-      <Text variant="label">This looks like a {recognizedGameLabel(other)} score</Text>
-      <Text variant="caption" tone="muted">
-        You're posting it to {gameTitle}. Post anyway if that's right.
+      <Text variant="label">
+        This looks like a {recognizedGameLabel(other)} score, not {gameTitle}.
       </Text>
     </ComposerNotice>
   );

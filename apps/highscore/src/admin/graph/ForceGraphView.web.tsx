@@ -35,6 +35,7 @@ import {
   cohortLabel,
   cohortOf,
   cohorts,
+  countLabel,
   displayName,
   formatDay,
   type GraphViewProps,
@@ -319,7 +320,7 @@ export function ForceGraphView({
           if (e.key === "Escape") onSelect(null);
         }}
         role="img"
-        aria-label="Force-directed friend graph"
+        aria-label="Friend graph"
       >
         <g transform={`translate(${transform.x},${transform.y}) scale(${transform.k})`}>
           {simLinks.map((l) => {
@@ -416,15 +417,15 @@ export function ForceGraphView({
         <div style={overlayGroup}>
           <CanvasButton
             palette={palette}
-            title="Color by join cohort"
+            title="Color by join month"
             active={colorMode === "cohort"}
             onClick={() => setColorMode("cohort")}
           >
-            Cohort
+            Join month
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Color by activity recency"
+            title="Color by last active"
             active={colorMode === "activity"}
             onClick={() => setColorMode("activity")}
           >
@@ -432,11 +433,11 @@ export function ForceGraphView({
           </CanvasButton>
           <CanvasButton
             palette={palette}
-            title="Toggle labels"
+            title="Show names"
             active={showLabels}
             onClick={() => setShowLabels((v) => !v)}
           >
-            Labels
+            Names
           </CanvasButton>
         </div>
         <div style={overlayGroup}>
@@ -446,7 +447,7 @@ export function ForceGraphView({
           <CanvasButton palette={palette} title="Zoom out" onClick={() => zoomBy(1 / 1.4)}>
             −
           </CanvasButton>
-          <CanvasButton palette={palette} title="Reset view" onClick={resetZoom}>
+          <CanvasButton palette={palette} title="Fit" onClick={resetZoom}>
             ⟲
           </CanvasButton>
         </div>
@@ -456,7 +457,7 @@ export function ForceGraphView({
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <CanvasButton
             palette={palette}
-            title={playing ? "Pause replay" : "Replay growth from the first sign-up"}
+            title={playing ? "Pause replay" : "Replay growth"}
             onClick={() => {
               if (playing) setPlaying(false);
               else {
@@ -482,7 +483,8 @@ export function ForceGraphView({
             data-testid="admin-graph-force-scrubber"
           />
           <span style={{ fontSize: 12, color: palette.text, minWidth: 190, textAlign: "right" }}>
-            {formatDay(t)} · {nodes.length} users · {links.length} friendships
+            {formatDay(t)} · {countLabel(nodes.length, "user")} ·{" "}
+            {countLabel(links.length, "friendship")}
           </span>
         </div>
         <LegendRow items={legend} palette={palette} />

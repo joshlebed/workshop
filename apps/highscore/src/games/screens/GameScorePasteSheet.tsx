@@ -330,11 +330,11 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               <Text variant="caption" tone="muted">
                 {chosen
                   ? taught
-                    ? `Got it. We'll record ${taught.expectedValue} and score this game the same way from now on.`
-                    : "Couldn't learn that one. This post will keep the raw text."
+                    ? `Score: ${taught.expectedValue}. ${snapshot.title} results will be read this way from now on.`
+                    : "Couldn't read that. Your result posts without a score."
                   : reteaching
                     ? "Tap the score to re-teach this game:"
-                    : "New game! Tap your score so we can rank it:"}
+                    : "Tap your score:"}
               </Text>
               <View style={styles.chips}>
                 {candidates.map((c) => (

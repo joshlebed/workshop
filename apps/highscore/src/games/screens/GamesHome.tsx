@@ -225,7 +225,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     },
     onError: (e, _vars, ctx) => {
       if (ctx?.previous) queryClient.setQueryData(gamesKey, ctx.previous);
-      showToast({ message: errorMessage(e, "Couldn't move that game."), tone: "danger" });
+      showToast({ message: errorMessage(e, "Couldn't move that game"), tone: "danger" });
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: gamesKey });

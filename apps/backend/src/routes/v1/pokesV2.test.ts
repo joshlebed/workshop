@@ -216,7 +216,7 @@ describe("sending", () => {
       expect.objectContaining({
         recipientId: bob,
         title: "Alice poked you in Alpha",
-        body: "Tap to see the leaderboard",
+        body: "See today's board",
         data: {
           kind: "nudge",
           userId: alice,
@@ -258,7 +258,7 @@ describe("sending", () => {
     // Erin has pokes off, so nothing went out; Leo gets the no-score line.
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
     await json<SendBody>(nudge(alice, leo, timeGame), 201);
-    expect(lastPush()?.[0]?.body).toBe("Play it today and compare scores.");
+    expect(lastPush()?.[0]?.body).toBe("Play it today and compare scores");
     await score(alice, timeGame, TODAY, 125);
   });
 
@@ -358,7 +358,7 @@ describe("sending", () => {
     expect(lastPush()?.[0]).toMatchObject({
       recipientId: wes,
       title: "Uma challenged you to Fresh",
-      body: "Play it today and compare scores.",
+      body: "Play it today and compare scores",
       data: { kind: "challenge", userId: uma, gameId: fresh, periodKey: TODAY },
     });
     const [row] = await rows<{ kind: string }>(

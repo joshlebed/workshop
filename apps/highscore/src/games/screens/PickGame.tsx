@@ -210,10 +210,10 @@ export default function PickGame() {
   const linkOf = detected ? `the ${detected.gameLabel} link` : null;
   const refused = shared?.kind === "rejected" ? rejectedView(shared.reason) : check.view;
   const resultlessCopy = linkOf
-    ? `That's only ${linkOf}. Paste your result to post a score.`
+    ? `That's only ${linkOf}. Paste your result.`
     : refused.kind === "no_result_text"
       ? refused.copy
-      : "That's only a link. Paste your result to post a score.";
+      : "That's just a link. Paste your result.";
 
   return (
     <Screen wide={wide} style={styles.root} testID="share-pick-game">
@@ -230,7 +230,7 @@ export default function PickGame() {
         </Pressable>
         <View style={styles.headerTitleBlock}>
           <Text variant="title" style={styles.title}>
-            Add score
+            Post score
           </Text>
         </View>
       </View>

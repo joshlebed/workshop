@@ -1,7 +1,13 @@
 import type { MyGame } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import type { PendingScore } from "./pendingScores";
-import { boardLandingOffset, homeLanding, landsOn, scoreLanding } from "./scoreLanding";
+import {
+  boardLandingOffset,
+  endedLanding,
+  homeLanding,
+  landsOn,
+  scoreLanding,
+} from "./scoreLanding";
 
 const day = "2026-12-14";
 const post = (over: Partial<PendingScore> = {}) =>
@@ -22,6 +28,15 @@ const home = (over = {}) => ({
   pending: [] as PendingScore[],
   fetching: false,
   ...over,
+});
+
+describe("endedLanding", () => {
+  it("ends a landing the save has updated since, but not the next post's", () => {
+    const held = scoreLanding(post(), 0);
+    expect(endedLanding({ ...held, saved: true }, held)).toBeNull();
+    const next = scoreLanding(post(), 0);
+    expect(endedLanding(next, held)).toBe(next);
+  });
 });
 
 describe("homeLanding", () => {

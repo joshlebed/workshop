@@ -149,7 +149,7 @@ describe("an account with code parsing", () => {
     answer({ parseStatus: "score", scoreValue: 5, scoreSummary: "🟩 2·5 5/6" });
     await settle();
     expect(sheet.state()).toMatchObject({ state: "ready", preview: { scoreValue: 5 } });
-    expect(sheet.caption()).toBe("Recording score: 5");
+    expect(sheet.caption()).toBe("Score: 5");
     sheet.unsubscribe();
   });
 

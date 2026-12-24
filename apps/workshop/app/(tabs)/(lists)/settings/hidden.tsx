@@ -84,10 +84,7 @@ export default function HiddenLists() {
         </View>
       ) : hidden.length === 0 ? (
         <View style={styles.center}>
-          <EmptyState
-            title="Nothing hidden"
-            description="Hide a list from its menu on home. It stays here until you bring it back."
-          />
+          <EmptyState title="Nothing hidden" description="Lists you hide from home show up here." />
         </View>
       ) : (
         <FlatList
@@ -96,7 +93,7 @@ export default function HiddenLists() {
           contentContainerStyle={screenColumnStyle}
           ListHeaderComponent={
             <Text variant="caption" tone="muted" style={styles.intro}>
-              Only you stop seeing these. Everyone else still has them.
+              Hidden only for you.
             </Text>
           }
           renderItem={({ item }) => (

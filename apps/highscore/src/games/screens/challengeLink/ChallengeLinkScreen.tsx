@@ -188,7 +188,7 @@ export default function ChallengeLinkScreen() {
       return (
         <LinkMessage
           title="Link not found"
-          body="This challenge link doesn't work. Ask your friend to send it again."
+          body="Ask your friend to send it again."
           actionLabel="Go home"
           onAction={goHome}
           testID="challenge-dead"

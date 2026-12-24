@@ -20,7 +20,7 @@ interface GamesMovedScreenProps {
 const GAMES_COPY = {
   glyph: "🕹️",
   title: "Games moved to HighScore",
-  body: "Same account. Everything's there.",
+  body: "Same account.",
 };
 
 /**

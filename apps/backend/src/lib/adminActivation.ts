@@ -68,7 +68,7 @@ const SOURCE_ROWS: { key: string; label: string; matches: (s: string | null) => 
     matches: (s) =>
       s !== null && !["friend_invite", "play_link", "challenge_link", "none"].includes(s),
   },
-  { key: "unrecorded", label: "Not recorded (predates attribution)", matches: (s) => s === null },
+  { key: "unrecorded", label: "Not recorded", matches: (s) => s === null },
 ];
 
 function weekLabel(start: string): string {
@@ -153,7 +153,7 @@ export function buildActivationCohorts(
   return {
     label: "Activation by signup week (2-3-1)",
     description:
-      "HighScore accounts created each UTC week (Monday start). Day-1 columns: share who posted a first score, had 2 friends, had 3 games, and all three, within 24h of creating the account; only accounts at least 24h old count. Back after day 7: share who posted, added a game, reacted, poked or made a friend on a UTC day 7+ days after signup; only accounts 7+ days old count. Milestones before this table shipped are backfilled from current friends / games, so removed ones are missing.",
+      "Accounts created each UTC week (Monday start). d1 = within 24h of signup, out of accounts at least 24h old. Back after d7 = any action 7+ days after signup, out of accounts 7+ days old.",
     weeks: starts.map((start) =>
       rowFor(start, weekLabel(start), byWeek.get(start) ?? [], milestones, lastActionDay, now),
     ),
@@ -265,7 +265,7 @@ export async function loadPushFunnel(db: Db, since: Date): Promise<AdminPushFunn
   return {
     label: "Push permission funnel",
     description:
-      "Distinct users reaching each stage in the selected range, by what asked. Shown = our pre-prompt sheet appeared (post-score only; the poke and the Notifications switch ask directly). Accepted / declined = the answer to it, or the tap that asks. OS granted / denied = the iOS dialog's answer, counted only when that dialog actually appeared.",
+      "Users reaching each stage in the range, by what asked. Shown = the app's own sheet (after a score, pokes launch); the others ask directly. OS granted / denied = the iOS dialog's answer.",
     rows: out,
   };
 }
