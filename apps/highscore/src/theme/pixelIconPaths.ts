@@ -132,4 +132,9 @@ export const PIXEL_ICON_PATHS = {
   ],
   // pixelarticons `inbox`: the pokes v2 inbox in the home header.
   inbox: ["M2 4h2v16H2zm2 16h16v2H4zM20 4h2v16h-2zM4 2h16v2H4zm0 12h4v2H4zm4 2h8v2H8zm8-2h4v2h-4z"],
+  // pixelarticons `bell`: the inbox's "turn on notifications" card.
+  bell: [
+    "M9 2h6v2H9zM7 4h2v2H7zm8 0h2v2h-2zM5 6h2v7H5zm12 0h2v7h-2zM3 13h2v4H3zm16 0h2v4h-2z",
+    "M3 15h18v2H3zm5 3h2v2H8zm6 0h2v2h-2zm-4 2h4v2h-4z",
+  ],
 } as const;

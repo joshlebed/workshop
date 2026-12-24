@@ -90,8 +90,8 @@ export async function unregisterPushToken(authToken: string | null): Promise<voi
   }
 }
 
-/** Triggers whose own sheet reports `shown` / `accepted` / `declined`. */
-const PRE_PROMPTED_TRIGGERS: readonly PushPromptTrigger[] = ["post_score"];
+/** Triggers whose own ask (a sheet, the inbox card) reports `shown` / `accepted` / `declined`. */
+const PRE_PROMPTED_TRIGGERS: readonly PushPromptTrigger[] = ["post_score", "inbox"];
 
 /**
  * `requestPermissionAndToken`, reporting the push funnel: when the OS had not
@@ -138,7 +138,8 @@ export async function enablePlayReminder(
 }
 
 /**
- * Whether this device can now receive (and so, for pokes, send) pushes.
+ * Whether this device can now receive pushes. Nothing a player sends depends
+ * on it.
  * - `ready`: the token is posted.
  * - `denied` / `dismissed`: the OS said no / the dialog went away unanswered.
  * - `unsupported`: no push in this build (web, a binary before 1.2.0).

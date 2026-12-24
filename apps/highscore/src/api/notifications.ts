@@ -3,6 +3,7 @@
 import { apiRequest } from "@workshop/api-client/api";
 import type {
   NotificationPrefsResponse,
+  PokesNoticeResponse,
   PushTokenMutationResponse,
   RegisterPushTokenRequest,
   UpdateNotificationPrefsRequest,
@@ -51,4 +52,9 @@ export function saveNotificationPrefs(
     token,
     body,
   });
+}
+
+/** Whether this account is due the "pokes no longer need notifications" notice. */
+export function fetchPokesNotice(token: string | null): Promise<PokesNoticeResponse> {
+  return apiRequest<PokesNoticeResponse>({ method: "GET", path: "/v1/me/pokes-notice", token });
 }

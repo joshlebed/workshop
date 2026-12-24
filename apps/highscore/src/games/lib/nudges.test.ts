@@ -26,10 +26,8 @@ import {
   OUT_OF_POKES_MESSAGE,
   outOfPokesToastDue,
   pokeAllowanceLabel,
-  pokeBlockedMessage,
   pokeHandLabel,
   pokeRowStatus,
-  pushForPokesCopy,
   withNudgeSent,
 } from "./nudges";
 
@@ -40,19 +38,6 @@ const state = (over: Partial<GameNudgeState> = {}): GameNudgeState => ({
   reachableUserIds: ["a", "b"],
   canSend: true,
   ...over,
-});
-
-describe("messages", () => {
-  it("tells a sender without notifications how to get them", () => {
-    expect(pokeBlockedMessage("dismissed")).toBe("Turn on notifications to poke friends");
-    expect(pokeBlockedMessage("denied")).toBe(
-      "Turn on notifications for HighScore in Settings to poke friends",
-    );
-    expect(pokeBlockedMessage("outdated")).toBe("Update HighScore to send pokes");
-    expect(pokeBlockedMessage("unsupported")).toBe(
-      "Download HighScore for iPhone or iPad and enable notifications to send pokes",
-    );
-  });
 });
 
 describe("withNudgeSent", () => {
@@ -189,22 +174,13 @@ describe("pokes: copy", () => {
       expect(text).toContain(part);
     }
   });
-
-  it("asks a sender without push to turn it on, or to open Settings once denied", () => {
-    expect(pushForPokesCopy("undetermined")).toEqual({
-      message: "Pokes go both ways. Turn on notifications to send them.",
-      action: "Turn on",
-    });
-    expect(pushForPokesCopy("denied").action).toBe("Open Settings");
-  });
 });
 
 describe("pokes: the challenge menu", () => {
-  it("flips a row from idle to sending to sent", () => {
+  it("flips a row from idle straight to sent: no in-between state to wait in", () => {
     const c = { id: "a", challenged: false };
-    expect(challengeRowState(c, new Set())).toBe("idle");
-    expect(challengeRowState(c, new Set(["a"]))).toBe("sending");
-    expect(challengeRowState({ ...c, challenged: true }, new Set(["a"]))).toBe("sent");
+    expect(challengeRowState(c)).toBe("idle");
+    expect(challengeRowState({ ...c, challenged: true })).toBe("sent");
   });
 
   it("shows 20 friends without the game, then the rest on Show all", () => {
@@ -319,12 +295,12 @@ describe("pokes: out of pokes and lit-hand labels (operator review)", () => {
     expect(outOfPokesToastDue(1000, 1000 + 3500)).toBe(true);
   });
 
-  it("dims idle menu rows once the day is spent, keeps sent and sending", () => {
+  it("dims idle menu rows once the day is spent, keeps sent", () => {
     const c = { id: "a", challenged: false };
-    expect(challengeRowState(c, new Set(), { remaining: 0 })).toBe("spent");
-    expect(challengeRowState(c, new Set(), { remaining: 2 })).toBe("idle");
-    expect(challengeRowState(c, new Set(), { remaining: null })).toBe("idle");
-    expect(challengeRowState({ ...c, challenged: true }, new Set(), { remaining: 0 })).toBe("sent");
+    expect(challengeRowState(c, { remaining: 0 })).toBe("spent");
+    expect(challengeRowState(c, { remaining: 2 })).toBe("idle");
+    expect(challengeRowState(c, { remaining: null })).toBe("idle");
+    expect(challengeRowState({ ...c, challenged: true }, { remaining: 0 })).toBe("sent");
   });
 
   it("labels a lit hand by what was sent", () => {

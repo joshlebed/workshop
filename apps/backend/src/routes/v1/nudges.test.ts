@@ -1,8 +1,9 @@
 // Integration tests for nudges (`POST /v1/games/:id/nudges` + the `nudges`
 // block on the leaderboard), on PGlite with the real migrations: the shared
 // basics (a current day, friends only, blocks, once per friend per game per
-// day, the sender's own device, admins unlimited). Challenges, the inbox and
-// the daily allowance in full are in `pokesV2.test.ts`.
+// day, admins unlimited, and that the sender needs no device of their own).
+// Challenges, the inbox and the daily allowance in full are in
+// `pokesV2.test.ts`.
 
 import { PGlite } from "@electric-sql/pglite";
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
@@ -130,7 +131,7 @@ beforeAll(async () => {
     }
   }
   // Everyone but `noPush` has a device; `noPush` has played, so is on the
-  // board and can be poked (inbox only), but cannot poke.
+  // board, can be poked (inbox only) and can poke like anyone else.
   for (const id of [me, admin, stranger, notPlayed, blocked, ...friends]) {
     await rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
@@ -261,14 +262,28 @@ describe("nudges", () => {
     expect([...(after?.nudgedUserIds ?? [])].sort()).toEqual([...friends].sort());
   });
 
-  it("refuses a sender with no device of their own, and says so on the board", async () => {
+  it("lets a sender with no device of their own poke, and never says otherwise on the board", async () => {
     // `noPush` has played and is friends with the admin, who has a device.
-    expect((await board(noPush)).nudges?.canSend).toBe(false);
+    expect(await rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush])).toHaveLength(0);
+    // Installed apps hold the send when this is false, so it stays true.
+    expect((await board(noPush)).nudges?.canSend).toBe(true);
     sendExpoPushMessages.mockClear();
     const res = await nudge(noPush, admin);
-    expect(res.status).toBe(409);
-    expect(await reason(res)).toBe("sender_unreachable");
-    expect(sendExpoPushMessages).not.toHaveBeenCalled();
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [noPush])).toHaveLength(0);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { kind: string; nudges: { canSend: boolean } };
+    expect(body.kind).toBe("poke");
+    expect(body.nudges.canSend).toBe(true);
+    // The push goes to the friend's device; the sender's are never consulted.
+    expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
+    expect(sendExpoPushMessages.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({
+        recipientId: admin,
+        to: `ExponentPushToken[${admin.slice(-4)}]`,
+      }),
+    ]);
+    expect(
+      await rows(`SELECT kind, pushed FROM game_nudges WHERE sender_id = $1`, [noPush]),
+    ).toEqual([{ kind: "poke", pushed: true }]);
+    expect(await rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush])).toHaveLength(0);
   });
 });

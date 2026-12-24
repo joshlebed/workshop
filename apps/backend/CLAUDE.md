@@ -843,8 +843,12 @@ deleted** after the limit re-check (it is the recipient's inbox entry, so the al
 whether or not a push went out), and flipped to `true` only when Expo takes the push; a device
 whose owner set `pokes_enabled = false` gets none. A sender with no score that day may still
 **challenge** (the push body is then "Play it today and compare scores."); a poke needs the
-sender's score (`not_played`), and every send needs the sender's own device
-(`sender_unreachable`). It re-counts after the insert and takes back the row that lost a race
+sender's score (`not_played`). **Nothing about a send depends on the sender's device or
+notifications** (operator call, Dec 2026): the `sender_unreachable` refusal is gone and no
+sender token is read. `canSend` stays on `GameNudgeState` / `GamesNudgeAllowance`, always
+`true`, because installed JS holds a send on `false` and the pinned 1.3.x schema requires the
+field; don't remove it or make it conditional again. Only the recipient's tokens and
+`pokes_enabled` decide the push. It re-counts after the insert and takes back the row that lost a race
 past the limit. The response carries `kind` only, never whether a push went out. Tests:
 `routes/v1/nudges.test.ts` (refusals, allowance, admin) and `routes/v1/pokesV2.test.ts` (kinds,
 inbox, challenge menu, the `POKES_V2_LAUNCHED_AT` badge cutoff). `admin:merge-games` moves `game_nudges` rows with an in-place
@@ -853,6 +857,43 @@ A sandbox DB can contain production device tokens. With `STAGE=local`, the sende
 tokens and posts copy plus recipient ID to the loopback recorder. Only HTTP on `127.0.0.1` is
 allowed and redirects fail. Niteshift starts the recorder without a preview port. See
 `docs/push-runbook.md` for the private capture file and local startup command.
+
+## User flags: a plain replace, except the inbox card's
+
+`PUT /v1/users/me/flags/:key` replaces the stored value. The one exception is
+`push.poke-alerts-invite` (`writePokeAlertsInviteFlag` in `lib/userFlags.ts`). HighScore's
+inbox card writes it when it is seen and again when it is answered, as two unordered
+requests and from any device, so that key is merged while its row is held
+(`mergePokeAlertsInviteFlag`, `@workshop/shared/userFlags`): a seen write never replaces
+an answer and the seen count never goes down. The response's `value` is what is stored.
+Before the merge, a seen write that arrived after a quick X erased the dismissal and the
+card came back. Merge another key only if two of its writes can race; `user-flags.test.ts`
+pins both the merge and the plain replace.
+
+## The pokes notice audience (`GET /v1/me/pokes-notice`, temporary)
+
+HighScore's Games home tells players the old rule stopped that pokes and challenges no
+longer need notifications. `lib/pokesNotice.ts` decides who, in one statement, and returns
+only `{ show }`:
+
+- a `user_activity_days` row with `client = 'highscore'`, `platform = 'ios'` and
+  `day < '2026-12-24'` (`POKES_NOTICE_CUTOFF_DAY`, a fixed UTC day, never "N days ago": an
+  account that first opens HighScore for iOS on or after it never ages in, and Workshop or
+  web activity does not count),
+- no `push_tokens` row for the account, and
+- no `user_flags` row under `games.pokes-without-notifications-notice` (the app writes it
+  only on a close, so any value means dismissed; a plain replace is safe).
+
+An impersonated session gets `show: false` without the read, and activity days are never
+written for impersonated requests, so an admin cannot put an account in the audience. The
+app adds the device's own permission check and asks only from a device with notifications
+off, which keeps the token lookup off every other request; don't fold it into the flags
+read or the games list. Activity days carry a platform only from 2026-10-29 (earlier,
+backfilled days are `unknown`), so an account last on iOS before then is not in the
+audience. Never replace the rule with a list of people. An older server
+has no route (404) and the app shows nothing. `pokes-notice.test.ts` pins each clause.
+Owner: operator. Remove the route, the rule and the app's notice together when the operator
+says the audience has seen it.
 
 ## Activation milestones (`user_milestones`, `lib/milestones.ts`)
 

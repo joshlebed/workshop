@@ -708,7 +708,6 @@ export default function GameBoard() {
                       nudgeChallenged={
                         nudgeState?.challengedUserIds?.includes(entry.userId) ?? false
                       }
-                      nudgePending={pokes.isSettingUp(gameId, entry.userId)}
                       onNudge={() =>
                         pokes.send(
                           {
@@ -843,7 +842,6 @@ interface EntryRowProps {
   onPressPlayer?: (userId: string) => void;
   /** A friend's row: whether (and how) the poke hand shows. */
   nudge?: PokeRowStatus;
-  nudgePending?: boolean;
   onNudge?: () => void;
   /** A lit hand was a challenge (sent before they posted), not a poke. */
   nudgeChallenged?: boolean;
@@ -865,7 +863,6 @@ function EntryRow({
   onReplies,
   onPressPlayer,
   nudge = "hidden",
-  nudgePending = false,
   onNudge,
   nudgeChallenged = false,
   handSlot = false,
@@ -900,9 +897,9 @@ function EntryRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={pokeHandLabel(name, nudge, nudgeChallenged)}
-        aria-disabled={nudge === "sent" || nudgePending}
+        aria-disabled={nudge === "sent"}
         onPress={onNudge}
-        disabled={nudge === "sent" || nudgePending}
+        disabled={nudge === "sent"}
         testID={`game-board-nudge-${entry.userId}`}
         hitSlop={8}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -910,18 +907,14 @@ function EntryRow({
           nudge !== "sent" && (pressed || hovered) && styles.editBtnHover,
         ]}
       >
-        {nudgePending ? (
-          <ActivityIndicator size="small" color={tokens.text.secondary} />
-        ) : (
-          // Spent: dimmed so it no longer looks tappable (a tap still toasts).
-          <View style={nudge === "spent" ? styles.handSpent : null}>
-            <PixelIcon
-              name="poke"
-              size={16}
-              color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
-            />
-          </View>
-        )}
+        {/* Spent: dimmed so it no longer looks tappable (a tap still toasts). */}
+        <View style={nudge === "spent" ? styles.handSpent : null}>
+          <PixelIcon
+            name="poke"
+            size={16}
+            color={nudge === "sent" ? tokens.neon.yellow : tokens.text.secondary}
+          />
+        </View>
       </Pressable>
     ) : null;
   return (

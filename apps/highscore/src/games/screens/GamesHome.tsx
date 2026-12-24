@@ -53,12 +53,14 @@ import {
   HomeActionBar,
   homeActionBarListInset,
 } from "../components/HomeActionBar";
+import { PokesNotice } from "../components/PokesNotice";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
+import { usePokesNotice } from "../hooks/usePokesNotice";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
 import { formatGameDateLabel } from "../lib/gameDate";
@@ -119,6 +121,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // the per-game board. Both are absent for an account without the capability.
   const teachAvailable = useTeachAvailable();
   const pokes = usePokeSender();
+  const pokesNotice = usePokesNotice();
   const openProfile = useOpenProfile();
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
@@ -338,7 +341,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
                 poke: {
                   status: pokeRowStatus(pokeAllowance, mg.nudgedUserIds, entry.userId),
                   challenged: mg.challengedUserIds?.includes(entry.userId) ?? false,
-                  pending: pokes.isSettingUp(mg.gameId, entry.userId),
                   onPress: () =>
                     pokes.send(
                       {
@@ -448,8 +450,14 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         }
       />
 
-      <AppUpdateBanner />
-      <ShareAnnouncementCard hasGames={gamesQuery.data ? myGames.length > 0 : undefined} />
+      {/* The pokes notice shows alone: the other two wait until it is known
+          not to apply, and for the rest of a visit in which it was closed. */}
+      {pokesNotice.show ? <PokesNotice onDismiss={pokesNotice.dismiss} /> : null}
+      {pokesNotice.holdOthers ? null : <AppUpdateBanner />}
+      <ShareAnnouncementCard
+        hasGames={gamesQuery.data ? myGames.length > 0 : undefined}
+        held={pokesNotice.holdOthers}
+      />
 
       <ScoreLayout
         sidebar={

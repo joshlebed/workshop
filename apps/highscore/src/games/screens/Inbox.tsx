@@ -7,6 +7,8 @@
 // (the hand, a lightning bolt, a person, a link), the
 // caret. No scores, no sections, no per-row state, no Remove (the profile has
 // it). Opening the screen marks the inbox opened, which clears the home badge.
+// Above the rows, on a visit that found a new poke or challenge, one quiet
+// card may offer notifications (`components/PokeAlertsInvite.tsx`).
 //
 // Ruled, unboxed rows in the friend profile's style. Copy is in
 // `lib/inbox.ts` (tested).
@@ -17,7 +19,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { GamesResponse, InboxItem, InboxResponse } from "@workshop/shared/games";
 import { formatRelative } from "@workshop/ui";
 import { type Href, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchInbox, inboxQueryKey, markInboxOpened } from "../../api/inbox";
@@ -35,10 +37,12 @@ import {
   tokens,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
+import { PokeAlertsInvite } from "../components/PokeAlertsInvite";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { localDateKey } from "../lib/gameDate";
 import { inboxCopy, inboxKindIcon, inboxRowLabel, inboxRowTarget } from "../lib/inbox";
 import { goBack } from "../lib/navigation";
+import { hasUnseenNudge } from "../lib/pokeAlertsInvite";
 import { inboxQueryOptions } from "../lib/pokesQueries";
 import { useGamesRuntime } from "../runtime";
 
@@ -61,11 +65,16 @@ export default function InboxScreen() {
   // The screen marks the inbox opened once fresh rows are in (the home badge
   // clears); nothing marks single rows.
   const markedRef = useRef(false);
+  // Whether this visit found a poke or challenge the player had not seen:
+  // read from the same fresh response, before `openedAt` moves. It is the one
+  // moment the "turn on notifications" card may show (`PokeAlertsInvite`).
+  const [unseenNudge, setUnseenNudge] = useState(false);
   useEffect(() => {
     // Only a read made for this visit counts: a cached one predates the
     // last open and would mark rows read that the player has not seen.
     if (markedRef.current || !inboxQuery.isFetchedAfterMount || !inboxQuery.data) return;
     markedRef.current = true;
+    setUnseenNudge(hasUnseenNudge(inboxQuery.data.items, inboxQuery.data.openedAt));
     void markInboxOpened(token)
       .then(({ openedAt }) => {
         queryClient.setQueryData<InboxResponse>(inboxQueryKey, (d) =>
@@ -159,6 +168,7 @@ export default function InboxScreen() {
             ]}
             testID="inbox-list"
           >
+            <PokeAlertsInvite unseenNudge={unseenNudge} />
             {items.map((item) => (
               <InboxRow key={item.id} item={item} onPress={() => onOpen(item)} />
             ))}

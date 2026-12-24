@@ -484,6 +484,65 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       expect(pushes()).toHaveLength(2);
     });
 
+    it("sends for a player whose device is not registered, and keeps telling 1.3.x it may send", async () => {
+      // 1.3.x holds a send behind its "turn on notifications" sheet whenever a
+      // read says `canSend: false` or the send answers `sender_unreachable`.
+      // Since Dec 2026 the server asks nothing of the sender, so the old JS
+      // sends on the first tap too. Only the recipient's device gets a push.
+      const sender = await player("Nona Nodevice");
+      const friend = await player("Fay Friend");
+      await sql("DELETE FROM push_tokens WHERE user_id = $1", [sender.id]);
+      const invite = friendInviteResponseSchema.parse(
+        (await call("POST", "/v1/friends/invite", sender.token)).body,
+      );
+      await call("POST", `/v1/friends/requests/${invite.token}/accept?pending=1`, friend.token);
+      for (const p of [sender, friend]) {
+        await call(
+          "PUT",
+          `/v1/games/${wordleId}/scores`,
+          p.token,
+          pasteScoreBody(today, wordle(4)),
+        );
+      }
+
+      // The three reads the old sender takes `canSend` from.
+      const home = await call("GET", `/v1/games?period=${today}`, sender.token);
+      expectContract(home, 200, gamesResponseSchema, "GET /v1/games");
+      expect(home.body).toMatchObject({ nudges: { canSend: true } });
+      const board = await call(
+        "GET",
+        `/v1/games/${wordleId}/leaderboard?period=${today}`,
+        sender.token,
+      );
+      expect(board.body).toMatchObject({ nudges: { canSend: true } });
+      const menu = await call(
+        "GET",
+        `/v1/games/${wordleId}/challenge-candidates?periodKey=${today}`,
+        sender.token,
+      );
+      expect(menu.body).toMatchObject({ allowance: { canSend: true } });
+
+      sendExpoPushMessages.mockClear();
+      const poke = await call("POST", `/v1/games/${wordleId}/nudges`, sender.token, {
+        userId: friend.id,
+        periodKey: today,
+      });
+      const poked = expectContract(
+        poke,
+        201,
+        sendNudgeResponseSchema,
+        "POST /v1/games/:id/nudges (no sender device)",
+      );
+      expect(poked).toMatchObject({
+        kind: "poke",
+        nudges: { canSend: true, nudgedUserIds: [friend.id] },
+      });
+      expect(pushes().map((m) => m.to)).toEqual([
+        expect.stringContaining("ExponentPushToken[legacy13-"),
+      ]);
+      expect(await sql("SELECT 1 FROM push_tokens WHERE user_id = $1", [sender.id])).toEqual([]);
+    });
+
     it("hides a blocker from every 1.3.x path the blocked player can still reach", async () => {
       const blocker = await player("Bea Blocker");
       const blocked = await player("Bo Blocked");

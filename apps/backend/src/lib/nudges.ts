@@ -8,13 +8,17 @@
 // otherwise → `challenge`, even when they do not have the game).
 // `POKES_V2_DAILY_LIMIT` a day, pokes and challenges combined; admins are
 // unlimited. Friends only, blocks apply, once per friend per game per day, a
-// current day only. The sender needs a device (`sender_unreachable`); a poke
-// also needs the sender's score (`not_played`), a challenge does not (the push
-// then has no score to beat). The recipient needs nothing: the row is always
-// written (it is their inbox entry), the push goes only to a device whose
-// owner has not turned poke pushes off, and `pushed` records whether Expo took
-// it (the operator's digest reads it; no response a client sees does). The
-// allowance is spent either way.
+// current day only. A poke needs the sender's score (`not_played`), a
+// challenge does not (the push then has no score to beat).
+//
+// Notifications are the recipient's choice alone. The sender needs no device,
+// permission or token (the `sender_unreachable` refusal was retired in Dec
+// 2026: web players and anyone who had not turned notifications on could not
+// send), and nothing about the sender's devices is read. The recipient needs
+// nothing either: the row is always written (it is their inbox entry), the
+// push goes only to a device whose owner has not turned poke pushes off, and
+// `pushed` records whether Expo took it (the operator's digest reads it; no
+// response a client sees does). The allowance is spent either way.
 
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import type {
@@ -131,14 +135,13 @@ async function nudgesSentOn(senderId: string, periodKey: string): Promise<number
   return row?.count ?? 0;
 }
 
-async function hasDevice(userId: string): Promise<boolean> {
-  const [row] = await getDb()
-    .select({ userId: pushTokens.userId })
-    .from(pushTokens)
-    .where(eq(pushTokens.userId, userId))
-    .limit(1);
-  return Boolean(row);
-}
+/**
+ * `canSend` on every allowance: always true. Until Dec 2026 it said whether
+ * the sender had a device, and apps still on that JS stop the send and ask for
+ * notifications when it is false. Keep the field (and keep it true) while any
+ * supported binary can still be running that JS.
+ */
+const SENDER_CAN_SEND = true;
 
 /**
  * The sender's allowance plus, among `candidateIds` (the friends on one
@@ -153,7 +156,7 @@ export async function loadNudgeState(
   candidateIds: string[],
 ): Promise<GameNudgeState> {
   const db = getDb();
-  const [rules, sent, nudged, senderDevice] = await Promise.all([
+  const [rules, sent, nudged] = await Promise.all([
     senderRules(senderId),
     nudgesSentOn(senderId, periodKey),
     candidateIds.length === 0
@@ -169,7 +172,6 @@ export async function loadNudgeState(
               inArray(gameNudges.recipientId, candidateIds),
             ),
           ),
-    hasDevice(senderId),
   ]);
   return {
     limit: rules.limit,
@@ -177,14 +179,14 @@ export async function loadNudgeState(
     nudgedUserIds: nudged.map((row) => row.userId),
     challengedUserIds: nudged.filter((row) => row.kind === "challenge").map((row) => row.userId),
     reachableUserIds: candidateIds,
-    canSend: senderDevice,
+    canSend: SENDER_CAN_SEND,
   };
 }
 
 /**
  * The Games home's poke state on `periodKey`: the allowance once, and per game
  * the friends already nudged. One read of the viewer's rows for the day (the
- * primary key's prefix), the sender's rules and one device probe.
+ * primary key's prefix) and the sender's rules.
  */
 export async function loadHomeNudges(
   viewerId: string,
@@ -194,7 +196,7 @@ export async function loadHomeNudges(
   nudgedByGame: Map<string, string[]>;
   challengedByGame: Map<string, string[]>;
 }> {
-  const [rows, rules, canSend] = await Promise.all([
+  const [rows, rules] = await Promise.all([
     getDb()
       .select({
         gameId: gameNudges.gameId,
@@ -204,7 +206,6 @@ export async function loadHomeNudges(
       .from(gameNudges)
       .where(and(eq(gameNudges.senderId, viewerId), eq(gameNudges.periodKey, periodKey))),
     senderRules(viewerId),
-    hasDevice(viewerId),
   ]);
   const nudgedByGame = new Map<string, string[]>();
   const challengedByGame = new Map<string, string[]>();
@@ -223,7 +224,7 @@ export async function loadHomeNudges(
     allowance: {
       limit,
       remaining: limit === null ? null : Math.max(0, limit - rows.length),
-      canSend,
+      canSend: SENDER_CAN_SEND,
     },
     nudgedByGame,
     challengedByGame,
@@ -235,15 +236,14 @@ export async function loadNudgeAllowance(
   senderId: string,
   periodKey: string,
 ): Promise<GamesNudgeAllowance> {
-  const [rules, sent, canSend] = await Promise.all([
+  const [rules, sent] = await Promise.all([
     senderRules(senderId),
     nudgesSentOn(senderId, periodKey),
-    hasDevice(senderId),
   ]);
   return {
     limit: rules.limit,
     remaining: rules.limit === null ? null : Math.max(0, rules.limit - sent),
-    canSend,
+    canSend: SENDER_CAN_SEND,
   };
 }
 
@@ -335,10 +335,11 @@ export async function sendGameNudge(
           inArray(gameScores.userId, [senderId, recipientId]),
         ),
       ),
+    // The recipient's devices only: the sender's are never read.
     db
-      .select({ userId: pushTokens.userId, token: pushTokens.expoPushToken })
+      .select({ token: pushTokens.expoPushToken })
       .from(pushTokens)
-      .where(inArray(pushTokens.userId, [senderId, recipientId]))
+      .where(eq(pushTokens.userId, recipientId))
       .orderBy(pushTokens.expoPushToken),
     senderRules(senderId),
     db
@@ -347,14 +348,11 @@ export async function sendGameNudge(
       .where(eq(notificationPrefs.userId, recipientId))
       .limit(1),
   ]);
-  const tokens = deviceRows.filter((row) => row.userId === recipientId).map((row) => row.token);
+  const tokens = deviceRows.map((row) => row.token);
   const senderScore = played.find((row) => row.userId === senderId);
   const recipientPlayed = played.some((row) => row.userId === recipientId);
   // A poke (the friend posted) needs the sender's score; a challenge does not.
   if (!senderScore && recipientPlayed) return { ok: false, reason: "not_played" };
-  if (!deviceRows.some((row) => row.userId === senderId)) {
-    return { ok: false, reason: "sender_unreachable" };
-  }
   if (rules.limit !== null && (await nudgesSentOn(senderId, periodKey)) >= rules.limit) {
     return { ok: false, reason: "daily_limit" };
   }
