@@ -2,6 +2,25 @@
 
 Architectural choices, and the constraints behind them. Read this before proposing rewrites.
 
+## 2026-12 — The daily global best is opt-in and anonymous
+
+**Context**: HighScore promises friends-only scores and no global leaderboard. We wanted one
+benchmark per game and day from beyond a player's friends.
+
+**Decision**: Show a single number, the best score that day among players who opted in. Opting in is
+off by default, account-wide and revocable. Scores carry the id of the opt-in they were posted under
+and count only while it is current. The number is withheld until three opted-in players have a
+score that counts, and is the same for every viewer.
+
+**Why**: Stamping each score keeps older posts private and makes opting out immediate. A flag on
+the account would have exposed history the moment it was turned on. Filtering by blocks or friends
+would let a viewer work out who holds the best.
+
+**Known tradeoffs**: Scores are self-reported, so the best is too. Friends may recognize the number.
+Quiet games may show none for some time.
+
+**Revisit when**: Bogus scores become common, or most games never reach three players.
+
 ## 2026-04 — Expo for the iOS client
 
 **Context**: Need TypeScript iOS client with fast iteration, over-the-air updates, and

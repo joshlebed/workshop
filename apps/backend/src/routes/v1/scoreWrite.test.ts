@@ -605,6 +605,7 @@ describe("optimistic concurrency (expectedUpdatedAt)", () => {
       } as const,
       entrySource: null,
       note: { kind: "keep" } as const,
+      impersonated: false,
     });
     const first = await persistScore(write("a"), undefined, { absent: true });
     await expect(persistScore(write("b"), undefined, { absent: true })).rejects.toBeInstanceOf(

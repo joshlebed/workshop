@@ -236,6 +236,13 @@ so iOS leaves these in the browser where a reviewer expects them.
 - **Guideline 5.1.2 (consent before uploading scores):** the sign-in legal line and the paste
   sheet caption both say scores are uploaded and shown to friends; the privacy page says the same
   and that there is no global leaderboard. `legal.test.ts` pins those sentences.
+- **Daily global best (the one opt-in exception):** one anonymous number on the game board
+  (`GlobalBestStrip`, rules and copy in `src/games/lib/globalBest.ts`). It arrives inside the board
+  response, so add no request for it and nothing to the home. It stays behind the day's spoiler gate
+  until the viewer posts. Joining is off by default and only ever opens from a tap
+  (`GlobalBestSheet`: the strip or Profile). Never prompt for it or tie it to posting. When it is
+  on, the paste sheet caption says so. The server enforces consent
+  ([backend guide](../backend/CLAUDE.md), "Daily global best").
 - **Guideline 1.2 (UGC):** `/terms` EULA, Report (profile page + long-press a friend's score on
   the per-game board → `ReportSheet`), Block (profile page; unblock on the You page → Blocked
   users). Emoji reactions were removed from the HighScore client; the backend reaction

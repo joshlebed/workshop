@@ -699,6 +699,22 @@ friend's reaction on a shared friend's score never reveals who they are. The emo
 validated by `isReactionEmoji` (`@workshop/shared/games`). When you add a new code path that
 builds `GameStandingsEntry`, populate `reactions` (it's a required field now).
 
+## Daily global best (`lib/globalBest.ts`)
+
+One number per game and `period_key` across opted-in players, returned as `globalBest` on
+`GET /v1/games/:id/leaderboard` and on score PUT and DELETE. Invariants:
+
+- **Consent is a stamp, not a flag.** A `global_score_consents` row means opted in, and each opt-in
+  gets a new `id`. Posts copy it to `game_scores.global_consent_id` in the same statement
+  (`scorePostColumns`). A score counts only while the two ids match, so opting out drops every score
+  and opting in again revives none. Any new path that inserts `game_scores` rows must go through
+  `scorePostColumns`. Never backfill the column.
+- **Only a number leaves the server.** No name, id, count, tie or share text, and `null` below
+  `GLOBAL_BEST_MIN_PLAYERS`. It is the same for every viewer: filtering it by friends or blocks
+  would let someone work out whose it is.
+- **Only scores the game's own parser read count.** Picked, unread, lost and non-finite results never do.
+- Impersonating admins cannot change the choice, and posts made while impersonating are not stamped.
+
 ## Game-score recognition (`lib/gameRecognition.ts`) — which game is this paste for?
 
 `recognizeGame(raw, candidates, { loadExamples, judge })` → `{ gameId, confidence, method } | null`.

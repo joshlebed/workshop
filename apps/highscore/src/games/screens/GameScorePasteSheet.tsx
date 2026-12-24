@@ -34,6 +34,8 @@
 // nothing read the score, server-computed candidate chips plus "I didn't
 // finish". The pick rides along on the post (`onSubmit`'s `extras`).
 
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { GameScoreDirection } from "@workshop/shared/games";
 import {
   type ScoreCandidate,
@@ -49,6 +51,7 @@ import {
 } from "@workshop/shared/summarySpec";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { fetchGlobalBestSettings } from "../../api/globalBest";
 import { Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
 import { GameIcon } from "../components/GameIcon";
 import { ResultField } from "../components/ResultField";
@@ -61,6 +64,7 @@ import { pasteSheetCaption } from "../lib/scorePreview";
 import { previewScore, type TaughtScoreSpec } from "../lib/scoreSpecs";
 import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
 import { useScorePreview } from "../lib/useScorePreview";
+import { useGamesRuntime } from "../runtime";
 
 // `id` is optional so non-catalog targets still fit; with one, the sheet can
 // warn when the pasted text is recognizably another game's score.
@@ -138,6 +142,12 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   }, [item]);
 
   const visible = !!item;
+  const { token } = useGamesRuntime();
+  const globalBest = useQuery({
+    queryKey: queryKeys.users.globalBest,
+    queryFn: () => fetchGlobalBestSettings(token),
+    enabled: visible && !!token,
+  });
   const empty = draft.trim().length === 0;
 
   // The server's dry run of this draft (`unavailable` for accounts whose
@@ -417,6 +427,9 @@ export function GameScorePasteSheet<T extends PasteTarget>({
             {/* Guideline 5.1.2: say where the score goes before the upload. */}
             <Text variant="caption" tone="muted" style={styles.consent} testID="game-paste-consent">
               Posting uploads this result and shows it to your friends on HighScore.
+              {globalBest.data?.sharing
+                ? " Its score also counts toward the global best, without your name."
+                : null}
             </Text>
             <Button label="Cancel" variant="ghost" onPress={onClose} />
           </View>

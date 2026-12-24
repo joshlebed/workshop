@@ -16,6 +16,7 @@ import { type DbGameScore, gameScores } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import type { ParseStatus } from "./gameCode/scoring.js";
 import type { PostedScoreColumns } from "./gameCodeService.js";
+import { currentConsentId } from "./globalBest.js";
 import { logger } from "./logger.js";
 import { recordScoreMilestones } from "./milestones.js";
 import { requestOriginColumns } from "./requestContext.js";
@@ -76,6 +77,8 @@ export interface ScorePost {
   /** The surface this post came from; NULL for an older client. Latest post wins. */
   entrySource: GameScoreEntrySource | null;
   note: ScoreNoteChange;
+  /** An admin posting as the player: never counted under the player's opt-in. */
+  impersonated: boolean;
 }
 
 /** The columns a post sets, insert and update alike. */
@@ -95,6 +98,9 @@ function scorePostColumns(post: ScorePost, now: Date) {
     ...(post.note.kind === "set"
       ? { note: post.note.note, noteSpoiler: !!post.note.noteSpoiler }
       : {}),
+    // Every post answers the global-best question again, for old clients too:
+    // counted if the player is opted in as the row is written, else not.
+    globalConsentId: post.impersonated ? null : currentConsentId(post.userId),
     ...requestOriginColumns(),
     updatedAt: now,
   };

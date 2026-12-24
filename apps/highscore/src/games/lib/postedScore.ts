@@ -9,6 +9,7 @@ import type {
   GameStandings,
   GameStandingsEntry,
   GamesResponse,
+  GlobalBest,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
@@ -88,12 +89,15 @@ export function applyPostedScore(
  * board, so a post or a clear shows there at once instead of waiting on the
  * board's refetch (which a browser has been seen to skip until the tab next
  * regains focus). Poking needs a score of the viewer's own, so the board's
- * `nudges` go with it. Untouched when the board is not cached.
+ * `nudges` go with it. Untouched when the board is not cached. The day's
+ * global best comes with the same response, so a correction or a clear never
+ * leaves the old one up.
  */
 export function writeBoardStandings(
   queryClient: QueryClient,
   gameId: string,
   standings: GameStandings,
+  globalBest?: GlobalBest,
 ): void {
   queryClient.setQueryData<GameLeaderboardResponse>(
     queryKeys.games.leaderboard(gameId, standings.periodKey),
@@ -103,6 +107,7 @@ export function writeBoardStandings(
       return {
         ...rest,
         entries: standings.entries,
+        ...(globalBest ? { globalBest } : {}),
         ...(nudges && standings.viewerHasPlayed ? { nudges } : {}),
       };
     },
@@ -118,9 +123,9 @@ export function writePostedScore(
   posted: UpsertGameScoreResponse,
   viewer: PostedScoreViewer | null,
 ): void {
-  const { added, score, standings } = posted;
+  const { added, score, standings, globalBest } = posted;
   const key = queryKeys.games.mine(score.periodKey);
-  if (standings) writeBoardStandings(queryClient, score.gameId, standings);
+  if (standings) writeBoardStandings(queryClient, score.gameId, standings, globalBest);
   if (!viewer) return;
   if (!standings) {
     const game =
@@ -132,7 +137,11 @@ export function writePostedScore(
       (board) => {
         if (!board) return board;
         const entries = replaceScore(board.entries, score, viewer);
-        return { ...board, entries: game ? rankEntries(entries, game.scoreDirection) : entries };
+        return {
+          ...board,
+          entries: game ? rankEntries(entries, game.scoreDirection) : entries,
+          ...(globalBest ? { globalBest } : {}),
+        };
       },
     );
   }

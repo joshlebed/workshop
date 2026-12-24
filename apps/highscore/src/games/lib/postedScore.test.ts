@@ -197,3 +197,40 @@ describe("writeBoardStandings", () => {
     expect(qc.getQueryData(key)).toBeUndefined();
   });
 });
+
+describe("writeBoardStandings and the day's global best", () => {
+  const board = (globalBest?: GameLeaderboardResponse["globalBest"]) =>
+    ({
+      game: { id: "g1" },
+      periodKey: "2026-10-25",
+      entries: [friend],
+      ...(globalBest ? { globalBest } : {}),
+    }) as unknown as GameLeaderboardResponse;
+  const key = (day: string) => queryKeys.games.leaderboard("g1", day);
+  const standings = {
+    periodKey: "2026-10-25",
+    entries: [],
+    viewerHasPlayed: false,
+    viewerStreak: 0,
+  };
+  const before = { scoreValue: 944, sharing: true, scoreShared: true };
+
+  it("replaces it on the written day only", () => {
+    const client = new QueryClient();
+    client.setQueryData(key("2026-10-25"), board(before));
+    client.setQueryData(key("2026-10-24"), board(before));
+    const after = { scoreValue: null, sharing: true, scoreShared: false };
+    writeBoardStandings(client, "g1", standings, after);
+    const read = (day: string) =>
+      client.getQueryData<GameLeaderboardResponse>(key(day))?.globalBest;
+    expect(read("2026-10-25")).toEqual(after);
+    expect(read("2026-10-24")).toEqual(before);
+  });
+
+  it("adds nothing when an older server sends none", () => {
+    const client = new QueryClient();
+    client.setQueryData(key("2026-10-25"), board());
+    writeBoardStandings(client, "g1", standings);
+    expect(client.getQueryData(key("2026-10-25"))).not.toHaveProperty("globalBest");
+  });
+});

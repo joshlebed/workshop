@@ -57,6 +57,7 @@ import {
   BlockedUsersRow,
   BuildFooter,
   DeleteAccountSection,
+  GlobalBestRow,
   Group,
   InfoRow,
   LinkRow,
@@ -174,6 +175,7 @@ export default function YouPage() {
                 testID="profile-share-setup"
               />
             ) : null}
+            <GlobalBestRow />
             <BlockedUsersRow />
           </Group>
           <Group title="Help">

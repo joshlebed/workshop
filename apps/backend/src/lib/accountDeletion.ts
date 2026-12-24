@@ -98,7 +98,8 @@ export async function deleteUserAccount(userId: string): Promise<AccountDeletion
     );
     // Cascades: user_identities, auth_sessions, list_members, user_activity_reads,
     // user_games, letterboxd_watchlist_films, item_acceptances, game_scores,
-    // game_score_reactions, game_share_links, friendships, friend_requests.
+    // game_score_reactions, global_score_consents, game_share_links, friendships,
+    // friend_requests.
     const users = await deleteCount(
       tx,
       sql`DELETE FROM users WHERE id = ${userId}::uuid RETURNING 1`,

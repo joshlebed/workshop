@@ -14,11 +14,15 @@ import { getDb } from "../../db/client.js";
 import { notificationPrefs, pushTokens } from "../../db/schema.js";
 import { reminderTimezoneForUser, suggestPlayReminderHour } from "../../jobs/playReminders.js";
 import { getConfig } from "../../lib/config.js";
+import { loadGlobalBestSettings, setGlobalBestSharing } from "../../lib/globalBest.js";
+import { logger } from "../../lib/logger.js";
 import { recordMilestones } from "../../lib/milestones.js";
 import { refreshReminderSlotsQuietly } from "../../lib/reminderSlots.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
+import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { requireAuth } from "../../middleware/auth.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
 
 const expoPushTokenSchema = z
   .string()
@@ -75,6 +79,14 @@ const prefsColumns = {
   playReminderHour: notificationPrefs.playReminderHour,
   pokesEnabled: notificationPrefs.pokesEnabled,
 };
+
+const updateGlobalBestSchema = z.discriminatedUnion("sharing", [
+  z.object({
+    sharing: z.literal(true),
+    score: z.object({ gameId: z.string().uuid(), periodKey: periodKeySchema }).optional(),
+  }),
+  z.object({ sharing: z.literal(false) }),
+]);
 
 export const meRoutes = new Hono();
 
@@ -201,3 +213,30 @@ meRoutes.put("/notification-prefs", async (c) => {
   const response: UpdateNotificationPrefsResponse = prefs;
   return ok(c, response);
 });
+
+/** Whether the caller's scores count toward the anonymous daily global best. */
+meRoutes.get("/global-best", async (c) => ok(c, await loadGlobalBestSettings(c.get("userId"))));
+
+/**
+ * Opt in or out (`lib/globalBest.ts`). Consent is the player's own: an admin
+ * impersonating them can neither give nor withdraw it.
+ */
+meRoutes.put(
+  "/global-best",
+  rateLimit({
+    family: "v1.me.global-best",
+    limit: 20,
+    windowSec: 60,
+    key: (c) => c.get("userId") ?? null,
+  }),
+  async (c) => {
+    if (c.get("impersonatorUserId")) {
+      return err(c, "FORBIDDEN", "Stop impersonating before changing this.");
+    }
+    const parsed = await parseJsonBody(c, updateGlobalBestSchema);
+    if (!parsed.ok) return parsed.response;
+    const settings = await setGlobalBestSharing(c.get("userId"), parsed.data);
+    logger.info("global_best_choice", { sharing: settings.sharing });
+    return ok(c, settings);
+  },
+);

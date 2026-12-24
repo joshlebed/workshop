@@ -1,3 +1,4 @@
+import { GLOBAL_BEST_MIN_PLAYERS } from "@workshop/shared/games";
 import { describe, expect, it } from "vitest";
 import {
   PRIVACY_EFFECTIVE_DATE,
@@ -180,7 +181,7 @@ describe("privacy page — pokes v2 (challenges, the inbox, challenge links)", (
       "for 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them",
     );
     expect(privacyText).toContain("after that it sends you a friend request instead");
-    expect(privacyText).toContain("the one exception is a challenge link you choose to share");
+    expect(privacyText).toContain("both are your choice: a challenge link you share");
   });
 
   it("says poke and challenge notifications can be turned off", () => {
@@ -193,5 +194,18 @@ describe("privacy page — score upload consent (Guideline 5.1.2)", () => {
     expect(privacyText).toContain("uploads it to highscore's server");
     expect(privacyText).toContain("no public or global leaderboard");
     expect(privacyText).toContain("blocks and reports");
+  });
+
+  it("describes the opt-in global best exactly as the server enforces it", () => {
+    // lib/globalBest.ts: consent stamps, the minimum, one number and no identity.
+    expect(privacyText).toContain("it is off unless you turn it on");
+    expect(privacyText).toContain("the best score among players who opted in");
+    expect(privacyText).toContain(
+      "never your name, photo, note or pasted result, or how many players share it",
+    );
+    expect(privacyText).toContain(`at least ${GLOBAL_BEST_MIN_PLAYERS} players who opted in`);
+    expect(privacyText).toContain("friends who can already see your score may recognize it");
+    expect(privacyText).toContain("scores you posted before opting in don't count");
+    expect(privacyText).toContain("you can stop at any time from your profile");
   });
 });

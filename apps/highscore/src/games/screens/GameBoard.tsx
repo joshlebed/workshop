@@ -46,6 +46,8 @@ import { fetchGameLeaderboard, fetchMyGames, removeGame } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
+import { GlobalBestSheet } from "../components/GlobalBestSheet";
+import { GlobalBestStrip } from "../components/GlobalBestStrip";
 import { NoteBubble } from "../components/NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
 import { useScoreActionsClearance } from "../components/ScoreActions";
@@ -58,6 +60,7 @@ import { usePokeSender } from "../hooks/usePokeSender";
 import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
 import { formatGameDateLabel, resolveRailDate } from "../lib/gameDate";
 import { gameDetailHeaderButtons } from "../lib/gameDetail";
+import { globalBestView } from "../lib/globalBest";
 import { goBack } from "../lib/navigation";
 import {
   challengeShareScore,
@@ -254,6 +257,7 @@ export default function GameBoard() {
 
   // Guideline 1.2: long-press a friend's score to report it.
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [globalBestOpen, setGlobalBestOpen] = useState(false);
 
   if (!gameId) {
     return (
@@ -377,6 +381,23 @@ export default function GameBoard() {
   const composerMode: "new" | "edit" = myScore ? "edit" : "new";
   const gate = spoilers(game, !!myScore);
   const dateLabel = formatGameDateLabel(date, today);
+  const best = boardQuery.data?.globalBest;
+  const savingScore = pendingScores.some(
+    (write) => write.periodKey === date && targets(write, game.id, game.url),
+  );
+  const bestView = best
+    ? globalBestView({
+        best,
+        game,
+        mine: myEntry,
+        saving: savingScore,
+        hidden: !!gate,
+        date,
+        today,
+      })
+    : null;
+  // Rows can come from the home's cache first; the best only from the board.
+  const bestLoading = !best && boardQuery.isPlaceholderData && game.hasParser !== false;
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
@@ -664,6 +685,13 @@ export default function GameBoard() {
                 {/* Before I've posted for this day, the paste composer leads.
                   Once posted, my row sits at its rank among everyone else's;
                   editing swaps the composer in at that same spot. */}
+                {bestView || bestLoading ? (
+                  <GlobalBestStrip
+                    view={bestView}
+                    gate={gate}
+                    onOpen={() => setGlobalBestOpen(true)}
+                  />
+                ) : null}
                 {myScore ? null : composer}
                 {entries.map((entry) => {
                   if (entry.userId === user?.id) {
@@ -816,6 +844,17 @@ export default function GameBoard() {
             onProfile={openProfile}
           />
         ) : null}
+        <GlobalBestSheet
+          visible={globalBestOpen}
+          onClose={() => setGlobalBestOpen(false)}
+          token={token}
+          sharing={best?.sharing ?? false}
+          score={
+            myScore && best && !best.scoreShared && !savingScore
+              ? { gameId: game.id, periodKey: date }
+              : undefined
+          }
+        />
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
