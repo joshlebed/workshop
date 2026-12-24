@@ -94,6 +94,44 @@ test("a search keeps its rows and Add, and a link to add has no Listdle beside i
   await expect(listdle(page)).toHaveCount(0);
 });
 
+test("a Listdle page is not added as a game; the game's own link still is", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/v1\/games$/.test(new URL(r.url()).pathname)) {
+      posts.push(r.postData() ?? "");
+    }
+  });
+  await page.goto(`${highscore}/games/add`);
+  await expect(rows(page).first()).toBeVisible();
+  const search = page.getByTestId("add-game-search");
+  await search.fill("https://listdle.com/games/krillion");
+  await expect(page.getByText("That’s a Listdle page")).toBeVisible();
+  await expect(page.getByTestId("add-game-link-row")).toHaveCount(0);
+  await expect(listdle(page)).toHaveCount(0);
+  await search.press("Enter");
+
+  // The next step it gives: the game by name.
+  await search.fill("krillion");
+  await expect(page.getByRole("button", { name: "Add Krillion", exact: true })).toBeVisible();
+
+  await page.getByTestId("add-game-open-link-sheet").click();
+  const url = page.getByTestId("add-game-url-input");
+  await url.fill("https://listdle.com/games/krillion");
+  await expect(page.getByTestId("add-game-url-listdle")).toBeVisible();
+  await page.getByTestId("add-game-submit").click();
+  await url.press("Enter");
+  await page.waitForTimeout(500);
+  expect(posts).toEqual([]);
+
+  await url.fill("https://example.com/listdle-daily");
+  await expect(page.getByTestId("add-game-url-listdle")).toHaveCount(0);
+  await page.getByTestId("add-game-submit").click();
+  await expect(page.getByTestId("add-game-link-sheet")).toHaveCount(0);
+  const mine = await api<{ games: unknown[] }>(viewer, "GET", "/v1/games");
+  expect(posts).toHaveLength(1);
+  expect(mine.games).toHaveLength(1);
+});
+
 test("no Listdle while the games load or when they fail to", async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {

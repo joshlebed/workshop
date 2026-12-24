@@ -6,8 +6,7 @@
 import { openExternalUrl } from "@workshop/ui";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, PixelIcon, Text, tokens } from "../../../theme";
-
-const LISTDLE_URL = "https://listdle.com/";
+import { LISTDLE_URL } from "../../lib/listdle";
 
 // React Native Web renders a real anchor when given href (as GameBoard's Play
 // does); `noreferrer` keeps our address out of the request.
@@ -33,7 +32,7 @@ export function ListdleLink() {
         <PixelIcon name="external-link" size={16} color={tokens.neon.pinkTint} />
       </Pressable>
       <Text variant="caption" tone="muted" style={styles.how}>
-        To add one here, paste its link in the search box.
+        To add one here, paste the game’s own link in the search box.
       </Text>
     </View>
   );
