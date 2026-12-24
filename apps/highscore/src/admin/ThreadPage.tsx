@@ -10,6 +10,7 @@ import { Conversation } from "../feedback/Conversation";
 import { useReplyDraft, useReplyImages } from "../feedback/FeedbackProvider";
 import { replyErrorMessage } from "../feedback/threads";
 import { useAuth } from "../hooks/useAuth";
+import { shortCommit } from "../lib/buildInfoModel";
 import { feedbackScreenLabel } from "../lib/feedback";
 import { Avatar, Button, PixelIcon, Text, tokens, useToast } from "../theme";
 import { MoveDialog, useMove } from "./DeskDialogs";
@@ -179,6 +180,7 @@ function Thread({
                       : item.game?.title,
                     platform(r),
                     r.appVersion,
+                    item.commitSha && shortCommit(item.commitSha),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -290,6 +292,23 @@ export function Details({ id, back }: { id: string; back: () => void }) {
   return <Manage data={query.data} back={back} refresh={() => void query.refetch()} />;
 }
 
+/** The exact code the sender was running, in full. Older reports recorded neither. */
+function SenderBuild({ item }: { item: DeskThread["item"] }) {
+  return (
+    <View style={s.tight} testID="feedback-build-info">
+      <Text variant="caption" tone="secondary" selectable>
+        Commit: {item.commitSha ?? "not recorded"}
+      </Text>
+      {/* The web has no EAS update. */}
+      {item.updateId || item.platform !== "web" ? (
+        <Text variant="caption" tone="secondary" selectable>
+          Update: {item.updateId ?? "not recorded"}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 function Manage({
   data,
   back,
@@ -332,6 +351,7 @@ function Manage({
             .filter(Boolean)
             .join(" · ")}
         </Text>
+        <SenderBuild item={item} />
         {email && (
           <Action
             label={email}

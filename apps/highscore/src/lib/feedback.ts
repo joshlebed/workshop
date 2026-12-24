@@ -1,7 +1,7 @@
 // Rules and copy for the in-app Feedback sheet (`src/feedback/`), kept out of
 // the components so they are testable without a renderer. Keep the copy short:
 // a label, not a sentence. The sheet does not list what is sent with the text
-// (the screen, the game and day, the app version and platform); the privacy
+// (the screen, the game and day, the app version, build and platform); the privacy
 // page (`src/lib/legal.ts`) does, so a new attached field goes there. Images
 // are picked by `feedbackImagePicker` (a platform pair) and uploaded one by
 // one before the message that names them.

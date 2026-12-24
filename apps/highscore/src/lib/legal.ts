@@ -11,7 +11,7 @@ export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURICompon
 export const PRIVACY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("HighScore privacy request")}`;
 
 /** Last time the privacy page's substance changed. Bump on every edit. */
-export const PRIVACY_EFFECTIVE_DATE = "December 22, 2026";
+export const PRIVACY_EFFECTIVE_DATE = "December 24, 2026";
 
 /** Last time the terms page's substance changed. Bump on every edit. */
 export const TERMS_EFFECTIVE_DATE = "September 15, 2026";
@@ -40,7 +40,7 @@ export const SUPPORT_SECTIONS: LegalSection[] = [
     heading: "Getting a faster answer",
     body: [
       "Include the game and date you were looking at, plus the display name on your account. Screenshots help — the paste box and the leaderboard row usually show what went wrong.",
-      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the Profile page. It sends your text with the screen you were on, your app version and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your Profile page, and you can answer there.",
+      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the Profile page. It sends your text with the screen you were on, your app version and build, and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your Profile page, and you can answer there.",
     ],
   },
   {
@@ -66,7 +66,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Your inbox — a poke or challenge a friend sends you is stored and listed in your inbox for 7 days whether or not you have notifications on, and the time you last opened the inbox is stored so the inbox badge can count what is new.",
       "Challenge links — a challenge link you share shows your display name, profile picture, the game and your score for that day to anyone who has the link. For 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them. After that it sends you a friend request instead. HighScore records who joined through each link.",
       "Blocks and reports — who you've blocked, and any content reports you send (including a snapshot of what was reported) so a person can review them.",
-      "Feedback — we keep your report with your account, the screen you sent it from (and the game and day on a game board), and your app version and platform. We also keep replies, any images you attach (stored without their location and other metadata) to a report or reply, and direct messages between you and the developer.",
+      "Feedback — we keep your report with your account, the screen you sent it from (and the game and day on a game board), your app version and platform, and which build of the app you were running (its code version and update ID). We also keep replies, any images you attach (stored without their location and other metadata) to a report or reply, and direct messages between you and the developer.",
       "Security and session metadata — sign-in and refresh sessions, timestamps, and basic request details kept in server logs. To diagnose problems, we log the app version, device model and operating system version on iPhone and iPad. The model name and code are shared by all devices of the same model.",
       "Notification settings — only if you allow notifications: your device's push token and time zone, whether and at what hour you want the daily play reminder, and whether you want poke and challenge notifications (you can turn those off in Notifications). Signing out removes that device's token.",
     ],

@@ -39,6 +39,8 @@ import {
 import { myFeedbackQueryKey, sendFeedback } from "../api/feedback";
 import { BrandIcon } from "../components/BrandIcon";
 import { useAuth } from "../hooks/useAuth";
+import { BUILD_INFO } from "../lib/buildInfo";
+import { buildFeedbackFields } from "../lib/buildInfoModel";
 import {
   canSendFeedback,
   FEEDBACK_PLACEHOLDER,
@@ -189,6 +191,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             ...(input.context.gameId ? { gameId: input.context.gameId } : {}),
             ...(input.context.periodKey ? { periodKey: input.context.periodKey } : {}),
             ...(input.imageKeys.length > 0 ? { imageKeys: input.imageKeys } : {}),
+            ...buildFeedbackFields(BUILD_INFO),
           },
           token,
           controller.signal,
