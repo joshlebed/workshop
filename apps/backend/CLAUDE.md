@@ -858,6 +858,18 @@ tokens and posts copy plus recipient ID to the loopback recorder. Only HTTP on `
 allowed and redirects fail. Niteshift starts the recorder without a preview port. See
 `docs/push-runbook.md` for the private capture file and local startup command.
 
+## User flags: a plain replace, except the inbox card's
+
+`PUT /v1/users/me/flags/:key` replaces the stored value. The one exception is
+`push.poke-alerts-invite` (`writePokeAlertsInviteFlag` in `lib/userFlags.ts`). HighScore's
+inbox card writes it when it is seen and again when it is answered, as two unordered
+requests and from any device, so that key is merged while its row is held
+(`mergePokeAlertsInviteFlag`, `@workshop/shared/userFlags`): a seen write never replaces
+an answer and the seen count never goes down. The response's `value` is what is stored.
+Before the merge, a seen write that arrived after a quick X erased the dismissal and the
+card came back. Merge another key only if two of its writes can race; `user-flags.test.ts`
+pins both the merge and the plain replace.
+
 ## Activation milestones (`user_milestones`, `lib/milestones.ts`)
 
 One row per (user, key) for the first time a user reached a day-1 milestone; the admin "2-3-1"

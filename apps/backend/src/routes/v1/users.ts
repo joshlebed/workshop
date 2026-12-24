@@ -43,7 +43,11 @@ import {
   normalizeLetterboxdUsername,
   syncUserWatchlist,
 } from "../../lib/sources/letterboxdWatchlist.js";
-import { userFlagKeySchema, userFlagValueSchema } from "../../lib/userFlags.js";
+import {
+  userFlagKeySchema,
+  userFlagValueSchema,
+  writePokeAlertsInviteFlag,
+} from "../../lib/userFlags.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 
@@ -235,7 +239,8 @@ function hasCompletedAt(value: unknown): boolean {
 /** Set (upsert) one flag. Client-owned flags only carry client-authored state;
  * server-authored markers (e.g. `games.share-extension-score`) are also
  * writable here by their owner — harmless, since flags are self-scoped and
- * only ever gate that same user's UI. */
+ * only ever gate that same user's UI. The response's `value` is what is
+ * stored, which for the inbox card's flag can be more than was sent. */
 userRoutes.put(
   "/me/flags/:key",
   rateLimit({
@@ -253,18 +258,24 @@ userRoutes.put(
     const userId = c.get("userId");
     const db = getDb();
     const now = new Date();
-    await db
-      .insert(userFlags)
-      .values({ userId, key: key.data, value: parsed.data.value, updatedAt: now })
-      .onConflictDoUpdate({
-        target: [userFlags.userId, userFlags.key],
-        set: { value: parsed.data.value, updatedAt: now },
-      });
+    let value = parsed.data.value;
+    if (key.data === USER_FLAG_KEYS.pokeAlertsInvite) {
+      // The one flag two requests race on: an answer outlives a late "seen".
+      value = await writePokeAlertsInviteFlag(db, userId, value, now);
+    } else {
+      await db
+        .insert(userFlags)
+        .values({ userId, key: key.data, value, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [userFlags.userId, userFlags.key],
+          set: { value, updatedAt: now },
+        });
+    }
     // Finishing the share-sheet walkthrough is the share-setup milestone.
     if (key.data === USER_FLAG_KEYS.shareSheetAnnouncement && hasCompletedAt(parsed.data.value)) {
       await recordMilestones(userId, ["share_setup_completed"], db);
     }
-    return ok(c, { key: key.data, value: parsed.data.value });
+    return ok(c, { key: key.data, value });
   },
 );
 

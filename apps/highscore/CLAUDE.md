@@ -406,7 +406,13 @@ any other file under `src/` or `app/` mentions the package). Web is always unsup
   `pokesEnabled` not switched off. Turn on (the only thing that leads to the iOS dialog) and
   the X both write `{ choice, at }` to `user_flags` `push.poke-alerts-invite` and end it for
   the account on every device; a card only ever ignored counts its visits there and stops
-  after `POKE_ALERTS_INVITE_MAX_VISITS` (3). Turn on registers the device and nothing else:
+  after `POKE_ALERTS_INVITE_MAX_VISITS` (3). Either answer takes the card away on the tap.
+  The seen write and the answer are two requests nothing orders, and a second device can
+  hold older flags, so the card decides only from flags read for the visit
+  (`flagsReadForVisit`) and the server stores this one key through
+  `mergePokeAlertsInviteFlag` (`@workshop/shared/userFlags`): a seen write never replaces
+  an answer and the count never drops. Don't chain the two writes or decide from cached
+  flags. Turn on registers the device and nothing else:
   it never touches the daily reminder or a preference and never opens Settings. **Never two
   asks in a row** (`src/lib/notificationAsks.ts`): the card and the post-score sheet each
   skip a session in which the other was shown and the day after the other's flag time. Don't

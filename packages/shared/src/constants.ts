@@ -144,7 +144,8 @@ export const USER_FLAG_KEYS = {
    * HighScore's inbox card inviting a player to turn on notifications for
    * pokes and challenges. Client-authored: `{ shown, lastShownAt }` while it
    * is only being seen, plus `{ choice, at }` once answered ("turn_on" or
-   * "dismissed"), after which it never shows again.
+   * "dismissed"), after which it never shows again. The server does not
+   * simply replace this one: see `mergePokeAlertsInviteFlag` in `./userFlags`.
    */
   pokeAlertsInvite: "push.poke-alerts-invite",
 } as const;

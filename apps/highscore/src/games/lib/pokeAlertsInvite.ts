@@ -13,7 +13,8 @@
 //   - "Pokes and challenges" is not switched off for the account;
 //   - the card has not been answered (Turn on or the X) on any device, and
 //     has been seen on fewer than `POKE_ALERTS_INVITE_MAX_VISITS` visits, so
-//     ignoring it retires it too;
+//     ignoring it retires it too. The card reads the flag for each visit
+//     (`flagsReadForVisit`), never from a cache another device has outdated;
 //   - this visit found a poke or challenge the player had not seen yet;
 //   - no other notification ask was just shown (`lib/notificationAsks.ts`).
 //
@@ -21,6 +22,7 @@
 // on the device, so a reinstall or a second device does not ask again.
 
 import type { InboxItem } from "@workshop/shared/games";
+import { pokeAlertsInviteProgress } from "@workshop/shared/userFlags";
 import { flagTime, withinAskQuietWindow } from "../../lib/notificationAsks";
 import type { PushPermissionStatus } from "../../lib/pushNotifications";
 
@@ -54,22 +56,29 @@ export interface PokeAlertsInviteState {
   lastAt: number | null;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-
+/**
+ * Answered and seen come from the reader the server stores by
+ * (`@workshop/shared/userFlags`): a "seen" write never replaces an answer
+ * there and the count never drops, whatever order the writes arrive in.
+ */
 export function readPokeAlertsInviteFlag(value: unknown): PokeAlertsInviteState {
-  if (value === undefined) return { answered: false, shown: 0, lastAt: null };
-  // A value this client cannot read was still written by an invite: treat it
-  // as answered rather than ask again.
-  if (!isRecord(value)) return { answered: true, shown: 0, lastAt: null };
-  const shown =
-    typeof value.shown === "number" && Number.isFinite(value.shown) && value.shown > 0
-      ? Math.floor(value.shown)
-      : 0;
-  return {
-    answered: value.choice !== undefined && value.choice !== null,
-    shown,
-    lastAt: flagTime(value, ["at", "lastShownAt"]),
-  };
+  return { ...pokeAlertsInviteProgress(value), lastAt: flagTime(value, ["at", "lastShownAt"]) };
+}
+
+/**
+ * The account's flags once they have been read for this inbox visit, and
+ * undefined (not known yet, so no card) until then: while that read is out,
+ * when it failed, and when all there is was cached before the visit. A second
+ * device can hold flags from before the answer for as long as it stays open.
+ */
+export function flagsReadForVisit(query: {
+  data: { flags: Record<string, unknown> } | undefined;
+  isFetchedAfterMount: boolean;
+  isFetching: boolean;
+  isSuccess: boolean;
+}): Record<string, unknown> | undefined {
+  if (!query.isFetchedAfterMount || query.isFetching || !query.isSuccess) return undefined;
+  return query.data?.flags;
 }
 
 /** The flag after the card was seen on one more visit. */

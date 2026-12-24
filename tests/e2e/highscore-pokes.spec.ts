@@ -159,6 +159,124 @@ test("the inbox offers notifications once, quietly, and a dismissal sticks", asy
   }
 });
 
+test("an answer to the inbox card outlives a late or stale seen write", async ({ browser }) => {
+  const FLAG = "push.poke-alerts-invite";
+  let world: World | null = null;
+  try {
+    world = await makeWorld();
+    const { viewer, friend, gameId } = world;
+    const stored = async () =>
+      (
+        await api<{ flags: Record<string, { choice?: string; shown?: number }> }>(
+          viewer,
+          "GET",
+          "/v1/users/me/flags",
+        )
+      ).flags[FLAG];
+    const open = async () => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
+      await seedSession(page, viewer.token);
+      return page;
+    };
+    await api(friend, "POST", `/v1/games/${gameId}/nudges`, {
+      userId: viewer.user.id,
+      periodKey: today(),
+    });
+
+    // Hold the card's "seen" write so its answer reaches the API first.
+    const page = await open();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const arrived: string[] = [];
+    await page.route(`**/v1/users/me/flags/${FLAG}`, async (route) => {
+      const request = route.request();
+      if (request.method() !== "PUT") return route.continue();
+      const body = request.postDataJSON() as { value: { choice?: string } };
+      const kind = body.value.choice ?? "seen";
+      if (kind === "seen") await held;
+      const response = await route.fetch();
+      arrived.push(kind);
+      await route.fulfill({ response });
+    });
+    await page.goto(`${highscore}/inbox?fakePushSupported=1`);
+    const card = page.getByTestId("poke-alerts-invite");
+    await expect(card).toBeVisible();
+    await page.getByTestId("poke-alerts-invite-dismiss").click();
+    // Gone on the tap, with the seen write still out.
+    await expect(card).toHaveCount(0);
+    await expect.poll(() => arrived).toEqual(["dismissed"]);
+    release();
+    await expect.poll(() => arrived).toEqual(["dismissed", "seen"]);
+    expect(await stored()).toMatchObject({ choice: "dismissed", shown: 1 });
+
+    // What a device that read the flags before the answer would send.
+    await api(viewer, "PUT", `/v1/users/me/flags/${FLAG}`, {
+      value: { shown: 1, lastShownAt: new Date().toISOString() },
+    });
+    expect(await stored()).toMatchObject({ choice: "dismissed", shown: 1 });
+
+    // A new challenge on a fresh load: the card stays gone.
+    const second = await api<{ game: { id: string } }>(viewer, "POST", "/v1/games", {
+      url: "https://maptap.gg",
+    });
+    await api(friend, "POST", "/v1/games", { url: "https://maptap.gg" });
+    await api(friend, "POST", `/v1/games/${second.game.id}/nudges`, {
+      userId: viewer.user.id,
+      periodKey: today(),
+    });
+    const later = await open();
+    await later.goto(`${highscore}/inbox?fakePushSupported=1`);
+    await expect(later.getByText("challenged you to").first()).toBeVisible();
+    await later.waitForTimeout(1500);
+    await expect(later.getByTestId("poke-alerts-invite")).toHaveCount(0);
+  } finally {
+    await destroy(world);
+  }
+});
+
+test("Turn on answers the inbox card on the tap and changes no preference", async ({ page }) => {
+  let world: World | null = null;
+  try {
+    world = await makeWorld();
+    const { viewer, friend, gameId } = world;
+    await api(friend, "POST", `/v1/games/${gameId}/nudges`, {
+      userId: viewer.user.id,
+      periodKey: today(),
+    });
+    await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
+    await seedSession(page, viewer.token);
+    await page.goto(`${highscore}/inbox?fakePushSupported=1`);
+    const card = page.getByTestId("poke-alerts-invite");
+    await expect(card).toBeVisible();
+    await page.getByTestId("poke-alerts-invite-turn-on").click();
+    await expect(card).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (
+            await api<{ flags: Record<string, { choice?: string; shown?: number }> }>(
+              viewer,
+              "GET",
+              "/v1/users/me/flags",
+            )
+          ).flags["push.poke-alerts-invite"],
+      )
+      .toMatchObject({ choice: "turn_on", shown: 1 });
+    const prefs = await api<{ playReminderEnabled: boolean; pokesEnabled: boolean | null }>(
+      viewer,
+      "GET",
+      "/v1/me/notification-prefs",
+    );
+    expect(prefs.playReminderEnabled).toBe(false);
+  } finally {
+    await destroy(world);
+  }
+});
+
 test("the daily-reminder sheet never follows the inbox card", async ({ browser }) => {
   const mk = (name: string) => mintScratchUser(name, { displayName: name, client: "highscore" });
   const users: ScratchUser[] = [];

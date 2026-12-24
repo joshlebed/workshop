@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
+import { mergePokeAlertsInviteFlag } from "@workshop/shared/userFlags";
 import { describe, expect, it } from "vitest";
 import { NOTIFICATION_ASK_QUIET_MS } from "../../lib/notificationAsks";
 import {
+  flagsReadForVisit,
   hasUnseenNudge,
   POKE_ALERTS_INVITE_COPY,
   POKE_ALERTS_INVITE_MAX_VISITS,
@@ -98,6 +100,28 @@ describe("when the inbox offers notifications", () => {
     });
   });
 
+  it("stays answered when the card's own seen write is stored after the answer", () => {
+    // The card writes "seen" when it shows and the answer on the tap; the
+    // server stores them through this merge whichever arrives first.
+    const seen = pokeAlertsInviteSeen(undefined, NOW);
+    const answered = pokeAlertsInviteAnswered(seen, "dismissed", NOW);
+    for (const stored of [
+      mergePokeAlertsInviteFlag(mergePokeAlertsInviteFlag(undefined, seen), answered),
+      mergePokeAlertsInviteFlag(mergePokeAlertsInviteFlag(undefined, answered), seen),
+    ]) {
+      expect(readPokeAlertsInviteFlag(stored)).toMatchObject({ answered: true, shown: 1 });
+      expect(pokeAlertsInviteDue(input({ inviteFlag: stored }))).toBe(false);
+    }
+  });
+
+  it("stays answered when a second device writes seen from flags it read earlier", () => {
+    const answered = pokeAlertsInviteAnswered({ shown: 2 }, "dismissed", NOW);
+    const stale = pokeAlertsInviteSeen(undefined, new Date(NOW.getTime() + 60_000));
+    const stored = mergePokeAlertsInviteFlag(answered, stale);
+    expect(readPokeAlertsInviteFlag(stored)).toMatchObject({ answered: true, shown: 2 });
+    expect(pokeAlertsInviteDue(input({ inviteFlag: stored }))).toBe(false);
+  });
+
   it("stays away right after another notification ask", () => {
     expect(pokeAlertsInviteDue(input({ otherAskThisSession: true }))).toBe(false);
     const answered = (msAgo: number) => ({
@@ -108,6 +132,64 @@ describe("when the inbox offers notifications", () => {
     expect(
       pokeAlertsInviteDue(input({ playReminderFlag: answered(NOTIFICATION_ASK_QUIET_MS + 1) })),
     ).toBe(true);
+  });
+});
+
+describe("the flags the card decides from", () => {
+  const flags = { [USER_FLAG_KEYS.pokeAlertsInvite]: { shown: 1 } };
+  const read = { data: { flags }, isFetchedAfterMount: true, isFetching: false, isSuccess: true };
+
+  it("are the ones read for this visit", () => {
+    expect(flagsReadForVisit(read)).toBe(flags);
+  });
+
+  it("are unknown while only a cached copy from before the visit exists", () => {
+    // What a device left open holds after another one answered.
+    expect(flagsReadForVisit({ ...read, isFetchedAfterMount: false })).toBeUndefined();
+    expect(flagsReadForVisit({ ...read, isFetching: true })).toBeUndefined();
+    expect(
+      pokeAlertsInviteDue(input({ flags: flagsReadForVisit({ ...read, isFetching: true }) })),
+    ).toBe(false);
+  });
+
+  it("are unknown when the read failed or has not come back", () => {
+    expect(flagsReadForVisit({ ...read, isSuccess: false })).toBeUndefined();
+    expect(
+      flagsReadForVisit({
+        data: undefined,
+        isFetchedAfterMount: false,
+        isFetching: true,
+        isSuccess: false,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("the card's answers", () => {
+  const source = readFileSync(join(__dirname, "../components/PokeAlertsInvite.tsx"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+
+  it("take the card away before anything is awaited", () => {
+    const answer = source.slice(
+      source.indexOf("const answer ="),
+      source.indexOf("const onDismiss"),
+    );
+    expect(answer).toContain('setPhase("done")');
+    expect(answer).not.toMatch(/\bawait\b/);
+    // Turn on answers first; the registration it awaits comes after.
+    const turnOn = source.slice(
+      source.indexOf("const onTurnOn"),
+      source.indexOf('if (phase !== "shown")'),
+    );
+    expect(turnOn.indexOf('answer("turn_on")')).toBeGreaterThan(-1);
+    expect(turnOn.indexOf('answer("turn_on")')).toBeLessThan(turnOn.indexOf("await "));
+  });
+
+  it("decide from a read made for the visit, not a cached one", () => {
+    expect(source).toContain("flagsReadForVisit(flagsQuery)");
+    expect(source).toMatch(/staleTime: 0/);
+    expect(source).not.toMatch(/flagsQuery\.data/);
   });
 });
 

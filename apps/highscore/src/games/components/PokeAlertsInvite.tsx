@@ -4,12 +4,17 @@
 // When it may show, and why it never nags, is in `lib/pokeAlertsInvite.ts`
 // (tested). The system dialog only ever follows a tap on "Turn on"; nothing
 // here opens Settings or touches the daily reminder.
+//
+// The flag is written twice, when the card is seen and when it is answered,
+// as two requests nothing puts in order. The server keeps an answer against a
+// "seen" that arrives after it and never lowers the count
+// (`@workshop/shared/userFlags`), so neither write waits for the other here.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
 import type { UserFlagsResponse } from "@workshop/shared/games";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { fetchNotificationPrefs } from "../../api/notifications";
 import { fetchUserFlags, putUserFlag } from "../../api/release";
@@ -27,6 +32,7 @@ import {
 import { ensurePushRegistered } from "../../lib/pushRegistration";
 import { Button, IconButton, PixelIcon, Text, tokens, useToast } from "../../theme";
 import {
+  flagsReadForVisit,
   POKE_ALERTS_INVITE_COPY,
   type PokeAlertsInviteChoice,
   pokeAlertsInviteAnswered,
@@ -64,24 +70,27 @@ export function PokeAlertsInvite({ unseenNudge }: Props) {
   }, [candidate]);
 
   const asking = candidate && permission === "undetermined";
+  // Read again for every visit that could show the card (`staleTime: 0`), and
+  // decided only from that read: another device may have answered since this
+  // one last looked.
   const flagsQuery = useQuery({
     queryKey: queryKeys.users.flags,
     queryFn: () => fetchUserFlags(token),
     enabled: asking,
-    staleTime: 60_000,
+    staleTime: 0,
   });
   const prefsQuery = useQuery({
     queryKey: queryKeys.users.notificationPrefs,
     queryFn: () => fetchNotificationPrefs(token),
     enabled: asking,
   });
-  const flags = flagsQuery.data?.flags;
+  const flags = flagsReadForVisit(flagsQuery);
   const pokesEnabled = prefsQuery.data ? (prefsQuery.data.pokesEnabled ?? null) : undefined;
 
   // Decided once per visit: seeing it writes the seen count, which must not
   // take the card away again while it is on screen.
   const [phase, setPhase] = useState<"waiting" | "shown" | "done">("waiting");
-  const [busy, setBusy] = useState(false);
+  const answered = useRef(false);
 
   const writeFlag = useCallback(
     (value: Record<string, unknown>) => {
@@ -128,22 +137,24 @@ export function PokeAlertsInvite({ unseenNudge }: Props) {
     writeFlag,
   ]);
 
-  const answer = (choice: PokeAlertsInviteChoice) => {
+  // Either answer takes the card away on the tap; no request is waited on.
+  // False for a second tap that landed before the card was gone.
+  const answer = (choice: PokeAlertsInviteChoice): boolean => {
+    if (answered.current) return false;
+    answered.current = true;
+    setPhase("done");
     writeFlag(pokeAlertsInviteAnswered(currentFlag(), choice, new Date()));
     void reportPushPrompt(token, choice === "turn_on" ? "accepted" : "declined", "inbox");
+    return true;
   };
 
   const onDismiss = () => {
-    if (busy) return;
     answer("dismissed");
-    setPhase("done");
   };
 
   // The tap is the consent: only now may iOS show its dialog.
   const onTurnOn = async () => {
-    if (busy || !token || !user) return;
-    setBusy(true);
-    answer("turn_on");
+    if (!token || !user || !answer("turn_on")) return;
     try {
       const result = await ensurePushRegistered(token, user.id, "inbox");
       if (result === "ready") {
@@ -155,8 +166,6 @@ export function PokeAlertsInvite({ unseenNudge }: Props) {
       // Notifications screen is the way back.
     } catch {
       showToast({ message: POKE_ALERTS_INVITE_COPY.failed });
-    } finally {
-      setPhase("done");
     }
   };
 
@@ -170,7 +179,6 @@ export function PokeAlertsInvite({ unseenNudge }: Props) {
       <Button
         label={POKE_ALERTS_INVITE_COPY.action}
         variant="secondary"
-        loading={busy}
         onPress={() => void onTurnOn()}
         testID="poke-alerts-invite-turn-on"
         style={styles.action}
@@ -178,7 +186,6 @@ export function PokeAlertsInvite({ unseenNudge }: Props) {
       <IconButton
         accessibilityLabel={POKE_ALERTS_INVITE_COPY.dismissLabel}
         onPress={onDismiss}
-        disabled={busy}
         testID="poke-alerts-invite-dismiss"
         style={styles.dismiss}
       >
