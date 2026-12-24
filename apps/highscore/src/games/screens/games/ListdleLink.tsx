@@ -1,7 +1,6 @@
 // Where to look when the Add-game list runs out: Listdle, a public directory of
-// daily games. It is only a way out to a website: opening it adds nothing, so
-// the line under it says how a game found there gets into HighScore. The URL is
-// fixed. Never put the player's search in it, or anything else about them.
+// daily games. It is only a way out to a website: opening it adds nothing. The
+// URL is fixed. Never put the player's search in it, or anything else about them.
 
 import { openExternalUrl } from "@workshop/ui";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -31,9 +30,6 @@ export function ListdleLink() {
         <Text style={styles.label}>Find more games on Listdle</Text>
         <PixelIcon name="external-link" size={16} color={tokens.neon.pinkTint} />
       </Pressable>
-      <Text variant="caption" tone="muted" style={styles.how}>
-        To add one here, paste the game’s own link in the search box.
-      </Text>
     </View>
   );
 }
@@ -56,5 +52,4 @@ const styles = StyleSheet.create({
     color: tokens.neon.pinkTint,
     textDecorationLine: "underline",
   },
-  how: { textAlign: "center" },
 });
