@@ -19,6 +19,7 @@ interface ScoreComposerProps {
   dateLabel: string;
   draft: string;
   baseline: string;
+  onSpaceBelowCaret: (height: number) => void;
   onChangeDraft: (v: string) => void;
   /** The optional note; on an edit it starts as the stored one. */
   note: string;
@@ -54,6 +55,7 @@ export function ScoreComposer({
   draft,
   baseline,
   onChangeDraft,
+  onSpaceBelowCaret,
   note,
   baselineNote,
   onChangeNote,
@@ -104,6 +106,7 @@ export function ScoreComposer({
         <ScoreReading check={check} testID="game-board-check" />
       </View>
       <ResultField
+        onSpaceBelowCaret={onSpaceBelowCaret}
         value={draft}
         onChangeText={onChangeDraft}
         onSubmit={submitIfReady}

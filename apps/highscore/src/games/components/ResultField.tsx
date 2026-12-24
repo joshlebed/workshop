@@ -19,6 +19,7 @@ interface ResultFieldProps {
   /** Web: Enter posts (Shift+Enter still inserts a newline). */
   onSubmit?: () => void;
   autoFocus?: boolean;
+  onSpaceBelowCaret?: (height: number) => void;
   testID?: string;
 }
 
@@ -36,6 +37,7 @@ export function ResultField({
   onChangeText,
   onSubmit,
   autoFocus = false,
+  onSpaceBelowCaret,
   testID,
 }: ResultFieldProps) {
   const input = useRef<TextInputInstance>(null);
@@ -61,7 +63,27 @@ export function ResultField({
         value={value}
         onChangeText={onChangeText}
         onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onBlur={() => {
+          setFocused(false);
+          onSpaceBelowCaret?.(0);
+        }}
+        // The keyboard scrolls to the caret, which can be in the title
+        // while editing. Keep the rows below it and the actions in view.
+        onSelectionChange={
+          Platform.OS === "ios" && onSpaceBelowCaret
+            ? ({ nativeEvent }) => {
+                if (!input.current?.isFocused()) return;
+                const rows = value.split("\n").length;
+                const cursorRow = value.slice(0, nativeEvent.selection.end).split("\n").length;
+                const visibleRows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, rows));
+                onSpaceBelowCaret(
+                  nativeEvent.selection.end > value.length
+                    ? 0
+                    : Math.max(0, visibleRows - cursorRow) * LINE_HEIGHT,
+                );
+              }
+            : undefined
+        }
         placeholder="Paste your result"
         placeholderTextColor={tokens.text.secondary}
         accessibilityLabel="Your result"

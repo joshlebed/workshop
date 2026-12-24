@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, tokens } from "../../theme";
 import { NoteField, type NoteFieldProps } from "./NoteField";
@@ -7,10 +8,13 @@ import { NoteField, type NoteFieldProps } from "./NoteField";
 export function useScoreActionsClearance(longLabel = false) {
   const { width, fontScale } = useWindowDimensions();
   const wraps = longLabel || width < 375 || fontScale > 1;
+  const [belowCaret, onSpaceBelowCaret] = useState(0);
   const row = 44;
   const gap = tokens.space.lg;
   const caretAndMargin = tokens.space.xl;
-  return gap + row + caretAndMargin + (wraps ? tokens.space.sm + row : 0);
+  const bottomOffset =
+    belowCaret + gap + row + caretAndMargin + (wraps ? tokens.space.sm + row : 0);
+  return { bottomOffset, onSpaceBelowCaret };
 }
 
 interface ScoreActionsProps {

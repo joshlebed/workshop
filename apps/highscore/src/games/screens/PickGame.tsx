@@ -52,7 +52,7 @@ import { useViewDay } from "../state/viewDay";
 // posting find-or-creates the catalog game and the upsert auto-adds it.
 export default function PickGame() {
   const { wide } = useScreenLayout();
-  const actionsClearance = useScoreActionsClearance();
+  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance();
   const params = useLocalSearchParams<{ url?: string; text?: string; via?: string }>();
   const sharedPayload = readSharedPayload(params);
   // Provenance for the score write: only the share-intent redirect in
@@ -236,7 +236,7 @@ export default function PickGame() {
 
       <KeyboardAwareScrollView
         // Keeps Post above the keyboard while the note is being typed.
-        bottomOffset={actionsClearance}
+        bottomOffset={bottomOffset}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -271,6 +271,7 @@ export default function PickGame() {
                 </View>
               ) : null}
               <ResultField
+                onSpaceBelowCaret={onSpaceBelowCaret}
                 key="result"
                 value={scoreDraft}
                 onChangeText={setScoreDraft}

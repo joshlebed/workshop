@@ -196,7 +196,7 @@ export default function GameBoard() {
     entries: boardQuery.data?.entries ?? [],
   });
   const inLibrary = extras.inLibrary;
-  const actionsClearance = useScoreActionsClearance(!inLibrary);
+  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance(!inLibrary);
   const landing = useBoardLanding({
     gameId,
     gameUrl: game?.url,
@@ -418,6 +418,7 @@ export default function GameBoard() {
   // row (at its rank) while editing.
   const composer = (
     <ScoreComposer
+      onSpaceBelowCaret={onSpaceBelowCaret}
       mode={composerMode}
       inLibrary={inLibrary}
       isToday={isToday}
@@ -586,7 +587,7 @@ export default function GameBoard() {
         >
           <KeyboardAwareScrollView
             // Keeps Save above the keyboard while the note is being typed.
-            bottomOffset={actionsClearance}
+            bottomOffset={bottomOffset}
             // Posting closes the keyboard and scrolls to my row: one of them moves it.
             disableScrollOnKeyboardHide
             ref={landing.scroll}
