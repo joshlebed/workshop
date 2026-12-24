@@ -28,6 +28,20 @@ resource "aws_ssm_parameter" "db_url" {
   value = var.database_url
 }
 
+# TEMPORARY, for the Neon to Supabase move (docs/db-move-runbook.md): the
+# database the API follows if `db/url` hands over. The placeholder is not a
+# Postgres URL, so the router stays off until the real value is set by hand.
+# Remove with apps/backend/src/db/router.ts after sign-off.
+resource "aws_ssm_parameter" "db_standby_url" {
+  name  = "/${local.prefix}/db/standby_url"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 # OAuth verification audiences. Values default to empty so `terraform apply`
 # succeeds before Apple/Google portals are configured; after portal setup,
 # paste the real IDs via `aws ssm put-parameter --overwrite` (see

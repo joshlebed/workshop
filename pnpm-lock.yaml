@@ -8,6 +8,9 @@ patchedDependencies:
   expo-share-intent:
     hash: 7199f0b71c5d92711a25f36b0208d352d6e7d10579651e107cbdff75db729879
     path: patches/expo-share-intent.patch
+  postgres:
+    hash: 13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499
+    path: patches/postgres.patch
   react-native-nitro-modules:
     hash: 912320c09b103d9c6d6ba9f23d7513440596d3976c294a6b303726ebbdf39f72
     path: patches/react-native-nitro-modules.patch
@@ -79,7 +82,7 @@ importers:
         version: link:../../packages/shared
       drizzle-orm:
         specifier: 0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.9)
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499))
       hono:
         specifier: 5.0.2
         version: 5.0.2
@@ -91,7 +94,7 @@ importers:
         version: 6.3.1
       postgres:
         specifier: 3.4.9
-        version: 3.4.9
+        version: 3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499)
       quickjs-emscripten-core:
         specifier: 0.32.0
         version: 0.32.0
@@ -9884,10 +9887,10 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.9):
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499)):
     optionalDependencies:
       '@electric-sql/pglite': 0.6.3
-      postgres: 3.4.9
+      postgres: 3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499)
 
   dtrace-provider@0.8.8:
     dependencies:
@@ -11953,7 +11956,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  postgres@3.4.9: {}
+  postgres@3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499): {}
 
   prettier@3.10.2: {}
 
