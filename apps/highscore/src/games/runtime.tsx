@@ -11,8 +11,10 @@ export interface GamesRoutes {
   friends: string;
   /** Paste-any-score entry: the share flow's picker, which recognises the game from the text. */
   share: string;
-  /** Add-a-game screen: "Friends only" checkbox over the catalog + add-by-URL. */
+  /** Find games: the catalog, what friends play, and a link typed into its search. */
   addGame: string;
+  /** Find games with the Played before chip selected. */
+  playedBefore: string;
   /** Manage library: reorder and remove; `gameId` opens it at that game's row. */
   manageLibrary: (gameId?: string) => string;
   /**

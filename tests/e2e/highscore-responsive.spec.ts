@@ -39,12 +39,23 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(rows.nth(1)).toBeVisible();
     await expect.poll(sameLine).toBe(false);
-    await page.getByTestId("add-game-open-link-sheet").click();
-    const url = page.getByPlaceholder("The game's link");
-    await url.fill("example.com");
+    const search = page.getByPlaceholder("Search or paste a game's link");
+    await search.fill("example.com");
     await page.setViewportSize({ width: 1366, height: 900 });
-    await expect(url).toHaveValue("example.com");
-    await expect.poll(async () => (await url.boundingBox())?.width).toBeLessThan(560);
+    await expect(search).toHaveValue("example.com");
+    await expect(page.getByTestId("add-game-link-row")).toBeVisible();
+
+    // A wide home names both screens in its sidebar; a phone does not.
+    await page.goto(`${highscore}/`);
+    await page.getByTestId("games-sidebar-find").click();
+    await expect(page).toHaveURL(`${highscore}/games/add`);
+    await page.getByTestId("add-game-back").click();
+    await page.getByTestId("games-sidebar-manage").click();
+    await expect(page).toHaveURL(`${highscore}/games/manage`);
+    await page.getByTestId("manage-library-back").click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByTestId("games-library-bar")).toBeVisible();
+    await expect(page.getByTestId("games-sidebar-find")).toHaveCount(0);
 
     await page.setViewportSize({ width: 375, height: 520 });
     await page.goto(`${highscore}/share`);

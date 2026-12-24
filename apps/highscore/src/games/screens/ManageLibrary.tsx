@@ -19,7 +19,6 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
-  bodyType,
   EmptyState,
   homeLayout,
   PixelIcon,
@@ -28,7 +27,8 @@ import {
   tokens,
   useScreenLayout,
 } from "../../theme";
-import { fetchMyGames } from "../api/games";
+import { fetchGameCatalog, fetchMyGames } from "../api/games";
+import { HeaderLink } from "../components/HeaderLink";
 import { useLibraryEdits } from "../hooks/useLibraryEdits";
 import {
   LIBRARY_HINT_TOUCH,
@@ -37,9 +37,11 @@ import {
   libraryMove,
 } from "../lib/manageLibrary";
 import { goBack } from "../lib/navigation";
+import { pastGamesCount } from "../lib/playedBefore";
 import { useGamesRuntime } from "../runtime";
 import { useViewDay } from "../state/viewDay";
 import { AddMoreGamesCard } from "./games/AddMoreGamesCard";
+import { PlayedBeforeRow } from "./games/PlayedBeforeRow";
 import { type LibraryAction, LibraryActionsSheet } from "./manage/LibraryActionsSheet";
 import { LibraryList } from "./manage/LibraryList";
 
@@ -63,7 +65,20 @@ export function ManageLibrary() {
   const [target, setTarget] = useState<MyGame | null>(null);
   const targetIndex = target ? games.findIndex((g) => g.gameId === target.gameId) : -1;
 
-  const openAddGame = () => router.push(routes.addGame as Href);
+  // Find games takes this screen's place, as this one takes its: Back from
+  // either goes to wherever the player came from.
+  const openFindGames = () => router.replace(routes.addGame as Href);
+  const catalogQuery = useQuery({
+    queryKey: queryKeys.games.catalog,
+    queryFn: () => fetchGameCatalog(token),
+    enabled: !!token,
+  });
+  const playedBeforeRow = (
+    <PlayedBeforeRow
+      count={pastGamesCount(catalogQuery.data?.playedBefore, new Set(games.map((g) => g.gameId)))}
+      onPress={() => router.replace(routes.playedBefore as Href)}
+    />
+  );
   const onReorder = useCallback(
     ({ fromIndex, toIndex }: { fromIndex: number; toIndex: number }) => {
       const move = libraryMove(games, fromIndex, toIndex);
@@ -102,18 +117,12 @@ export function ManageLibrary() {
         <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={styles.title}>
           Manage library
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={openAddGame}
+        <HeaderLink
+          icon="search"
+          label="Find games"
+          onPress={openFindGames}
           testID="manage-library-add"
-          style={({ pressed, hovered }) => [
-            styles.linkButton,
-            (pressed || hovered) && styles.linkButtonPressed,
-          ]}
-        >
-          <PixelIcon name="plus" size={16} color={tokens.neon.pinkTint} />
-          <Text style={styles.linkButtonLabel}>Add game</Text>
-        </Pressable>
+        />
       </View>
 
       {gamesQuery.isPending ? (
@@ -135,9 +144,14 @@ export function ManageLibrary() {
           <EmptyState
             title="No games yet"
             action={
-              <Button label="Add a game" onPress={openAddGame} testID="manage-library-empty-add" />
+              <Button
+                label="Add a game"
+                onPress={openFindGames}
+                testID="manage-library-empty-add"
+              />
             }
           />
+          {playedBeforeRow}
         </View>
       ) : (
         <>
@@ -156,7 +170,8 @@ export function ManageLibrary() {
               bottomInset={insets.bottom}
               footer={
                 <View style={styles.footer}>
-                  <AddMoreGamesCard size="row" onPress={openAddGame} />
+                  {playedBeforeRow}
+                  <AddMoreGamesCard size="row" rowLabel="Find more games" onPress={openFindGames} />
                 </View>
               }
             />
@@ -194,25 +209,6 @@ const styles = StyleSheet.create({
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
   title: { flex: 1, minWidth: 0 },
-  linkButton: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.xs,
-    paddingHorizontal: tokens.space.sm,
-    marginRight: tokens.space.xs,
-    borderRadius: tokens.radius.sm,
-    borderWidth: tokens.bezel,
-    borderColor: tokens.border.default,
-    backgroundColor: tokens.bg.surface,
-  },
-  linkButtonPressed: { backgroundColor: tokens.bg.elevated, borderColor: tokens.neon.pink },
-  linkButtonLabel: {
-    ...bodyType("semibold"),
-    fontSize: 14,
-    lineHeight: 18,
-    color: tokens.neon.pinkTint,
-  },
   hint: {
     paddingHorizontal: homeLayout.horizontalInset,
     paddingBottom: tokens.space.sm,

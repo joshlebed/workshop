@@ -1,12 +1,14 @@
-// The Add-game screen's one list: every game you could add, from two reads
+// The Find games screen's one list: every game you could add, from two reads
 // merged into one row shape (`mergeCatalogRows`): what your friends play
 // (`GET /v1/games/discovery?includeOwned=1`: listed or not, with names) and
 // the catalog (`GET /v1/games/catalog`: listed games, a platform-wide count,
-// never a name). The order is one rule (`sortCatalogRows`): games you can
+// never a name, plus the games you have scores for but no longer have, listed
+// or not). The order is one rule (`sortCatalogRows`): games you can
 // still add first; among them the ones more of your friends play, then the
 // ones more people play; a game you already have sinks below, since the
 // screen is for adding. It is one list, never sections by type. The chips
-// above it (`catalogChips`) narrow it: "Friends play", then each game type.
+// above it (`catalogChips`) narrow it ("Friends play", "Played before", each
+// game type) or order it by players alone ("Popular", `popularCatalogRows`).
 // The search box (`searchCatalog`) takes a name, a site or a link; a link no
 // row answers is offered as a row of its own.
 
@@ -16,42 +18,59 @@ import {
   gameCategoryFor,
   gameCategoryLabel,
 } from "@workshop/shared/gameRegistry";
-import type { CatalogGame, DiscoveryGame, Game } from "@workshop/shared/games";
+import type { CatalogGame, DiscoveryGame, Game, PlayedBeforeGame } from "@workshop/shared/games";
 import { linkQuery } from "./linkQuery";
 import { isListdleLink } from "./listdle";
+import { pastScoresLine } from "./playedBefore";
 import { searchFold } from "./searchText";
 
 export interface CatalogRow {
   game: Game;
-  /** "3 friends · Sam, Alex +1" / "12 players" / the site of a game added by link. */
+  /**
+   * "3 friends · Sam, Alex +1" / "12 players" / "Your 14 scores come back" /
+   * the site of a game added by link.
+   */
   subtitle: string | null;
   /** How many of your friends play it (0 = none): the first thing rows are ordered by. */
   friends: number;
   /** How many people play it platform-wide; 0 when unknown (an unlisted game a friend plays). */
   weight: number;
   inMyGames: boolean;
+  /** You have scores for it. Stays true once it is added back on this visit. */
+  playedBefore: boolean;
 }
 
-/** A chip narrows the list to the games your friends play, or to one game type. */
-export type CatalogChipKey = GameCategory | "friends";
+/** What a chip narrows the list to: what friends play, what you played before, or one type. */
+type CatalogFilterKey = GameCategory | "friends" | "past";
+
+/** A chip narrows the list, except "popular", which only changes its order. */
+export type CatalogChipKey = CatalogFilterKey | "popular";
 
 export interface CatalogChip {
   key: CatalogChipKey;
   title: string;
-  count: number;
+  /** How many games it leaves; null for "Popular", which leaves them all. */
+  count: number | null;
+}
+
+/** "Word games 12"; "Popular" on its own. */
+export function catalogChipLabel(chip: CatalogChip): string {
+  return chip.count === null ? chip.title : `${chip.title} ${chip.count}`;
 }
 
 const CATEGORY_RANK = new Map<GameCategory, number>(GAME_CATEGORIES.map((c, i) => [c.key, i]));
 
 /**
  * Both reads as one set of rows, one per game. A game your friends play says
- * who ("3 friends · Sam, Alex +1"), whether or not it is listed; any other
- * game says only how many people play it. The catalog read never carries a
+ * who ("3 friends · Sam, Alex +1"), whether or not it is listed; one you
+ * played before says your scores come back, and may be in neither list; any
+ * other game says only how many people play it. The catalog read never carries a
  * name, so a name on a row is always a friend's.
  */
 export function mergeCatalogRows(
   friendGames: readonly DiscoveryGame[],
   catalog: readonly CatalogGame[],
+  playedBefore: readonly PlayedBeforeGame[] = [],
 ): CatalogRow[] {
   const byId = new Map<string, CatalogRow>();
   for (const cg of catalog) {
@@ -61,6 +80,7 @@ export function mergeCatalogRows(
       friends: 0,
       weight: cg.playerCount,
       inMyGames: cg.inMyGames,
+      playedBefore: false,
     });
   }
   for (const dg of friendGames) {
@@ -75,6 +95,14 @@ export function mergeCatalogRows(
       friends: n,
       weight: listed?.weight ?? 0,
       inMyGames: dg.inMyGames || (listed?.inMyGames ?? false),
+      playedBefore: false,
+    });
+  }
+  for (const { game, scoreCount } of playedBefore) {
+    byId.set(game.id, {
+      ...(byId.get(game.id) ?? { game, friends: 0, weight: 0, inMyGames: false }),
+      subtitle: pastScoresLine(scoreCount),
+      playedBefore: true,
     });
   }
   return [...byId.values()];
@@ -90,7 +118,14 @@ export function withLinkGames(rows: readonly CatalogRow[], games: readonly Game[
   for (const game of games) {
     if (have.has(game.id)) continue;
     have.add(game.id);
-    extra.push({ game, subtitle: siteOf(game.url), friends: 0, weight: 0, inMyGames: true });
+    extra.push({
+      game,
+      subtitle: siteOf(game.url),
+      friends: 0,
+      weight: 0,
+      inMyGames: true,
+      playedBefore: false,
+    });
   }
   return [...rows, ...extra];
 }
@@ -105,23 +140,66 @@ export function sortCatalogRows(
   rows: readonly CatalogRow[],
   keepInPlace: readonly string[] = [],
 ): CatalogRow[] {
-  const sinks = (row: CatalogRow) => row.inMyGames && !keepInPlace.includes(row.game.id);
   return [...rows].sort(
     (a, b) =>
-      Number(sinks(a)) - Number(sinks(b)) ||
+      ownedLast(a, b, keepInPlace) ||
       b.friends - a.friends ||
       b.weight - a.weight ||
       a.game.title.localeCompare(b.game.title),
   );
 }
 
+/** A game you already had when you opened the screen: below every other row. */
+const sinks = (row: CatalogRow, keepInPlace: readonly string[]) =>
+  row.inMyGames && !keepInPlace.includes(row.game.id);
+
+function ownedLast(a: CatalogRow, b: CatalogRow, keepInPlace: readonly string[]): number {
+  return Number(sinks(a, keepInPlace)) - Number(sinks(b, keepInPlace));
+}
+
 /**
- * The chips for these rows. "Friends play" leads when some, but not all, of
- * the rows are games a friend plays. Then every type with a game, the type
- * of the best-placed game first (so the chips lead with what the list leads
- * with), ties in the registry's category order; a lone type gets no chip.
+ * The "Popular" view: the same rows by player count alone, most first, where
+ * the usual order puts friends' games ahead. A friend's game says how many
+ * people play it here, which is what the order follows; one with no known
+ * count (unlisted) keeps its friends' names and sits at the end.
  */
-export function catalogChips(rows: readonly CatalogRow[]): CatalogChip[] {
+export function popularCatalogRows(
+  rows: readonly CatalogRow[],
+  keepInPlace: readonly string[] = [],
+): CatalogRow[] {
+  return [...rows]
+    .sort(
+      (a, b) =>
+        ownedLast(a, b, keepInPlace) ||
+        b.weight - a.weight ||
+        b.friends - a.friends ||
+        a.game.title.localeCompare(b.game.title),
+    )
+    .map((row) =>
+      row.friends > 0 && row.weight > 0 && !row.playedBefore
+        ? { ...row, subtitle: playerCountLine(row.weight) }
+        : row,
+    );
+}
+
+/**
+ * The chips for these rows, each only while it would change the list.
+ * "Friends play" leads when some, but not all, of the rows are games a friend
+ * plays. "Popular" follows when friends' games are what keeps the games you
+ * can add from being in player order already (the ones you have, at the bottom,
+ * don't count). "Played before" counts the past games still
+ * to add (not `added`, the ones added on this visit), and stays at 0 while it
+ * is `selected`. Then every type with a game, the type of the best-placed
+ * game first (so the chips lead with what the list leads with), ties in the
+ * registry's category order; a lone type gets no chip.
+ */
+export function catalogChips(
+  rows: readonly CatalogRow[],
+  {
+    added = [],
+    selected = null,
+  }: { added?: readonly string[]; selected?: CatalogChipKey | null } = {},
+): CatalogChip[] {
   const byCategory = new Map<GameCategory, { count: number; friends: number; top: number }>();
   let friendRows = 0;
   for (const row of rows) {
@@ -151,18 +229,40 @@ export function catalogChips(rows: readonly CatalogRow[]): CatalogChip[] {
     friendRows > 0 && friendRows < rows.length
       ? [{ key: "friends", title: "Friends play", count: friendRows }]
       : [];
-  return [...friends, ...(types.length > 1 ? types : [])];
+  const toAdd = rows.filter((row) => !sinks(row, added));
+  const usual = sortCatalogRows(toAdd, added);
+  const reorders = popularCatalogRows(toAdd, added).some(
+    (row, i) => row.game.id !== usual[i]?.game.id,
+  );
+  const popular: CatalogChip[] = reorders
+    ? [{ key: "popular", title: "Popular", count: null }]
+    : [];
+  const past = rows.filter((r) => r.playedBefore);
+  const pastToAdd = past.filter((r) => !r.inMyGames && !added.includes(r.game.id)).length;
+  const played: CatalogChip[] =
+    pastToAdd > 0 || (past.length > 0 && selected === "past")
+      ? [{ key: "past", title: "Played before", count: pastToAdd }]
+      : [];
+  return [...friends, ...popular, ...played, ...(types.length > 1 ? types : [])];
 }
 
-/** The rows a chip leaves (`null` = all of them), keeping their order. */
+/**
+ * The rows a chip leaves (`null` = all of them), keeping their order. `keep`:
+ * games added by link on this visit, which stay under any chip, so the row
+ * that was tapped is still there to say it worked.
+ */
 export function filterCatalogRows(
   rows: readonly CatalogRow[],
-  chip: CatalogChipKey | null,
+  chip: CatalogFilterKey | null,
+  keep: readonly string[] = [],
 ): CatalogRow[] {
   if (chip === null) return [...rows];
-  return rows.filter((r) =>
-    chip === "friends" ? r.friends > 0 : gameCategoryFor(r.game) === chip,
-  );
+  return rows.filter((r) => {
+    if (keep.includes(r.game.id)) return true;
+    if (chip === "friends") return r.friends > 0;
+    if (chip === "past") return r.playedBefore;
+    return gameCategoryFor(r.game) === chip;
+  });
 }
 
 /** A link in the search box that no row answers: offered as a row of its own. */

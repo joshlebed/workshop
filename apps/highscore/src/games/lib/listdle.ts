@@ -1,4 +1,4 @@
-// Listdle is a directory of daily games. The Add-game screen links to it, so
+// Listdle is a directory of daily games. Find games links to it, so
 // players come back with the address of a Listdle page about a game, not the
 // game's own. That address is a different key from the game's, so adding it
 // makes a second game called "listdle.com". The screen refuses it instead and

@@ -19,10 +19,16 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 interface AddMoreGamesCardProps {
   size: AddMoreGamesSize;
   onPress: () => void;
+  /** The row's words (Manage library says "Find more games"). */
+  rowLabel?: string;
 }
 
-export function AddMoreGamesCard({ size, onPress }: AddMoreGamesCardProps) {
-  if (size === "row") return <AddMoreGamesRow onPress={onPress} />;
+export function AddMoreGamesCard({
+  size,
+  onPress,
+  rowLabel = "Add more games",
+}: AddMoreGamesCardProps) {
+  if (size === "row") return <AddMoreGamesRow label={rowLabel} onPress={onPress} />;
   if (size === "hero") return <AddMoreGamesHero onPress={onPress} />;
   return (
     <View style={styles.more} testID="games-add-more-card">
@@ -37,11 +43,11 @@ export function AddMoreGamesCard({ size, onPress }: AddMoreGamesCardProps) {
   );
 }
 
-function AddMoreGamesRow({ onPress }: { onPress: () => void }) {
+function AddMoreGamesRow({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Add more games"
+      accessibilityLabel={label}
       onPress={onPress}
       testID="games-add-more-row"
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -51,7 +57,7 @@ function AddMoreGamesRow({ onPress }: { onPress: () => void }) {
     >
       <PixelIcon name="plus" size={16} color={tokens.neon.pink} />
       <Text variant="label" tone="secondary" style={styles.rowLabel}>
-        Add more games
+        {label}
       </Text>
       <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
     </Pressable>

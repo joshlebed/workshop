@@ -1,4 +1,4 @@
-// Where to look when the Add-game list runs out: Listdle, a public directory of
+// Where to look when the Find games list runs out: Listdle, a public directory of
 // daily games. It is only a way out to a website: opening it adds nothing. The
 // URL is fixed. Never put the player's search in it, or anything else about them.
 

@@ -544,56 +544,70 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 home list (`games/AddMoreGamesCard.tsx`, the list's footer on native and web) is a single centred button for 1–2 games and a
 quiet row from 3 games on. The empty home uses a hero with icons and
 one "Add some games" button, no title or line, and no invite link. Rows on a friend's profile
-and in the Add game list open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
+and in Find games open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested).
 
-## Add a game (`/games/add`)
+## Find games (`/games/add`)
 
-A full screen, not a sheet: the home action bar's "Add game" and the empty state both push it.
+A full screen, not a sheet (`games/AddGame.tsx`; the route, file and `add-game-*` testIDs keep their
+old names). Ways in: the home's last row and empty state, Post score's header and list, Manage
+library, and the wide home's sidebar (`games/HomeSidebarLinks.tsx`). **Find games and Manage library
+name each other at the top right** (`components/HeaderLink.tsx`) and take each other's place
+(`router.replace`, also from Manage library's last rows), so Back from either goes to wherever the
+player came from. Post score pushes, so its draft is there on Back.
+
 **One box over one list.** Top to bottom: a search box (`SearchField`, shared with the challenge
-menu), chips, then one `GameCatalogList` of ruled rows (no boxed cards). There is no
-"Friends play" / "All games" switch: the screen reads both `GET /v1/games/discovery?includeOwned=1`
-and `GET /v1/games/catalog` and merges them into one row per game (`mergeCatalogRows`). A game a
-friend plays, listed or not, says who ("3 friends · Sam, Alex +1"); any other game says only how
-many people play it (the catalog read carries no names, so a name on a row is always a friend's).
+menu), chips, then one `GameCatalogList` of ruled rows (no boxed cards). The screen reads both
+`GET /v1/games/discovery?includeOwned=1` and `GET /v1/games/catalog` and merges them into one row per
+game (`mergeCatalogRows`). A game a friend plays, listed or not, says who ("3 friends · Sam, Alex
++1"); one you played before says "Your 14 scores come back"; any other game says only how many people
+play it (the catalog read carries no names, so a name on a row is always a friend's).
 **It is one list, never sections with headers** (operator call): games you can still add first;
-among them what more of your friends play, then what more people play (`sortCatalogRows`). The
-chips narrow it: "Friends play" (when it would narrow anything), then each game type, ordered by
-the type's best-placed game (`catalogChips`, `filterCatalogRows`). The search is one search over
-everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) and keeps the
-list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays
-on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
-one quiet state, no celebration); a game added on this visit keeps its place when the refetch
-marks it owned (`keepInPlace`). One quiet way out, `ListdleLink` (operator call, Dec 2026), links to
-the Listdle directory in two places, never both at once: after the last row, and under "No games
-match “…”", which otherwise stays a bare line. It is not shown while loading, on a load error or
-beside a link the search box is offering to add. Its URL is fixed: never add the search or anything
+among them what more of your friends play, then what more people play (`sortCatalogRows`).
+
+**Chips** (`catalogChips`), in order, each only while it would change the list: All; "Friends play";
+"Popular", which narrows nothing and orders by player count (`popularCatalogRows`), so it is absent
+when the games you can still add are in that order already, as they are for a player with no friends'
+games; "Played before N"; then each game type, ordered by the type's best-placed game. The search is one search over
+everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) and keeps the list's
+order. All rules are in `lib/catalogSections.ts`, `lib/playedBefore.ts` and `lib/linkQuery.ts`.
+
+**Played before** is the catalog read's optional `playedBefore`: the caller's own games with scores
+that are not in My Games, each with its score count, including games in no list. Absent (an older
+server) or unreadable means unknown, never "none": no chip and no line in Manage library. Adding one
+is a plain add (end of the list, new date added). Its row stays under the chip as "Added" for the
+visit (`addedPast`), while the count drops. `routes.playedBefore` (`?chip=past`) opens the screen on
+the chip.
+
+One-tap Add stays on the screen and turns into a grey "✓ Added", the same as a game you already had
+(operator call: one quiet state, no celebration); a game added on this visit keeps its place when the
+refetch marks it owned (`keepInPlace`). One quiet way out, `ListdleLink` (operator call, Dec 2026),
+links to the Listdle directory in two places, never both at once: after the last row, and under "No
+games match “…”", which otherwise stays a bare line. It is not shown while loading, on a load error
+or beside a link the search box is offering to add. Its URL is fixed: never add the search or anything
 about the player to it. Players come back with a Listdle page's address instead of the game's own,
-which would add a second game called "listdle.com", so both the search box and the "By link" sheet
-refuse any Listdle link and say to use the game's own link or its name (`lib/listdle.ts`; it never
-fetches the page). The list shows only what the two reads return
-(`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
+which would add a second game called "listdle.com", so the search box refuses any Listdle link and
+says to use the game's own link or its name (`lib/listdle.ts`; it never fetches the page). The list
+shows only what the two reads return (`docs/catalog-ops-runbook.md`); do not add a client-side "all
+games" fallback.
 
-## Add-game add by link: the search box, or the header's "By link" sheet
+## Adding by link: the Find games search box, and nowhere else
 
-A link goes in the same box as a search. `linkQuery` says when the text is a link (no spaces, a
-dotted site with a letters-only ending; `normalizeGameUrl` gives the key, so `wordle.com` is
-already Wordle's). `searchCatalog` then shows the game at that address first, with the other
-games on its site under it; when no game is there the link is a row of its own (`LinkRow` in
+A link goes in the same box as a search ("Search or paste a game's link"). `linkQuery` says when the
+text is a link (no spaces, a dotted site with a letters-only ending; `normalizeGameUrl` gives the key,
+so `wordle.com` is already Wordle's). `searchCatalog` then shows the game at that address first, with
+the other games on its site under it; when no game is there the link is a row of its own (`LinkRow` in
 `GameCatalogList.tsx`: site, page path without query or fragment, and the same Add button). A link to a
 page goes above the matches; a bare site that also finds games ("nytimes.com") is more likely a
 search by site, so its link row goes below them. Add (or Return on the keyboard) posts the link
 and the row becomes the game it made, in place (`withLinkGames`: a brand-new game is in neither
-read); nothing navigates. For a player who looks for a button first, the header's **"By link"**
-opens `addByUrl/AddByUrlSheet.tsx` (one field + Add game, in a `Sheet` so the keyboard never
-squeezes the list): the same add, then the sheet closes, a toast names the game and its row is a
-grey check in the list; nothing navigates there either. The operator picked this over a standing
-"Can't find your game?" last row (Dec 2026: three design proposals, #705–#707). The old pinned
-footer (a second input that rode the keyboard) is gone. **The screen never reads or sniffs the clipboard.** The "You
-copied a link · Add it" suggestion (#544) was removed in Dec 2026: any copied URL (a Slack
-message link) became a game with one tap. Don't bring it back, nor a fake-input paste box or a
-"Type a URL instead" mode switch: a link is only ever text the player typed or pasted into the
-box.
+read), under whatever chip is on (`filterCatalogRows`' `keep`); nothing navigates. The header's "By link" button and its sheet were removed in Dec 2026
+(operator call, with the library redesign), as were the older pinned footer (a second input that rode
+the keyboard) and the "Can't find your game?" last row before them: don't add a second place for a
+link. **The screen never reads or sniffs the clipboard.** The "You copied a link · Add it" suggestion
+(#544) was removed in Dec 2026: any copied URL (a Slack message link) became a game with one tap.
+Don't bring it back, nor a fake-input paste box or a "Type a URL instead" mode switch: a link is only
+ever text the player typed or pasted into the box.
 
 ## Keyboard avoidance under the root SafeAreaView
 
@@ -614,10 +628,11 @@ parent in Fabric. On iOS 26 that made the keyboard open and immediately close on
 
 The Games home does not reorder or remove (operator call, Dec 2026). Both live in Manage library
 (`screens/ManageLibrary.tsx`, rules in the pure, tested `lib/manageLibrary.ts`, writes in
-`hooks/useLibraryEdits.ts`). Three ways in: the home's pinned "My games N · Manage library" row
-(`games/LibraryBar.tsx`, outside the list's scroll), a hold on a home card, and the board
-header's game icon. The last two open it at that game (`routes.manageLibrary(gameId)`,
-`?game=<id>`), with the row marked for a moment. The board has no remove button.
+`hooks/useLibraryEdits.ts`). Two ways in open the whole list: the home's pinned "My games N ·
+Manage library" row (`games/LibraryBar.tsx`, outside the list's scroll; a wide home's sidebar has the
+same link) and Find games' header, which switches in place. Two open it at one game
+(`routes.manageLibrary(gameId)`, `?game=<id>`), with the row marked for a moment: a hold on a home
+card and the board header's game icon. The board has no remove button.
 
 - **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
   Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and
@@ -641,6 +656,8 @@ header's game icon. The last two open it at that game (`routes.manageLibrary(gam
   edit of a run (`settle`): a read between two queued edits shows the server's list without the
   later one, so the row jumps back. A new edit goes through `settle` and carries `EDIT_KEY`.
 - Rows have a fixed height (`LIBRARY_ROW_HEIGHT`) so the list can open at any game.
+- **Under the last game**: "N games you played before" (`games/PlayedBeforeRow.tsx`, absent at zero
+  or when the server doesn't say), which opens Find games on that chip, then "Find more games".
 
 ## Hold vs. tap on cards and rows
 

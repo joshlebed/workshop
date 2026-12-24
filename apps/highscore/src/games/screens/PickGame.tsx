@@ -20,6 +20,7 @@ import {
 import { fetchMyGames } from "../api/games";
 import { ComposerNotice } from "../components/ComposerNotice";
 import { GameIcon } from "../components/GameIcon";
+import { HeaderLink } from "../components/HeaderLink";
 import { ResultField } from "../components/ResultField";
 import { ScoreActions, useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
@@ -187,6 +188,9 @@ export default function PickGame() {
     }
   };
 
+  // Pushed, so Back returns to this screen with its draft.
+  const openFindGames = () => router.push(routes.addGame as Href);
+
   const empty = scoreDraft.trim().length === 0;
   const resultless = !empty && (resultlessDraft || serverResultless);
   const canPost =
@@ -233,6 +237,12 @@ export default function PickGame() {
             Post score
           </Text>
         </View>
+        <HeaderLink
+          icon="search"
+          label="Find games"
+          onPress={openFindGames}
+          testID="share-game-find-games"
+        />
       </View>
 
       <KeyboardAwareScrollView
@@ -367,7 +377,7 @@ export default function PickGame() {
                 setChosen(game);
                 setListOpen(false);
               }}
-              onAddGame={() => router.push(routes.addGame as Href)}
+              onFindGames={openFindGames}
             />
           ) : null}
         </Columns>
@@ -382,7 +392,7 @@ function GameChoices({
   query,
   selectedId,
   onChoose,
-  onAddGame,
+  onFindGames,
 }: {
   heading: string;
   query: Pick<
@@ -391,7 +401,7 @@ function GameChoices({
   >;
   selectedId: string | null;
   onChoose: (game: ShareGameTarget) => void;
-  onAddGame: () => void;
+  onFindGames: () => void;
 }) {
   const games = query.data?.games ?? [];
   return (
@@ -423,14 +433,14 @@ function GameChoices({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        onPress={onAddGame}
+        onPress={onFindGames}
         testID="share-game-add-games"
         style={rowStyle}
       >
         <View style={[styles.rowIcon, styles.iconFallback]}>
           <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
         </View>
-        <Text style={styles.addGame}>Add game</Text>
+        <Text style={styles.findGames}>Find games</Text>
       </Pressable>
     </View>
   );
@@ -497,10 +507,9 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: tokens.space.xs,
     paddingHorizontal: tokens.space.sm,
-    paddingRight: tokens.space.lg,
     paddingTop: tokens.space.xl,
     paddingBottom: tokens.space.lg,
   },
@@ -512,7 +521,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
   },
   navButtonPressed: { backgroundColor: tokens.bg.elevated },
-  headerTitleBlock: { flex: 1, minWidth: 0, gap: tokens.space.xs, paddingTop: 4 },
+  headerTitleBlock: { flex: 1, minWidth: 0 },
   title: { fontSize: tokens.font.size.xl },
   center: { alignItems: "center", justifyContent: "center", padding: tokens.space.xl },
   body: {
@@ -548,5 +557,5 @@ const styles = StyleSheet.create({
   gameRowPressed: { backgroundColor: tokens.bg.surface },
   rowIcon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
   rowTitle: { flex: 1, minWidth: 0 },
-  addGame: { ...bodyType("semibold"), fontSize: tokens.font.size.md, color: tokens.neon.pink },
+  findGames: { ...bodyType("semibold"), fontSize: tokens.font.size.md, color: tokens.neon.pink },
 });

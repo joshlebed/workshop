@@ -19,9 +19,10 @@
 //
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
-// game (`/games/add`, see `games/AddGame.tsx`) is the "Add game" row at the
-// top of that screen's game list. The button is hidden on the empty home,
-// whose card owns that action.
+// game (`/games/add`, see `games/AddGame.tsx`) is that screen's "Find games".
+// The button is hidden on the empty home, whose card owns that action. A wide
+// window has a sidebar instead, with Find games and Manage library under the
+// days (`games/HomeSidebarLinks.tsx`).
 
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
@@ -87,6 +88,7 @@ import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import { AddMoreGamesCard, EmptyGamesHome } from "./games/AddMoreGamesCard";
 import { GameCardList } from "./games/GameCardList";
 import type { GameCardListHandle } from "./games/gameCardListProps";
+import { HomeSidebarLinks } from "./games/HomeSidebarLinks";
 import { LibraryBar } from "./games/LibraryBar";
 
 function hasScore(entry: GameStandingsEntry): boolean {
@@ -440,6 +442,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
                 today={todayKey}
                 onSelectDate={setViewDate}
               />
+              <HomeSidebarLinks onFindGames={openAddGame} onManageLibrary={() => openManage()} />
             </>
           ) : null
         }
@@ -520,7 +523,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         />
       ) : null}
       {/* The one write, always reachable, one-handed: post a score (adding
-          games lives at the top of that screen's list). Hidden on the empty
+          games is that screen's "Find games"). Hidden on the empty
           home, whose card owns that action. */}
       {barVisible && !showSidebar ? (
         <HomeActionBar

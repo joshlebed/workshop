@@ -837,6 +837,19 @@ export interface CatalogGame {
 
 export interface GameCatalogResponse {
   games: CatalogGame[];
+  /**
+   * The caller's own past games: every game they have a score for that is not
+   * in My Games, listed in the catalog or not (an unlisted one is in no other
+   * read). Absent from older servers.
+   */
+  playedBefore?: PlayedBeforeGame[];
+}
+
+/** A game the caller has scores for and does not have in My Games. */
+export interface PlayedBeforeGame {
+  game: Game;
+  /** How many days they posted a score on. The scores are kept, and come back with the game. */
+  scoreCount: number;
 }
 
 /**
