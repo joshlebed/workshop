@@ -8,38 +8,43 @@ import { Avatar, Button, PixelIcon, scoreType, Text, tokens } from "../../../the
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import type { AlsoPlay, PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
 
-export function AddGameFooterButton({
-  hasDraft,
+export function GameLibraryButton({
+  action,
   title,
   pending,
   onPress,
 }: {
-  hasDraft: boolean;
+  action: "add" | "addWithoutPosting" | "remove";
   title: string;
   pending: boolean;
   onPress: () => void;
 }) {
-  const label = hasDraft ? "Add without posting" : "Add to My Games";
+  const remove = action === "remove";
+  const label = remove
+    ? "Remove from My Games"
+    : action === "addWithoutPosting"
+      ? "Add without posting"
+      : "Add to My Games";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${title}`}
+      accessibilityLabel={remove ? `Remove ${title} from My Games` : `${label}, ${title}`}
       onPress={onPress}
       disabled={pending}
-      testID="game-board-add"
+      testID={remove ? "game-board-remove" : "game-board-add"}
       accessibilityState={{ disabled: pending, busy: pending }}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.addBtn,
-        hasDraft && styles.addWithDraft,
-        (pressed || hovered) && styles.addBtnHover,
+        styles.libraryButton,
+        action === "addWithoutPosting" && styles.addWithDraft,
+        (pressed || hovered) && styles.libraryButtonHover,
       ]}
     >
       {pending ? (
         <ActivityIndicator size="small" color={tokens.accent.default} />
       ) : (
         <>
-          <PixelIcon name="plus" size={16} color={tokens.text.secondary} />
-          <Text variant="label" tone="secondary" style={styles.addLabel}>
+          <PixelIcon name={remove ? "trash" : "plus"} size={16} color={tokens.text.secondary} />
+          <Text variant="label" tone="secondary" style={styles.libraryLabel}>
             {label}
           </Text>
         </>
@@ -149,7 +154,7 @@ export function AlsoPlayLine({ line }: { line: AlsoPlay }) {
 }
 
 const styles = StyleSheet.create({
-  addBtn: {
+  libraryButton: {
     alignSelf: "center",
     marginTop: tokens.space.lg,
     flexDirection: "row",
@@ -161,8 +166,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   addWithDraft: { marginTop: tokens.space.xs },
-  addLabel: { textDecorationLine: "underline" },
-  addBtnHover: { backgroundColor: tokens.bg.elevated },
+  libraryLabel: { textDecorationLine: "underline" },
+  libraryButtonHover: { backgroundColor: tokens.bg.elevated },
   banner: {
     flexDirection: "row",
     alignItems: "center",

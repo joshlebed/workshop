@@ -10,7 +10,7 @@ export function useScreenLayout() {
   const { left, right } = useSafeAreaInsets();
   const available = width - left - right;
   // Two ~340pt columns plus gutters. Leave extra room for larger text.
-  return { wide: available >= 740 * Math.max(1, fontScale), compact: available < 480 };
+  return { wide: available >= 740 * Math.max(1, fontScale), fontScale };
 }
 
 export const homeLayout = {

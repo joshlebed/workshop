@@ -62,3 +62,41 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await api(viewer, "DELETE", "/v1/users/me");
   }
 });
+
+test("phone boards keep daily actions beside the name and removal below scores", async ({
+  page,
+}) => {
+  const viewer = await mintScratchUser("Header", { client: "highscore" });
+  try {
+    const { game } = await api<{ game: { id: string } }>(viewer, "POST", "/v1/games", {
+      url: "https://www.nytimes.com/games/connections",
+    });
+    await seedSession(page, viewer.token);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${highscore}/games/${game.id}`);
+    const title = page.getByTestId("game-board-title");
+    await expect(title).toHaveText("Connections");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [375, 320]) {
+      await page.setViewportSize({ width, height: 812 });
+      const name = await title.boundingBox();
+      if (!name) throw new Error("Missing title");
+      let right = name.x + name.width;
+      for (const id of ["game-board-title-link", "game-board-day-picker", "game-board-poke"]) {
+        const button = await page.getByTestId(id).boundingBox();
+        if (!button) throw new Error(`Missing ${id}`);
+        expect(button.x).toBeGreaterThanOrEqual(right);
+        expect(button.width).toBeGreaterThanOrEqual(44);
+        expect(button.height).toBeGreaterThanOrEqual(44);
+        expect(button.y + button.height / 2).toBeCloseTo(name.y + name.height / 2, 0);
+        right = button.x + button.width;
+      }
+      expect(right).toBeLessThanOrEqual(width);
+    }
+    await expect(
+      page.getByTestId("game-board-scroll").getByTestId("game-board-remove"),
+    ).toBeVisible();
+  } finally {
+    await api(viewer, "DELETE", "/v1/users/me");
+  }
+});

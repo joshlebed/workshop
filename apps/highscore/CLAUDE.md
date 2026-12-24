@@ -686,7 +686,7 @@ A pull that starts in a scrolled list belongs to that list until release, even i
 Keep the native scroll gesture off web because it overrides the list’s directional CSS touch action. The list has no headers (`challengeMenuRows`: friends with the game, then the
 first 20 without it, then "Show N more"). Past 8 friends a quiet "Search friends" field sits above the list (`challengeMenuSearchRows`, never autofocused; the list keeps its height while typing and shrinks for the iOS keyboard). Each row's action is the hand drawn as a button (48x40,
 hand at 24), which once sent is the same hand in yellow with no button around it (no word). The "Send a link" row is the only place the client mints a challenge link (`usePokeSender` no longer exposes
-`shareLink`). The header row tightens to 36pt buttons so the title keeps its width. Rules, copy
+`shareLink`). Keep the 44pt daily actions beside the title and Remove from My Games below the board. Rules, copy
 and cache writes are pure in `src/games/lib/nudges.ts`; `src/games/hooks/usePokeSender.tsx` is the one sender (both
 screens mount its `sheets`): it toasts when today's allowance is spent, and for a sender without
 push (`canSend: false`) shows `PushForPokesSheet` ("Pokes go both ways") — chained from the

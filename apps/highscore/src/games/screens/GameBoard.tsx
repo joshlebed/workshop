@@ -83,9 +83,9 @@ import { useGamesRuntime } from "../runtime";
 import { type SpoilerGate, useSpoilers } from "../state/spoilers";
 import { useViewDay } from "../state/viewDay";
 import {
-  AddGameFooterButton,
   AlsoPlayLine,
   ChallengeBanner,
+  GameLibraryButton,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
 import { useBoardLanding } from "./gameDetail/useBoardLanding";
@@ -103,7 +103,7 @@ import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailEx
  *   - Going past today on the day rail isn't offered.
  */
 export default function GameBoard() {
-  const { wide, compact } = useScreenLayout();
+  const { wide, fontScale } = useScreenLayout();
   const params = useLocalSearchParams<{
     id: string;
     date?: string;
@@ -489,8 +489,7 @@ export default function GameBoard() {
   return (
     <View style={styles.root}>
       <Screen wide={wide && header.dayPicker} testID="game-board">
-        {/* Compact pinned header: back · icon · title (+streak) · play · day ·
-            poke · remove; Play alone for a game outside My Games. */}
+        {/* Keep daily actions beside the title. Library changes live below the board. */}
         <View style={styles.headerNav}>
           <Pressable
             accessibilityRole="button"
@@ -511,8 +510,13 @@ export default function GameBoard() {
               </View>
             }
           />
-          <View style={styles.titleText}>
-            <Text variant="game" numberOfLines={2} style={styles.titleLabel}>
+          <View style={[styles.titleText, { flexBasis: 84 * fontScale }]}>
+            <Text
+              testID="game-board-title"
+              variant="game"
+              numberOfLines={2}
+              style={styles.titleLabel}
+            >
               {game.title}
             </Text>
             {streak >= STREAK_MIN_DAYS ? (
@@ -527,13 +531,12 @@ export default function GameBoard() {
               </View>
             ) : null}
           </View>
-          <View style={[styles.actions, compact && header.dayPicker && styles.actionsBelow]}>
+          <View style={styles.actions}>
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={playedToday ? `Play ${game.title} again` : `Play ${game.title}`}
               {...playLink}
               testID="game-board-title-link"
-              hitSlop={header.play === "icon" ? 6 : undefined}
               style={({ pressed }) => [
                 header.play === "label" ? styles.playButton : styles.navButton,
                 pressed && styles.navButtonPressed,
@@ -551,12 +554,14 @@ export default function GameBoard() {
               ) : null}
             </Pressable>
             {header.dayPicker && !wide ? (
-              <DayPicker
-                selectedDate={date}
-                today={today}
-                onSelectDate={onDate}
-                testID="game-board-day-picker"
-              />
+              <View style={styles.calendarSlot}>
+                <DayPicker
+                  selectedDate={date}
+                  today={today}
+                  onSelectDate={onDate}
+                  testID="game-board-day-picker"
+                />
+              </View>
             ) : null}
             {header.poke ? (
               <Pressable
@@ -564,31 +569,9 @@ export default function GameBoard() {
                 accessibilityLabel={`Poke or challenge friends in ${game.title}`}
                 onPress={() => pokes.openMenu(challengeTarget)}
                 testID="game-board-poke"
-                hitSlop={6}
                 style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
               >
                 <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
-              </Pressable>
-            ) : null}
-            {header.remove ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${game.title} from My Games`}
-                onPress={async () => {
-                  const ok = await confirm({
-                    title: `Remove ${game.title} from My Games?`,
-                    message: "Your past scores stay — re-adding the game brings them back.",
-                    confirmLabel: "Remove",
-                    destructive: true,
-                  });
-                  if (ok && gameId) removeMutation.mutate(gameId);
-                }}
-                disabled={removeMutation.isPending}
-                testID="game-board-remove"
-                hitSlop={6}
-                style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
-              >
-                <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
               </Pressable>
             ) : null}
           </View>
@@ -757,9 +740,24 @@ export default function GameBoard() {
                 ) : null}
               </View>
             )}
-            {showAdd ? (
-              <AddGameFooterButton
-                hasDraft={!!draft.trim() || !!noteDraft.trim()}
+            {inLibrary ? (
+              <GameLibraryButton
+                action="remove"
+                title={game.title}
+                pending={removeMutation.isPending}
+                onPress={async () => {
+                  const ok = await confirm({
+                    title: `Remove ${game.title} from My Games?`,
+                    message: "Your past scores stay — re-adding the game brings them back.",
+                    confirmLabel: "Remove",
+                    destructive: true,
+                  });
+                  if (ok && gameId) removeMutation.mutate(gameId);
+                }}
+              />
+            ) : showAdd ? (
+              <GameLibraryButton
+                action={draft.trim() || noteDraft.trim() ? "addWithoutPosting" : "add"}
                 title={game.title}
                 pending={extras.addPending}
                 onPress={() => extras.onAdd(game.url)}
@@ -1106,15 +1104,15 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
-  actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs },
-  actionsBelow: { width: "100%", justifyContent: "flex-end" },
+  actions: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
+  // The home calendar can shrink. Reserve a full tap target on the board.
+  calendarSlot: { flexDirection: "row", width: 44 },
   headerNav: {
     flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.space.xs,
-    paddingLeft: tokens.space.sm,
-    paddingRight: tokens.space.md,
+    paddingHorizontal: tokens.space.xs,
+    rowGap: tokens.space.xs,
     paddingBottom: tokens.space.md,
   },
   playButton: {
@@ -1140,6 +1138,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space.xxl * 2,
   },
   titleBadge: {
+    marginRight: tokens.space.xs,
     width: 32,
     height: 32,
     borderRadius: tokens.radius.sm,
@@ -1148,8 +1147,17 @@ const styles = StyleSheet.create({
   // Emoji/glyph styles pin an explicit lineHeight ≥ fontSize — iOS clips a
   // glyph to the inherited line box otherwise (see app CLAUDE.md).
   titleBadgeGlyph: { fontSize: 18, lineHeight: 22 },
-  titleText: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
-  titleLabel: { flexShrink: 1 },
+  // Allow the streak to wrap before sacrificing title space. Only move the
+  // actions down when even six pixel glyphs (14pt each) would not fit.
+  titleText: {
+    flexGrow: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.space.xs,
+  },
+  titleLabel: { flexShrink: 1, maxWidth: "100%" },
   // Streak: "· 🔥7" inline after the title, grey, no box.
   streak: {
     flexShrink: 0,
