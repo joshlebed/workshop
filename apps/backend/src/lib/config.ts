@@ -56,6 +56,13 @@ const DEFAULT_DEV_AUTH_DISPLAY_NAME = "Josh";
 const configSchema = z.object({
   stage: z.enum(["local", "prod"]).default("local"),
   databaseUrl: z.string().min(1),
+  // TEMPORARY, for the Neon → Supabase move (db/router.ts): the database to
+  // follow if `databaseUrl` hands over. Anything but a Postgres URL is unset, so
+  // Terraform's placeholder leaves the router off.
+  databaseStandbyUrl: z
+    .string()
+    .optional()
+    .transform((v) => (v && /^postgres(ql)?:\/\//.test(v) ? v : undefined)),
   sessionSecret: z.string().min(32),
   awsRegion: z.string().default("us-east-1"),
   logLevel: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -191,6 +198,7 @@ export function getConfig(): Config {
   const parsed = configSchema.parse({
     stage: process.env.STAGE,
     databaseUrl: process.env.DATABASE_URL,
+    databaseStandbyUrl: process.env.DATABASE_STANDBY_URL,
     sessionSecret: process.env.SESSION_SECRET,
     awsRegion: process.env.AWS_REGION,
     logLevel: process.env.LOG_LEVEL,

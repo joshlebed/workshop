@@ -1,0 +1,34 @@
+diff --git a/cjs/src/connection.js b/cjs/src/connection.js
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..d8d2d13d46e26af03f76fa7d40590f067a06a131 100644
+--- a/cjs/src/connection.js
++++ b/cjs/src/connection.js
+@@ -173,8 +173,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       return write(toBuffer(q))
+         && !q.describeFirst
+         && !q.cursorFn
+-        && sent.length < max_pipeline
++        // PATCH (workshop): run onexecute first, so `max_pipeline: 0` (no
++        // pipelining, needed behind a transaction-mode pooler) still reserves
++        // the connection for `sql.begin` instead of crashing it.
+         && (!q.options.onexecute || q.options.onexecute(connection))
++        && sent.length < max_pipeline
+     } catch (error) {
+       sent.length === 0 && write(Sync)
+       errored(error)
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..8f014cf7737ae1e839747c4cfc589bc8a150175c 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -173,8 +173,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       return write(toBuffer(q))
+         && !q.describeFirst
+         && !q.cursorFn
+-        && sent.length < max_pipeline
++        // PATCH (workshop): run onexecute first, so `max_pipeline: 0` (no
++        // pipelining, needed behind a transaction-mode pooler) still reserves
++        // the connection for `sql.begin` instead of crashing it.
+         && (!q.options.onexecute || q.options.onexecute(connection))
++        && sent.length < max_pipeline
+     } catch (error) {
+       sent.length === 0 && write(Sync)
+       errored(error)
