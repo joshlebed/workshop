@@ -121,7 +121,8 @@ export function ExperimentSheet({
             <Text variant="score">1.73×</Text>
           </View>
           <Text variant="label" tone="secondary">
-            Works with Fermi, Wordle, Connections, Strands and NYT Mini in My Games.
+            Works with results your iPhone can read from My Games. If there’s no shortcut, paste
+            your result manually.
           </Text>
           <Text variant="label" tone="secondary">
             HighScore checks new clipboard text on this iPhone, including unrelated text. Only a
