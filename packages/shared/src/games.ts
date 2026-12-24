@@ -434,6 +434,14 @@ export interface InboxNudgeItem extends InboxItemBase {
   periodKey: string;
 }
 
+/** A later reply on a score the viewer has commented on. */
+export interface InboxScoreReplyItem extends InboxItemBase {
+  kind: "score_reply";
+  game: InboxGame;
+  periodKey: string;
+  ownerId: string;
+}
+
 /** "{name} accepted your friend request". Opens their profile. */
 export interface InboxFriendAcceptedItem extends InboxItemBase {
   kind: "friend_accepted";
@@ -466,7 +474,11 @@ export interface InboxTeamMessageItem extends InboxItemBase {
 }
 
 export type InboxItem =
-  InboxNudgeItem | InboxFriendAcceptedItem | InboxLinkJoinedItem | InboxTeamMessageItem;
+  | InboxNudgeItem
+  | InboxScoreReplyItem
+  | InboxFriendAcceptedItem
+  | InboxLinkJoinedItem
+  | InboxTeamMessageItem;
 
 /** `GET /v1/inbox`: received items from the last `INBOX_DAYS`, newest first. */
 export interface InboxResponse {

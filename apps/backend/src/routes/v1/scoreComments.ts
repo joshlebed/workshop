@@ -19,6 +19,7 @@ import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { connected, visibleComment } from "../../lib/scoreComments.js";
 import { cleanScoreNote } from "../../lib/scoreNotes.js";
+import { sendScoreReplyPush } from "../../lib/scoreReplyPush.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 
@@ -152,6 +153,8 @@ scoreCommentRoutes.post(
           ),
         );
       if (!retry) return err(c, "CONFLICT", "Reply has already been sent.");
+    } else if (!c.get("impersonatorUserId")) {
+      await sendScoreReplyPush(created.id);
     }
     return ok(c, { ok: true }, created ? 201 : 200);
   },

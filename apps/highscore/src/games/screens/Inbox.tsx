@@ -1,6 +1,6 @@
 // The inbox (`/inbox`, apps/highscore/CLAUDE.md → "Home header, inbox"): what other
 // people did to you in the last `INBOX_DAYS`, as one plain list, newest
-// first: pokes, challenges, accepted friend requests, people who joined
+// first: score replies, pokes, challenges, accepted friend requests, people who joined
 // through your challenge link, and messages from the HighScore team (which
 // open their thread on `/feedback`). Every row is the same compact shape: picture,
 // headline (13, with how long ago at 12, muted, at its end), the kind's icon
@@ -102,7 +102,10 @@ export default function InboxScreen() {
         iconUrl: item.game.iconUrl,
       });
     }
-    router.push(routes.game(target.gameId, target.periodKey) as Href);
+    const board = routes.game(target.gameId, target.periodKey);
+    router.push(
+      (target.ownerId ? `${board}&replies=${encodeURIComponent(target.ownerId)}` : board) as Href,
+    );
   };
 
   return (
@@ -142,7 +145,7 @@ export default function InboxScreen() {
             <View style={styles.center} testID="inbox-empty">
               <EmptyState
                 title="Nothing yet"
-                description="When a friend pokes you, challenges you to a game or accepts your friend request, or HighScore writes to you, it shows up here."
+                description="Replies, pokes, challenges, friend updates and messages from HighScore show up here."
               />
             </View>
           </ScrollView>

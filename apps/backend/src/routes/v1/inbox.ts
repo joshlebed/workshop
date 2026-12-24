@@ -1,5 +1,5 @@
 // The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"): received pokes,
-// challenges, accepted friend requests and challenge-link joins from the last
+// challenges, accepted friend requests, challenge-link joins, team messages and score replies from the last
 // `INBOX_DAYS`. Rules live in `lib/inbox.ts`. Every viewer. Named accounts only: these
 // routes stay off the display-name lock's allow-list.
 
