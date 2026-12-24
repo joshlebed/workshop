@@ -39,6 +39,7 @@ import {
   feedback,
   friendships,
   gameNudges,
+  gameScoreComments,
   gameScoreReactions,
   gameScores,
   items,
@@ -239,6 +240,12 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
         })
         .from(gameScoreReactions)
         .groupBy(gameScoreReactions.reactorUserId, utcDayOf(gameScoreReactions.createdAt)),
+    );
+    push(
+      await db
+        .select({ userId: gameScoreComments.authorId, day: utcDayOf(gameScoreComments.createdAt) })
+        .from(gameScoreComments)
+        .groupBy(gameScoreComments.authorId, utcDayOf(gameScoreComments.createdAt)),
     );
     push(
       await db

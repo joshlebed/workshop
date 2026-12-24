@@ -62,6 +62,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Account identifiers — your email address, display name, user ID, and an optional profile picture.",
       "Game scores and submissions — the results you post, the game and day they belong to, the text you pasted to create them, and any note you add to one. Posting a score uploads it to HighScore's server and shows it, with your name and photo, to the friends you've added — that's the whole point of the leaderboard, and the sign-in screen says so before you start.",
       "Friend relationships and invites — who you're connected to, who asked whom and whether you connected through a link, plus pending requests and the invite links you create.",
+      "Replies — we store the text you post, who wrote it, when and which score it belongs to. The player and friends you share with them can see it while you’re friends. You can delete your replies. Clearing a score removes its replies. A report keeps a copy for review.",
       "Reactions, pokes, challenges and share links — the reactions you leave on scores, the pokes and challenges you send friends (who, which game, which day, and whether the notification was delivered), and the short links minted when you share.",
       "Your inbox — a poke or challenge a friend sends you is stored and listed in your inbox for 7 days whether or not you have notifications on, and the time you last opened the inbox is stored so the inbox badge can count what is new.",
       "Challenge links — a challenge link you share shows your display name, profile picture, the game and your score for that day to anyone who has the link. For 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them. After that it sends you a friend request instead. HighScore records who joined through each link.",
@@ -98,7 +99,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Retention and deletion",
     body: [
       "Your account, scores, and friend connections are kept for as long as your account exists, so your history stays intact between seasons. Sign-in sessions expire on their own — they lapse after long inactivity and always end within a year. Server logs holding request metadata are deleted automatically after one year.",
-      "You can delete your account at any time from the app: tap your picture on the home screen to open your profile, then Delete account. Deletion is immediate and permanent — your profile, scores, reactions, pokes and challenges, friend connections, invites, blocks, feedback (and the messages about it) and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
+      "You can delete your account at any time from the app: tap your picture on the home screen to open your profile, then Delete account. Deletion is immediate and permanent — your profile, scores, replies, reactions, pokes and challenges, friend connections, invites, blocks, feedback (and the messages about it) and share links (challenge links included) are removed, not deactivated, and it can't be undone. Feedback you already sent may remain in the developer's messages.",
       "Because HighScore and Workshop.dev are one account, deleting also removes your Workshop.dev lists, items, and activity, including shared lists you own. Other people's own lists and scores are untouched.",
       "If you signed in with Apple, HighScore also asks Apple to revoke the sign-in tokens it holds for you. Google sign-in leaves nothing to revoke — HighScore only ever verifies an identity token and never requests ongoing access to your Google account.",
     ],
@@ -119,13 +120,13 @@ export const TERMS_SECTIONS: LegalSection[] = [
     heading: "No tolerance for objectionable content or abusive users",
     body: [
       "Your display name, profile photo and the results you post are seen by other people. There is zero tolerance for hateful, harassing, threatening, sexually explicit or otherwise objectionable content, and zero tolerance for users who abuse others.",
-      "HighScore filters names, score posts and score notes for slurs and abusive language at the moment they're saved, and rejects ones that don't pass. Anything the filter misses can be reported.",
+      "HighScore filters names, score posts, notes and replies for slurs and abusive language at the moment they're saved, and rejects ones that don't pass. Anything the filter misses can be reported.",
     ],
   },
   {
     heading: "Reporting and blocking",
     bullets: [
-      "Report — every profile and every score post has a Report action. Reports go straight to the person who runs HighScore and are acted on within 24 hours: offending content is removed and the account responsible is ejected.",
+      "Report — every profile, score post and reply from someone else has a Report action. Reports go straight to the person who runs HighScore and are acted on within 24 hours: offending content is removed and the account responsible is ejected.",
       "Block — any profile has a Block action. Blocking removes that person as a friend, hides you from each other's leaderboards immediately, stops any friend request between you, and notifies HighScore. You can unblock from your profile (Blocked users).",
     ],
   },

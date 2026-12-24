@@ -45,6 +45,8 @@ import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
+import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
+import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
@@ -235,6 +237,7 @@ export default function GameBoard() {
   });
 
   // Guideline 1.2: long-press a friend's score to report it.
+  const [replyTo, setReplyTo] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   if (!gameId) {
@@ -350,6 +353,7 @@ export default function GameBoard() {
   const nudgeState = boardQuery.data?.nudges ?? null;
   const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
   const nudgeLabel = pokeAllowanceLabel(nudgeState, friendsOnBoard);
+  const thread = entries.find((e) => e.userId === replyTo);
   const myEntry = entries.find((e) => e.userId === user?.id);
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
@@ -440,7 +444,9 @@ export default function GameBoard() {
       onClear={async () => {
         const ok = await confirm({
           title: isToday ? "Clear your score for today?" : `Clear your score for ${dateLabel}?`,
-          message: "Your result is removed. Scores on other days are kept.",
+          message: myEntry?.commentCount
+            ? "Your score and its replies will be removed. Other days are kept."
+            : "Your result is removed. Scores on other days are kept.",
           confirmLabel: "Clear",
           destructive: true,
         });
@@ -637,6 +643,9 @@ export default function GameBoard() {
                         key={entry.userId}
                         rowRef={landing.myRow}
                         entry={entry}
+                        onReplies={
+                          entry.commentCount == null ? undefined : () => setReplyTo(entry.userId)
+                        }
                         game={game}
                         teachAvailable={teachAvailable}
                         isMe
@@ -657,6 +666,9 @@ export default function GameBoard() {
                     <EntryRow
                       key={entry.userId}
                       entry={entry}
+                      onReplies={
+                        entry.commentCount == null ? undefined : () => setReplyTo(entry.userId)
+                      }
                       game={game}
                       teachAvailable={teachAvailable}
                       isMe={false}
@@ -737,6 +749,20 @@ export default function GameBoard() {
 
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
 
+        {user && token ? (
+          <ScoreCommentsSheet
+            key={JSON.stringify([user.id, game.id, date])}
+            viewerId={user.id}
+            token={token}
+            game={game}
+            periodKey={date}
+            day={dateLabel}
+            entry={thread}
+            onClose={() => setReplyTo(null)}
+            onReport={setReportTarget}
+            onProfile={openProfile}
+          />
+        ) : null}
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
@@ -756,6 +782,7 @@ interface EntryRowProps {
   onEdit?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
   onReport?: () => void;
+  onReplies?: () => void;
   /** Tap the avatar or name → that player's profile. */
   onPressPlayer?: (userId: string) => void;
   /** A friend's row: whether (and how) the poke hand shows. */
@@ -777,6 +804,7 @@ function EntryRow({
   myAvatarUrl,
   onEdit,
   onReport,
+  onReplies,
   onPressPlayer,
   nudge = "hidden",
   nudgePending = false,
@@ -795,6 +823,16 @@ function EntryRow({
   const scoreValue =
     entry.scoreValue != null && Number.isFinite(entry.scoreValue) ? entry.scoreValue : null;
   const openPlayer = onPressPlayer ? () => onPressPlayer(entry.userId) : undefined;
+  const count = entry.commentCount ?? 0;
+  const replyLabel = replyActionLabel(name, isMe, count);
+  const indicator =
+    onReplies && showReplyIndicator(entry.commentCount, entry.note, isMe) ? (
+      <View style={styles.indicator}>
+        <ReplyIndicator count={count} testID={`game-board-replies-${entry.userId}`} />
+      </View>
+    ) : null;
+  // The accessible action lives on the share text. The row remains a larger
+  // tap target without swallowing profile, edit or poke controls on iOS.
   // The poke hand: a quiet pointing hand just left of the score box, the
   // small 16 glyph; the pencil on my own row matches, both in the same 28pt
   // box (44pt with the slop). It lights up once sent; with none left it still
@@ -836,11 +874,16 @@ function EntryRow({
         // or the edit button inside a row. Native opts the row out; its
         // long-press (report) still fires from a double-tap-and-hold on it.
         accessible={Platform.OS === "web" ? undefined : false}
-        style={[styles.entryBox, isMe && styles.entryLineMe]}
+        style={({ pressed }) => [
+          styles.entryBox,
+          isMe && styles.entryLineMe,
+          pressed && onReplies && styles.pressedEntry,
+        ]}
+        onPress={onReplies}
         onLongPress={onReport}
         // Not `disabled` on my own row: on web that marks every control
         // inside (edit, the note) as disabled to assistive tech.
-        focusable={Boolean(onReport)}
+        focusable={false}
         accessibilityHint={onReport ? "Long-press to report this score" : undefined}
         testID={`game-board-score-row-${entry.userId}`}
       >
@@ -899,12 +942,27 @@ function EntryRow({
             </View>
             {/* …then the share text, indented under the name. */}
             <View style={styles.entryBody}>
-              <Text
-                style={[styles.scoreText, body ? null : styles.scoreTextMuted]}
-                testID={`game-board-score-${entry.userId}`}
+              <Pressable
+                accessible={!!onReplies}
+                focusable={!!onReplies}
+                accessibilityRole={onReplies ? "button" : undefined}
+                accessibilityLabel={
+                  onReplies
+                    ? `${replyLabel}. ${scoreValue === null ? "Played" : formatScoreValue(scoreValue, game.scoreUnit)}`
+                    : undefined
+                }
+                accessibilityHint={onReport ? "Long-press to report this score" : undefined}
+                onPress={onReplies}
+                onLongPress={onReport}
+                style={({ pressed }) => (pressed && onReplies ? styles.entryIdentityPressed : null)}
               >
-                {body ?? "Played"}
-              </Text>
+                <Text
+                  style={[styles.scoreText, body ? null : styles.scoreTextMuted]}
+                  testID={`game-board-score-${entry.userId}`}
+                >
+                  {body ?? "Played"}
+                </Text>
+              </Pressable>
               {/* A picked score is not necessarily legible in the text above, so
                 say what counts — and flag it while the parser reads otherwise. */}
               {picked ? (
@@ -964,14 +1022,19 @@ function EntryRow({
         {/* Below the whole row, so the score box stays level with the share text. */}
         {/* The player's note: context, never part of the score. Mine opens
             the editor, where the note field is. */}
-        {entry.note ? (
+        {entry.note || indicator ? (
           <View style={styles.noteSlot}>
-            <NoteBubble
-              note={entry.note}
-              onPress={onEdit}
-              accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
-              testID={`game-board-note-${entry.userId}`}
-            />
+            {entry.note ? (
+              <View style={styles.bubble}>
+                <NoteBubble
+                  note={entry.note}
+                  onPress={onEdit}
+                  accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+                  testID={`game-board-note-${entry.userId}`}
+                />
+              </View>
+            ) : null}
+            {indicator}
           </View>
         ) : null}
       </Pressable>
@@ -1080,7 +1143,15 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
   },
   // Under the share text: rank slot + gap, like `entryBody`.
-  noteSlot: { paddingLeft: 20 + tokens.space.sm },
+  noteSlot: {
+    paddingLeft: 20 + tokens.space.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  pressedEntry: { backgroundColor: tokens.bg.elevated },
+  bubble: { flexShrink: 1, minWidth: 0 },
+  indicator: { marginTop: tokens.space.sm },
   entryLineMe: { backgroundColor: tokens.accent.muted },
   entryAvatar: { borderRadius: tokens.radius.sm },
   entryIdentityPressed: { opacity: 0.6 },

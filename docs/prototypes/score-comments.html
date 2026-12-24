@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Score comments in HighScore</title>
+    <style>
+      /* Open this file after pnpm install to use HighScore's bundled fonts. */
+      @font-face {
+        font-family: Pixel;
+        src: url("../../node_modules/@expo-google-fonts/press-start-2p/400Regular/PressStart2P_400Regular.ttf");
+      }
+      @font-face {
+        font-family: Space;
+        src: url("../../node_modules/@expo-google-fonts/space-grotesk/400Regular/SpaceGrotesk_400Regular.ttf");
+      }
+      @font-face {
+        font-family: Space;
+        src: url("../../node_modules/@expo-google-fonts/space-grotesk/700Bold/SpaceGrotesk_700Bold.ttf");
+        font-weight: 700;
+      }
+      @font-face {
+        font-family: Space;
+        src: url("../../node_modules/@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf");
+        font-weight: 500;
+      }
+      @font-face {
+        font-family: Space;
+        src: url("../../node_modules/@expo-google-fonts/space-grotesk/600SemiBold/SpaceGrotesk_600SemiBold.ttf");
+        font-weight: 600;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color-scheme: dark;
+        background: #121216;
+        color: #f2effa;
+        font:
+          16px/1.45 Space,
+          system-ui,
+          sans-serif;
+        --pink: #ff3d9a;
+        --link: #ff6ab5;
+        --line: #3d2e55;
+        --muted: #a99ec2;
+        --raised: #251b36;
+        --panel: #1c1528;
+        --yellow: #ffe93d;
+      }
+      main {
+        max-width: 1240px;
+        margin: auto;
+        padding: 24px 24px 60px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(28px, 4vw, 42px);
+        letter-spacing: -1px;
+      }
+      p {
+        color: #c7bfd9;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        min-height: 44px;
+        border-radius: 4px;
+        border: 2px solid var(--line);
+        background: var(--raised);
+        padding: 0 12px;
+      }
+      button {
+        cursor: pointer;
+        color: var(--link);
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      button:disabled {
+        cursor: default;
+        color: var(--muted);
+      }
+      .message button {
+        font-size: 13px;
+      }
+      button:hover:enabled {
+        background: #2f2244;
+      }
+      button:active:enabled {
+        border-color: var(--pink);
+      }
+      :focus-visible {
+        outline: 2px solid var(--pink);
+        outline-offset: -2px;
+      }
+      .flex {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .pixel {
+        font:
+          normal 14px/1.6 Pixel,
+          monospace;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+      }
+      .brand {
+        text-shadow: 0 0 10px #ff3d9a73;
+      }
+      .tools {
+        margin: 14px 0;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+      .tools p {
+        flex: 1 1 250px;
+      }
+      nav {
+        display: none;
+      }
+      #examples {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+      }
+      h2 {
+        font-size: 21px;
+      }
+      .option > p {
+        font-size: 15px;
+        margin: 6px 0 16px;
+      }
+      .option {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-width: 0;
+      }
+      .label {
+        font-size: 12px;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--yellow);
+      }
+      .phone {
+        background: #121216;
+        color: #f2effa;
+        position: relative;
+        height: 530px;
+        overflow: hidden;
+        border: 2px solid var(--line);
+        border-radius: 4px;
+        isolation: isolate;
+        font-size: 15px;
+      }
+      .phone button:not(.send) {
+        background: transparent;
+        border: none;
+        padding: 0 6px;
+        min-width: 44px;
+      }
+      .phone button:not(.send):hover {
+        background: var(--raised);
+      }
+      .top {
+        padding: 16px 14px;
+        border-bottom: 2px solid var(--line);
+        min-height: 62px;
+      }
+      .board {
+        height: 100%;
+        overflow: auto;
+      }
+      .standing {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .rank {
+        font-size: 10px;
+        width: 16px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .standing:first-of-type .rank {
+        color: var(--yellow);
+      }
+      .avatar {
+        width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+        color: #121216;
+        background: var(--ink);
+        font-size: 12px;
+        border-radius: 50%;
+        font-weight: 700;
+        flex: none;
+      }
+      small,
+      .quiet {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .score {
+        font-size: 11px;
+        border: 2px solid var(--line);
+        padding: 6px;
+      }
+      .note {
+        margin: 6px 0 0 24px;
+        background: var(--raised);
+        padding: 4px 8px;
+        border-radius: 4px;
+        width: fit-content;
+        font-size: 14px;
+      }
+      .result {
+        margin-left: 24px;
+        padding: 5px 0 0;
+        font-size: 14px;
+      }
+      .preview {
+        margin-left: 18px;
+        max-width: calc(100% - 18px);
+        font-size: 14px;
+      }
+      .preview span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        background: #121216a6;
+      }
+      .thread {
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+      }
+      .sheet,
+      .detail {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+      .sheet {
+        top: 156px;
+        border-top: 2px solid var(--line);
+      }
+      .inline {
+        margin: 6px 0;
+        border-left: 2px solid var(--pink);
+      }
+      .messages {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        padding: 0 12px;
+      }
+      .inline .messages {
+        max-height: 190px;
+      }
+      .context {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .context strong {
+        font-size: 17px;
+      }
+      .detail .context {
+        padding: 12px 14px;
+      }
+      .tiles {
+        display: grid;
+        width: fit-content;
+        grid-template-columns: repeat(5, 20px);
+        gap: 4px;
+        margin: 14px auto;
+      }
+      .tiles i {
+        height: 20px;
+        background: var(--line);
+        border-radius: 4px;
+      }
+      .tiles .hit {
+        background: #c6ff3d;
+      }
+      .tiles .near {
+        background: var(--yellow);
+      }
+      .message {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 12px 0;
+      }
+      .message + .message {
+        border-top: 1px solid var(--line);
+      }
+      .message .text {
+        overflow-wrap: anywhere;
+        margin-top: 2px;
+      }
+      .empty {
+        padding: 20px 4px;
+        color: var(--muted);
+      }
+      .composer {
+        padding: 12px;
+        border-top: 1px solid var(--line);
+      }
+      input {
+        width: 100%;
+        font-size: 16px;
+        padding: 8px;
+      }
+      input::placeholder {
+        color: var(--muted);
+      }
+      .send:enabled,
+      .send:enabled:hover {
+        background: var(--pink);
+        border-color: var(--pink);
+        color: #121216;
+      }
+      .send:enabled:hover {
+        box-shadow: 0 0 10px #ff3d9a73;
+      }
+      .composer small {
+        display: block;
+        margin-top: 6px;
+      }
+      details {
+        border-top: 2px solid var(--line);
+        padding-top: 14px;
+        margin-top: 26px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 700;
+        color: var(--link);
+        padding: 10px 0;
+      }
+      .model {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        margin-top: 20px;
+      }
+      .model p {
+        font-size: 15px;
+        margin-top: 8px;
+      }
+      code {
+        font-size: 0.9em;
+        overflow-wrap: anywhere;
+      }
+      #ns-tile {
+        display: none;
+      }
+      #ns-tile:target {
+        display: grid;
+        container-type: size;
+        position: fixed;
+        inset: 0;
+        align-content: center;
+        text-align: center;
+        background: var(--panel);
+        z-index: 5;
+      }
+      #ns-tile:target + main {
+        display: none;
+      }
+      #ns-tile b {
+        font-size: 11vw;
+      }
+      #ns-tile span {
+        color: var(--link);
+        font-size: 6vw;
+      }
+      @media (max-width: 1050px) {
+        main {
+          max-width: 680px;
+          padding: 22px 14px;
+        }
+        nav {
+          display: flex;
+          gap: 4px;
+          margin: 0 auto 16px;
+          max-width: 440px;
+        }
+        nav button {
+          flex: 1;
+          padding: 0 4px;
+          font-size: 14px;
+          color: var(--muted);
+        }
+        nav [aria-pressed="true"] {
+          border-color: var(--pink);
+          color: var(--link);
+        }
+        #examples,
+        .model {
+          display: block;
+        }
+        .option {
+          max-width: 440px;
+          margin: auto;
+        }
+        .option:not(.current) {
+          display: none;
+        }
+        .model h2 {
+          margin-top: 16px;
+        }
+      }
+      @media (max-width: 390px) {
+        main {
+          padding: 16px 8px;
+        }
+        .standing {
+          padding: 10px 6px;
+        }
+        .flex {
+          gap: 5px;
+        }
+        .composer {
+          padding: 8px;
+        }
+      }
+      /* The single-board view uses the phone's full height. */
+      body:has(#sheet:target) main {
+        padding: 0;
+      }
+      body:has(#sheet:target) main > :not(#examples),
+      body:has(#sheet:target) #examples > :not(#sheet),
+      #sheet:target > :not(.phone) {
+        display: none;
+      }
+      body:has(#sheet:target) #examples {
+        display: block;
+      }
+      #sheet:target {
+        display: block;
+        margin: auto;
+        max-width: 440px;
+      }
+      #sheet .phone {
+        container-type: inline-size;
+      }
+      #sheet:target .phone {
+        border: none;
+        height: 100dvh;
+      }
+      #sheet .board {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      #sheet .standings {
+        padding: 12px 24px 72px;
+        overflow: auto;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+      }
+      #sheet .game-header.flex {
+        padding: 24px 12px 12px 8px;
+        gap: 4px;
+        color: var(--muted);
+      }
+      .game-header .pixel {
+        font-size: 13px;
+        color: #f2effa;
+        flex: 1;
+      }
+      .game-header svg {
+        width: 36px;
+        height: 40px;
+        padding: 8px 6px;
+      }
+      .game-header svg:first-child {
+        color: #f2effa;
+      }
+      .game-header .icon-play {
+        padding: 4px 2px;
+      }
+      .game-header .badge {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+      }
+      @container (max-width:350px) {
+        .game-header .badge {
+          display: none;
+        }
+        .game-header .pixel {
+          font-size: 11px;
+        }
+      }
+      #sheet .standing {
+        padding: 4px;
+        margin: 4px -4px 12px;
+        border: 0;
+        border-radius: 4px;
+      }
+      #sheet .standing.mine {
+        background: rgba(255, 61, 154, 0.14);
+      }
+      #sheet .flex {
+        gap: 8px;
+      }
+      #sheet .rank {
+        width: 20px;
+        letter-spacing: 0;
+      }
+      #sheet .avatar {
+        color: var(--ink);
+        background: #2f2244;
+        font-size: 10px;
+      }
+      #sheet .identity {
+        font-size: 13px;
+        font-weight: 500;
+      }
+      #sheet small {
+        font-size: 12px;
+        line-height: 16px;
+      }
+      #sheet .hand {
+        width: 28px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      #sheet .score {
+        font:
+          10px/14px Pixel,
+          monospace;
+        letter-spacing: 0;
+        border-radius: 4px;
+        padding: 4px 8px;
+        min-width: 32px;
+        text-align: center;
+      }
+      #sheet .phone .standing button {
+        margin-left: 28px;
+        padding: 0;
+        justify-content: start;
+        text-align: left;
+        min-height: 0;
+      }
+      #sheet .phone .standing button:hover {
+        background: none;
+      }
+      #sheet .solve {
+        display: flex;
+        align-items: flex-start;
+        gap: 0;
+        width: calc(100% - 28px);
+        margin-top: 8px;
+        font: 12px/17px monospace;
+        color: var(--muted);
+      }
+      #sheet .discussion {
+        margin-top: 8px;
+        max-width: calc(100% - 28px);
+        gap: 0;
+        position: relative;
+      }
+      #sheet .solve:active,
+      #sheet .discussion:active {
+        opacity: 0.65;
+      }
+      .share {
+        white-space: pre-line;
+      }
+      #sheet .note {
+        background: var(--raised);
+        border: 2px solid var(--line);
+        padding: 5px 10px;
+        margin: 0;
+        border-radius: 4px;
+        font:
+          500 13px/18px Space,
+          sans-serif;
+        color: #f2effa;
+        position: relative;
+      }
+      #sheet .note:before {
+        content: "";
+        box-sizing: border-box;
+        width: 8px;
+        height: 8px;
+        position: absolute;
+        top: -5px;
+        left: 12px;
+        transform: rotate(45deg);
+        background: inherit;
+        border-left: 2px solid var(--line);
+        border-top: 2px solid var(--line);
+      }
+      #sheet .discussion:after {
+        content: "";
+        position: absolute;
+        inset: -6px 0;
+      }
+      .indicator {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        color: var(--link);
+        min-width: 44px;
+        font:
+          600 13px/18px Space,
+          sans-serif;
+      }
+      #sheet .solve .indicator {
+        margin-left: 4px;
+      }
+      #sheet .allowance {
+        justify-content: center;
+        margin-top: 16px;
+        color: var(--muted);
+      }
+      #sheet .feedback {
+        position: absolute;
+        bottom: 12px;
+        left: 24px;
+        height: 36px;
+        background: var(--panel);
+        color: var(--link);
+        border: 2px solid var(--pink);
+        border-radius: 4px;
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+        gap: 4px;
+      }
+      #sheet .sheet {
+        top: auto;
+        padding: 0 20px 20px;
+        background: var(--raised);
+        border-radius: 4px;
+        max-height: 90%;
+        min-height: min(310px, 85%);
+        box-shadow: none;
+      }
+      #sheet .shade {
+        background: rgba(0, 0, 0, 0.7);
+      }
+      #sheet .context {
+        padding: 0 0 12px;
+      }
+      #sheet .context .note {
+        margin-top: 12px;
+      }
+      #sheet .messages {
+        max-height: 310px;
+        flex: auto;
+        padding: 0;
+        overscroll-behavior: contain;
+      }
+      #sheet .composer {
+        padding: 14px 0 0;
+      }
+      #sheet .composer input {
+        background: var(--panel);
+      }
+      #sheet .grip {
+        height: 32px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        cursor: grab;
+        touch-action: none;
+      }
+      #sheet .grip:before {
+        content: "";
+        width: 32px;
+        height: 4px;
+        background: var(--line);
+        border-radius: 4px;
+      }
+      #sheet .message {
+        font-size: 14px;
+      }
+      #sheet .empty {
+        font-size: 14px;
+        padding: 22px 0;
+      }
+      #sheet .context strong {
+        font-size: 18px;
+      }
+      #sheet .context .flex {
+        gap: 10px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .sheet.enter {
+          animation: slide-up 280ms cubic-bezier(0.22, 0.9, 0.33, 1);
+        }
+        .sheet.exit {
+          animation: slide-up 180ms ease-in reverse forwards;
+        }
+        @keyframes slide-up {
+          from {
+            transform: translateY(100%);
+          }
+          to {
+            transform: translateY(0);
+          }
+        }
+      }
+
+      #sheet .standing > .flex {
+        position: relative;
+      }
+      #sheet .solve::after {
+        content: "";
+        position: absolute;
+        right: -6px;
+        top: calc(50% - 22px);
+        width: 44px;
+        height: 44px;
+      }
+      #sheet .standing.mine .solve::after {
+        display: none;
+      }
+      #sheet .leader .rank {
+        color: var(--yellow);
+      }
+      #sheet .share {
+        min-width: 0;
+      }
+      #sheet .solve:disabled {
+        cursor: default;
+      }
+      #sheet .solve:disabled:active {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="ns-tile"><span>3 prototypes</span><b>Score comments</b></section>
+    <main>
+      <header>
+        <div class="pixel brand">HighScore</div>
+        <h1>Comments on a score</h1>
+        <p>
+          Start with the bottom sheet. It keeps the board compact and hides potential spoilers until
+          you tap.
+        </p>
+      </header>
+      <div class="tools flex between">
+        <p>
+          Try a reply or open another score. All views share the same sample comments until reload.
+        </p>
+        <button type="button" id="board">Show entry points</button>
+        <button type="button" id="reset">Reset demo</button>
+      </div>
+      <nav aria-label="Prototype"></nav>
+      <div id="examples">
+        <section class="option current" id="sheet">
+          <div class="flex between">
+            <h2>Bottom sheet</h2>
+            <span class="label">Recommended</span>
+          </div>
+          <p>
+            Tap a friend’s score or the icon beside a note. Only replies count.
+            <a style="color: var(--link)" href="#sheet">Try the full board</a>
+          </p>
+          <div class="phone"></div>
+        </section>
+        <section class="option" id="inline">
+          <h2>Inline replies</h2>
+          <p>
+            A preview makes banter easy to spot. It can spoil the puzzle, and opening the thread
+            pushes other scores down.
+          </p>
+          <div class="phone"></div>
+        </section>
+        <section class="option" id="detail">
+          <h2>Result page</h2>
+          <p>
+            The full solve sits above the conversation. There’s room for a longer exchange, but
+            comparing friends takes a trip back.
+          </p>
+          <div class="phone"></div>
+        </section>
+      </div>
+      <details open>
+        <summary>Proposed data model</summary>
+        <p>
+          Each <code>game_scores</code> row has zero or more <code>game_score_comments</code> rows.
+          A flat list lets the player reply too. The player’s own note stays separate.
+        </p>
+        <div class="model">
+          <div>
+            <h2>One score, one thread</h2>
+            <p>
+              Link <code>(game_id, score_user_id, period_key)</code> to the existing score key
+              <code>(game_id, user_id, period_key)</code>, as reactions do. The selected puzzle day
+              determines the thread, even for late posts.
+            </p>
+            <p>
+              Edits and reposts keep the thread. Clearing a score cascades to its comments. Moving a
+              score clears the source thread, so warn before moving. A new post after clearing
+              starts fresh.
+            </p>
+          </div>
+          <div>
+            <h2>One row per comment</h2>
+            <p>
+              Give each row a UUID primary key, an <code>author_user_id</code> referencing users
+              with cascade on deletion, trimmed plain text (1–280 characters), a server timestamp
+              and request origin fields.
+            </p>
+            <p>
+              Index the game, period and score owner, then <code>created_at</code> and
+              <code>id</code> for stable pagination. Batch optional counts with standings. Fetch
+              bodies on open. Only inline previews need text up front.
+            </p>
+          </div>
+          <div>
+            <h2>Friends only</h2>
+            <p>
+              Check score access on every read and post. Include a comment in lists, counts and
+              previews only when the viewer can see both people (self or current friends). Honor
+              blocks in both directions. Friends may see different counts.
+            </p>
+            <p>
+              Before launch, filter and rate-limit posts, allow own deletion, and add comment
+              reports with snapshots and a path to block the author. Keep names linked to profiles
+              and long press for score reports.
+            </p>
+          </div>
+        </div>
+      </details>
+    </main>
+    <script>
+      const scores = [
+        {
+          name: "Maya",
+          color: "#c6ff3d",
+          ago: "24m",
+          grid: ["..y.g", "ygg.g", "ggggg"],
+          note: "Changed my starter today.",
+        },
+        { name: "You", color: "#ff6ab5", ago: "18m", grid: ["...yg", "gg.gg", "ggggg"] },
+        {
+          name: "Leo",
+          color: "#ffe93d",
+          ago: "12m",
+          grid: [".....", "..y..", "g.ggg", "ggggg"],
+        },
+        {
+          name: "Nina",
+          color: "#ffc53d",
+          ago: "8m",
+          grid: [".....", "....y", "gg.gg", "ggggg"],
+          note: "Almost gave up on this one.",
+        },
+        {
+          name: "Sam",
+          color: "#f2effa",
+          ago: "6m",
+          grid: [".....", "...y.", "....g", ".gggg", "ggggg"],
+        },
+      ];
+      function seed() {
+        return [
+          [
+            { author: 2, ago: "11m", body: "In three with a new starter?" },
+            { author: 0, ago: "9m", body: "Got lucky on guess two." },
+          ],
+          [{ author: 0, ago: "7m", body: "We had the same third guess." }],
+          [],
+          [],
+          [{ author: 2, ago: "3m", body: "That last letter took me forever too." }],
+        ];
+      }
+      let threads = seed();
+      const drafts = new Map();
+      const options = [...document.querySelectorAll(".option")];
+      const openScores = { sheet: null, inline: 0, detail: 0 };
+      // Pixelarticons and HighScore paths mirror src/theme/pixelIconPaths.ts.
+      const paths = {
+        trash:
+          "M18 22H6V20H18V22ZM9 6H15V4H17V6H22V8H20V20H18V8H6V20H4V8H2V6H7V4H9V6ZM15 4H9V2H15V4ZM9 11h2v6H9zM13 11h2v6h-2z",
+        play: "M15 11h-2V9h2zm0 4h-2v-2h2zm-2 2h-2v-2h2zm0-8h-2V7h2zm-2-2H9V5h2zM9 21H7V3h2zm6-8h2v-2h-2zm-6 4h2v2H9z",
+        calendar:
+          "M5 4h14v2H5zm0 16h14v2H5zM3 10h2v10H3zm0-4h2v2H3zm16 0h2v2h-2zm0 4h2v10h-2zM3 8h18v2H3zm12-6h2v2h-2zM7 2h2v2H7zm0 10h2v2H7zm0 4h2v2H7zm4-4h2v2h-2zm0 4h2v2h-2zm4-4h2v2h-2z",
+        "chevron-left":
+          "M8 13v-2h2v2H8Zm2-2V9h2v2h-2Zm0 4v-2h2v2h-2Zm2-6V7h2v2h-2Zm0 8v-2h2v2h-2Zm2-10V5h2v2h-2Zm0 12v-2h2v2h-2Z",
+        pencil:
+          "M5 3h6v2H5zM3 5h2v14H3zm16 8h2v6h-2zM5 19h14v2H5zm3-9h2v6H8zm2 4h4v2h-4zm0-6h2v2h-2zm2-2h2v2h-2zm2-2h2v2h-2zm2-2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-4 0h2v2h-2z",
+        poke: "M10 4h12v2H10zM8 6h2v2H8zM22 6h2v2H22zM2 8h2v2H2zM6 8h2v2H6zM16 8h6v2H16zM2 10h2v2H2zM6 10h2v2H6zM16 10h2v2H16zM2 12h2v2H2zM6 12h2v2H6zM16 12h2v2H16zM2 14h2v2H2zM6 14h2v2H6zM14 14h2v2H14zM2 16h2v2H2zM6 16h2v2H6zM14 16h2v2H14zM2 18h2v2H2zM8 18h6v2H8z",
+        message: "M20 2H4v2h16zm0 14H6v2h14zm2-12h-2v12h2zM4 4H2v18h2zm2 14H4v2h2z",
+        close:
+          "M4 4h3v3H4zm3 3h3v3H7zm3 3h4v4h-4zm4 4h3v3h-3zm3 3h3v3h-3zM17 4h3v3h-3zm-3 3h3v3h-3zm-7 7h3v3H7zm-3 3h3v3H4z",
+        back: "M2 11h20v2H2zm2-2h2v6H4zm2-2h2v2H6zm2-2h2v2H8zm-2 10h2v2H6zm2 2h2v2H8z",
+      };
+      function icon(type) {
+        return `<svg class="icon-${type}" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="${paths[type]}"/></svg>`;
+      }
+      function avatar(player) {
+        return `<span class="avatar" aria-hidden="true" style="--ink:${player.color}">${player.name[0]}</span>`;
+      }
+      function count(i) {
+        const n = threads[i].length;
+        return n === 0 ? "Comment" : n === 1 ? "1 comment" : `${n} comments`;
+      }
+      function scoreBox(player) {
+        return `<span class="score pixel">${player.grid.length}/6</span>`;
+      }
+      // Match GameBoard's existing rank, avatar, share, note and boxed score.
+      // The note belongs to the player. Only thread replies count toward the badge.
+      function boardEntry(player, i) {
+        const replies = threads[i].length;
+        const owner = i === 1 ? "your" : `${player.name}’s`;
+        const label = replies ? `Read ${count(i)} on ${owner} score` : `Comment on ${owner} score`;
+        const indicator = `<span class="indicator">${icon("message")}${replies || ""}</span>`;
+        const cells = { ".": "⬛", y: "🟨", g: "🟩" };
+        const grid = player.grid
+          .map((line) => Array.from(line, (c) => cells[c]).join(""))
+          .join("\n");
+        const value = player.grid.length;
+        const rank = scores.findIndex((p) => p.grid.length === value) + 1;
+        const share = `<span class="share">Wordle 1,898 ${value}/6\n${grid}</span>`;
+        const summary = share + (!player.note && replies ? indicator : "");
+        const action = `data-open="${i}" aria-label="${label}" aria-haspopup="dialog"`;
+        return `<div class="standing ${i === 1 ? "mine" : ""} ${rank === 1 ? "leader" : ""}">
+          <div class="flex">
+            <div class="grow">
+              <div class="identity flex"><span class="rank pixel">${rank}</span>${avatar(player)}${player.name}<small>· ${player.ago} ago</small></div>
+              <button class="solve" ${action} ${i === 1 && !replies ? "disabled" : ""}>${summary}</button>
+            </div>
+            <span class="hand">${icon(i === 1 ? "pencil" : "poke")}</span>
+            <span class="pixel score">${value}</span>
+          </div>
+          ${player.note ? `<button class="discussion" ${action}><span class="note">${player.note}</span>${indicator}</button>` : ""}
+        </div>`;
+      }
+
+      function gameBoard() {
+        return `<div class="game-header flex" aria-hidden="true">${icon("chevron-left")}
+          <span class="badge">🎮</span><span class="pixel">Wordle</span>
+          ${icon("play")}${icon("calendar")}${icon("poke")}${icon("trash")}</div>
+          <div class="standings">
+          ${scores.map(boardEntry).join("")}
+          <small class="flex allowance">${icon("poke")}Poke a friend · 3 left today</small>
+          </div>
+          <span class="flex feedback">${icon("message")}Feedback</span>`;
+      }
+
+      function row(mode, player, i) {
+        const expanded = mode === "inline" && openScores[mode] === i;
+        const action = expanded ? "Hide comments" : mode === "detail" ? "View result" : count(i);
+
+        const button = `<button data-open="${i}" aria-label="${action} for ${player.name}" aria-expanded="${expanded}" class="preview">${icon("message")}<span>${action}</span></button>`;
+        return `<div class="standing">
+    <div class="flex"><span class="rank pixel">${scores.findIndex((p) => p.grid.length === player.grid.length) + 1}</span>${avatar(player)}
+    <b>${player.name}</b><small class="grow">${player.ago}</small>
+    <span class="quiet" aria-hidden="true">${icon(i === 1 ? "pencil" : "poke")}</span>${scoreBox(player)}</div>
+    <div class="result">Wordle 1,898 &nbsp; ${player.grid.length}/6</div>
+    ${player.note ? `<div class="note">${player.note}</div>` : ""}
+    ${button}
+    ${expanded ? '<div class="thread inline"></div>' : ""}
+  </div>`;
+      }
+      function draw(option) {
+        const mode = option.id;
+        const phone = option.querySelector(".phone");
+        const i = openScores[mode];
+        const player = scores[i];
+        const overlay = player && mode !== "inline";
+        const scrollTarget = mode === "sheet" ? ".standings" : ".board";
+        const scroll = phone.querySelector(scrollTarget)?.scrollTop || 0;
+        phone.innerHTML = `<div class="board" ${overlay ? "inert" : ""}>
+    ${
+      mode === "sheet"
+        ? gameBoard()
+        : `<div class="top flex between"><span class="pixel">Wordle</span><span class="label">Today</span></div>
+    ${scores.map((s, index) => row(mode, s, index)).join("")}`
+    }
+    </div>`;
+        if (mode === "inline") {
+          threads.forEach((list, index) => {
+            if (index === i || !list.length) return;
+            const latest = list.at(-1);
+            phone.querySelector(`[data-open="${index}"] span`).textContent =
+              `${list.length}  ${scores[latest.author].name} — ${latest.body}`;
+          });
+        }
+        if (overlay) {
+          phone.insertAdjacentHTML(
+            "beforeend",
+            `
+      ${mode === "sheet" ? '<div class="shade" data-close></div>' : ""}
+      <div class="thread ${mode}"></div>`,
+          );
+        }
+        const board = phone.querySelector(scrollTarget);
+        if (!player) {
+          board.scrollTop = scroll;
+          return;
+        }
+        const thread = phone.querySelector(".thread");
+        const owner = i === 1 ? "Your" : `${player.name}’s`;
+        const tiles = player.grid
+          .join("")
+          .split("")
+          .map((c) => `<i class="${c === "g" ? "hit" : c === "y" ? "near" : ""}"></i>`)
+          .join("");
+        const sheet = `<div class="grip"></div><div class="context"><div class="flex">
+    <div class="grow"><strong>${owner} score</strong><br><small>Wordle today, ${threads[i].length || "no"} ${threads[i].length === 1 ? "comment" : "comments"}</small></div>
+    ${scoreBox(player)}<button data-close aria-label="Close comments">${icon("close")}</button></div>
+    ${player.note ? `<div class="note">${player.note}</div>` : ""}</div>`;
+        const detail = `<div class="top flex between"><button data-close>${icon("back")} Board</button><span class="pixel">Wordle</span></div>
+    <div class="context"><div class="flex">${avatar(player)}<strong class="grow">${owner} result</strong><small>Today</small>${scoreBox(player)}</div>
+    <div class="tiles" aria-hidden="true">${tiles}</div>${player.note || ""}</div>`;
+        thread.innerHTML = `${mode === "sheet" ? sheet : mode === "detail" ? detail : ""}
+    <div class="messages" role="log" aria-label="${owner} comments"></div>
+    <div class="composer"><div class="flex"><input class="grow" aria-label="Comment on ${owner} score" placeholder="Add a comment" maxlength="280" required><button class="send" disabled>Post</button></div>
+    <small>${i === 1 ? "Visible to your friends" : `Visible to ${player.name} and mutual friends`}</small></div>`;
+        if (mode === "sheet") {
+          thread.setAttribute("role", "dialog");
+          thread.setAttribute("aria-label", `${owner} score`);
+          const grip = thread.querySelector(".grip");
+          let start;
+          grip.onpointerdown = (e) => {
+            grip.setPointerCapture(e.pointerId);
+            start = e.clientY;
+          };
+          grip.onpointermove = (e) => {
+            if (start != null)
+              thread.style.transform = `translateY(${Math.max(0, e.clientY - start)}px)`;
+          };
+          grip.onpointercancel = () => {
+            start = null;
+            thread.style.transform = "";
+          };
+          grip.onpointerup = (e) => {
+            if (start != null && e.clientY - start > 55) {
+              thread.style.setProperty("--offset", thread.style.transform);
+              thread.querySelector("[data-close]").click();
+            } else grip.onpointercancel();
+          };
+        }
+        const log = thread.querySelector(".messages");
+        if (!threads[i].length) log.innerHTML = '<div class="empty">Be the first to comment.</div>';
+        threads[i].forEach(({ author, body, ago }, index) => {
+          const user = scores[author];
+          const msg = document.createElement("div");
+          msg.className = "message";
+          msg.innerHTML = `${avatar(user)}<div class="grow"><b>${user.name}</b> <small>${ago}</small><div class="text"></div></div>
+    ${author === 1 ? `<button data-delete="${index}">Delete</button>` : ""}`;
+          msg.querySelector(".text").textContent = body;
+          log.append(msg);
+        });
+        const input = thread.querySelector("input");
+        input.value = drafts.get(i) || "";
+        thread.querySelector(".send").disabled = !input.value.trim();
+        if (threads[i].at(-1)?.author === 1) log.scrollTop = log.scrollHeight;
+        board.scrollTop = scroll;
+      }
+      function redraw() {
+        options.forEach(draw);
+      }
+      for (const option of options) {
+        const mode = option.id;
+        const tab = document.createElement("button");
+        tab.textContent = option.querySelector("h2").textContent;
+        tab.setAttribute("aria-pressed", option.classList.contains("current"));
+        tab.onclick = () => {
+          for (const o of options) o.classList.toggle("current", o === option);
+          for (const t of document.querySelectorAll("nav button")) {
+            t.setAttribute("aria-pressed", t === tab);
+          }
+          draw(option);
+        };
+        document.querySelector("nav").append(tab);
+        let returnTo;
+        option.onclick = async (event) => {
+          if (event.target.closest(".send")) {
+            post();
+            return;
+          }
+          const control = event.target.closest("[data-open],[data-close],[data-delete]");
+          if (!control) return;
+          const old = openScores[mode];
+          if (control.hasAttribute("data-delete")) {
+            threads[old].splice(Number(control.dataset.delete), 1);
+            redraw();
+            option.querySelector("input").focus({ preventScroll: true });
+            return;
+          }
+          if (mode === "sheet" && control.hasAttribute("data-close")) {
+            const panel = option.querySelector(".sheet");
+            if (panel.inert) return;
+            panel.inert = true;
+            panel.classList.remove("enter");
+            panel.classList.add("exit");
+            await Promise.allSettled(panel.getAnimations().map((a) => a.finished));
+            if (!panel.isConnected) return;
+          }
+          if (control.hasAttribute("data-open"))
+            returnTo = control.classList.contains("discussion") ? "discussion" : "solve";
+          const next = Number(control.dataset.open);
+          openScores[mode] = Number.isInteger(next) && next !== old ? next : null;
+          draw(option);
+          if (openScores[mode] === null) {
+            const selector = mode === "sheet" ? `.${returnTo}` : "";
+            option.querySelector(`${selector}[data-open="${old}"]`).focus({ preventScroll: true });
+          } else if (mode === "inline") {
+            option.querySelector("button[aria-expanded=true]").focus({ preventScroll: true });
+            option.querySelector(".thread").scrollIntoView({ block: "nearest" });
+          } else {
+            option.querySelector(".sheet")?.classList.add("enter");
+            const focusTarget =
+              mode === "sheet" && !threads[next].length ? "input" : "button[data-close]";
+            option.querySelector(focusTarget).focus({ preventScroll: true });
+          }
+        };
+        option.onkeydown = (e) => {
+          if (e.key === "Enter" && e.target.matches("input") && !e.isComposing) post();
+          if (e.key === "Escape")
+            option.querySelector("button[data-close],button[aria-expanded=true]")?.click();
+        };
+        option.oninput = (e) => {
+          const i = openScores[mode];
+          drafts.set(i, e.target.value);
+          for (const o of options) {
+            if (openScores[o.id] !== i) continue;
+            if (o !== option) o.querySelector("input").value = e.target.value;
+            o.querySelector(".send").disabled = !e.target.value.trim();
+          }
+        };
+        const post = () => {
+          const i = openScores[mode];
+          const body = option.querySelector("input").value.trim();
+          if (!body) return;
+          threads[i].push({ author: 1, body, ago: "now" });
+          drafts.delete(i);
+          redraw();
+          option.querySelector("input").focus({ preventScroll: true });
+        };
+      }
+      document.querySelector("#board").onclick = () => {
+        for (const o of options) openScores[o.id] = null;
+        redraw();
+      };
+      document.querySelector("#reset").onclick = () => {
+        threads = seed();
+        drafts.clear();
+        for (const o of options) openScores[o.id] = o.id === "sheet" ? null : 0;
+        redraw();
+        for (const board of document.querySelectorAll(".board,.standings")) board.scrollTop = 0;
+      };
+      redraw();
+    </script>
+  </body>
+</html>

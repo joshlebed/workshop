@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppUpdateBanner } from "../../components/AppUpdateBanner";
 import { HomeHeaderActions, homeHeaderActionsMinWidth } from "../../components/HomeHeaderActions";
 import { FEEDBACK_BUTTON_HEIGHT, FeedbackButton } from "../../feedback/FeedbackButton";
+import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
   Button,
   EmptyState,
@@ -50,12 +51,15 @@ import {
   HomeActionBar,
   homeActionBarListInset,
 } from "../components/HomeActionBar";
+import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
+import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
 import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
+import { formatGameDateLabel } from "../lib/gameDate";
 import { addMoreGamesSize } from "../lib/gameDetail";
 import { challengeShareScore, friendName, homePokeHandsShown, pokeRowStatus } from "../lib/nudges";
 import { withPendingNudgesOnGames } from "../lib/pendingNudges";
@@ -110,6 +114,11 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // the per-game board. Both are absent for an account without the capability.
   const teachAvailable = useTeachAvailable();
   const pokes = usePokeSender();
+  const openProfile = useOpenProfile();
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
+    null,
+  );
   const [fixTarget, setFixTarget] = useState<FixScoreTarget | null>(null);
 
   const pendingNudges = usePendingNudges();
@@ -158,6 +167,12 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
+
+  const replyGame =
+    thread?.day === viewDate ? myGames.find((g) => g.gameId === thread.gameId)?.game : undefined;
+  const replyEntry = replyGame
+    ? viewStandings.get(replyGame.id)?.entries.find((entry) => entry.userId === thread?.ownerId)
+    : undefined;
 
   // Coming back from (or making) a post: its game's card scrolls into view.
   const cardList = useRef<GameCardListHandle>(null);
@@ -295,6 +310,8 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           ...(entry.adjusted ? { adjusted: true } : {}),
           ...(scoreLine ? { picked: scoreLine } : {}),
           ...(entry.note ? { note: entry.note } : {}),
+          commentCount: entry.commentCount,
+          onReplies: () => setThread({ gameId: mg.gameId, ownerId: entry.userId, day: viewDate }),
           ...(hands && entry.userId !== user?.id
             ? {
                 poke: {
@@ -549,6 +566,21 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         onClose={dismiss}
       />
 
+      {user && token ? (
+        <ScoreCommentsSheet
+          key={JSON.stringify([user.id, viewDate])}
+          viewerId={user.id}
+          token={token}
+          game={replyGame}
+          entry={replyEntry}
+          periodKey={viewDate}
+          day={formatGameDateLabel(viewDate, todayKey)}
+          onClose={() => setThread(null)}
+          onProfile={openProfile}
+          onReport={setReportTarget}
+        />
+      ) : null}
+      <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
       <FixScoreSheet target={fixTarget} today={todayKey} onClose={() => setFixTarget(null)} />
       {pokes.sheets}
     </Screen>

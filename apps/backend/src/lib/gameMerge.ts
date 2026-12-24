@@ -186,9 +186,8 @@ export async function applyGameMerge(
     }
 
     const columns = sql.raw(GAME_SCORE_COLUMNS.join(", "));
-    // A reaction follows its score, so only reactions on a score that moves
-    // move (one statement: the copied score is the reaction's new parent).
-    // Reactions on a dropped score go with it when the extra row is deleted.
+    // Reactions and comments follow the copied score in one statement.
+    // Deleting the extra game removes both from any dropped scores.
     await tx.execute(sql`
       WITH moved AS (
         INSERT INTO game_scores (game_id, ${columns})
@@ -196,6 +195,10 @@ export async function applyGameMerge(
         WHERE s.game_id = ${f}
           AND NOT EXISTS (SELECT 1 FROM game_scores x WHERE x.game_id = ${t} AND x.user_id = s.user_id AND x.period_key = s.period_key)
         RETURNING user_id, period_key
+      ), moved_comments AS (
+        UPDATE game_score_comments c SET game_id = ${t}
+        FROM moved m
+        WHERE c.game_id = ${f} AND c.score_user_id = m.user_id AND c.period_key = m.period_key
       )
       UPDATE game_score_reactions r SET game_id = ${t}
       FROM moved m

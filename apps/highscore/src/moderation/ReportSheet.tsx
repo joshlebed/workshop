@@ -1,7 +1,6 @@
 // Report sheet (App Store Review Guideline 1.2 — "a mechanism for users to
-// flag objectionable content"). One sheet for both report shapes: a profile
-// (name / photo, from the friend profile page) or a single score post (from
-// the reaction picker on a leaderboard row). The reporter picks a reason,
+// flag objectionable content"). One sheet for profiles, scores and
+// replies. The reporter picks a reason,
 // optionally adds a note, and the backend pings the operator, who acts within
 // 24 hours (docs/moderation-runbook.md).
 
@@ -16,7 +15,8 @@ import { Button, bodyType, Chip, Sheet, Text, tokens, useToast } from "../theme"
 export interface ReportTarget {
   userId: string;
   name: string | null;
-  kind: "profile" | "score";
+  kind: "profile" | "score" | "comment";
+  commentId?: string;
   /** Required for `kind === "score"`. */
   gameId?: string;
   periodKey?: string;
@@ -60,6 +60,7 @@ export function ReportSheet({ target, token, onClose, onClosed }: ReportSheetPro
         {
           targetUserId: snapshot.userId,
           contentKind: snapshot.kind,
+          commentId: snapshot.commentId,
           reason,
           ...(trimmed ? { details: trimmed } : {}),
           ...(snapshot.kind === "score"
@@ -79,7 +80,12 @@ export function ReportSheet({ target, token, onClose, onClosed }: ReportSheetPro
   });
 
   const name = snapshot?.name?.trim() || "this user";
-  const title = snapshot?.kind === "score" ? `Report ${name}'s score` : `Report ${name}`;
+  const title =
+    snapshot?.kind === "comment"
+      ? "Report reply"
+      : snapshot?.kind === "score"
+        ? `Report ${name}'s score`
+        : `Report ${name}`;
 
   return (
     <Sheet
@@ -98,9 +104,11 @@ export function ReportSheet({ target, token, onClose, onClosed }: ReportSheetPro
               {title}
             </Text>
             <Text variant="caption" tone="muted">
-              {snapshot.kind === "score"
-                ? "Tell us what's wrong with this post. Reports are reviewed by a person within 24 hours."
-                : "Tell us what's wrong with this name or photo. Reports are reviewed by a person within 24 hours."}
+              {snapshot.kind === "comment"
+                ? "Tell us what’s wrong with this reply. A person will review your report within 24 hours."
+                : snapshot.kind === "score"
+                  ? "Tell us what's wrong with this post. Reports are reviewed by a person within 24 hours."
+                  : "Tell us what's wrong with this name or photo. Reports are reviewed by a person within 24 hours."}
             </Text>
           </View>
           <View style={styles.reasons}>

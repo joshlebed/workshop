@@ -20,12 +20,20 @@ import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
-import { contentReports, friendRequests, gameScores, userBlocks, users } from "../../db/schema.js";
+import {
+  contentReports,
+  friendRequests,
+  gameScoreComments,
+  gameScores,
+  userBlocks,
+  users,
+} from "../../db/schema.js";
 import { toIsoString } from "../../lib/dates.js";
 import { removeFriendship } from "../../lib/friends.js";
 import { notifyContentReport, notifyUserBlocked } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
+import { visibleComment } from "../../lib/scoreComments.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
@@ -35,7 +43,8 @@ const uuidSchema = z.string().uuid();
 const createReportSchema = z
   .object({
     targetUserId: uuidSchema,
-    contentKind: z.enum(["profile", "score"]),
+    contentKind: z.enum(["profile", "score", "comment"]),
+    commentId: uuidSchema.optional(),
     reason: z.enum(["abusive", "offensive", "spam", "other"]),
     details: z
       .string()
@@ -44,6 +53,9 @@ const createReportSchema = z
       .optional(),
     gameId: uuidSchema.optional(),
     periodKey: periodKeySchema.optional(),
+  })
+  .refine((v) => v.contentKind !== "comment" || v.commentId, {
+    message: "comment reports need commentId",
   })
   .refine((v) => v.contentKind !== "score" || (v.gameId && v.periodKey), {
     message: "score reports need gameId and periodKey",
@@ -172,6 +184,28 @@ moderationRoutes.post(
     // Snapshot what was reported so the operator can judge it even if the
     // author edits or clears it before the review.
     let snapshot: string | null = target.displayName;
+    let gameId = body.contentKind === "score" ? body.gameId : null;
+    let periodKey = body.contentKind === "score" ? body.periodKey : null;
+    if (body.contentKind === "comment" && body.commentId) {
+      const [comment] = await db
+        .select({
+          gameId: gameScoreComments.gameId,
+          periodKey: gameScoreComments.periodKey,
+          body: gameScoreComments.body,
+        })
+        .from(gameScoreComments)
+        .where(
+          and(
+            eq(gameScoreComments.id, body.commentId),
+            eq(gameScoreComments.authorId, body.targetUserId),
+            visibleComment(userId),
+          ),
+        );
+      if (!comment) return err(c, "NOT_FOUND", "Reply unavailable.");
+      snapshot = comment.body;
+      gameId = comment.gameId;
+      periodKey = comment.periodKey;
+    }
     if (body.contentKind === "score" && body.gameId && body.periodKey) {
       const [score] = await db
         .select({ scoreRaw: gameScores.scoreRaw, note: gameScores.note })
@@ -200,8 +234,9 @@ moderationRoutes.post(
         contentKind: body.contentKind,
         reason: body.reason,
         details: body.details || null,
-        gameId: body.contentKind === "score" ? (body.gameId ?? null) : null,
-        periodKey: body.contentKind === "score" ? (body.periodKey ?? null) : null,
+        gameId,
+        periodKey,
+        commentId: body.contentKind === "comment" ? body.commentId : null,
         contentSnapshot: snapshot,
       })
       .returning({ id: contentReports.id });

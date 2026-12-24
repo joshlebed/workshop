@@ -46,6 +46,8 @@ export interface SheetProps {
   /** Disable when the sheet already owns a scrolling list. */
   scrollable?: boolean;
   contentStyle?: ViewStyle;
+  /** Reserve space above tall lists when the keyboard reduces the available height. */
+  topInset?: number;
   testID?: string;
 }
 
@@ -60,6 +62,7 @@ export function Sheet({
   swipeToDismiss,
   children,
   contentStyle,
+  topInset,
   scrollable = true,
   testID,
 }: SheetProps) {
@@ -140,7 +143,11 @@ export function Sheet({
         />
         <KeyboardAvoidingView
           pointerEvents="box-none"
-          style={[styles.sheetHost, width >= 740 && styles.centered]}
+          style={[
+            styles.sheetHost,
+            width >= 740 && styles.centered,
+            topInset ? { paddingTop: topInset } : null,
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ToastOverlay closing={!visible} />

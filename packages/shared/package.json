@@ -10,6 +10,7 @@
     "./auth": "./src/auth.ts",
     "./constants": "./src/constants.ts",
     "./games": "./src/games.ts",
+    "./scoreComments": "./src/scoreComments.ts",
     "./ranking": "./src/ranking.ts",
     "./gameRegistry": "./src/gameRegistry.ts",
     "./gameRecognition": "./src/gameRecognition.ts",
