@@ -11,6 +11,8 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ImpersonationStatus } from "../admin/ImpersonationPanel";
 import { blockedUsersQueryKey, fetchBlockedUsers, unblockUser } from "../api/moderation";
+import { ExperimentSheet } from "../clipboard/ExperimentSheet";
+import { useExperiment } from "../clipboard/useExperiment";
 import { useAuth } from "../hooks/useAuth";
 import {
   ACCOUNT_DELETION_CONSEQUENCES,
@@ -31,6 +33,8 @@ import { Avatar, Button, PixelIcon, sectionLabelType, Text, tokens, useToast } f
 export function AdminGroup() {
   const { user, impersonation } = useAuth();
   const router = useRouter();
+  const experiment = useExperiment();
+  const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Impersonation swaps the whole session — drop every cached query so no
@@ -49,6 +53,30 @@ export function AdminGroup() {
           onPress={() => router.push("/admin")}
           testID="open-admin"
         />
+      ) : null}
+      {experiment.owner ? (
+        <>
+          <LinkRow
+            label="Experimental features"
+            detail={
+              experiment.enabled
+                ? "Score suggestions on"
+                : experiment.paused
+                  ? "Score suggestions paused"
+                  : "Try score suggestions"
+            }
+            onPress={() => setOpen(true)}
+            testID="open-experiments"
+          />
+          <ExperimentSheet
+            key={experiment.owner}
+            owner={experiment.owner}
+            enabled={experiment.enabled}
+            paused={experiment.paused}
+            visible={open}
+            close={() => setOpen(false)}
+          />
+        </>
       ) : null}
       <ImpersonationStatus onSessionChanged={onAuthSessionChanged} />
     </Group>

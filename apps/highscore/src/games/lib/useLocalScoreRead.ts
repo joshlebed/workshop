@@ -9,7 +9,7 @@ import { loadScoreEngine, parseOnDevice, scoreEngineIfLoaded } from "./scoreEngi
  * always means "wait for the server", never "no score".
  */
 export function useLocalScoreRead(
-  match: LocalGameMatch | null,
+  match: Pick<LocalGameMatch, "parser" | "scoreUnit"> | null,
   text: string,
 ): LocalScoreRead | null {
   const parser = match?.parser ?? null;

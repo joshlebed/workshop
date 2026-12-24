@@ -23,6 +23,8 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScoreSuggestion } from "../../clipboard/ScoreSuggestion";
+import { useExperiment } from "../../clipboard/useExperiment";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
 import { ReportSheet, type ReportTarget } from "../../moderation/ReportSheet";
 import {
@@ -117,6 +119,7 @@ export default function GameBoard() {
   const { showToast } = useToast();
   const router = useRouter();
   const submitScore = useScoreWrite();
+  const experiment = useExperiment();
   const pendingScores = usePendingScores();
 
   const { today, viewDate: date, setViewDate } = useViewDay();
@@ -747,6 +750,27 @@ export default function GameBoard() {
           </ScrollView>
         </ScoreLayout>
 
+        {experiment.enabled &&
+        experiment.owner &&
+        isToday &&
+        myGame &&
+        !myScore &&
+        !draft &&
+        !noteDraft &&
+        !editingScore &&
+        !thread &&
+        !reportTarget &&
+        !challengeToken ? (
+          <ScoreSuggestion
+            key={game.id}
+            owner={experiment.owner}
+            today={today}
+            boardId={game.id}
+            games={myGamesQuery.data?.games ?? []}
+            refresh={myGamesQuery.refetch}
+            bottom={feedbackInset}
+          />
+        ) : null}
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
 
         {user && token ? (
