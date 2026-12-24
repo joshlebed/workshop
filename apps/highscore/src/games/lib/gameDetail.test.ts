@@ -251,13 +251,13 @@ describe("addMoreGamesButtonLabel", () => {
 
 describe("gameDetailHeaderButtons", () => {
   it("makes labeled Play the only header action outside My Games", () => {
-    const unadded = { play: "label", dayPicker: false, poke: false, remove: false };
+    const unadded = { play: "label", dayPicker: false, poke: false, manage: false };
     expect(gameDetailHeaderButtons({ inLibrary: false, isToday: true })).toEqual(unadded);
     expect(gameDetailHeaderButtons({ inLibrary: false, isToday: false })).toEqual(unadded);
   });
 
   it("shows the poke button on the current day only, and never a Copy", () => {
-    const expected = { play: "icon", dayPicker: true, poke: true, remove: true };
+    const expected = { play: "icon", dayPicker: true, poke: true, manage: true };
     expect(gameDetailHeaderButtons({ inLibrary: true, isToday: true })).toEqual(expected);
     expect(gameDetailHeaderButtons({ inLibrary: true, isToday: false })).toEqual({
       ...expected,

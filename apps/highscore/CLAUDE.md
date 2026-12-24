@@ -472,7 +472,7 @@ alongside iPhone screenshots for App Store submissions. Older binaries can recei
 responsive JS but need a new build for the device family and orientations.
 
 Use `Screen` for bounded reading widths and `useScreenLayout` for paired sections.
-Check live resize and iPad Split View. Games stays in one reorderable list with recent
+Check live resize and iPad Split View. Games stays in one list with recent
 days alongside it on wide screens. The catalog reads across each row before moving down.
 
 ## Photo uploads
@@ -534,15 +534,14 @@ found") and the header shows only **Play** beside the title. **+ Add to My Games
 With a draft, the footer says **Add without posting**. **Post score and add game** hides the
 footer while pending and confirms both actions on success. Use the detail game's ranking direction
 even before membership arrives. Saved games keep **Post score**.
-Outside My Games the day picker, poke, reorder, streak, remove and the ranking
+Outside My Games the day picker, poke, streak, the Manage library button and the ranking
 "Change" footer are absent, and "Also play: Sam, Riley +3" names friends with the game who are not
 on the board. `?challenge=<token>` (build it with `routes.game(id, date, token)`, i.e.
 `gameRoute` in `src/games/lib/gameRoute.ts`) resolves `GET /v1/challenge-links/:token` (a 404,
 another game's token or your own link is ignored) into a one-line banner until the viewer posts
 that day and, for a non-friend, the challenger's score pinned on top with **Add {name}**
 (`POST …/join`: `accepted` → normal board, `pending` → "Request sent"). The "Add more games" card under the
-home list (`games/AddMoreGamesCard.tsx`, `ListFooterComponent` on native / after the
-`SortableContext` on web, never a drag item) is a single centred button for 1–2 games and a
+home list (`games/AddMoreGamesCard.tsx`, the list's footer on native and web) is a single centred button for 1–2 games and a
 quiet row from 3 games on. The empty home uses a hero with icons and
 one "Add some games" button, no title or line, and no invite link. Rows on a friend's profile
 and in the Add game list open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
@@ -611,16 +610,49 @@ A focus glow on a **wrapper** around a `TextInput` needs `collapsable={false}` o
 wrapper (see the feedback composer). Adding a shadow only on focus can change the native
 parent in Fabric. On iOS 26 that made the keyboard open and immediately close on a tap.
 
-## Reorder activation vs. taps (Games home)
+## Manage library (`/games/manage`) and the read-only home
 
-Every Games-home card is both a drag handle and a stack of tap targets, and once a drag
-_activates_ the tap is lost: RN `Pressable` suppresses `onPress` after `onLongPress`, and dnd-kit
-stops the trailing `click` at document capture. The thresholds all come from `REORDER_ACTIVATION`
-in `packages/ui/src/reorderActivation.ts` (500ms hold on native + web touch, 10px mouse travel on
-web). The previous 250ms hold / 4px distance swallowed hesitant taps and trackpad-drift clicks —
-"tapping a game or a leaderboard row sometimes doesn't open the board until the second tap". Don't
-hard-code a new `delayLongPress` or sensor constraint on these surfaces; read it from the constant,
-and keep the native long-press and the web `TouchSensor` delay equal.
+The Games home does not reorder or remove (operator call, Dec 2026). Both live in Manage library
+(`screens/ManageLibrary.tsx`, rules in the pure, tested `lib/manageLibrary.ts`, writes in
+`hooks/useLibraryEdits.ts`). Three ways in: the home's pinned "My games N · Manage library" row
+(`games/LibraryBar.tsx`, outside the list's scroll), a hold on a home card, and the board
+header's sliders button. The last two open it at that game (`routes.manageLibrary(gameId)`,
+`?game=<id>`), with the row marked for a moment. The board has no remove button.
+
+- **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
+  Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and
+  the grip skips the touch hold (`bypassActivationConstraint`).
+- **Swipe (native only)**, `manage/SwipeRow.tsx`: left shows Remove and a swipe past
+  `fullSwipeOffset` removes on release; right shows Top and Bottom. It is written on the gesture
+  builder so it can run alongside the reorder list's pan (`simultaneousWithExternalGesture`): that
+  pan claims every touch on the list and cancels a swipe otherwise. RNGH's `ReanimatedSwipeable`
+  cannot be used here, because its relations only accept the hook API's gestures. Swipes are
+  ignored while a row is dragged. Web has no swipe. The pan does not always cancel the row's own
+  press, so a swipe's release can arrive as a tap: the row ignores a press while `swiped()` says
+  the touch was a swipe. Check a left swipe on a simulator after changing the list's gestures.
+- **A tap** opens the same actions as a sheet (Move to top, Move to bottom, Open board, Remove).
+  Each runs from the sheet's `onClosed`. VoiceOver gets Move up, Move down and Remove as custom
+  actions on the row.
+- **Remove is immediate, with Undo.** The toast's Undo calls `POST /v1/games/:id/restore` with the
+  removed row's `position` and `addedAt`, so the game returns to its place with its date added
+  (an add would append it as new). A server without that call gets add, then move. Edits are
+  optimistic on today's cached list with a rollback and share one mutation scope, so an Undo
+  tapped while its removal is out runs after it. The list is read again once, after the last
+  edit of a run (`settle`): a read between two queued edits shows the server's list without the
+  later one, so the row jumps back. A new edit goes through `settle` and carries `EDIT_KEY`.
+- Rows have a fixed height (`LIBRARY_ROW_HEIGHT`) so the list can open at any game.
+
+## Hold vs. tap on cards and rows
+
+A hold on a Games-home card opens Manage library, and a hold on a library row starts a drag.
+Once either _activates_ the tap is lost: RN `Pressable` suppresses `onPress` after `onLongPress`,
+and dnd-kit stops the trailing `click` at document capture. The thresholds all come from
+`REORDER_ACTIVATION` in `packages/ui/src/reorderActivation.ts` (500ms hold on native + web touch,
+10px mouse travel on web). The previous 250ms hold / 4px distance swallowed hesitant taps and
+trackpad-drift clicks: "tapping a game or a leaderboard row sometimes doesn't open the board
+until the second tap". Don't hard-code a new `delayLongPress` or sensor constraint on these
+surfaces; read it from the constant, and keep the native long-press and the web `TouchSensor`
+delay equal.
 
 ## Open Graph cards (`functions/og/**`)
 

@@ -16,12 +16,11 @@
 // entry point (UX-DECISIONS entry 7); posting for a specific game lives on
 // the per-game board.
 //
-// Both drag stacks compose this inside their own drag-aware wrappers. On
-// native the whole card is the reorder handle: the cover, title, Play and
-// standings Pressables each take `onLongPressBody`, and the wrapper
-// catches a long-press on the gaps between them. Web drags via the
-// wrapper's pointer listeners. A short tap on any control still runs that
-// control's own action.
+// A hold anywhere on the card is one gesture (the Games home opens Manage
+// library at that game): the cover, title, Play and standings Pressables each
+// take `onLongPressBody`, and the native list's wrapper catches a hold on the
+// gaps between them. A short tap on any control still runs that control's
+// own action.
 
 import type { GameScoreUnit } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
@@ -103,7 +102,6 @@ export interface StandingsCardProps {
   coverGlyph: string;
   /** Surface accent — tints the cover placeholder only (identity, per DESIGN.md). */
   accent: string;
-  isDragging: boolean;
   /**
    * The viewer's consecutive-day play streak for this game (0 = none). Once it
    * reaches `STREAK_MIN_DAYS` a grey "· 🔥N" follows the title.
@@ -127,10 +125,7 @@ export interface StandingsCardProps {
    * Tap the card → detail. Play, pokes, Fix and replies have their own actions.
    */
   onPressBody?: () => void;
-  /**
-   * Long-press to reorder (native only; web drags via the wrapper). The whole
-   * card is the drag handle.
-   */
+  /** A hold anywhere on the card (`REORDER_ACTIVATION.longPressMs`). */
   onLongPressBody?: () => void;
   /** Open the game externally + arm the paste-on-return prompt. */
   onPlay: () => void;
@@ -147,7 +142,6 @@ export const StandingsCard = memo(function StandingsCard({
   coverGameId,
   coverGlyph,
   accent,
-  isDragging,
   streak,
   rows,
   selfId,
@@ -194,19 +188,10 @@ export const StandingsCard = memo(function StandingsCard({
       onPress={onPressBody}
       onLongPress={onLongPressBody}
       delayLongPress={REORDER_ACTIVATION.longPressMs}
-      style={({ pressed, hovered }) => [
-        styles.card,
-        (pressed || hovered) && styles.cardHover,
-        isDragging && styles.cardDragging,
-      ]}
+      style={({ pressed, hovered }) => [styles.card, (pressed || hovered) && styles.cardHover]}
       testID={`game-card-${cardId}`}
     >
       <View style={styles.header}>
-        {/* Visible reorder affordance only: it says "you can drag this" and
-            does nothing itself — the whole card is already the drag handle. */}
-        <View style={styles.grip} pointerEvents="none" testID={`game-card-grip-${cardId}`}>
-          <PixelIcon name="grip" size={16} color={tokens.text.secondary} />
-        </View>
         <View style={styles.cover} testID={`game-card-cover-${cardId}`}>
           <GameIcon
             gameId={coverGameId}
@@ -536,17 +521,6 @@ function SkeletonRows() {
 const styles = StyleSheet.create({
   // Tight against the left edge: eats the card's horizontal padding and most
   // of the header gap so the cover stays where it was.
-  grip: {
-    width: 16,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: -tokens.space.sm,
-    marginRight: -tokens.space.xs,
-    // Halfway between a rest-state icon and a bezel: visible at a glance,
-    // quieter than the ⋯ control beside it.
-    opacity: 0.5,
-  },
   // A ledger section, not a box: hairline rule below, breathing room inside.
   // The slight horizontal bleed gives hover/drag backgrounds room without
   // shifting content off the column grid.
@@ -559,11 +533,6 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.border.default,
   },
   cardHover: { backgroundColor: tokens.bg.surface },
-  cardDragging: {
-    backgroundColor: tokens.bg.elevated,
-    borderRadius: tokens.radius.sm,
-    borderBottomColor: "transparent",
-  },
   header: {
     flexDirection: "row",
     alignItems: "center",

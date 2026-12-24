@@ -72,6 +72,23 @@ export function removeGame(gameId: string, token: string | null): Promise<{ ok: 
   });
 }
 
+/**
+ * `POST /v1/games/:id/restore` — undo a removal: the game returns to My Games
+ * at the position and with the date added its removed row had.
+ */
+export function restoreGame(
+  gameId: string,
+  body: { position: number | null; addedAt: string },
+  token: string | null,
+): Promise<AddGameResponse> {
+  return apiRequest<AddGameResponse>({
+    method: "POST",
+    path: `/v1/games/${gameId}/restore`,
+    body,
+    token,
+  });
+}
+
 export function moveGame(
   gameId: string,
   body: { beforeGameId: string | null; afterGameId: string | null },

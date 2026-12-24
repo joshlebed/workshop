@@ -10,7 +10,7 @@ import type {
   GamesResponse,
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
-import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
+import { confirm, formatRelative, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { type Ref, useEffect, useState } from "react";
 import {
@@ -42,7 +42,7 @@ import {
   useToast,
 } from "../../theme";
 import { type GamePreview, gamePreviewKey } from "../api/gameDetail";
-import { fetchGameLeaderboard, fetchMyGames, removeGame } from "../api/games";
+import { fetchGameLeaderboard, fetchMyGames } from "../api/games";
 import { setScoreDirection } from "../api/teach";
 import { DAY_PICKER_LENGTH, DayPicker } from "../components/DayPicker";
 import { GameIcon } from "../components/GameIcon";
@@ -219,18 +219,6 @@ export default function GameBoard() {
     pending: pendingScores,
     fetching: boardQuery.isFetching,
     bottomInset: feedbackInset,
-  });
-
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => removeGame(id, token),
-    onSuccess: async () => {
-      haptics.medium();
-      goBack(routes.home);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.games.mine(today) });
-    },
-    onError: (e) => {
-      showToast({ message: errorMessage(e, "Couldn't remove that game"), tone: "danger" });
-    },
   });
 
   // Teach v2: whoever set a game's direction changes it outright; anyone
@@ -576,25 +564,16 @@ export default function GameBoard() {
                 <PixelIcon name="poke" size={24} color={tokens.text.secondary} />
               </Pressable>
             ) : null}
-            {header.remove ? (
+            {header.manage && gameId ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove ${game.title} from My Games`}
-                onPress={async () => {
-                  const ok = await confirm({
-                    title: `Remove ${game.title} from My Games?`,
-                    message: "Your past scores stay — re-adding the game brings them back.",
-                    confirmLabel: "Remove",
-                    destructive: true,
-                  });
-                  if (ok && gameId) removeMutation.mutate(gameId);
-                }}
-                disabled={removeMutation.isPending}
-                testID="game-board-remove"
+                accessibilityLabel={`Manage ${game.title} in your library`}
+                onPress={() => router.push(routes.manageLibrary(gameId) as Href)}
+                testID="game-board-manage"
                 hitSlop={6}
                 style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
               >
-                <PixelIcon name="trash" size={24} color={tokens.text.secondary} />
+                <PixelIcon name="sliders" size={24} color={tokens.text.secondary} />
               </Pressable>
             ) : null}
           </View>

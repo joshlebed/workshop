@@ -101,8 +101,7 @@ Rules:
   **not** `react-native-svg` — a native dependency would bump the runtime version and cut
   Store users off from OTAs until the next App Store release.
 - Icons are single-color: `text.secondary` at rest, `primary` when active/selected. A
-  passive affordance that only _signals_ (the reorder grip on a game card, which you
-  can't tap) sits one tier lower: `text.secondary` at 50% opacity, so it's seen at a
+  passive affordance that only _signals_ and cannot be tapped sits one tier lower: `text.secondary` at 50% opacity, so it's seen at a
   glance but never reads as a control. Keep
   them on the 24px grid (16/24/32) — fractional scaling blurs the pixels and breaks the
   aesthetic.
