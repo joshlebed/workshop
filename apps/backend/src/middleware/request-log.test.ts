@@ -119,6 +119,55 @@ describe("requestLog middleware", () => {
     });
   });
 
+  const deviceHeaders = {
+    "X-Workshop-Client": "highscore",
+    "X-Workshop-Platform": "ios",
+    "X-Workshop-App-Version": "1.3.2",
+    "X-Workshop-Device-Model": "iPhone 17 Pro Max",
+    "X-Workshop-Device-Model-Id": "iPhone18,2",
+    "X-Workshop-OS-Version": "27.2.1",
+  };
+
+  it.each([
+    ["iPhone 17 Pro Max", "iPhone18,2"],
+    ["iPad Pro (12.9-inch) (5th generation)", "iPad13,8"],
+    ["iPhone99,1", "iPhone99,1"],
+  ])("logs %s with the app version and user", async (model, id) => {
+    await buildAppForTest().request("/whoami", {
+      headers: {
+        ...deviceHeaders,
+        "X-Workshop-Device-Model": model,
+        "X-Workshop-Device-Model-Id": id,
+      },
+    });
+    expect(lastInfoEntry(logSpy)).toMatchObject({
+      user_id: "user-xyz",
+      app_version: "1.3.2",
+      device_model: model,
+      device_model_id: id,
+      os_version: "27.2.1",
+    });
+  });
+
+  it.each([
+    { "X-Workshop-Platform": "web" },
+    { "X-Workshop-Client": "workshop" },
+    {
+      "X-Workshop-Device-Model": `iPhone ${"X".repeat(100)}`,
+      "X-Workshop-Device-Model-Id": "private-id",
+      "X-Workshop-OS-Version": "27.2 @everyone",
+    },
+  ])("ignores unexpected metadata without affecting the response (%o)", async (overrides) => {
+    const res = await buildAppForTest().request("/ping", {
+      headers: { ...deviceHeaders, ...overrides },
+    });
+    expect(res.status).toBe(200);
+    const entry = lastInfoEntry(logSpy);
+    for (const field of ["device_model", "device_model_id", "os_version"]) {
+      expect(entry).not.toHaveProperty(field);
+    }
+  });
+
   it("falls back to user-agent detection when no platform header is set", async () => {
     await buildAppForTest().request("/ping", {
       headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },

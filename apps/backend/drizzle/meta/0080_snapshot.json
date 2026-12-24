@@ -1,5 +1,5 @@
 {
-  "id": "dc1216a1-a427-42a1-926d-2f7bede46eda",
+  "id": "87c14d93-4972-4249-bf7a-ef87a82a8d27",
   "prevId": "4d9a73fc-b9e9-48e6-8850-0f3a7cf38987",
   "version": "7",
   "dialect": "postgresql",
@@ -712,12 +712,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "comment_id": {
-          "name": "comment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "content_snapshot": {
           "name": "content_snapshot",
           "type": "text",
@@ -903,6 +897,18 @@
         },
         "app_version": {
           "name": "app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commit_sha": {
+          "name": "commit_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "update_id": {
+          "name": "update_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2219,184 +2225,6 @@
         "game_nudges_kind_check": {
           "name": "game_nudges_kind_check",
           "value": "\"game_nudges\".\"kind\" IN ('poke', 'challenge')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.game_score_comments": {
-      "name": "game_score_comments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "game_id": {
-          "name": "game_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "score_user_id": {
-          "name": "score_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_key": {
-          "name": "period_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "client": {
-          "name": "client",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "app_version": {
-          "name": "app_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "game_score_comments_thread_idx": {
-          "name": "game_score_comments_thread_idx",
-          "columns": [
-            {
-              "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "score_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "game_score_comments_author_request_idx": {
-          "name": "game_score_comments_author_request_idx",
-          "columns": [
-            {
-              "expression": "author_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "request_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "game_score_comments_author_id_users_id_fk": {
-          "name": "game_score_comments_author_id_users_id_fk",
-          "tableFrom": "game_score_comments",
-          "tableTo": "users",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "game_score_comments_score_fk": {
-          "name": "game_score_comments_score_fk",
-          "tableFrom": "game_score_comments",
-          "tableTo": "game_scores",
-          "columnsFrom": [
-            "game_id",
-            "score_user_id",
-            "period_key"
-          ],
-          "columnsTo": [
-            "game_id",
-            "user_id",
-            "period_key"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "game_score_comments_body_check": {
-          "name": "game_score_comments_body_check",
-          "value": "char_length(\"game_score_comments\".\"body\") between 1 and 280 and \"game_score_comments\".\"body\" = btrim(\"game_score_comments\".\"body\")"
         }
       },
       "isRLSEnabled": false

@@ -21,6 +21,9 @@
 //   5. Declined: games a past audit researched and decided not to list
 //      (`DECLINED_CATALOG_GAMES`). They are counted, never re-proposed.
 //
+// The script adds a sixth: how our listed games compare with Listdle
+// (`listdle.ts`), from `listedGames`.
+//
 // Pure SQL reads via drizzle; the script wrapper opens the session read-only.
 
 import {
@@ -41,6 +44,7 @@ import { gameScores, games, userGames } from "../db/schema.js";
 import { containsObjectionableContent } from "./contentFilter.js";
 import { toIsoString } from "./dates.js";
 import { cleanGameTitle, titleLooksLikeTagline } from "./gameCatalog.js";
+import type { ListedGame } from "./listdle.js";
 
 const AUDIT_WINDOW_DAYS = 30;
 /** A listed game whose last-30-day scores read worse than this is flagged. */
@@ -117,6 +121,8 @@ interface CatalogAuditReport {
   /** Played, unlisted games a past audit decided not to list (`DECLINED_CATALOG_GAMES`). */
   declined: { normalizedUrl: string; title: string; playerCount: number; reason: string }[];
   unhealthy: ListedGameHealth[];
+  /** Every listed game, most players first. */
+  listedGames: ListedGame[];
   staleExtras: { normalizedUrl: string; title: string }[];
   possibleDuplicates: PossibleDuplicate[];
 }
@@ -262,7 +268,7 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
   const declined: CatalogAuditReport["declined"] = [];
   const unhealthy: ListedGameHealth[] = [];
   let gamesWithPlayers = 0;
-  let listed = 0;
+  const listedGames: ListedGame[] = [];
   const seenUrls = new Set<string>();
   const played: PlayedGame[] = [];
 
@@ -315,7 +321,12 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
       continue;
     }
 
-    listed += 1;
+    listedGames.push({
+      title: g.title,
+      normalizedUrl: g.normalizedUrl,
+      gameKey: g.gameKey,
+      category: gameCategoryFor(g),
+    });
     const issues: string[] = [];
     // Registry games parse via code seeded from the registry; a listed extra
     // only parses once someone taught it.
@@ -364,7 +375,7 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
     windowDays: AUDIT_WINDOW_DAYS,
     totals: {
       gamesWithPlayers,
-      listed,
+      listed: listedGames.length,
       candidates: candidates.length,
       unhealthyListed: unhealthy.length,
       staleExtras: staleExtras.length,
@@ -374,6 +385,7 @@ export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAu
     candidates,
     declined,
     unhealthy,
+    listedGames,
     staleExtras,
     possibleDuplicates,
   };

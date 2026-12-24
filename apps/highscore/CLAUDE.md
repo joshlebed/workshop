@@ -502,8 +502,14 @@ everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) 
 list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays
 on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
 one quiet state, no celebration); a game added on this visit keeps its place when the refetch
-marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”"
-(operator call: no extra line, button or row). The list shows only what the two reads return
+marks it owned (`keepInPlace`). One quiet way out, `ListdleLink` (operator call, Dec 2026), links to
+the Listdle directory in two places, never both at once: after the last row, and under "No games
+match “…”", which otherwise stays a bare line. It is not shown while loading, on a load error or
+beside a link the search box is offering to add. Its URL is fixed: never add the search or anything
+about the player to it. Players come back with a Listdle page's address instead of the game's own,
+which would add a second game called "listdle.com", so both the search box and the "By link" sheet
+refuse any Listdle link and say to use the game's own link or its name (`lib/listdle.ts`; it never
+fetches the page). The list shows only what the two reads return
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
 
 ## Add-game add by link: the search box, or the header's "By link" sheet
@@ -645,6 +651,15 @@ as a draft. Which draft the board opens with and what a tap submits are pure in
 only renders. A late `PostedScoreCheck` can still offer Move or Undo, and reminders and teaching wait for
 confirmation. See `scoreWrites.test.ts` for races and partial moves.
 
+**Every post ends at that game's leaderboard.** `useScoreWrite` requests one landing per tap
+(`state/scoreLanding.tsx`, rules in `lib/scoreLanding.ts`), so a new posting surface gets it for
+free; the Games home or board in front uses it up, holding its place until the save's own refetch is
+in or the player scrolls. Don't scroll from a screen's own post
+handler, a query or an effect on entries: notes, polls and later refetches must leave the list alone. A
+game new to the library waits for its real card, which joins at the end. `tests/smoke/score-landing.spec.ts`
+covers each entry point on web; the native list is virtualized, so check changes to
+`GameCardList.tsx` on a simulator with 30 or more games.
+
 ## Pokes and challenges client
 
 There is one nudge client (the v1 board, its `unreachable` toast and the header's Copy are
@@ -729,8 +744,13 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
 - **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
-- **No line listing what is sent.** The context (screen, game and day, version, platform) is
-  attached silently; the privacy page lists it. The operator asked for a bare box.
+- **No line listing what is sent.** The context (screen, game and day, version, commit, EAS
+  update, platform) is attached silently; the privacy page lists it. The operator asked for a bare box.
+- **Which build is running:** `src/lib/buildInfo.ts` is the one source for the Profile footer
+  (tap copies it) and for `commitSha` / `updateId` on each new report, shown in the admin thread's
+  Details. `build-commit.js` takes the commit from the build platform (EAS Build, Cloudflare
+  Pages, GitHub Actions). Keep it out of `eas.json` and app config `extra`: both feed the iOS
+  fingerprint, so every merge would cut a native build. Local builds show no commit.
 
 `src/admin/FeedbackBuildCard.tsx` sends selected reports directly to Niteshift.
 **Operator only, by hand. Agents never start one.** Link task → Start new task defaults to

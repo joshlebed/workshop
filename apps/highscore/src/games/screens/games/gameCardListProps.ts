@@ -3,14 +3,22 @@
 // implementations of the Games-home card container.
 
 import type { MyGame } from "@workshop/shared/games";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 export interface GameReorderEvent {
   fromIndex: number;
   toIndex: number;
 }
 
+export interface GameCardListHandle {
+  /** Bring a game's card to the top of the list, however far down it is. */
+  scrollToGame: (gameId: string, animated: boolean) => void;
+}
+
 export interface GameCardListProps {
+  ref?: Ref<GameCardListHandle>;
+  /** Handlers that tell the caller the player moved the list themselves. */
+  userScroll?: { onScrollBeginDrag: () => void };
   /** My Games in my order — every card is reorderable. */
   games: MyGame[];
   /**

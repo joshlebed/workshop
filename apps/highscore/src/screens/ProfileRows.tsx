@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
+import { copyToClipboard } from "@workshop/ui/clipboard";
 import { goBack } from "@workshop/ui/navigation";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -18,6 +19,8 @@ import {
   type DeletionStep,
   nextDeletionStep,
 } from "../lib/accountDeletion";
+import { BUILD_INFO } from "../lib/buildInfo";
+import { buildDetails, buildLabel } from "../lib/buildInfoModel";
 import { Avatar, Button, PixelIcon, sectionLabelType, Text, tokens, useToast } from "../theme";
 
 /**
@@ -328,8 +331,49 @@ export function DeleteAccountSection() {
   );
 }
 
+/**
+ * The page's last line: the running version and commit, quiet until needed.
+ * A tap copies the full details, so a player can paste them to support.
+ */
+export function BuildFooter() {
+  const { showToast } = useToast();
+  const label = buildLabel(BUILD_INFO);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`App version ${label}. Copy build details`}
+      onPress={() =>
+        void copyToClipboard(buildDetails(BUILD_INFO)).then((copied) =>
+          showToast({
+            message: copied
+              ? "Build details copied"
+              : "Couldn't copy the build details. Try again.",
+            icon: copied ? "copy" : undefined,
+            tone: copied ? "success" : "danger",
+          }),
+        )
+      }
+      testID="profile-build"
+      style={({ pressed, hovered }) => [
+        styles.buildFooter,
+        (pressed || hovered) && styles.textActionHover,
+      ]}
+    >
+      <Text variant="caption" tone="secondary">
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   textActionHover: { opacity: 0.7 },
+  buildFooter: {
+    alignSelf: "center",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: tokens.space.lg,
+  },
   // A group is a small section label + ruled rows. Rows are tight; groups are
   // separated by the page's body gap.
   group: { gap: tokens.space.xs },

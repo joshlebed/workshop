@@ -11,8 +11,16 @@ import type {
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, haptics, openExternalUrl } from "@workshop/ui";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { type Ref, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedbackButton, feedbackButtonInset } from "../../feedback/FeedbackButton";
@@ -75,6 +83,7 @@ import {
   ChallengeBanner,
   PinnedChallengeScore,
 } from "./gameDetail/parts";
+import { useBoardLanding } from "./gameDetail/useBoardLanding";
 import { useGameDetail, useGameDetailExtras } from "./gameDetail/useGameDetailExtras";
 
 /**
@@ -186,6 +195,14 @@ export default function GameBoard() {
     entries: boardQuery.data?.entries ?? [],
   });
   const inLibrary = extras.inLibrary;
+  const landing = useBoardLanding({
+    gameId,
+    gameUrl: game?.url,
+    date,
+    pending: pendingScores,
+    fetching: boardQuery.isFetching,
+    bottomInset: feedbackInset,
+  });
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => removeGame(id, token),
@@ -568,6 +585,10 @@ export default function GameBoard() {
           }
         >
           <ScrollView
+            ref={landing.scroll}
+            {...landing.userScroll}
+            onLayout={(e) => landing.onViewport(e.nativeEvent.layout.height)}
+            testID="game-board-scroll"
             contentContainerStyle={[styles.body, { paddingBottom: feedbackInset }]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
@@ -607,7 +628,7 @@ export default function GameBoard() {
                 </View>
               </View>
             ) : (
-              <View style={styles.leaderboard}>
+              <View ref={landing.standings} style={styles.leaderboard}>
                 {/* Before I've posted for this day, the paste composer leads.
                   Once posted, my row sits at its rank among everyone else's;
                   editing swaps the composer in at that same spot. */}
@@ -619,6 +640,7 @@ export default function GameBoard() {
                     return (
                       <EntryRow
                         key={entry.userId}
+                        rowRef={landing.myRow}
                         entry={entry}
                         onReplies={
                           entry.commentCount == null ? undefined : () => setReplyTo(entry.userId)
@@ -748,6 +770,7 @@ export default function GameBoard() {
 }
 
 interface EntryRowProps {
+  rowRef?: Ref<ViewInstance>;
   entry: GameStandingsEntry;
   game: Pick<Game, "title" | "url" | "summarySpec" | "hasFormatter" | "scoreUnit">;
   /** Teach v2 is on for the viewer: every read row states its score. */
@@ -772,6 +795,7 @@ interface EntryRowProps {
 }
 
 function EntryRow({
+  rowRef,
   entry,
   game,
   teachAvailable,
@@ -854,7 +878,7 @@ function EntryRow({
       </Pressable>
     ) : null;
   return (
-    <View style={styles.entry} testID={`game-board-row-${entry.userId}`}>
+    <View ref={rowRef} style={styles.entry} testID={`game-board-row-${entry.userId}`}>
       <Pressable
         // On iOS an accessible Pressable is one element that swallows its
         // children, so VoiceOver could not reach the poke hand, the profile

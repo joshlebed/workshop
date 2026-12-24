@@ -12,7 +12,7 @@
 // Data, ordering, filtering and the add mutations live at the call site
 // (AddGame); this file only renders.
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
@@ -41,6 +41,8 @@ interface GameCatalogListProps {
    * no match); null when a link row is the whole answer.
    */
   empty: ReactNode;
+  /** Rendered after the last row. */
+  end: ReactElement | undefined;
   /** The home-indicator inset: the list runs to the bottom of the screen. */
   bottomInset: number;
   /** testID stem → `${testIDPrefix}-row-${id}` / `-add-${id}` / `-list`. */
@@ -59,6 +61,7 @@ export function GameCatalogList({
   onAddLink,
   onRefresh,
   empty,
+  end,
   bottomInset,
   testIDPrefix,
 }: GameCatalogListProps) {
@@ -96,7 +99,9 @@ export function GameCatalogList({
         ListFooterComponent={
           link?.position === "last" ? (
             <LinkRow link={link} adding={addingLink} onAdd={onAddLink} first={rows.length === 0} />
-          ) : undefined
+          ) : (
+            end
+          )
         }
         contentContainerStyle={[
           styles.listContent,

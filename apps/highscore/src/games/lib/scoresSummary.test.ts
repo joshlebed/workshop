@@ -140,6 +140,13 @@ describe("summarizeGameScoreBody — per-game formatting", () => {
     );
   });
 
+  it("shows Satle's all-red 6/6 as a loss", () => {
+    const raw = "🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca";
+    expect(summarizeGameScoreBody(game("a", "Satle", "https://satle.ca/"), entry("u", raw))).toBe(
+      "🟥🟥🟥🟥🟥🟥 X/6",
+    );
+  });
+
   it("formats travle as `<grid> +N` from the `#travle #N +N` header", () => {
     const raw = "#travle #1260 +2\n🟧✅🟩🟧🟩✅✅\nhttps://travle.earth";
     expect(

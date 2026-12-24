@@ -391,6 +391,13 @@ jobs:
         with:
           app: highscore
 
+      # The Profile footer and feedback name the running commit. This bundle
+      # came through a shared transform cache, so it also proves the cache
+      # can't serve another build's commit (apps/highscore/build-commit.js).
+      - name: Verify the bundle carries this commit
+        if: steps.changes.outputs.highscore_mobile == 'true'
+        run: grep -rqaF "$GITHUB_SHA" apps/highscore/dist-ci/_expo
+
   # Guards against the migration-drift bug class: journal ↔ files, fresh
   # apply, idempotent re-apply, bookkeeping row count — on in-memory PGlite
   # (Postgres 17, prod's major). Runs on PRs that touch migrations AND on

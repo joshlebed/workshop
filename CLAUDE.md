@@ -12,6 +12,9 @@ Open the area guide for the files you touch.
 - [HighScore](apps/highscore/CLAUDE.md) owns daily games and its own presentation
   in `src/theme` and `src/games`. It shares behavior with Workshop, not branding.
   Use the [catalog runbook](docs/catalog-ops-runbook.md) for listings and aliases.
+  For HighScore App Store copy, screenshots, artwork or submission edits, read
+  `../highscore-marketing/AGENTS.md` in the private Niteshift checkout first.
+  Use its collaborative HTML editors. Keep release materials in that repository.
 - [Backend](apps/backend/CLAUDE.md) serves both apps from Hono on Lambda, with
   Drizzle and Neon. [Infra](infra/CLAUDE.md) owns Terraform, with
   [S3 recovery](infra/README.md). CI applies production infrastructure on merge.
@@ -41,8 +44,8 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
   navigation and account transitions. Use a simulator or device for native behavior.
 - Before deploy run `pnpm run typecheck && pnpm run test && pnpm run lint`.
   CI also runs `pnpm run knip`, `pnpm run format:md:check` and platform checks.
-  Include enough PR screenshots or video to explain visible behavior.
-  Inspect media for personal data before sharing.
+- For user-facing PRs, include enough before-and-after screenshots or video
+  to make the changes clear. Check for personal data before sharing.
 
 ## Cross-platform rules
 

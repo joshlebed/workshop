@@ -346,7 +346,9 @@ scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs st
   `formatShareBody` in the shared registry untouched: `builtin.parity.test.ts` requires a
   registry formatter and the seed block to agree, so a registry game formatted only in the
   DB (Wordle, Framed, Strands, Spelling Bee) is formatted by the server and the client's
-  local fallback stays the cleaned text.
+  local fallback stays the cleaned text. To change a registry game that has a parser or
+  formatter, edit its registry entry and add a `scorecards.ts` entry under its `game_key`:
+  the parity test then holds the registry to that scorecard instead of the seed (Satle).
 - **History is re-read by `admin:reread-scores`** (`scripts/reread-scores.ts`, core in
   `lib/gameCode/reread.ts`) — the spec's one-off re-read and the successor to
   `rescore-game.ts`. Dry run by default; `--apply` is an operator decision, never something to
@@ -1108,9 +1110,12 @@ below remains the source for request-level questions (latency, paths, errors).
 
 Every Lambda request emits one structured JSON line (`kind: "request"`) with
 `request_id`, `method`, `path`, `route`, `status`, `duration_ms`, `user_id`, `client`,
-`platform`, `app_version`, `ip`, `origin`, `referer`, `user_agent`. Challenge-link tokens
+`platform`, `app_version`, `ip`, `origin`, `referer`, `user_agent`. HighScore iOS can also report
+`device_model`, `device_model_id` (a shared hardware model code) and `os_version`.
+For per-model app versions, check the latest request for each model code. Older
+clients omit these fields. Challenge-link tokens
 in `path`, `referer` and the debug and error lines are logged as `:token` (`lib/logRedaction.ts`).
 CloudWatch log group
-`/aws/lambda/workshop-prod-api`, 30-day retention. Preset queries via
+`/aws/lambda/workshop-prod-api`, 365-day retention. Preset queries via
 `scripts/log-analytics.sh` (e.g. `by-platform`, `top-paths`, `errors`, `slow`,
 `user <user-id>`).

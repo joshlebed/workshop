@@ -61,6 +61,34 @@ function clock(title: string, sample: Example) {
 }
 
 export const SCORECARDS = [
+  card(
+    "satle",
+    "Satle",
+    // Satle writes `6/6` whether the sixth guess landed or not: the grid
+    // decides. Six 🟥 is a loss, shown as X/6. A final 🟩 is a win, and a bare
+    // `6/6` header stays a 6. The registry's `satle` entry reads shares the
+    // same way (builtin.parity.test.ts).
+    String.raw`
+  const n = get(/Satle\s*#\d+\s+(\d+|X)\/6/i);
+  const lost = /Satle\s*#\d+\s+6\/6[^🟥🟧🟨🟩⬜⬛]*(?:🟥\uFE0F?\s*){6}(?!\s*[🟥🟧🟨🟩⬜⬛])/iu.test(s);
+  const value = n && (lost || /x/i.test(n) ? null : Number(n));
+  if (lost) return result(value, "🟥🟥🟥🟥🟥🟥 X/6");
+  const rows = s.split("\n").map(l => l.replace(/\bhttps?:\/\/\S+/gi, "").trim()).filter(Boolean);
+  const fraction = rows.find(l => /satle/i.test(l))?.match(/(?:\d+|X)\/\d+/i)?.[0];
+  const grid = rows.find(l => !/[A-Za-z0-9]/.test(l.replace(/=\s*\d+.*$/, "")));
+  return result(value, grid && fraction && grid + " " + fraction);`,
+    [
+      example("🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+      example("🛰Satle #522 6/6\n🟥🟥🟥🟥🟥🟩\nhttps://satle.ca", 6, "🟥🟥🟥🟥🟥🟩 6/6"),
+      example("🛰Satle #522 X/6\n🟥🟥🟥🟥🟥🟥\nhttps://satle.ca", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+      example("🛰Satle #369 4/6\n🟥🟥🟥🟩⬜⬜\nhttps://satle.ca", 4, "🟥🟥🟥🟩⬜⬜ 4/6"),
+      // No grid: nothing says it was a loss.
+      example("🛰Satle #522 6/6\nhttps://satle.ca", 6, null),
+      example("🛰Satle #522 X/6", null, null),
+      example("Satle #522 6/6 so close\r\n\r\n🟥 🟥 🟥 🟥 🟥 🟥\r\n", null, "🟥🟥🟥🟥🟥🟥 X/6"),
+    ],
+    ["🟥🟥🟥🟥🟥🟥 6/6", "🟥🟥🟥🟥🟥🟥", "Satle #522", "https://satle.ca", ":/"],
+  ),
   clock(
     "Crossclimb",
     example(
@@ -725,6 +753,41 @@ export const SCORECARDS = [
     ["#waffle123 2/5", "5/5"],
   ),
   card(
+    "wafflegame.net/daily",
+    "Waffle",
+    // Swap letters to finish a waffle of six words. The score is the stars,
+    // one per swap left (0 to 5, higher wins): `0/5` is a solve with no swap to
+    // spare, `X/5` is unsolved. The streak and its club tag are dropped. The
+    // site's other games (#numble, #deluxewaffle, #waffleroyale) stay unread.
+    String.raw`
+  const n = get(/^#waffle\d+ ([0-5X])\/5(?![\d\/])/im);
+  if (n) return result(/x/i.test(n) ? null : +n, lines(/^[🟩⬜⭐⬛]{5}$/u));`,
+    [
+      example(
+        "#waffle1797 0/5\n\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n\n🔥 streak: 1\nwafflegame.net",
+        0,
+        "🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩\n🟩⬜🟩⬜🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "#waffle1798 3/5\n\n🟩🟩🟩🟩🟩\n🟩⭐🟩⬜🟩\n🟩🟩⭐🟩🟩\n🟩⬜🟩⭐🟩\n🟩🟩🟩🟩🟩\n\n🔥 streak: 12\n🥉 #wafflebronzeteam\nwafflegame.net",
+        3,
+        "🟩🟩🟩🟩🟩\n🟩⭐🟩⬜🟩\n🟩🟩⭐🟩🟩\n🟩⬜🟩⭐🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "#waffle1798 X/5\n\n🟩🟩⬛🟩🟩\n🟩⬜🟩⬜⬛\n🟩🟩🟩🟩🟩\n⬛⬜🟩⬜🟩\n🟩🟩🟩⬛🟩\n\n💔 streak: 0\nwafflegame.net",
+        null,
+        "🟩🟩⬛🟩🟩\n🟩⬜🟩⬜⬛\n🟩🟩🟩🟩🟩\n⬛⬜🟩⬜🟩\n🟩🟩🟩⬛🟩",
+      ),
+    ],
+    [
+      "#numble273 5/5\n🟩⭐🟩⬜🟩⭐🟩\nwafflegame.net/numberwaffle",
+      "#deluxewaffle120 4/5\nwafflegame.net/deluxe",
+      "#waffleroyale300 2/5\nwafflegame.net/royale",
+      "#waffle1797",
+      "3/5",
+    ],
+  ),
+  card(
     "chainle.io",
     "Chainle",
     String.raw`
@@ -1033,6 +1096,220 @@ export const SCORECARDS = [
       "Semantle Junior #300\n✅ 12 Guesses\n💡 0 Hints\nsemantle.com/junior",
       "Semantle Español #900\n✅ 40 Adivinanzas\n💡 0 Hinweise",
       "Semantle #1452",
+    ],
+  ),
+  card(
+    "globle-capitals.com",
+    "Globle Capitals",
+    // Globle's capital-city edition (same owner, its own daily answer). The
+    // score is today's guess count, the "= N" that ends the grid (lower wins);
+    // "Avg. Guesses" is the player's all-time average, never the score. Long
+    // runs wrap the grid eight squares a line. "-- = --" is the share of a
+    // player who has not won today (it repeats the last win's date): unread.
+    String.raw`
+  if (/globle-game\.com/i.test(s)) return;
+  if (!/^🔥 *\d+ *\| *Avg\. Guesses:/mu.test(s) && !/#capitals\b/i.test(s)) return;
+  const grid = get(/^((?:[⬛🟪🟦🟩🟨🟧🟥]+\n)*[⬛🟪🟦🟩🟨🟧🟥]+ = \d+)[ \t]*$/mu);
+  if (grid) return result(Number(grid.match(/= (\d+)$/)[1]), grid);`,
+    [
+      example(
+        "🌎 Dec 20, 2026 🌍\n🔥 1 | Avg. Guesses: 7\n⬛⬛🟨🟨🟧🟦🟥 = 7\n\nhttps://globle-capitals.com\n#globle #capitals",
+        7,
+        "⬛⬛🟨🟨🟧🟦🟥 = 7",
+      ),
+      example(
+        "🌎 Dec 21, 2026 🌍\n🔥 15 | Avg. Guesses: 6.47\n🟨🟧🟥 = 3\n\nhttps://globle-capitals.com\n#globle #capitals",
+        3,
+        "🟨🟧🟥 = 3",
+      ),
+      example(
+        "🌎 Dec 21, 2026 🌍\n🔥 2 | Avg. Guesses: 9\n⬛⬛🟪🟦🟩🟨🟨🟧\n🟧🟧🟥 = 11\n\nhttps://globle-capitals.com\n#globle #capitals",
+        11,
+        "⬛⬛🟪🟦🟩🟨🟨🟧\n🟧🟧🟥 = 11",
+      ),
+    ],
+    [
+      "🌎 Dec 20, 2026 🌍\n🔥 1 | Avg. Guesses: 7\n-- = --\n\nhttps://globle-capitals.com\n#globle #capitals",
+      "🌎 Dec 20, 2026 🌍\n🔥 3 | Avg. Guesses: 8.4\n⬜🟨⬜🟧🟩 = 5\n\nhttps://globle-game.com\n#globle",
+      "🔥 1 | Avg. Guesses: 7",
+    ],
+  ),
+  card(
+    "linxicon.com",
+    "Linxicon",
+    // Join today's two corner words through related words. The score is the
+    // total words on the board (lower wins; the game ends at 50); the shortest
+    // path is shown beside it. "(Avg. …)" values are lifetime averages. A
+    // player can append the path itself between "||" marks: a spoiler, dropped.
+    String.raw`
+  if (!/^Linxicon #\d+[ \t]*$/m.test(s)) return;
+  if (/^I was stumped by today['’]s game!?[ \t]*$/m.test(s)) return result(null, "Stumped");
+  const total = get(/^Total words: (\d+)\b/m);
+  const path = get(/^Shortest path: (\d+)\b/m);
+  if (!total || !path) return;
+  return result(+total, get(/^([🟦🟪🟥]+)(?: *\| *🔥 *\d+)?[ \t]*$/mu), total+" words · path "+path);`,
+    [
+      example(
+        "Linxicon #1043\nShortest path: 8 (Avg. 8)\nTotal words: 20 (Avg. 20)\n\n🟦🟦🟦🟪🟪🟥🟥🟥 | 🔥 1\n\nhttps://linxicon.com\n#Linxicon",
+        20,
+        "🟦🟦🟦🟪🟪🟥🟥🟥\n20 words · path 8",
+      ),
+      example(
+        "Linxicon #1044\nShortest path: 5 (Avg. 6.5)\nTotal words: 12 (Avg. 17.5)\n|| bench -> park -> weekend -> week ||\n🟦🟦🟪🟥🟥 | 🔥 2\n\nhttps://linxicon.com\n#Linxicon",
+        12,
+        "🟦🟦🟪🟥🟥\n12 words · path 5",
+      ),
+      example(
+        "Linxicon #1045\nI was stumped by today's game!\n | 🔥 0\n\nhttps://linxicon.com\n#Linxicon",
+        null,
+        "Stumped",
+      ),
+    ],
+    ["Linxicon #1043", "Total words: 20 (Avg. 20)", "Shortest path: 8\nTotal words: 20"],
+  ),
+  card(
+    "chainle.org",
+    "Chainle.org",
+    // Five rounds of finding the word that links the clues, 1,000 points a
+    // round (higher wins). Not chainle.io's Chainle: another site and puzzle
+    // bank. "Unlimited · Practice N" shares are not the daily and stay unread.
+    String.raw`
+  const m = s.match(/^(?:🧩 *)?Chainle\.org · \d{4}-\d{2}-\d{2}[ \t]*\n(\d{1,3}(?:,\d{3})*) \/ 5,000[ \t]*$/mu);
+  if (!m) return;
+  const total = Number(m[1].replace(/,/g, ""));
+  if (total > 5000) return;
+  return result(total, lines(/^[🟩⬜]{5}$/u));`,
+    [
+      example(
+        "🧩 Chainle.org · 2026-12-21\n3,810 / 5,000\n\n🟩🟩🟩🟩⬜\n🟩🟩🟩⬜⬜\n🟩🟩⬜⬜⬜\n🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟩\n\nCan you beat my score? 😏\nhttps://chainle.org/",
+        3810,
+        "🟩🟩🟩🟩⬜\n🟩🟩🟩⬜⬜\n🟩🟩⬜⬜⬜\n🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "🧩 Chainle.org · 2026-12-20\n0 / 5,000\n\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n\nCan you beat my score? 😏\nhttps://chainle.org/zh/",
+        0,
+        "⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜\n⬜⬜⬜⬜⬜",
+      ),
+    ],
+    [
+      "🧩 Chainle.org Unlimited · Practice 7\n2,940 / 5,000\n\n🟩🟩🟩⬜⬜\nhttps://chainle.org/unlimited/",
+      "Chainle #94 · 3,810 🔗\n🟩🟨🟧🟥🟩\nhttps://chainle.io",
+      "3,810 / 5,000",
+    ],
+  ),
+  card(
+    "drawtheplot.com",
+    "Draw the Plot",
+    // Five charts a day: finish each line (or set the slider), 0–1,000 points
+    // a round, total out of 5,000 (higher wins). The total is grouped in the
+    // player's locale (4,072 · 4.072 · 4 072). Practice shares stay unread, and
+    // so do the site's other games (Guess the Song, Cloudhop, …).
+    String.raw`
+  if (!/^Draw the Plot · (?!Practice\b)[^\n]*\d{4}[ \t]*$/mu.test(s)) return;
+  const total = get(/^(\d{1,3}(?:[,.'   ]\d{3})+|\d{1,4}) \/ 5[,.'   ]?000[ \t]*$/mu);
+  if (total === undefined) return;
+  const value = Number(total.replace(/\D/g, ""));
+  if (value > 5000) return;
+  return result(value, lines(/^(?:[🟪🟦🟨] ?){5}$/u));`,
+    [
+      example(
+        "Draw the Plot · December 21, 2026\n🟪 🟦 🟨 🟪 🟨\n4,072 / 5,000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-21",
+        4072,
+        "🟪 🟦 🟨 🟪 🟨",
+      ),
+      example(
+        "Draw the Plot · December 20, 2026\n🟪 🟪 🟪 🟪 🟦\n4.733 / 5.000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-20",
+        4733,
+        "🟪 🟪 🟪 🟪 🟦",
+      ),
+      example(
+        "Draw the Plot · December 14, 2026\n🟨 🟨 🟨 🟨 🟨\n2 696 / 5 000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-14",
+        2696,
+        "🟨 🟨 🟨 🟨 🟨",
+      ),
+      example(
+        "Draw the Plot · December 13, 2026\n🟨 🟨 🟨 🟨 🟨\n640 / 5,000\nhttps://drawtheplot.com/draw-the-plot/?date=2026-12-13",
+        640,
+        "🟨 🟨 🟨 🟨 🟨",
+      ),
+    ],
+    [
+      "Draw the Plot · Practice\n🟪 🟦 🟨 🟪 🟨\n4,072 / 5,000\nhttps://drawtheplot.com/draw-the-plot/",
+      "4,072 / 5,000",
+      "Draw the Plot · December 21, 2026",
+    ],
+  ),
+  card(
+    "geogridgame.com",
+    "GeoGrid",
+    // Fill a 3×3 grid with countries. Each cell scores the share of players who
+    // gave the same answer and an empty one scores 100, so 900 is an empty
+    // board and lower wins. "Mode: On" is unlimited guesses, which the site
+    // ranks apart: marked ♾️. The USA, Gazette, custom and 1v1 boards are other
+    // puzzles and stay unread; their links tell them apart.
+    String.raw`
+  if (/geogridgame\.com\/(?:usa|gazette|create|challenge)\b/i.test(s)) return;
+  const mode = get(/^Board #\d+ \| ♾\uFE0F? Mode: (On|Off)\b/mu);
+  const m = s.match(/^((?:[^\nA-Za-z]+\n){3})?Score: (\d{1,3}(?:\.\d+)?)(?: \| Rank: ([\d,]+\/[\d,]+))?[ \t]*$/mu);
+  if (!mode || !m || Number(m[2]) > 900) return;
+  return result(Number(m[2]), m[1]?.trim(),
+    [m[3] && "Rank " + m[3], mode === "On" && "♾️"].filter(Boolean).join(" · "));`,
+    [
+      example(
+        "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4 | Rank: 1,843/1,865\nBoard #992 | ♾️ Mode: Off\nhttps://geogridgame.com/s/AbCdEf1234",
+        810.4,
+        "🔷❌❌\n❌❌❌\n❌❌❌\nRank 1,843/1,865",
+      ),
+      example(
+        "🇳🇿🇯🇵🇨🇱\n🇫🇯🇰🇷🇨🇦\n🇹🇴🇵🇪🇪🇨\nScore: 96.3 | Rank: 212/1,865\nBoard #992 | ♾️ Mode: On\nhttps://geogridgame.com/board/992",
+        96.3,
+        "🇳🇿🇯🇵🇨🇱\n🇫🇯🇰🇷🇨🇦\n🇹🇴🇵🇪🇪🇨\nRank 212/1,865 · ♾️",
+      ),
+      example(
+        "🟩⚡️🌈\n🔷🟩❌\n🟩🔷⚡️\nScore: 214\nBoard #992 | ♾️ Mode: Off\nhttps://geogridgame.com",
+        214,
+        "🟩⚡️🌈\n🔷🟩❌\n🟩🔷⚡️",
+      ),
+      // The share of one achievement.
+      example(
+        "🚀🟩🟩\n🟩🟩🟩\n🟩🟩🟩\nScore: 120.5 | Rank: 300/1,865\n🚀 Peak Performance  | ★★\nTop square beats 60% of players\nBoard #992 | ♾️ Mode: On for 23.4% of games\nhttps://geogridgame.com",
+        120.5,
+        "🚀🟩🟩\n🟩🟩🟩\n🟩🟩🟩\nRank 300/1,865 · ♾️",
+      ),
+    ],
+    [
+      "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4 | Rank: 40/52\nBoard #234 | ♾️ Mode: Off\nhttps://geogridgame.com/usa/234",
+      "🔷❌❌\n❌❌❌\n❌❌❌\nScore: 810.4\nBoard #12 | ♾️ Mode: Off\nhttps://geogridgame.com/gazette/12",
+      "GeoGrid 1v1 Challenge\n🔷💩❌\n❌❌❌\n❌❌❌\nYou: 640.2 | Opponent: 700\nhttps://geogridgame.com",
+      "Up for a daily geography challenge? Try this board!\nhttps://geogridgame.com/board/992",
+      "Score: 810.4",
+    ],
+  ),
+  card(
+    "percentle.gg",
+    "Percentle",
+    // Seven percentage questions, 100 points each less the distance from the
+    // answer: a total out of 700, higher wins. Past editions are marked
+    // PRACTICE (UNRANKED) and stay unread.
+    String.raw`
+  const n = get(/^Percentle #\d+[ \t]*\n(\d{1,3})\/700[ \t]*$/m);
+  if (n && +n <= 700) return result(+n, lines(/^[🟦🟩🟨🟧⬛]{7}$/u));`,
+    [
+      example(
+        "Percentle #048\n612/700\n🟦🟩🟨🟦🟩🟧🟦\nhttps://www.percentle.gg",
+        612,
+        "🟦🟩🟨🟦🟩🟧🟦",
+      ),
+      example(
+        "Percentle #047\n0/700\n⬛⬛⬛⬛⬛⬛⬛\nhttps://www.percentle.gg",
+        0,
+        "⬛⬛⬛⬛⬛⬛⬛",
+      ),
+    ],
+    [
+      "Percentle #048 · PRACTICE (UNRANKED)\n612/700\n🟦🟩🟨🟦🟩🟧🟦\nhttps://www.percentle.gg/play/2026-12-22",
+      "Percentle #048",
+      "612/700",
     ],
   ),
 ];

@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { BUILTIN_GAME_CODE } from "./builtin.js";
 import { fixtureCorpus } from "./fixtureCorpus.js";
 import { loadQuickJS, runJob } from "./sandbox.js";
+import { SCORECARDS } from "./scorecards.js";
 import type { SandboxJob } from "./types.js";
 
 let server: QuickJSWASMModule;
@@ -27,7 +28,11 @@ describe("the client's QuickJS build reads what the server's does", () => {
   it("for every registry parser over every fixture share", () => {
     const texts = fixtureCorpus();
     let runs = 0;
-    for (const [key, code] of Object.entries(BUILTIN_GAME_CODE)) {
+    const reviewed = SCORECARDS.filter((card) => card.ref in BUILTIN_GAME_CODE);
+    for (const [key, code] of [
+      ...Object.entries(BUILTIN_GAME_CODE),
+      ...reviewed.map((card) => [`${card.ref} (reviewed)`, card] as const),
+    ]) {
       if (!code?.parse) continue;
       for (const raw of texts) {
         const result = both({ fn: "parse", code: code.parse, raw });

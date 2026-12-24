@@ -2,7 +2,8 @@
 // the legacy parser / formatter test files, each game's stored `parse` and
 // `format` must produce what its `spec` and `formatShareBody` produce today.
 // The only differences allowed are the deliberate ones listed in builtin.ts,
-// and each of those is pinned by its own test below.
+// and each of those is pinned by its own test below. A game whose seed was
+// replaced by a reviewed scorecard is held to the scorecard.
 
 import { formatShareBodyFallback, gameDefinitionForKey } from "@workshop/shared/gameRegistry";
 import { evaluateScoreSpec } from "@workshop/shared/scoreParsing";
@@ -10,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUILTIN_GAME_CODE, BUILTIN_GAMES } from "./builtin.js";
 import { fixtureCorpus } from "./fixtureCorpus.js";
 import { runFormat, runParse, shutdownGameCodeSandbox } from "./runtime.js";
+import { SCORECARDS } from "./scorecards.js";
 import { scoreWithGameCode } from "./scoring.js";
 
 beforeAll(() => {
@@ -41,6 +43,12 @@ const PROD_SHAPES = [
 
 const corpus = [...new Set([...fixtureCorpus(), ...PROD_SHAPES])];
 
+/** Registry games with the code they should be running now. */
+const CURRENT_GAMES = BUILTIN_GAMES.map(({ def, code }) => ({
+  def,
+  code: SCORECARDS.find((card) => card.ref === def.key) ?? code,
+}));
+
 /** The registry regex had no room for the date; the stored code reads it. */
 function isDatedWorldle(raw: string): boolean {
   return /Worldle\s*#?\d+\s+\([\d./-]+\)\s+\d+\/6/i.test(raw);
@@ -54,7 +62,7 @@ describe("corpus", () => {
 });
 
 describe("stored parse code reproduces the registry spec", () => {
-  for (const { def, code } of BUILTIN_GAMES) {
+  for (const { def, code } of CURRENT_GAMES) {
     const { spec } = def;
     const parseCode = code.parse;
     if (!spec || parseCode === null) continue;
@@ -79,7 +87,7 @@ describe("stored parse code reproduces the registry spec", () => {
 });
 
 describe("stored format code reproduces the registry formatter", () => {
-  for (const { def, code } of BUILTIN_GAMES) {
+  for (const { def, code } of CURRENT_GAMES) {
     const formatter = def.formatShareBody;
     const formatCode = code.format;
     it(`${def.key}: ${formatter ? "same summary on every fixture" : "has no formatter"}`, async () => {

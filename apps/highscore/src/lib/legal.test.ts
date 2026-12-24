@@ -42,7 +42,9 @@ describe("support page copy", () => {
     for (const place of ["games home", "game board", "friends", "profile page"]) {
       expect(supportText).toContain(place);
     }
-    expect(supportText).toContain("the screen you were on, your app version and your platform");
+    expect(supportText).toContain(
+      "the screen you were on, your app version and build, and your platform",
+    );
     expect(supportText).not.toContain("pre-fills");
   });
 
@@ -71,6 +73,8 @@ describe("privacy page copy", () => {
       "reactions",
       "share links",
       "session",
+      "device model",
+      "operating system version",
       "feedback",
     ]) {
       expect(privacyText).toContain(category);
@@ -80,7 +84,7 @@ describe("privacy page copy", () => {
   it("says what is stored with feedback, and that it is deleted with the account", () => {
     // Must match the `feedback` table: the sheet itself does not list these.
     expect(privacyText).toContain(
-      "the screen you sent it from (and the game and day on a game board), and your app version and platform",
+      "the screen you sent it from (and the game and day on a game board), your app version and platform, and which build of the app you were running (its code version and update id)",
     );
     expect(privacyText).toContain(
       "blocks, feedback (and the messages about it) and share links (challenge links included) are removed",
