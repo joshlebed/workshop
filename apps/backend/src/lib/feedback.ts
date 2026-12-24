@@ -5,8 +5,8 @@
 // only gate and call in.
 //
 // The text is private to the operator, so it is not run through the content
-// filter. The context fields (`screen`, `gameId`, `periodKey`) are best
-// effort: a missing, malformed or stale one is stored as NULL and never
+// filter. The context fields (`screen`, `gameId`, `periodKey`, `commitSha`,
+// `updateId`) are best effort: a missing, malformed or stale one is stored as NULL and never
 // refuses the feedback.
 
 import type {
@@ -52,6 +52,13 @@ export const createFeedbackSchema = (authorId: string) =>
         .catch(undefined),
       gameId: z.string().uuid().optional().catch(undefined),
       periodKey: periodKeySchema.optional().catch(undefined),
+      commitSha: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/i)
+        .toLowerCase()
+        .optional()
+        .catch(undefined),
+      updateId: z.guid().toLowerCase().optional().catch(undefined),
     })
     .refine(hasFeedbackContent, "feedback is empty");
 
@@ -93,6 +100,8 @@ export async function createFeedback(
       gameId: game?.id ?? null,
       periodKey: input.periodKey ?? null,
       imageKeys,
+      commitSha: input.commitSha ?? null,
+      updateId: input.updateId ?? null,
       ...requestOriginColumns(),
     })
     .returning({ id: feedback.id });
@@ -182,6 +191,8 @@ const itemColumns = {
   client: feedback.client,
   platform: feedback.platform,
   appVersion: feedback.appVersion,
+  commitSha: feedback.commitSha,
+  updateId: feedback.updateId,
 };
 
 type ItemRow = {
@@ -211,6 +222,8 @@ function toItem(row: ItemRow, imageUrl: ImageUrlFor): AdminFeedbackItem {
     client: row.client,
     platform: row.platform,
     appVersion: row.appVersion,
+    commitSha: row.commitSha,
+    updateId: row.updateId,
     images: (row.imageKeys ?? []).filter(isFeedbackImageKey).map(imageUrl),
   };
 }

@@ -738,8 +738,13 @@ tested `src/lib/feedback.ts`. Things that are deliberate:
   `Sheet` (two stacked `Modal`s; see the root CLAUDE.md Sheet note): close that one first and
   open from its `onClosed`.
 - **Copy is a label, not a sentence.** Title "Feedback", the hint "Your bug report or feature idea" (the operator's wording), Send; no caption. Keep toasts and errors to a few words.
-- **No line listing what is sent.** The context (screen, game and day, version, platform) is
-  attached silently; the privacy page lists it. The operator asked for a bare box.
+- **No line listing what is sent.** The context (screen, game and day, version, commit, EAS
+  update, platform) is attached silently; the privacy page lists it. The operator asked for a bare box.
+- **Which build is running:** `src/lib/buildInfo.ts` is the one source for the Profile footer
+  (tap copies it) and for `commitSha` / `updateId` on each new report, shown in the admin thread's
+  Details. `build-commit.js` takes the commit from the build platform (EAS Build, Cloudflare
+  Pages, GitHub Actions). Keep it out of `eas.json` and app config `extra`: both feed the iOS
+  fingerprint, so every merge would cut a native build. Local builds show no commit.
 
 `src/admin/FeedbackBuildCard.tsx` sends selected reports directly to Niteshift.
 **Operator only, by hand. Agents never start one.** Link task → Start new task defaults to

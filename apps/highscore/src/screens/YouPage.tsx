@@ -7,7 +7,7 @@
 //      first under your name, Accept and Decline on each; gone when empty.
 //   3. Friends: the count, the one way into the friends list.
 //   then the settings lists, regrouped (Admin, Account, Help, Legal), sign
-//   out, and account deletion last. The rows and sections with rules of
+//   out, account deletion, and the running build as a quiet last line. The rows and sections with rules of
 //   their own (admin, blocked users, deletion) live in `ProfileRows.tsx`.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,6 +55,7 @@ import {
 import {
   AdminGroup,
   BlockedUsersRow,
+  BuildFooter,
   DeleteAccountSection,
   Group,
   InfoRow,
@@ -206,6 +207,7 @@ export default function YouPage() {
           </View>
           <DeleteAccountSection />
         </Columns>
+        <BuildFooter />
       </KeyboardAwareScrollView>
     </Screen>
   );

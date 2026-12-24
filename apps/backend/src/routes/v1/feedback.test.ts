@@ -132,8 +132,36 @@ describe("POST /v1/feedback", () => {
         client: "highscore",
         platform: "ios",
         app_version: "1.3.0",
+        // An installed client that predates the build fields.
+        commit_sha: null,
+        update_id: null,
       },
     ]);
+  });
+
+  it("stores the running build and shows it to the admin", async () => {
+    const commitSha = "8b4d430aa11bb22cc33dd44ee55ff66778899001";
+    const updateId = "019b4d43-0aa1-7bb2-8cc3-3dd44ee55ff6";
+    const sent = await send({ body: "new", commitSha, updateId: updateId.toUpperCase() });
+    const { feedbackId } = (await sent.json()) as { feedbackId: string };
+    // Unusable or missing build details never refuse the feedback.
+    for (const build of [
+      {},
+      { commitSha: "main", updateId: "none" },
+      { commitSha: 1, updateId: null },
+    ])
+      expect((await send({ body: "old", ...build })).status).toBe(201);
+
+    const { items } = await list();
+    expect(items).toHaveLength(4);
+    for (const item of items)
+      expect(item).toMatchObject(
+        item.id === feedbackId ? { commitSha, updateId } : { commitSha: null, updateId: null },
+      );
+    const thread = await app.request(`/v1/admin/feedback-desk/thread/${feedbackId}`, {
+      headers: headers(signSession(adminId)),
+    });
+    expect(((await thread.json()) as DeskThread).item).toMatchObject({ commitSha, updateId });
   });
 
   it("needs a session", async () => {

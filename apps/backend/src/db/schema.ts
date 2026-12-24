@@ -1428,6 +1428,9 @@ export const feedback = pgTable(
     client: text("client"),
     platform: text("platform"),
     appVersion: text("app_version"),
+    /** The JS that was running: its commit, and its EAS update on native. Null when not reported. */
+    commitSha: text("commit_sha"),
+    updateId: text("update_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
