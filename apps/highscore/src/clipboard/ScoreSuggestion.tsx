@@ -9,9 +9,8 @@ import { localDateKey } from "../games/lib/gameDate";
 import { getPendingPlay, setPendingPlay } from "../games/lib/pendingPlay";
 import { draftScoreNote, scoreNoteFits } from "../games/lib/scoreNotes";
 import { useGameRecognizers } from "../games/lib/useGameRecognizers";
-import { useLocalScoreRead } from "../games/lib/useLocalScoreRead";
 import { Button, IconButton, PixelIcon, Sheet, Text, tokens, useToast } from "../theme";
-import { type Suggestion, suggestionFor, supported } from "./model";
+import { canRead, type Suggestion, suggestionFor } from "./model";
 import { checkCopy, clipboard, getSetting, remember, seen } from "./preferences";
 
 type Props = {
@@ -42,7 +41,6 @@ function ActiveSuggestion(props: Props) {
   const [posting, setPosting] = useState(false);
   const submit = useScoreWrite();
   const { showToast } = useToast();
-  const read = useLocalScoreRead(offer?.game ?? null, offer?.raw ?? "");
   const latest = useRef({ ...props, recognizers });
   latest.current = { ...props, recognizers };
   const active = useRef(false);
@@ -85,7 +83,7 @@ function ActiveSuggestion(props: Props) {
           Keyboard.isVisible() ||
           !candidates.some(
             (r) =>
-              supported(r.normalizedUrl) &&
+              canRead(r) &&
               (!wanted || r.id === wanted) &&
               p.games.some((g) => g.gameId === r.id && !g.standings.viewerHasPlayed),
           )
@@ -93,8 +91,15 @@ function ActiveSuggestion(props: Props) {
           return fallback();
         const copy = await checkCopy(owner);
         if (!copy?.text || copy.revision === undefined || !current()) return fallback();
-        const result = suggestionFor(copy.text, candidates, today);
-        if (!result || seen(result.key) || (wanted && wanted !== result.game.id)) return fallback();
+        const result = await suggestionFor(copy.text, candidates, today);
+        if (!current()) return;
+        if (
+          !result ||
+          seen(result.key) ||
+          (wanted && wanted !== result.game.id) ||
+          !p.games.some((g) => g.gameId === result.game.id && !g.standings.viewerHasPlayed)
+        )
+          return fallback();
         // Only a normal standings GET. The candidate never goes to server preview.
         const fresh = await p.refresh();
         if (!current()) return;
@@ -139,11 +144,9 @@ function ActiveSuggestion(props: Props) {
   }, [owner, today, boardId, ready]);
 
   if (!offer || !available) return null;
-  const { game, raw, puzzle, dated, key, revision } = offer;
+  const { game, raw, read, detail, canPostDirectly, key, revision } = offer;
   const { title, id } = game;
   const value = read?.kind === "score" ? formatScoreValue(read.value, read.unit) : null;
-  const detail = dated ? puzzle : `Puzzle #${puzzle}`;
-  const excerpt = game.normalizedUrl === "fermi.gg" ? raw.split("\n")[5] : raw.split("\n")[0];
   function dismiss() {
     remember(key);
     setReview(false);
@@ -209,16 +212,16 @@ function ActiveSuggestion(props: Props) {
           </Text>
         ) : (
           <Text variant="label" numberOfLines={2} style={styles.flex}>
-            {excerpt}
+            {read?.kind === "no_result" ? "No score" : raw.split("\n")[0]}
           </Text>
         )}
-        {value !== null || game.normalizedUrl === "fermi.gg" ? (
+        {detail && read ? (
           <Text tone="secondary" variant="label">
             {detail}
           </Text>
         ) : null}
       </View>
-      {dated ? (
+      {canPostDirectly ? (
         <Text tone="secondary" variant="label">
           Posts today’s result to your friends.
         </Text>
@@ -226,11 +229,11 @@ function ActiveSuggestion(props: Props) {
       <View style={styles.line}>
         <Button
           style={styles.flex}
-          label={dated ? "Review" : "Review score"}
-          variant={dated ? "secondary" : "primary"}
+          label={canPostDirectly ? "Review" : "Review score"}
+          variant={canPostDirectly ? "secondary" : "primary"}
           onPress={() => setReview(true)}
         />
-        {dated ? (
+        {canPostDirectly ? (
           <Button label="Post score" style={styles.flex} onPress={post} loading={posting} />
         ) : null}
       </View>
@@ -243,7 +246,9 @@ function ActiveSuggestion(props: Props) {
             <PixelIcon name="close" size={16} />
           </IconButton>
         </View>
-        <Text tone="secondary">{dated ? "Today’s result" : "Is this today’s result?"}</Text>
+        <Text tone="secondary">
+          {canPostDirectly ? "Today’s result" : "Is this today’s result?"}
+        </Text>
         <View style={styles.raw}>
           <Text>{raw}</Text>
         </View>
