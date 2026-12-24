@@ -3,30 +3,14 @@ import { Keyboard, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Button, PixelIcon, Text, tokens } from "../../theme";
 import type { SpoilerGate } from "../state/spoilers";
 
-export function SpoilerCheckbox({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
+export function SpoilerTag() {
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      accessibilityLabel="Spoiler"
-      accessibilityHint="Hide this from friends until they post today’s score or choose to reveal spoilers"
-      onPress={() => onChange(!checked)}
-      hitSlop={4}
-      style={styles.checkbox}
-    >
-      <View style={[styles.box, checked && styles.checked]}>
-        {checked ? <PixelIcon name="check" size={16} color={tokens.text.onAccent} /> : null}
-      </View>
-      <Text variant="label" style={checked ? styles.link : undefined} tone="secondary">
+    <View style={styles.tag}>
+      <PixelIcon name="eye-off" size={16} color={tokens.text.secondary} />
+      <Text variant="caption" tone="secondary">
         Spoiler
       </Text>
-    </Pressable>
+    </View>
   );
 }
 
@@ -48,11 +32,8 @@ export function HiddenSpoiler({ gate }: { gate: SpoilerGate }) {
         style={({ pressed }) => [styles.hidden, pressed && styles.pressed]}
       >
         <PixelIcon name="eye-off" size={16} color={tokens.text.secondary} />
-        <Text variant="label" tone="secondary">
-          Spoiler
-        </Text>
         <Text variant="label" style={styles.link}>
-          Show
+          Show spoilers
         </Text>
       </Pressable>
       {warning ? (
@@ -61,15 +42,15 @@ export function HiddenSpoiler({ gate }: { gate: SpoilerGate }) {
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={cancel} />
             <View style={styles.dialog} accessibilityViewIsModal>
               <Text variant="heading" accessibilityRole="header">
-                Show all spoilers?
+                Show today’s {gate.title} spoilers?
               </Text>
               <Text tone="secondary">
-                You haven’t posted today’s {gate.title} score. This will reveal all spoilers for
-                this game until tomorrow.
+                You haven’t posted your score yet. This will reveal all tagged notes and replies for
+                today’s {gate.title}.
               </Text>
               <View style={styles.actions}>
-                <Button variant="ghost" label="Cancel" onPress={cancel} />
-                <Button label="Show all" onPress={gate.reveal} />
+                <Button variant="secondary" label="Cancel" onPress={cancel} />
+                <Button variant="secondary" label="Show all" onPress={gate.reveal} />
               </View>
             </View>
           </View>
@@ -80,17 +61,7 @@ export function HiddenSpoiler({ gate }: { gate: SpoilerGate }) {
 }
 
 const styles = StyleSheet.create({
-  checkbox: { flexDirection: "row", gap: 7, alignItems: "center", minHeight: 44 },
-  box: {
-    width: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: tokens.bezel,
-    borderRadius: tokens.radius.sm,
-    borderColor: tokens.text.secondary,
-  },
-  checked: { backgroundColor: tokens.neon.pink, borderColor: tokens.neon.pink },
+  tag: { flexDirection: "row", alignItems: "center", gap: 4 },
   link: { color: tokens.neon.pinkTint },
   hidden: {
     flexDirection: "row",

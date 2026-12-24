@@ -27,11 +27,11 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReportTarget } from "../../moderation/ReportSheet";
-import { Avatar, bodyType, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
+import { Avatar, bodyType, Checkbox, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
 import { commentApi } from "../api/scoreComments";
 import type { SpoilerGate } from "../state/spoilers";
 import { NoteBubble } from "./NoteBubble";
-import { HiddenSpoiler, SpoilerCheckbox } from "./Spoilers";
+import { HiddenSpoiler, SpoilerTag } from "./Spoilers";
 
 interface Props {
   gate: SpoilerGate | undefined;
@@ -290,7 +290,7 @@ function Thread({
               {gate && entry.noteSpoiler ? (
                 <HiddenSpoiler gate={gate} />
               ) : (
-                <NoteBubble note={entry.note} />
+                <NoteBubble note={entry.note} tagged={mine && entry.noteSpoiler} />
               )}
             </View>
           ) : null}
@@ -351,6 +351,7 @@ function Thread({
                       <Text variant="caption" tone="muted">
                         · {formatRelative(reply.createdAt)}
                       </Text>
+                      {own && reply.spoiler ? <SpoilerTag /> : null}
                     </Pressable>
                     <Pressable
                       accessibilityLabel={`Options for ${own ? "your" : `${by}’s`} reply`}
@@ -364,7 +365,7 @@ function Thread({
                     >
                       <PixelIcon name="more-horizontal" size={16} color={tokens.text.secondary} />
                     </Pressable>
-                    {gate && reply.spoiler ? (
+                    {gate && reply.spoiler && !own ? (
                       <View style={styles.indent}>
                         <HiddenSpoiler gate={gate} />
                       </View>
@@ -463,7 +464,9 @@ function Thread({
           </Pressable>
         </View>
         <View style={styles.audience}>
-          <SpoilerCheckbox
+          <Checkbox
+            label="Spoiler"
+            style={{ minHeight: 44 }}
             checked={!!draft?.spoiler}
             onChange={(value) => updateDraft(text, value)}
           />

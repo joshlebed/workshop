@@ -251,6 +251,25 @@ describe.each([
     expect(await storedNote(me, day)).toBe("no hints");
   });
 
+  it("keeps the spoiler flag through a repost and supports changing just the flag", async () => {
+    const marked = await postWith({
+      scoreRaw: "got it in 2",
+      note: "two vowels",
+      noteSpoiler: true,
+    });
+    expect(await marked.json()).toMatchObject({ score: { noteSpoiler: true } });
+    await postWith({ scoreRaw: "got it in 2" });
+    const mine = async () => (await board(friend, day)).entries.find((e) => e.userId === me);
+    expect(await mine()).toMatchObject({ note: "two vowels", noteSpoiler: true });
+    const update = await gameRoutes.request(`/${gameId}/scores/${day}/note`, {
+      method: "PUT",
+      headers: headers(me),
+      body: JSON.stringify({ note: "two vowels", noteSpoiler: false }),
+    });
+    expect(update.status).toBe(200);
+    expect((await mine())?.noteSpoiler).toBeFalsy();
+  });
+
   it("clears the note with null", async () => {
     expect((await postWith({ scoreRaw: "got it in 2", note: null })).status).toBe(200);
     expect(await storedNote(me, day)).toBeNull();

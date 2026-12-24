@@ -146,3 +146,99 @@ test("Home opens the matching thread, updates counts and keeps the card link", a
     await api(viewer, "DELETE", "/v1/users/me");
   }
 });
+
+test("spoilers wait for a score or confirmation for this game and day", async ({ page }) => {
+  const viewer = await mintScratchUser("SpoilerAlex", { client: "highscore", displayName: "Alex" });
+  const friend = await mintScratchUser("SpoilerMaya", { client: "highscore", displayName: "Maya" });
+  try {
+    await api(viewer, "POST", "/v1/friends/requests", { userId: friend.user.id });
+    await api(friend, "POST", "/v1/friends/requests", { userId: viewer.user.id });
+    const add = async (url: string) =>
+      (await api<{ game: { id: string } }>(viewer, "POST", "/v1/games", { url })).game.id;
+    const wordle = await add("https://www.nytimes.com/games/wordle");
+    const connections = await add("https://www.nytimes.com/games/connections");
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    for (const [game, periodKey, note] of [
+      [wordle, today, "Two vowels"],
+      [wordle, yesterday, "Yesterday’s answer"],
+      [connections, today, "All birds"],
+    ] as const) {
+      const scores = `/v1/games/${game}/scores`;
+      await api(friend, "PUT", scores, {
+        periodKey,
+        note,
+        noteSpoiler: true,
+        scoreRaw: game === wordle ? "Wordle 1,449 3/6" : "Connections\nPuzzle #512\n🟨🟨🟨🟨",
+      });
+      await api(friend, "POST", `${scores}/${periodKey}/${friend.user.id}/comments`, {
+        body: `${note} was tricky`,
+        spoiler: true,
+        requestId: crypto.randomUUID(),
+      });
+    }
+    await seedSession(page, viewer.token);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${highscore}/games/${wordle}?date=${yesterday}`);
+    await expect(page.getByText("Yesterday’s answer", { exact: true })).toBeVisible();
+    await page.getByTestId(`game-board-replies-${friend.user.id}`).click();
+    await expect(page.getByText("Yesterday’s answer was tricky")).toBeVisible();
+
+    await page.goto(`${highscore}/`);
+    const reveal = page.getByRole("button", { name: "Show spoilers for Wordle today" });
+    const hidden = page.getByText(/Two vowels|All birds/);
+    await expect(reveal).toBeVisible();
+    await expect(hidden).toHaveCount(0);
+    await expect(page.getByLabel(/Two vowels|All birds/)).toHaveCount(0);
+    const wordleCard = page.getByTestId(`game-card-${wordle}`);
+    await wordleCard.getByTestId(`game-card-replies-${friend.user.id}`).click();
+    const sheet = page.getByTestId("score-replies");
+    const input = page.getByTestId("reply-input");
+    await input.fill("Lucky guess");
+    const checkbox = sheet.getByRole("checkbox");
+    await checkbox.click();
+    await expect(checkbox).toBeChecked();
+    await sheet.getByRole("button", { name: "Close replies" }).click();
+    await expect(input).toHaveCount(0);
+    await wordleCard.getByTestId(`game-card-replies-${friend.user.id}`).click();
+    await expect(checkbox).toBeChecked();
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(checkbox).not.toBeChecked();
+    await expect(sheet.getByRole("button", { name: /Show spoilers/ })).toHaveCount(2);
+    await expect(page.getByText("Lucky guess")).toBeVisible();
+    await sheet
+      .getByRole("button", { name: /Show spoilers/ })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(hidden).toHaveCount(0);
+    await sheet
+      .getByRole("button", { name: /Show spoilers/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Show all", exact: true }).click();
+    await expect(sheet.getByText("Two vowels was tricky")).toBeVisible();
+    await expect(sheet.getByText("Lucky guess")).toBeVisible();
+    await page.reload();
+    await expect(wordleCard.getByText("Two vowels")).toBeVisible();
+    await expect(page.getByText("All birds")).toHaveCount(0);
+
+    await page.goto(`${highscore}/games/${connections}?date=${today}`);
+    await expect(page.getByRole("button", { name: /Show spoilers for Connections/ })).toBeVisible();
+    await page
+      .getByTestId("game-board-paste-input")
+      .fill("Connections\nPuzzle #512\n🟨🟨🟨🟨\n🟩🟩🟩🟩\n🟦🟦🟦🟦\n🟪🟪🟪🟪");
+    await page.getByTestId("game-board-note-input").fill("I spotted the birds");
+    await page.getByRole("checkbox", { name: "Mark note as spoiler" }).click();
+    await page.getByTestId("game-board-paste-submit").click();
+    await expect(page.getByText("All birds", { exact: true })).toBeVisible();
+    await page.getByTestId(`game-board-replies-${friend.user.id}`).click();
+    await expect(page.getByText("All birds was tricky")).toBeVisible();
+    await page.reload();
+    await page.getByTestId("game-board-edit-score").click();
+    await expect(page.getByRole("checkbox", { name: "Mark note as spoiler" })).toBeChecked();
+  } finally {
+    await api(friend, "DELETE", "/v1/users/me");
+    await api(viewer, "DELETE", "/v1/users/me");
+  }
+});

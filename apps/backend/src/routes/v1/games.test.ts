@@ -1377,7 +1377,11 @@ describe("score replies", () => {
     expect((await send(author, "a".repeat(281))).status).toBe(400);
     expect((await send(author, "  Nice  ")).status).toBe(201);
     expect((await send(author, "Nice")).status).toBe(200);
-    expect((await send(author, "Again", "example2")).status).toBe(201);
+    const tagged = { body: "Again", requestId: "example2", spoiler: true };
+    expect((await request(thread, author, "POST", { ...tagged, spoiler: "yes" })).status).toBe(400);
+    expect((await request(thread, author, "POST", tagged)).status).toBe(201);
+    expect((await request(thread, author, "POST", tagged)).status).toBe(200);
+    expect((await send(author, "Again", "example2")).status).toBe(409);
     expect((await send(owner, "Thanks")).status).toBe(201);
     await postScore();
     expect(await count(owner)).toBe(3);
@@ -1391,6 +1395,7 @@ describe("score replies", () => {
     await link(author, friend);
     const replies = (await read(friend)).comments;
     expect(replies.map((r) => r.body)).toEqual(["Nice", "Again", "Thanks"]);
+    expect(replies.map((r) => r.spoiler)).toEqual([false, true, false]);
     const replyId = replies[0]?.id;
     expect((await request(`${thread}/${replyId}`, owner, "DELETE")).status).toBe(404);
     const { moderationRoutes } = await import("./moderation.js");

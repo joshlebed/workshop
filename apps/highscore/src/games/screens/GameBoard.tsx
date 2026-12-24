@@ -1042,8 +1042,13 @@ function EntryRow({
               <View style={styles.bubble}>
                 <NoteBubble
                   note={entry.note}
+                  tagged={isMe && entry.noteSpoiler}
                   onPress={onEdit}
-                  accessibilityLabel={onEdit ? `Your note: ${entry.note}` : `Note: ${entry.note}`}
+                  accessibilityLabel={
+                    onEdit
+                      ? `Your ${entry.noteSpoiler ? "spoiler " : ""}note: ${entry.note}`
+                      : `Note: ${entry.note}`
+                  }
                   testID={`game-board-note-${entry.userId}`}
                 />
               </View>

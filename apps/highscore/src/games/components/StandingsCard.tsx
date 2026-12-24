@@ -71,6 +71,7 @@ export interface StandingsRow {
   /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
   note?: string | null;
   hiddenNote?: SpoilerGate;
+  noteSpoiler?: boolean;
   commentCount?: number;
   onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
@@ -410,7 +411,12 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
             <HiddenSpoiler gate={row.hiddenNote} />
           ) : row.note ? (
             <View style={styles.bubble}>
-              <NoteBubble note={row.note} compact testID={`game-card-note-${row.userId}`} />
+              <NoteBubble
+                note={row.note}
+                tagged={isMe && row.noteSpoiler}
+                compact
+                testID={`game-card-note-${row.userId}`}
+              />
             </View>
           ) : null}
           {replies ? (

@@ -314,7 +314,11 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           ...(entry.adjusted ? { adjusted: true } : {}),
           ...(scoreLine ? { picked: scoreLine } : {}),
           ...(entry.note
-            ? { note: entry.note, hiddenNote: entry.noteSpoiler ? gate : undefined }
+            ? {
+                note: entry.note,
+                noteSpoiler: entry.noteSpoiler,
+                hiddenNote: entry.noteSpoiler ? gate : undefined,
+              }
             : {}),
           commentCount: entry.commentCount,
           onReplies: () => setThread({ gameId: mg.gameId, ownerId: entry.userId, day: viewDate }),
