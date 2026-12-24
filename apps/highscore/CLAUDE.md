@@ -502,8 +502,14 @@ everything (`searchCatalog`; name or site, `searchFold` in `lib/searchText.ts`) 
 list's order. All rules are in `lib/catalogSections.ts` and `lib/linkQuery.ts`. One-tap Add stays
 on the screen and turns into a grey "✓ Added", the same as a game you already had (operator call:
 one quiet state, no celebration); a game added on this visit keeps its place when the refetch
-marks it owned (`keepInPlace`). A search that finds nothing shows only "No games match “…”"
-(operator call: no extra line, button or row). The list shows only what the two reads return
+marks it owned (`keepInPlace`). One quiet way out, `ListdleLink` (operator call, Dec 2026), links to
+the Listdle directory in two places, never both at once: after the last row, and under "No games
+match “…”", which otherwise stays a bare line. It is not shown while loading, on a load error or
+beside a link the search box is offering to add. Its URL is fixed: never add the search or anything
+about the player to it. Players come back with a Listdle page's address instead of the game's own,
+which would add a second game called "listdle.com", so both the search box and the "By link" sheet
+refuse any Listdle link and say to use the game's own link or its name (`lib/listdle.ts`; it never
+fetches the page). The list shows only what the two reads return
 (`docs/catalog-ops-runbook.md`); do not add a client-side "all games" fallback.
 
 ## Add-game add by link: the search box, or the header's "By link" sheet
