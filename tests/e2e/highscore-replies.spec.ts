@@ -195,7 +195,7 @@ test("spoilers wait for a score or confirmation for this game and day", async ({
     const sheet = page.getByTestId("score-replies");
     const input = page.getByTestId("reply-input");
     await input.fill("Lucky guess");
-    const checkbox = sheet.getByRole("checkbox");
+    const checkbox = sheet.getByRole("checkbox", { name: "Spoiler", exact: true });
     await checkbox.click();
     await expect(checkbox).toBeChecked();
     await sheet.getByRole("button", { name: "Close replies" }).click();
@@ -210,6 +210,12 @@ test("spoilers wait for a score or confirmation for this game and day", async ({
       .getByRole("button", { name: /Show spoilers/ })
       .last()
       .click();
+    await expect(
+      page.getByText(
+        "You haven’t posted your score yet. Are you sure you want to see today's Wordle spoilers?",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(hidden).toHaveCount(0);
     await sheet
@@ -229,14 +235,15 @@ test("spoilers wait for a score or confirmation for this game and day", async ({
       .getByTestId("game-board-paste-input")
       .fill("Connections\nPuzzle #512\n🟨🟨🟨🟨\n🟩🟩🟩🟩\n🟦🟦🟦🟦\n🟪🟪🟪🟪");
     await page.getByTestId("game-board-note-input").fill("I spotted the birds");
-    await page.getByRole("checkbox", { name: "Mark note as spoiler" }).click();
+    const noteCheckbox = page.getByRole("checkbox", { name: "Spoiler", exact: true });
+    await noteCheckbox.click();
     await page.getByTestId("game-board-paste-submit").click();
     await expect(page.getByText("All birds", { exact: true })).toBeVisible();
     await page.getByTestId(`game-board-replies-${friend.user.id}`).click();
     await expect(page.getByText("All birds was tricky")).toBeVisible();
     await page.reload();
     await page.getByTestId("game-board-edit-score").click();
-    await expect(page.getByRole("checkbox", { name: "Mark note as spoiler" })).toBeChecked();
+    await expect(noteCheckbox).toBeChecked();
   } finally {
     await api(friend, "DELETE", "/v1/users/me");
     await api(viewer, "DELETE", "/v1/users/me");

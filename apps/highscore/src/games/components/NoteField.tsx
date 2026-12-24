@@ -62,7 +62,7 @@ export function NoteField({
       {value.trim() ? (
         <Checkbox
           style={{ minHeight: 44, alignSelf: "flex-start" }}
-          label="Mark note as spoiler"
+          label="Spoiler"
           checked={spoiler}
           onChange={onSpoiler}
         />

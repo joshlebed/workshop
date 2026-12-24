@@ -45,8 +45,7 @@ export function HiddenSpoiler({ gate }: { gate: SpoilerGate }) {
                 Show today’s {gate.title} spoilers?
               </Text>
               <Text tone="secondary">
-                You haven’t posted your score yet. This will reveal all tagged notes and replies for
-                today’s {gate.title}.
+                {`You haven’t posted your score yet. Are you sure you want to see today's ${gate.title} spoilers?`}
               </Text>
               <View style={styles.actions}>
                 <Button variant="secondary" label="Cancel" onPress={cancel} />
