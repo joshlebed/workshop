@@ -902,6 +902,7 @@ export const gameScores = pgTable(
      * score deletes it with the row. NULL = no note; never blank.
      */
     note: text("note"),
+    noteSpoiler: boolean("note_spoiler").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
@@ -1119,6 +1120,7 @@ export const gameScoreComments = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     requestId: text("request_id").notNull(),
     body: text("body").notNull(),
+    spoiler: boolean("spoiler").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
     client: text("client"),
     platform: text("platform"),

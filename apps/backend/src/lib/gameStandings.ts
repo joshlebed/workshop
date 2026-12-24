@@ -132,6 +132,7 @@ export async function loadStandingsByGame(
       scoreSource: gameScores.scoreSource,
       pickAdjusted: gameScores.pickAdjusted,
       note: gameScores.note,
+      noteSpoiler: gameScores.noteSpoiler,
       commentCount: visibleCommentCount(viewerId),
     })
     .from(gameScores)
@@ -157,6 +158,7 @@ export async function loadStandingsByGame(
       updatedAt: toIsoOrNull(r.updatedAt),
       reactions: [],
       note: r.note,
+      ...(r.noteSpoiler && { noteSpoiler: true }),
       commentCount: r.commentCount,
       ...(teachOn ? scorePickFields(r) : {}),
     });

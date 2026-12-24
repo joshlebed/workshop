@@ -63,6 +63,11 @@ import { useScorePreview } from "../lib/useScorePreview";
 // warn when the pasted text is recognizably another game's score.
 type PasteTarget = { title: string; id?: string };
 
+interface PasteNote {
+  note: string;
+  noteSpoiler: boolean;
+}
+
 interface GameScorePasteSheetProps<T extends PasteTarget> {
   /** Target game, or `null` when the sheet should be closed. */
   item: T | null;
@@ -80,7 +85,7 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
    * stores the spec, then posts the score. Offered automatically when there's
    * no `spec` (a game's first teach); see `canReteach` for re-teaching one.
    */
-  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec, note?: string) => void;
+  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec, note?: PasteNote) => void;
   /**
    * Allow the teach flow even when a `spec` already exists — i.e. re-teach an
    * already-parsed game. Admin-only on the Games surface (the backend gates
@@ -92,9 +97,9 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
   periodKey: string;
   /** `extras` is set for a teach v2 account: the pick and what the user answered. */
   /** `note` is the optional note field's text, cleaned; absent when it is blank. */
-  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, note?: string) => void;
+  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, note?: PasteNote) => void;
   /** Teach v2's "Post to <other game>" on a wrong-game warning. */
-  onPostToOther?: (game: { id: string; title: string }, scoreRaw: string, note?: string) => void;
+  onPostToOther?: (game: { id: string; title: string }, scoreRaw: string, note?: PasteNote) => void;
   onClose: () => void;
 }
 
@@ -115,6 +120,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   const [snapshot, setSnapshot] = useState<T | null>(item);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
+  const [noteSpoiler, setNoteSpoiler] = useState(false);
   const [chosen, setChosen] = useState<ScoreCandidate | null>(null);
   const [direction, setDirection] = useState<GameScoreDirection>("desc");
   // The user's include/exclude taps on recap-preview lines, keyed by raw line
@@ -127,6 +133,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
       setSnapshot(item);
       setDraft("");
       setNote("");
+      setNoteSpoiler(false);
       setChosen(null);
       setLineOverrides({});
     }
@@ -246,7 +253,8 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   };
 
   const blocked = (check.available && !check.canPost) || !scoreNoteFits(note);
-  const noteToPost = draftScoreNote(note) ?? undefined;
+  const cleanNote = draftScoreNote(note);
+  const noteToPost = cleanNote ? { note: cleanNote, noteSpoiler } : undefined;
   const submit = () => {
     if (!snapshot || empty || blocked) return;
     if (check.available) onSubmit(snapshot, draft.trim(), check.extras(), noteToPost);
@@ -408,7 +416,14 @@ export function GameScorePasteSheet<T extends PasteTarget>({
           ) : null}
           {/* Optional, and quiet until there is something to post. */}
           {empty ? null : (
-            <NoteField value={note} onChange={setNote} onSubmit={submit} testID="game-paste-note" />
+            <NoteField
+              spoiler={noteSpoiler}
+              onSpoiler={setNoteSpoiler}
+              value={note}
+              onChange={setNote}
+              onSubmit={submit}
+              testID="game-paste-note"
+            />
           )}
           {/* Guideline 5.1.2: say where the score goes before the upload. */}
           <Text variant="caption" tone="muted" testID="game-paste-consent">

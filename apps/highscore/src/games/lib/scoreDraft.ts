@@ -12,6 +12,7 @@ import type { ScorePostExtras } from "./scorePicker";
 export interface ScoreDraft {
   scoreRaw: string;
   note: string;
+  noteSpoiler?: boolean;
   editing: boolean;
 }
 
@@ -69,7 +70,8 @@ export function restoreScoreDraft(input: {
       : undefined;
   const scoreRaw = failed.kind === "post" ? failed.scoreRaw : stored?.scoreRaw;
   const note = failed.note === undefined ? stored?.note : failed.note;
-  return { scoreRaw: scoreRaw ?? "", note: note ?? "", editing: true };
+  const noteSpoiler = failed.note === undefined ? stored?.noteSpoiler : failed.noteSpoiler;
+  return { scoreRaw: scoreRaw ?? "", note: note ?? "", noteSpoiler, editing: true };
 }
 
 type BoardGame = { id: string; title: string; url: string };
@@ -81,7 +83,7 @@ type BoardGame = { id: string; title: string; url: string };
  */
 export function composerScoreWrite(input: {
   draft: ScoreDraft;
-  stored: Pick<GameStandingsEntry, "scoreRaw" | "note"> | undefined;
+  stored: Pick<GameStandingsEntry, "scoreRaw" | "note" | "noteSpoiler"> | undefined;
   pending: readonly PendingScore[];
   viewerId: string;
   game: BoardGame;
@@ -111,21 +113,30 @@ export function composerScoreWrite(input: {
       kind: "post",
       scoreRaw,
       note: draftScoreNote(draft.note),
+      noteSpoiler: draft.noteSpoiler,
       entrySource: pending.entrySource,
       ...(reading ? { extras: reading } : {}),
     };
   }
-  const note = noteForPost(draft.note, stored?.note ?? null, draft.editing);
+  const note = noteForPost(
+    draft.note,
+    stored?.note ?? null,
+    draft.editing,
+    draft.noteSpoiler,
+    stored?.noteSpoiler,
+  );
   // A note-only edit keeps the original posting time and parser choice.
   if (draft.editing && scoreRaw === myScore?.trim()) {
-    return note === undefined ? null : { ...target, kind: "note", note };
+    return note === undefined
+      ? null
+      : { ...target, kind: "note", note, noteSpoiler: draft.noteSpoiler };
   }
   return {
     ...target,
     kind: "post",
     scoreRaw,
     ...(extras ? { extras } : {}),
-    ...(note !== undefined ? { note } : {}),
+    ...(note !== undefined ? { note, noteSpoiler: draft.noteSpoiler } : {}),
   };
 }
 
@@ -146,7 +157,7 @@ export function postToOtherScoreWrite(input: {
     title: other.title,
     scoreRaw,
     periodKey,
-    ...(note ? { note } : {}),
+    ...(note ? { note, noteSpoiler: draft.noteSpoiler } : {}),
     extras: {
       body: { wrongGame: { gameId: fromGameId, choice: "there" } },
       scoreDirection: null,

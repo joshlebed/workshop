@@ -8,6 +8,7 @@ export const scoreCommentSchema = z.object({
   displayName: z.string().nullable(),
   avatarVersion: z.string().nullable(),
   body: z.string(),
+  spoiler: z.boolean().optional(),
   createdAt: z.string().datetime(),
 });
 export type ScoreComment = z.infer<typeof scoreCommentSchema>;

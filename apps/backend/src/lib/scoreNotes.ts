@@ -28,7 +28,10 @@ export function cleanScoreNote(raw: string | null): string | null {
 /** A typed note on the wire. Generous raw cap: what counts is the cleaned length. */
 export const scoreNoteInputSchema = z.union([z.string().max(1000, "note too long"), z.null()]);
 
-export const setScoreNoteSchema = z.object({ note: scoreNoteInputSchema });
+export const setScoreNoteSchema = z.object({
+  note: scoreNoteInputSchema,
+  noteSpoiler: z.boolean().optional(),
+});
 
 export type ScoreNoteResult =
   | { ok: true; note: string | null }

@@ -62,6 +62,7 @@ export const GAME_SCORE_COLUMNS = [
   "platform",
   "app_version",
   "note",
+  "note_spoiler",
   "created_at",
   "updated_at",
 ] as const;

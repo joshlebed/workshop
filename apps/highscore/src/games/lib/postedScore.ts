@@ -43,6 +43,7 @@ export function replaceScore(
     ...("scoreSummary" in score ? { scoreSummary: score.scoreSummary } : {}),
     ...("scoreSource" in score ? { scoreSource: score.scoreSource } : {}),
     ...("adjusted" in score ? { adjusted: score.adjusted } : {}),
+    noteSpoiler: "note" in score ? score.noteSpoiler : previous?.noteSpoiler,
     // A re-post keeps the note on the server; an older server omits it.
     note: "note" in score ? (score.note ?? null) : (previous?.note ?? null),
   };

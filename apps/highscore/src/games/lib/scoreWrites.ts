@@ -62,6 +62,7 @@ export function pendingConflict(client: QueryClient, write: PendingScore) {
       other.kind === "post" &&
       other.scoreRaw === write.scoreRaw &&
       other.note === write.note &&
+      !!other.noteSpoiler === !!write.noteSpoiler &&
       !write.moveFrom &&
       JSON.stringify(other.extras?.body.pick) === JSON.stringify(write.extras?.body.pick)
     )
@@ -219,9 +220,15 @@ export function executeWrite(
     }
     if (write.kind === "note") {
       const { gameId } = write;
-      const { note } = await setScoreNote(gameId, periodKey, write.note, token);
+      const { note, noteSpoiler } = await setScoreNote(
+        gameId,
+        periodKey,
+        write.note,
+        token,
+        write.noteSpoiler,
+      );
       if (!active()) return;
-      const target = { gameId, periodKey, userId: viewer.id };
+      const target = { gameId, periodKey, userId: viewer.id, noteSpoiler };
       client.setQueryData<GameLeaderboardResponse>(prepare(gameId), (board) =>
         applyScoreNoteToBoard(board, target, note),
       );
@@ -254,7 +261,9 @@ export function executeWrite(
               periodKey,
               entrySource: write.entrySource ?? "paste",
               ...body,
-              ...(write.note !== undefined ? { note: write.note } : {}),
+              ...(write.note !== undefined
+                ? { note: write.note, noteSpoiler: write.noteSpoiler }
+                : {}),
               expectedUpdatedAt: expected,
             },
             token,

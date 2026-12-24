@@ -108,6 +108,7 @@ const upsertSchema = z.object({
   entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
   // Same optional note as the legacy `upsertScoreSchema`.
   note: scoreNoteInputSchema.optional(),
+  noteSpoiler: z.boolean().optional(),
   // Same optional precondition as the legacy `upsertScoreSchema`.
   expectedUpdatedAt: expectedUpdatedAtSchema,
 });
@@ -197,7 +198,11 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
 
   const entrySource = parsed.data.entrySource ?? null;
   const noteChange = note
-    ? ({ kind: "set", note: note.note } as const)
+    ? ({
+        kind: "set",
+        note: note.note,
+        noteSpoiler: !!note.note && !!parsed.data.noteSpoiler,
+      } as const)
     : ({ kind: "keep" } as const);
   let saved: Awaited<ReturnType<typeof saveScore>>;
   try {

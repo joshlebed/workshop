@@ -9,7 +9,11 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { bodyType, PixelIcon, Text, tokens } from "../../theme";
 import { SCORE_NOTE_PLACEHOLDER, scoreNoteCounter } from "../lib/scoreNotes";
 
+import { SpoilerCheckbox } from "./Spoilers";
+
 interface NoteFieldProps {
+  spoiler: boolean;
+  onSpoiler: (checked: boolean) => void;
   value: string;
   onChange: (text: string) => void;
   /** Return in the field: the surface's own post / save. */
@@ -18,7 +22,15 @@ interface NoteFieldProps {
   testID?: string;
 }
 
-export function NoteField({ value, onChange, onSubmit, editable = true, testID }: NoteFieldProps) {
+export function NoteField({
+  value,
+  spoiler,
+  onSpoiler,
+  onChange,
+  onSubmit,
+  editable = true,
+  testID,
+}: NoteFieldProps) {
   const counter = scoreNoteCounter(value);
   return (
     <View style={[styles.row, counter?.over ? styles.rowOver : null]}>
@@ -47,6 +59,7 @@ export function NoteField({ value, onChange, onSubmit, editable = true, testID }
           {counter.label}
         </Text>
       ) : null}
+      <SpoilerCheckbox checked={spoiler} onChange={onSpoiler} />
     </View>
   );
 }

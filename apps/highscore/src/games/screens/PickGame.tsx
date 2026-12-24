@@ -62,6 +62,7 @@ export default function PickGame() {
   const [scoreDraft, setScoreDraft] = useState(sharedPayload);
   // The optional note under the paste box.
   const [noteDraft, setNoteDraft] = useState("");
+  const [noteSpoiler, setNoteSpoiler] = useState(false);
   const router = useRouter();
   const { token, routes } = useGamesRuntime();
   const { showToast } = useToast();
@@ -173,7 +174,7 @@ export default function PickGame() {
         periodKey: today,
         entrySource,
         ...(target.extras ? { extras: target.extras } : {}),
-        ...(note ? { note } : {}),
+        ...(note ? { note, noteSpoiler } : {}),
       })
     ) {
       setViewDate(today);
@@ -240,7 +241,13 @@ export default function PickGame() {
               </View>
               {/* Optional, and quiet until there is something to post. */}
               {scoreDraft.trim().length > 0 ? (
-                <NoteField value={noteDraft} onChange={setNoteDraft} testID="share-game-note" />
+                <NoteField
+                  spoiler={noteSpoiler}
+                  onSpoiler={setNoteSpoiler}
+                  value={noteDraft}
+                  onChange={setNoteDraft}
+                  testID="share-game-note"
+                />
               ) : null}
               {detected ? (
                 <DetectedScoreSuggestion
