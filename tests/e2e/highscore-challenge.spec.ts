@@ -21,7 +21,7 @@ test("swipe anywhere on the challenge sheet without activating a button or frien
     await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
     await seedSession(page, viewer.token);
     await page.goto(`${highscore}/`);
-    await page.getByRole("button", { name: "Open MapTap leaderboard" }).click();
+    await page.getByRole("button", { name: "Open MapTap board" }).click();
     const open = page.getByRole("button", { name: "Poke or challenge friends in MapTap" });
     const title = page.getByTestId("challenge-menu-title");
     const link = page.getByTestId("challenge-menu-link");

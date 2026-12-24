@@ -20,7 +20,7 @@ test("resizing keeps the selected day and score draft and reflows the catalog", 
     await page.getByRole("button", { name: "Yesterday", exact: true }).click();
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByTestId("games-day-picker")).toHaveAccessibleName(/Showing Yesterday/);
-    await page.getByRole("button", { name: "Open MapTap leaderboard" }).click();
+    await page.getByRole("button", { name: "Open MapTap board" }).click();
     const input = page.getByTestId("game-board-paste-input");
     await input.fill("MapTap 75/100");
     await page.setViewportSize({ width: 768, height: 1024 });
