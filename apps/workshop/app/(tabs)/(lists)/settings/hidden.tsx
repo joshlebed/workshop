@@ -84,7 +84,7 @@ export default function HiddenLists() {
         </View>
       ) : hidden.length === 0 ? (
         <View style={styles.center}>
-          <EmptyState title="Nothing hidden" description="Lists you hide from home show up here." />
+          <EmptyState title="No hidden lists" description="Choose Hide from a list’s menu." />
         </View>
       ) : (
         <FlatList

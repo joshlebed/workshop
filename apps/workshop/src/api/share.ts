@@ -91,15 +91,15 @@ export function transferOwnership(
 
 export const SHARE_VISIBILITY_LABELS: Record<ShareVisibility, { title: string; help: string }> = {
   join: {
-    title: "Join with link",
+    title: "Anyone with the link can join and add items",
     help: "Anyone with the link can join and add items.",
   },
   view: {
-    title: "View with link",
+    title: "Anyone with the link can view only",
     help: "Anyone with the link can see the list but not change it.",
   },
   off: {
-    title: "Off",
+    title: "Members only",
     help: "Only members can open the list.",
   },
 };

@@ -93,8 +93,8 @@ describe("copy", () => {
   });
 
   it("words the empty state for the range", () => {
-    expect(emptyHeading("7")).toBe("No games in common in the last 7 days");
-    expect(emptyHeading("30")).toBe("No games in common in the last 30 days");
+    expect(emptyHeading("7")).toBe("No games in common");
+    expect(emptyHeading("30")).toBe("No games in common");
     expect(emptyHeading("all")).toBe("No games in common yet");
   });
 

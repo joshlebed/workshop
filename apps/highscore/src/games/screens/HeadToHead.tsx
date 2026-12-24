@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { errorMessage } from "@workshop/api-client/api";
+import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { fetchHeadToHead } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
@@ -309,6 +309,7 @@ export default function HeadToHeadScreen() {
     placeholderData: (prev) => prev,
   });
   const data = query.data;
+  const notFound = query.error instanceof ApiError && query.error.status === 404;
   const back = () => goBack(routes.friendProfile(userId));
 
   const friendName = shortName(data?.friend.displayName);
@@ -355,8 +356,10 @@ export default function HeadToHeadScreen() {
         ) : query.isError || !data ? (
           <View style={styles.center}>
             <EmptyState
-              title="Couldn't load head to head"
-              description={errorMessage(query.error, "Try again in a moment.")}
+              title={notFound ? "User not found" : "Couldn't load head to head"}
+              description={
+                notFound ? undefined : errorMessage(query.error, "Try again in a moment.")
+              }
               action={<Button label="Back" variant="secondary" onPress={back} />}
             />
           </View>
@@ -415,7 +418,7 @@ export default function HeadToHeadScreen() {
                         </Text>
                         {range !== "all" ? (
                           <Button
-                            label="All time"
+                            label="Compare all time"
                             variant="secondary"
                             onPress={() => setRange("all")}
                             testID="h2h-all-time"

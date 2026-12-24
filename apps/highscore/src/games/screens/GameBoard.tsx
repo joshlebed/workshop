@@ -354,7 +354,6 @@ export default function GameBoard() {
       <Screen style={styles.center}>
         <EmptyState
           title="Game not found"
-          description="There's no game at this link."
           action={
             <Button label="Back to Games" variant="secondary" onPress={() => goBack(routes.home)} />
           }

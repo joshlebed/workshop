@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ApiError } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
 import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -18,7 +19,7 @@ import { Centered, styles } from "./friendAccept/PostAcceptPicker";
  * keep working). No landing of its own: once the link resolves, it replaces
  * itself with the sharer's profile (`?via=` the token, which vouches a
  * stranger in), friend or not, whose Add sends an ordinary request. Your own
- * link goes home. A dead token: "Link not found" and a way home.
+ * link goes home. A missing link offers a way home. Transient failures offer a retry.
  *
  * The sign-in round-trip mirrors the friend accept flow: stash the token so a
  * signed-out recipient who signs in mid-flow lands back here (AuthGate consults
@@ -116,12 +117,14 @@ export default function GameShareLanding() {
     );
   }
 
-  if (!linkToken) {
+  if (!linkToken || (resolveQuery.error instanceof ApiError && resolveQuery.error.status === 404)) {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">Link not found</Text>
-          <Text tone="secondary">Ask your friend to send you a fresh link.</Text>
+          <Text variant="title">Game link not found</Text>
+          <Text tone="secondary" testID="game-share-error">
+            Ask your friend for a new link.
+          </Text>
           <Button
             label="Go home"
             onPress={() => router.replace(routes.root as Href)}
@@ -132,8 +135,8 @@ export default function GameShareLanding() {
     );
   }
 
-  // Signed in, but the answer still did not know the viewer after a second read.
-  if (noViewer && viewerReread && !fetching && !decidedRef.current) {
+  // Allow another attempt after a request failure or two reads without a viewer.
+  if (resolveQuery.isError || (noViewer && viewerReread && !fetching && !decidedRef.current)) {
     return (
       <Centered>
         <Card style={styles.card} elevated>
@@ -149,24 +152,6 @@ export default function GameShareLanding() {
           <Button
             label="Go home"
             variant="ghost"
-            onPress={() => router.replace(routes.root as Href)}
-            testID="game-share-home"
-          />
-        </Card>
-      </Centered>
-    );
-  }
-
-  if (resolveQuery.isError) {
-    return (
-      <Centered>
-        <Card style={styles.card} elevated>
-          <Text variant="title">Link not found</Text>
-          <Text tone="secondary" testID="game-share-error">
-            This link isn't valid anymore.
-          </Text>
-          <Button
-            label="Go home"
             onPress={() => router.replace(routes.root as Href)}
             testID="game-share-home"
           />

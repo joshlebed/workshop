@@ -44,7 +44,7 @@ export default function AddBulk() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) ?? "";
   const { token } = useAuth();
-  // Usually warm from the list screen. A kind without Paste many (the album
+  // Usually warm from the list screen. A kind without Paste items (the album
   // shelf fills from its playlist) says so instead of offering the form.
   const listQuery = useQuery({
     queryKey: queryKeys.lists.detail(id),
@@ -130,16 +130,11 @@ export default function AddBulk() {
 
   // Nothing new to add says so once, without the count beside it.
   const statusLine =
-    fresh.length === 0
-      ? skipped.length > 0
+    skipped.length === 0
+      ? ""
+      : fresh.length === 0
         ? "Everything here is already on the list"
-        : ""
-      : [
-          `${fresh.length} ${fresh.length === 1 ? "item" : "items"} to add`,
-          skipped.length > 0 ? `${skipped.length} already on the list` : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        : `${skipped.length} already on the list`;
 
   // Web: Escape closes, ⌘Enter adds everything (5.7b).
   const isFocused = useIsFocused();
@@ -156,7 +151,7 @@ export default function AddBulk() {
           leadingLabel="Close"
           leadingTestID="add-bulk-cancel"
           onLeadingPress={() => goBack(`/list/${id}`)}
-          title="Paste many"
+          title="Paste items"
         />
         <View style={[styles.body, screenColumnStyle]} testID="add-bulk-unavailable">
           <Text tone="secondary">Albums come from the linked Spotify playlist.</Text>
@@ -172,7 +167,7 @@ export default function AddBulk() {
         leadingLabel="Cancel"
         leadingTestID="add-bulk-cancel"
         onLeadingPress={() => goBack(`/list/${id}`)}
-        title="Paste many"
+        title="Paste items"
       />
 
       <KeyboardAwareScrollView
@@ -190,7 +185,11 @@ export default function AddBulk() {
           testID="add-bulk-input"
           value={paste}
           onChangeText={setPaste}
-          placeholder={`Hereditary\nPast Lives\nThe Bear S2`}
+          placeholder={
+            kind?.key === "plain"
+              ? "Pick up bread\nBook tickets\nCall Jamie"
+              : `Hereditary\nPast Lives\nThe Bear S2`
+          }
           multiline
           autoFocus
           textAlignVertical="top"
@@ -232,7 +231,11 @@ export default function AddBulk() {
         <View style={[styles.footer, screenColumnStyle]}>
           <Button
             testID="add-bulk-submit"
-            label={fresh.length === 0 ? "Add" : `Add ${fresh.length}`}
+            label={
+              fresh.length === 0
+                ? "Add"
+                : `Add ${fresh.length} ${fresh.length === 1 ? "item" : "items"}`
+            }
             size="lg"
             disabled={!canSubmit || mutation.isPending}
             loading={mutation.isPending}

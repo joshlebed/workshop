@@ -33,7 +33,7 @@ export const SHORTCUTS: ShortcutEntry[] = [
     id: "submit",
     keys: ["⌘", "Enter"],
     label: "Add all, or create the list",
-    where: "Paste many, new list",
+    where: "Paste items, new list",
   },
   {
     id: "escape",

@@ -163,7 +163,7 @@ export default function ChallengeLinkScreen() {
     return (
       <LinkMessage
         title="This link is incomplete"
-        body="Ask your friend to send it again."
+        body="Ask your friend for a new link."
         actionLabel="Go home"
         onAction={goHome}
         testID="challenge-missing"
@@ -187,8 +187,8 @@ export default function ChallengeLinkScreen() {
     if (dead) {
       return (
         <LinkMessage
-          title="Link not found"
-          body="Ask your friend to send it again."
+          title="Challenge not found"
+          body="Ask your friend for a new link."
           actionLabel="Go home"
           onAction={goHome}
           testID="challenge-dead"

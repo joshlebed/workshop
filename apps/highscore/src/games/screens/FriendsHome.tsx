@@ -20,7 +20,7 @@ import { useGamesRuntime } from "../runtime";
 
 /**
  * Friends screen (`/friends`), reached from the friend count on the Profile
- * page. "Invite friends" (copies a personal invite link) on top, then my
+ * page. "Copy invite link" (copies a personal invite link) on top, then my
  * friends and "people you may know" (friends of friends, most-connected
  * first, with a one-tap request button). Every person card opens
  * `/friends/:userId`. Incoming requests are answered on the Profile page.
@@ -132,10 +132,10 @@ export default function FriendsScreen() {
               <View style={styles.center}>
                 <EmptyState
                   title="No friends yet"
-                  description="Copy your invite link above and send it to a friend."
+                  description="Share your link to compare scores."
                   action={
                     <Button
-                      label="Go to your games"
+                      label="My games"
                       variant="secondary"
                       onPress={() => router.navigate(routes.home as Href)}
                       testID="friends-empty-games"

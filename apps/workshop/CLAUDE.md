@@ -81,7 +81,8 @@ sign-in screen reads the same stashes (`useSignInContext`) to show "Sign in to j
 - **Share picker** (`app/share/pick-list.tsx`): one tap saves into lists that take a free line or
   a link (`canQuickSave`), with the preview converted by `linkPreviewToItemContent`
   (`sharedItemRequest`), then lands on the list with "Added to <list>" and the row highlighted
-  (`noteItemAdded`). Other lists open `/list/:id/add?prefillUrl&prefillText&from=share`; in share
+  (`noteItemAdded`). Sync-only shelves are hidden. Search-backed lists open
+  `/list/:id/add?prefillUrl&prefillText&from=share`. In share
   mode the first add closes the surface with the same toast. "New list" carries `?url=&text=`
   through `/create-list/type` and Customize to the new list's add surface. Failures keep the
   payload and toast Retry.

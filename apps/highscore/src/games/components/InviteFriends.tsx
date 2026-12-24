@@ -17,7 +17,7 @@ export function InviteFriends() {
 
   return (
     <Button
-      label="Invite friends"
+      label="Copy invite link"
       size="lg"
       loading={invite.isPending || invite.isFetching}
       onPress={() => {

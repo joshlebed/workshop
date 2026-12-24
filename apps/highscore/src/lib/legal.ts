@@ -22,25 +22,24 @@ export interface LegalSection {
   bullets?: string[];
 }
 
-export const SUPPORT_INTRO =
-  "HighScore is a small app run by one person. Email is the whole support desk — write any time and you'll get a reply from a human.";
+export const SUPPORT_INTRO = "I run HighScore and answer support emails myself.";
 
 export const SUPPORT_SECTIONS: LegalSection[] = [
   {
     heading: "What we can help with",
     bullets: [
-      "Sign-in — trouble continuing with Apple or Google, or getting back into an existing account.",
-      "Scores — a result that wouldn't paste, parsed wrong, or landed on the wrong day.",
-      "Friends — invites that didn't arrive, requests that won't accept, or someone you want removed.",
-      "Reports — anything you've flagged with Report or Block in the app, or a name, photo or score you think shouldn't be there.",
-      "Feedback — bugs, games you'd like added, and anything that felt worse than it should.",
+      "Sign-in and account access",
+      "Missing or incorrect scores",
+      "Friends and invites",
+      "Reports and blocks",
+      "Bugs, feedback and game suggestions",
     ],
   },
   {
-    heading: "Getting a faster answer",
+    heading: "What to include",
     body: [
-      "Include the game and date you were looking at, plus the display name on your account. Screenshots help — the paste box and the leaderboard row usually show what went wrong.",
-      "For ideas and bugs, use the Feedback button in the app: Games home, game boards, Friends and the Profile page. It sends your text with the screen you were on, your app version and build, and your platform. When HighScore replies, the reply shows up in your inbox and under Feedback on your Profile page, and you can answer there.",
+      "Send your display name, the game and the date. A screenshot of your result or the board helps.",
+      "For bugs or ideas, use the Feedback button in the app on Games home, a game board, Friends or your Profile page. It includes the screen you were on, your app version and build, and your platform. Read and answer replies in your inbox or under Feedback on your profile.",
     ],
   },
   {

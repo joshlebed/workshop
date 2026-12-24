@@ -220,6 +220,7 @@ describe("searchCatalog", () => {
     expect(ids(found.rows)).toEqual(["wordle"]);
     expect(found.link).toEqual({
       host: "wordle.example.com",
+      path: "/daily",
       url: "https://wordle.example.com/daily",
       key: "wordle.example.com/daily",
       position: "first",
@@ -231,6 +232,7 @@ describe("searchCatalog", () => {
       rows: [],
       link: {
         host: "playplain.app",
+        path: null,
         url: "playplain.app",
         key: "playplain.app",
         position: "first",

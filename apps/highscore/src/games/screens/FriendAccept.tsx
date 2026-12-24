@@ -187,7 +187,7 @@ export default function AcceptFriendInvite() {
         <Card style={styles.card} elevated>
           <Text variant="title">{dead ? "Invite not found" : "Couldn't load the invite"}</Text>
           <Text tone="secondary">
-            {dead ? "This invite link isn't valid anymore." : "Check your connection."}
+            {dead ? "Ask your friend for a new link." : "Check your connection."}
           </Text>
           {!dead ? <Button label="Try again" onPress={() => void previewQuery.refetch()} /> : null}
           <Button
@@ -233,8 +233,8 @@ export default function AcceptFriendInvite() {
     return (
       <Centered>
         <Card style={styles.card} elevated>
-          <Text variant="title">This is your invite link</Text>
-          <Text tone="secondary">Send it to a friend so they can add you.</Text>
+          <Text variant="title">Your invite link</Text>
+          <Text tone="secondary">Share it with a friend.</Text>
           <Button
             label="Back to Friends"
             onPress={() => router.replace(routes.friends as Href)}

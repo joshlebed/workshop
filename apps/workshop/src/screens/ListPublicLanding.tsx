@@ -131,7 +131,7 @@ export function ListPublicLanding({ preview, viewer, returnPath, onJoin, onBefor
         ) : visibility === "join" ? (
           <View style={styles.cta}>
             <Text tone="secondary" style={styles.centered}>
-              {owner ? `${owner} shared this list. Join to add to it.` : "Join to add to it."}
+              Join to add items.
             </Text>
             {viewer.authenticated ? (
               <Button
