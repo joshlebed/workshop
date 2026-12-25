@@ -1,6 +1,7 @@
 import { createServer, type Socket } from "node:net";
 import { afterEach, expect, it } from "vitest";
 import { connect } from "./client.js";
+import { takeDbBytes } from "./egress.js";
 
 // Behind Supabase's transaction-mode pooler, pipelined queries can come back
 // with another query's rows. This fake server never answers a select, so any
@@ -63,5 +64,27 @@ it("runs a transaction with pipelining off", async () => {
   expect(await sql.begin(async () => "done")).toBe("done");
   expect(queries.map((q) => q.toLowerCase())).toEqual(["begin", "commit"]);
   close();
+  await sql.end({ timeout: 0 });
+});
+
+it("counts each byte the database sends once, across connections", async () => {
+  takeDbBytes();
+  // AuthenticationOk + ReadyForQuery (15), then BEGIN (17) and COMMIT (18).
+  for (let i = 0; i < 2; i++) {
+    const { url } = await silentPostgres();
+    const sql = connect(url);
+    await sql.begin(async () => "done");
+    await sql.end({ timeout: 0 });
+    close();
+  }
+  expect(takeDbBytes()).toBe(2 * (15 + 17 + 18));
+  expect(takeDbBytes()).toBe(0);
+});
+
+it("still reports a refused connection by address", async () => {
+  const { url } = await silentPostgres();
+  close();
+  const sql = connect(url);
+  await expect(sql.unsafe("select 1")).rejects.toMatchObject({ code: "ECONNREFUSED" });
   await sql.end({ timeout: 0 });
 });

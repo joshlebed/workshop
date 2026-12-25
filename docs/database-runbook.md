@@ -22,6 +22,25 @@ Supabase needs a different connection for each kind of work. SSM holds all three
   readable and writable by the other two roles automatically. A sequence is not: grant it by hand.
 - **Free plan limits:** 500 MB of data and 5 GB of downloads a month. There are no built-in backups.
 
+## Downloads
+
+Supabase stops the free plan at 5 GB of downloads a month. Normal use was 70 to 100 MB a day in
+late December 2026. Every request and job logs what it read as `db_bytes`, and the daily `db-egress` job
+posts to `#workshop-admin` at 70%, at 90%, or when the last week's pace would pass 5 GB. It adds
+10 MB a day for backups. It can't see migrations, sandbox copies or scripts, so check the exact figure
+in Supabase under Organization → Usage.
+
+To find what is using the most, run this in Logs Insights on `/aws/lambda/workshop-prod-api`:
+
+```text
+filter ispresent(db_bytes)
+| stats sum(db_bytes) as bytes, count() as requests, avg(db_bytes) as each by coalesce(job, path) as source
+| sort bytes desc
+```
+
+Then select fewer columns or count in SQL. If it can't wait, pause the backup workflow or upgrade
+the Supabase plan.
+
 ## Backups
 
 [The backup workflow](../.github/workflows/db-backup.yml) dumps production once a day,

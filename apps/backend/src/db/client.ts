@@ -1,11 +1,14 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getConfig } from "../lib/config.js";
+import { openCountedSocket } from "./egress.js";
 import * as schema from "./schema.js";
 
 let cached: ReturnType<typeof drizzle> | null = null;
 
-// A real postgres-js option its types omit. Zero needs this package's
+// Real postgres-js options its types omit.
+const COUNTED = { socket: openCountedSocket };
+// Zero needs this package's
 // patches/postgres.patch, or `sql.begin` crashes. The patch is kept out of the
 // repo-root patches/, where any change forces new iOS builds of both apps.
 const NO_PIPELINE = { max_pipeline: 0 };
@@ -24,6 +27,7 @@ export function connect(databaseUrl: string) {
     // Supabase's transaction-mode pooler can return mismatched rows for
     // pipelined queries and keeps no prepared statements between transactions.
     ...NO_PIPELINE,
+    ...COUNTED,
     prepare: false,
   });
 }

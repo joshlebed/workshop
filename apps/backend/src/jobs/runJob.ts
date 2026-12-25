@@ -7,6 +7,7 @@
 // a second pass over play reminders, or a second digest. Every job here runs
 // again on its own schedule, so a failed run waits for the next one.
 
+import { takeDbBytes } from "../db/egress.js";
 import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
 
@@ -19,5 +20,6 @@ export async function runJob<T>(job: string, run: () => Promise<T>): Promise<T |
   } finally {
     // Watched failures the job logged and swallowed (lib/logAlerts.ts).
     await flushLogAlerts();
+    logger.info("job finished", { kind: "job", job, db_bytes: takeDbBytes() });
   }
 }
