@@ -376,7 +376,7 @@ export default function HeadToHeadScreen() {
                       <View style={styles.player}>
                         <Avatar
                           name={user?.displayName ?? null}
-                          imageUrl={user?.id ? userAvatarImageUrl(user.id) : undefined}
+                          imageUrl={user?.avatarUrl}
                           size="lg"
                         />
                         <Text variant="label" numberOfLines={1}>
@@ -402,7 +402,10 @@ export default function HeadToHeadScreen() {
                       >
                         <Avatar
                           name={data.friend.displayName}
-                          imageUrl={userAvatarImageUrl(data.friend.userId)}
+                          imageUrl={userAvatarImageUrl(
+                            data.friend.userId,
+                            data.friend.avatarVersion,
+                          )}
                           size="lg"
                         />
                         <Text variant="label" numberOfLines={1}>

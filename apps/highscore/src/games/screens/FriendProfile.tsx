@@ -289,7 +289,7 @@ export default function FriendProfileScreen() {
                 <View style={styles.identity}>
                   <Avatar
                     name={profile.user.displayName}
-                    imageUrl={userAvatarImageUrl(profile.user.userId)}
+                    imageUrl={userAvatarImageUrl(profile.user.userId, profile.user.avatarVersion)}
                     size="xl"
                   />
                   <View style={styles.identityText}>

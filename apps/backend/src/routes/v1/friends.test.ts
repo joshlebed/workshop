@@ -875,7 +875,7 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as FriendProfileResponse;
-    expect(body.user).toEqual({ userId: friend, displayName: "Friendly" });
+    expect(body.user).toEqual({ userId: friend, displayName: "Friendly", avatarVersion: null });
     expect(body.relationship).toBe("friends");
     expect(body.friendsSince).toBeTruthy();
     expect(body.periodKey).toBe(PERIOD);

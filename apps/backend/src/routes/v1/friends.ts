@@ -781,7 +781,7 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
 
   const db = getDb();
   const [target] = await db
-    .select({ id: users.id, displayName: users.displayName })
+    .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
     .from(users)
     .where(eq(users.id, targetId))
     .limit(1);
@@ -914,7 +914,11 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
   }
 
   const response: FriendProfileResponse = {
-    user: { userId: target.id, displayName: target.displayName },
+    user: {
+      userId: target.id,
+      displayName: target.displayName,
+      avatarVersion: target.avatarVersion,
+    },
     relationship,
     friendsSince,
     mutualFriends,
@@ -951,7 +955,7 @@ friendRoutes.get("/users/:userId/head-to-head", requireAuth, async (c) => {
   if (!query.success) return err(c, "VALIDATION", "invalid range or today");
 
   const [target] = await getDb()
-    .select({ id: users.id, displayName: users.displayName })
+    .select({ id: users.id, displayName: users.displayName, avatarVersion: avatarVersionSql })
     .from(users)
     .where(eq(users.id, targetId))
     .limit(1);
@@ -975,7 +979,11 @@ friendRoutes.get("/users/:userId/head-to-head", requireAuth, async (c) => {
         ? false
         : await anySharedGame(viewerId, targetId, today);
   const response: HeadToHeadResponse = {
-    friend: { userId: target.id, displayName: target.displayName },
+    friend: {
+      userId: target.id,
+      displayName: target.displayName,
+      avatarVersion: target.avatarVersion,
+    },
     range: query.data.range,
     from,
     to: today,
