@@ -7,15 +7,7 @@
 
 import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import {
-  bodyType,
-  homeHeaderIcon,
-  PixelIcon,
-  Sheet,
-  sectionLabelType,
-  Text,
-  tokens,
-} from "../../theme";
+import { bodyType, PixelIcon, Sheet, sectionLabelType, Text, tokens } from "../../theme";
 import { daysBack, formatGameDateLabel, shiftDateKey } from "../lib/gameDate";
 
 /** Days offered by default, today inclusive. */
@@ -24,7 +16,7 @@ export const DAY_PICKER_LENGTH = 30;
 export interface DayPickerProps {
   inline?: boolean;
   /** A board can use its title and date as the button for the same calendar. */
-  renderTrigger?: (open: () => void) => ReactNode;
+  renderTrigger?: (open: () => void, dayLabel: ReactNode) => ReactNode;
   /** Currently selected day, YYYY-MM-DD. */
   selectedDate: string;
   /** Today's key (YYYY-MM-DD) — the newest option. */
@@ -51,7 +43,16 @@ export function DayPicker({
   const length = Math.max(DAY_PICKER_LENGTH, daysBack(selectedDate, today) + 1);
   const days: string[] = [];
   for (let i = 0; i < length; i++) days.push(shiftDateKey(today, -i));
-  const isToday = selectedDate === today;
+  const dayColor = selectedDate === today ? tokens.text.secondary : tokens.neon.pinkTint;
+  const dayLabel = (
+    <View style={styles.dayLabel}>
+      <PixelIcon name="calendar" size={16} color={dayColor} />
+      <Text variant="label" style={{ color: dayColor, flexShrink: 1 }}>
+        {formatGameDateLabel(selectedDate, today)}
+      </Text>
+      <PixelIcon name="chevron-down" size={16} color={dayColor} />
+    </View>
+  );
 
   function dayOption(key: string, inSidebar: boolean) {
     const selected = selectedDate === key;
@@ -91,7 +92,7 @@ export function DayPicker({
         </View>
       ) : null}
       {renderTrigger ? (
-        renderTrigger(() => setOpen(true))
+        renderTrigger(() => setOpen(true), dayLabel)
       ) : (
         <Pressable
           accessibilityRole="button"
@@ -104,16 +105,16 @@ export function DayPicker({
             (pressed || hovered) && styles.buttonHover,
           ]}
         >
-          <PixelIcon
-            name="calendar"
-            size={inline ? 16 : 24}
-            color={inline ? tokens.neon.pink : isToday ? tokens.text.secondary : tokens.neon.pink}
-          />
           {inline ? (
-            <Text variant="label" tone="link">
-              All dates
-            </Text>
-          ) : null}
+            <>
+              <PixelIcon name="calendar" size={16} color={tokens.neon.pink} />
+              <Text variant="label" tone="link">
+                All dates
+              </Text>
+            </>
+          ) : (
+            dayLabel
+          )}
         </Pressable>
       )}
 
@@ -133,8 +134,13 @@ export function DayPicker({
 }
 
 const styles = StyleSheet.create({
-  // Same 40×40 icon button as the header's copy / friends controls.
-  button: { ...homeHeaderIcon, borderRadius: tokens.radius.sm },
+  button: {
+    minHeight: 44,
+    justifyContent: "center",
+    flexShrink: 1,
+    borderRadius: tokens.radius.sm,
+  },
+  dayLabel: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, maxWidth: "100%" },
   buttonHover: { backgroundColor: tokens.bg.elevated },
   sheetTitle: { marginBottom: tokens.space.sm },
   list: { maxHeight: 420, flexShrink: 1 },

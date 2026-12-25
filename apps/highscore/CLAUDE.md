@@ -258,7 +258,7 @@ by `legal.test.ts` — if the behavior changes, that copy changes in the same PR
 
 ## Home header, inbox, Profile page
 
-Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
+Header: `src/components/HomeHeaderActions.tsx`, in this order: inbox → `/inbox`
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
@@ -645,11 +645,14 @@ parent in Fabric. On iOS 26 that made the keyboard open and immediately close on
 
 The Games home does not reorder or remove (operator call, Dec 2026). Both live in Manage library
 (`screens/ManageLibrary.tsx`, rules in the pure, tested `lib/manageLibrary.ts`, writes in
-`hooks/useLibraryEdits.ts`). Two ways in open the whole list: the home's pinned "My games N ·
-Manage library" row (`games/LibraryBar.tsx`, outside the list's scroll; a wide home's sidebar has the
-same link) and Add games' header, which switches in place. Two open it at one game
+`hooks/useLibraryEdits.ts`). Two ways in open the whole list: the home's pinned Manage
+library link beside the selected day (`games/LibraryBar.tsx`, outside the list's scroll) and
+Add games' header, which switches in place. Two open it at one game
 (`routes.manageLibrary(gameId)`, `?game=<id>`), with the row marked for a moment: a hold on a home
 card and the board header's game icon. The board has no remove button.
+
+On phones, home and the board share the calendar, date and chevron trigger in `DayPicker`.
+A wide home shows the date above the list and keeps the picker and a Manage library link in the sidebar.
 
 - **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
   Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and

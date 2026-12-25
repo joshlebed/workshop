@@ -109,7 +109,7 @@ test("posting from the sheet adds the game and ends the trial", async ({ page })
   await expect(page.getByTestId("game-board-about")).toHaveCount(0);
   await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), TRIAL_KEY)).toBeNull();
   await page.goto(`${highscore}/`);
-  await expect(page.getByTestId("games-library-count")).toHaveText("1");
+  await expect(page.getByTestId(`game-card-${framed.id}`)).toBeVisible();
   await expect(page.getByTestId("games-trial")).toHaveCount(0);
 
   // Play on a game you have is not a trial.
@@ -152,7 +152,7 @@ test("the empty home shows a trial; adding the game or a new day ends it", async
   await page.getByTestId("game-board-add").click();
   await expect.poll(library).toEqual([framed.id]);
   await page.getByTestId("game-board-back").click();
-  await expect(page.getByTestId("games-library-count")).toHaveText("1");
+  await expect(page.getByTestId(`game-card-${framed.id}`)).toBeVisible();
   await expect(page.getByTestId("games-trial")).toHaveCount(0);
 });
 

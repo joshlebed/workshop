@@ -61,7 +61,7 @@ test("the home's library row opens Manage library, and a hold on a card opens it
   page,
 }) => {
   await page.goto(`${highscore}/`);
-  await expect(page.getByTestId("games-library-count")).toHaveText("4");
+  await expect(page.getByTestId("games-library-bar")).toContainText("Today");
   // The home list no longer reorders: no grip on a card.
   await expect(page.getByTestId(`game-card-${id(0)}`)).toBeVisible();
   await expect(page.locator('[data-testid^="game-card-grip-"]')).toHaveCount(0);
