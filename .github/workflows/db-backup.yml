@@ -5,10 +5,10 @@ name: Database backup
 #
 # GitHub starts scheduled runs hours late or not at all, so this wakes up far more
 # often than it backs up. Each dump downloads the whole database (8 MB in Dec 2026)
-# against Supabase's 5 GB a month, so a run does nothing within 5 hours of the last
+# against Supabase's 5 GB a month, so a run does nothing within 23 hours of the last
 # backup. The `db-backup` artifact marks each one; it holds only the dump's name.
 # The API's `backup-check` job reads the same marker and posts to Discord when the
-# newest is over 12 hours old.
+# newest is over 36 hours old.
 
 on:
   schedule:
@@ -42,7 +42,7 @@ jobs:
           last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=db-backup&per_page=1" \
             --jq '.artifacts[0].created_at // empty') || last=""
           if [ "$EVENT" != "workflow_dispatch" ] && [ -n "$last" ] &&
-            [ $(($(date +%s) - $(date -d "$last" +%s))) -lt 18000 ]; then
+            [ $(($(date +%s) - $(date -d "$last" +%s))) -lt 82800 ]; then
             echo "Last backup: $last. Not due yet."
           else
             echo "due=true" >> "$GITHUB_OUTPUT"

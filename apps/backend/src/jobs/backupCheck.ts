@@ -1,5 +1,5 @@
 // `{ "job": "backup-check" }` — twice a day. Says so in #workshop-admin when no database
-// backup has succeeded for 12 hours. GitHub drops and delays scheduled runs, and a
+// backup has succeeded for 36 hours. GitHub drops and delays scheduled runs, and a
 // workflow that never starts can't report itself, so this looks from outside.
 // Each backup leaves a `db-backup` artifact as its marker, read with one
 // unauthenticated GitHub call (the repo is public).
@@ -9,7 +9,7 @@ import { notifyDiscord } from "../lib/discord.js";
 
 const MARKER_URL =
   "https://api.github.com/repos/joshlebed/workshop/actions/artifacts?name=db-backup&per_page=1";
-const MAX_AGE_HOURS = 12;
+const MAX_AGE_HOURS = 36;
 
 const markerSchema = z.object({ artifacts: z.array(z.object({ created_at: z.string() })) });
 

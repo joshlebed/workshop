@@ -24,11 +24,11 @@ Supabase needs a different connection for each kind of work. SSM holds all three
 
 ## Backups
 
-[The backup workflow](../.github/workflows/db-backup.yml) dumps production about four times a day,
+[The backup workflow](../.github/workflows/db-backup.yml) dumps production once a day,
 restores the dump in a throwaway Postgres, checks it, and uploads it to the private
 `workshop-prod-db-backups` bucket. Dumps last 30 days. The backup's role can't read or delete them.
-The `backup-check` job posts to `#workshop-admin` when the newest is over 12 hours old. To take one
-now, run `gh workflow run db-backup.yml --ref main`.
+The `backup-check` job posts to `#workshop-admin` when the newest is over 36 hours old. Each
+one downloads the whole database, 8 MB in December 2026. Before a risky migration, take one by hand: `gh workflow run db-backup.yml --ref main`.
 
 To restore, download a dump and load it into a **new** database, never over the live one:
 
