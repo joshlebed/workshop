@@ -378,17 +378,31 @@ describe("game icon cache", () => {
     expect(net.asked).toEqual([]);
   });
 
-  it("serves the copy from GET /v1/game-icons/:gameId without a session", async () => {
+  it("serves a small copy from GET /v1/game-icons/:gameId without a session", async () => {
     const icon = "https://route.example/icon.png";
     const game = await addGame(icon);
-    const body = png(192, 192, RED);
-    await readGameIcon(game.id, internet({ [icon]: body }));
+    const body = png(512, 512, RED);
+    const net = internet({ [icon]: body });
+    await readGameIcon(game.id, net);
 
     const app = new Hono().route("/v1/game-icons", gameIconRoutes);
     const res = await app.request(`/v1/game-icons/${game.id}`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("image/png");
-    expect(Buffer.from(await res.arrayBuffer())).toEqual(body);
+    const small = Buffer.from(await res.arrayBuffer());
+    expect(readImageDimensions(small)).toEqual({ width: 160, height: 160 });
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+
+    // The stored small copy answers from now on, and costs nothing to re-check.
+    const again = await app.request(`/v1/game-icons/${game.id}`);
+    expect(Buffer.from(await again.arrayBuffer())).toEqual(small);
+    const recheck = await app.request(`/v1/game-icons/${game.id}`, {
+      headers: { "If-None-Match": res.headers.get("etag") ?? "" },
+    });
+    expect(recheck.status).toBe(304);
+    expect((await recheck.arrayBuffer()).byteLength).toBe(0);
+
+    // The challenge card still draws from the full picture.
+    expect((await readGameIcon(game.id, net))?.body).toEqual(body);
     expect((await app.request("/v1/game-icons/not-a-uuid")).status).toBe(404);
   });
 });

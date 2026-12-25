@@ -587,6 +587,8 @@ change, or null to clear. Both `auth.ts` and `users.ts` return the stable API UR
 expiring signatures out of those payloads and logs. The avatar routes send the bytes
 themselves, cacheable for a year at a versioned URL. Never redirect to a signed S3 URL:
 each signature is a new address, so phones downloaded every picture again on every view.
+They send a 264px copy (`readAvatar`, stored at `small/<key>`), not the upload. Delete both
+together through `discardImage`.
 Use the row's nullable `avatarVersion` for lists so missing pictures cost no requests.
 
 ## Games surface is canonical for daily-game scores

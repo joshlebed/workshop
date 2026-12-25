@@ -21,7 +21,7 @@ import {
   discardImage,
   imageUrlForClient,
   isImageKeyOf,
-  readImage,
+  readAvatar,
   resolveImageWrite,
 } from "../../lib/images.js";
 import { logger } from "../../lib/logger.js";
@@ -147,7 +147,7 @@ publicUserRoutes.get("/:id/avatar", async (c) => {
     });
   }
 
-  const image = await readImage(meta.key);
+  const image = await readAvatar(meta.key);
   if (!image) return err(c, "NOT_FOUND", "profile picture not found");
 
   return new Response(image.body, {

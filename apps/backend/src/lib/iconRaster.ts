@@ -50,13 +50,13 @@ function loadRenderer(): Promise<boolean> {
   return ready;
 }
 
-interface Rendered {
+export interface Rendered {
   png: Buffer;
   /** RGBA, `width * height * 4` bytes. */
   pixels: Uint8Array;
 }
 
-async function render(svg: string, size: number): Promise<Rendered | null> {
+export async function render(svg: string, size: number): Promise<Rendered | null> {
   if (!(await loadRenderer())) return null;
   try {
     const resvg = new Resvg(svg, { fitTo: { mode: "width", value: size } });

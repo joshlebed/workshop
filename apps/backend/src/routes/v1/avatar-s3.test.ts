@@ -58,7 +58,7 @@ describe("avatars from the private S3 bucket", () => {
     }
     const command = send.mock.calls[0]?.[0];
     expect(command).toBeInstanceOf(GetObjectCommand);
-    expect(command?.input).toEqual({ Bucket: "test-images", Key: key });
+    expect(command?.input).toEqual({ Bucket: "test-images", Key: `small/${key}` });
   });
 
   it("keeps the bare and stale URLs fresh for only a minute", async () => {
