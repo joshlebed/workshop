@@ -42,7 +42,26 @@ interface ReviewedDifference {
  * Differences a past audit checked and settled in our favor. The report counts
  * them and stops listing them. See the runbook before adding one.
  */
-const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [];
+const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [
+  {
+    normalizedUrl: "playplain.app",
+    field: "title",
+    theirs: "Jetish",
+    reason: 'Jetish is the site; the game is still Plain ("play Plain on Jetish", "PLAIN #69")',
+  },
+  {
+    normalizedUrl: "spotle.movie",
+    field: "title",
+    theirs: "Spotle Movie",
+    reason: 'the site calls itself "Spotle Movies"',
+  },
+  {
+    normalizedUrl: "travle.earth",
+    field: "title",
+    theirs: "Travle Earth",
+    reason: 'the site calls itself "Travle"; "earth" is only its domain',
+  },
+];
 
 /**
  * Listdle's categories that mean the same as one of ours. The rest (history,

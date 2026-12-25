@@ -676,7 +676,7 @@ export const SCORECARDS = [
   ),
   card(
     "angledle.com",
-    "Today’s Angle",
+    "Angledle",
     String.raw`
   const bare = get(/^([1-6X])(?:\/6)?$/i);
   if (bare) return result(+bare || null,bare+"/6");
