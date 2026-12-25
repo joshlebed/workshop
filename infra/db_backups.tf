@@ -94,3 +94,27 @@ resource "aws_scheduler_schedule" "backup_check" {
     }
   }
 }
+
+# After the daily digest, so its reads are in the total.
+resource "aws_scheduler_schedule" "db_egress" {
+  name        = "${local.prefix}-db-egress"
+  description = "Warn before Supabase's monthly download limit"
+
+  schedule_expression          = "cron(5 12 * * ? *)"
+  schedule_expression_timezone = "UTC"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_lambda_function.api.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input    = jsonencode({ job = "db-egress" })
+
+    retry_policy {
+      maximum_retry_attempts       = 0
+      maximum_event_age_in_seconds = 300
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { handle, type LambdaEvent } from "@hono/aws-lambda";
 import { buildApp } from "./app.js";
 import { runBackupCheckJob } from "./jobs/backupCheck.js";
 import { runDailyDigestJob } from "./jobs/dailyDigest.js";
+import { runDbEgressJob } from "./jobs/dbEgress.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";
 import { runDiscordMergedJob } from "./jobs/discordMerged.js";
 import { runNeonQuotaJob } from "./jobs/neonQuota.js";
@@ -24,6 +25,7 @@ const JOBS = [
   "daily-digest",
   "neon-quota",
   "backup-check",
+  "db-egress",
 ] as const;
 type JobName = (typeof JOBS)[number];
 
@@ -65,6 +67,8 @@ export async function handler(
       return runJob("neon-quota", () => runNeonQuotaJob());
     case "backup-check":
       return runJob("backup-check", () => runBackupCheckJob());
+    case "db-egress":
+      return runJob("db-egress", () => runDbEgressJob());
     default:
       // Start QuickJS alongside auth/DB work on the first games request.
       // Starting it at module load competes with the first S3 read for CPU,

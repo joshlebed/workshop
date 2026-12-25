@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
+import { takeDbBytes } from "../db/egress.js";
 import { callerIp } from "../lib/clientIp.js";
 import { flushLogAlerts } from "../lib/logAlerts.js";
 import { logger } from "../lib/logger.js";
@@ -102,6 +103,7 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       route: routePath(c),
       status,
       duration_ms: Date.now() - start,
+      db_bytes: takeDbBytes(),
       user_id: c.get("userId") ?? null,
       client: clientContext.client,
       platform: platformHeader ?? detectPlatform(userAgent),
