@@ -17,7 +17,6 @@ import { isAdminUser, userLabel } from "../../lib/admin.js";
 import { notifyDiscord } from "../../lib/discord.js";
 import { displayNameSchema } from "../../lib/displayName.js";
 import {
-  avatarRedirect,
   avatarVersionSql,
   discardImage,
   imageUrlForClient,
@@ -148,8 +147,6 @@ publicUserRoutes.get("/:id/avatar", async (c) => {
     });
   }
 
-  const redirect = await avatarRedirect(c, meta.key, versioned);
-  if (redirect) return redirect;
   const image = await readImage(meta.key);
   if (!image) return err(c, "NOT_FOUND", "profile picture not found");
 
