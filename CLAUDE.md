@@ -16,7 +16,7 @@ Open the area guide for the files you touch.
   `../highscore-marketing/AGENTS.md` in the private Niteshift checkout first.
   Use its collaborative HTML editors. Keep release materials in that repository.
 - [Backend](apps/backend/CLAUDE.md) serves both apps from Hono on Lambda, with
-  Drizzle and Neon. [Infra](infra/CLAUDE.md) owns Terraform, with
+  Drizzle and [Supabase](docs/database-runbook.md). [Infra](infra/CLAUDE.md) owns Terraform, with
   [S3 recovery](infra/README.md). CI applies production infrastructure on merge.
 - [Pages](functions/CLAUDE.md) at the repo root serves Workshop. HighScore deploys
   from `apps/highscore` with its own `functions/`. Keep edge runtime imports
@@ -78,7 +78,7 @@ For laptop development use `pnpm dev` and `pnpm dev:highscore`.
 - Hono owns CORS. Update the API method union and backend allow-list together.
   Use `callerIp(c)` for rate limits, structured logging for failures and
   `runJob` for scheduled jobs. Refresh reminder slots when preferences or push tokens change.
-  Select `gameShapeColumns` for game lists and avoid waking Neon for idle jobs. See [operations](docs/discord-bot-runbook.md).
+  Select `gameShapeColumns` for game lists and avoid needless database downloads. See [operations](docs/discord-bot-runbook.md).
 - Stamp user writes via `requestOriginColumns()`. Add new activity sources to
   both `actionRows` and the daily digest. Count actions, not background polling.
   Use `user_flags` for cross-device state. Persist share entry source separately

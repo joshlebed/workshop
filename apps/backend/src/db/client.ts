@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getConfig } from "../lib/config.js";
-import { createDbRouter } from "./router.js";
 import * as schema from "./schema.js";
 
 let cached: ReturnType<typeof drizzle> | null = null;
@@ -31,19 +30,6 @@ export function connect(databaseUrl: string) {
 
 export function getDb() {
   if (cached) return cached;
-  const { databaseUrl, databaseStandbyUrl } = getConfig();
-  const primary = connect(databaseUrl);
-  if (!databaseStandbyUrl) {
-    cached = drizzle(primary, { schema });
-    return cached;
-  }
-  // Lazy: neither client opens a socket until its first statement.
-  const standby = connect(databaseStandbyUrl);
-  // drizzle installs its date and JSON codecs on the client it is given, so
-  // give it each real client before the router that fronts them.
-  drizzle(primary);
-  drizzle(standby);
-  const { client } = createDbRouter(primary, standby);
-  cached = drizzle({ client, schema });
+  cached = drizzle(connect(getConfig().databaseUrl), { schema });
   return cached;
 }

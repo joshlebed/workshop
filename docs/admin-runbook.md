@@ -17,21 +17,21 @@ Operational gotchas that apply every session live in `CLAUDE.md` / nested
 
 ## Common commands
 
-| Goal                                | Command                                                                                                                                                           |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ship an infra change                | Open PR; plan posts as comment. Merge → auto-applies.                                                                                                             |
-| Preview infra change locally        | `cd infra && AWS_PROFILE=workshop-prod terraform plan`                                                                                                            |
-| See what infra would change on main | `gh workflow run terraform.yml --ref main`                                                                                                                        |
-| Tail prod logs                      | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 10m --filter error`                                                                                          |
-| Trace one request                   | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --filter <reqid>`                                                                                                    |
-| psql into prod (`--write` to edit)  | `AWS_PROFILE=workshop-prod ./scripts/db-connect.sh`                                                                                                               |
-| Neon branch for risky migration     | `neonctl branches create --name pre-<feature>` (needs `NEON_API_KEY`)                                                                                             |
-| Read SSM secret                     | `AWS_PROFILE=workshop-prod aws ssm get-parameter --name /workshop-prod/X --with-decryption --query 'Parameter.Value' --output text`                               |
-| Rotate SSM secret                   | `aws ssm put-parameter --name /workshop-prod/X --value … --overwrite --type SecureString` (SSM resources have `ignore_changes = [value]`)                         |
-| Deploy web to preview               | `pnpm deploy:pages:preview`                                                                                                                                       |
-| Deploy web to prod                  | `pnpm deploy:pages` (always-confirm)                                                                                                                              |
-| Force a fresh TestFlight build      | `gh workflow run testflight.yml --ref main --field force=true`                                                                                                    |
-| Bypass EAS submit (queue jammed)    | Download IPA from EAS dashboard, then `xcrun altool --upload-app --type ios -f ~/Downloads/workshop.ipa -u joshlebed@gmail.com -p "$APPLE_APP_SPECIFIC_PASSWORD"` |
+| Goal                                     | Command                                                                                                                                                           |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ship an infra change                     | Open PR; plan posts as comment. Merge → auto-applies.                                                                                                             |
+| Preview infra change locally             | `cd infra && AWS_PROFILE=workshop-prod terraform plan`                                                                                                            |
+| See what infra would change on main      | `gh workflow run terraform.yml --ref main`                                                                                                                        |
+| Tail prod logs                           | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 10m --filter error`                                                                                          |
+| Trace one request                        | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --filter <reqid>`                                                                                                    |
+| psql into prod (`--write` to edit)       | `AWS_PROFILE=workshop-prod ./scripts/db-connect.sh`                                                                                                               |
+| Database backup before a risky migration | `gh workflow run db-backup.yml --ref main`                                                                                                                        |
+| Read SSM secret                          | `AWS_PROFILE=workshop-prod aws ssm get-parameter --name /workshop-prod/X --with-decryption --query 'Parameter.Value' --output text`                               |
+| Rotate SSM secret                        | `aws ssm put-parameter --name /workshop-prod/X --value … --overwrite --type SecureString` (SSM resources have `ignore_changes = [value]`)                         |
+| Deploy web to preview                    | `pnpm deploy:pages:preview`                                                                                                                                       |
+| Deploy web to prod                       | `pnpm deploy:pages` (always-confirm)                                                                                                                              |
+| Force a fresh TestFlight build           | `gh workflow run testflight.yml --ref main --field force=true`                                                                                                    |
+| Bypass EAS submit (queue jammed)         | Download IPA from EAS dashboard, then `xcrun altool --upload-app --type ios -f ~/Downloads/workshop.ipa -u joshlebed@gmail.com -p "$APPLE_APP_SPECIFIC_PASSWORD"` |
 
 ## Authorization tiers
 
@@ -43,7 +43,6 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 - `aws ssm get-parameter` (incl. `--with-decryption`)
 - `aws lambda get-function-configuration/get-function`
 - `pnpm deploy:pages:preview` (preview branch)
-- `neonctl branches create` (non-`main`/`prod*`)
 - Lambda env var rotation via `aws lambda update-function-configuration` (reverted on
   next apply if SSM source ignores changes)
 - Rerunning failed CI, `gh workflow run` for non-deploy workflows
@@ -54,11 +53,11 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 - Any Cloudflare DNS change
 - `pnpm deploy:pages` to production
 - Any change to GH branch protection or required checks
-- `neonctl branches delete` for `main` or `prod*`
+- Deleting the idle Neon project or its data
 - Apple Developer Portal capability toggles
 - OIDC provider rotation, GH Actions IAM role policy edits
 - Adding a new AWS service
-- Deleting production rows, or changing a database role or password (Neon or Supabase)
+- Deleting production rows, or changing a database role or password
 - Supabase settings, add-ons or anything that could cost money. `SUPABASE_ACCESS_TOKEN` can
   run SQL on production as the owner, so use `./scripts/db-connect.sh` for lookups
 - Anything in a different AWS account
@@ -67,7 +66,7 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 
 - Force-push to `main`
 - `terraform destroy` on prod
-- `DROP TABLE` / `TRUNCATE` / `DROP DATABASE` on production, Neon or Supabase
+- `DROP TABLE` / `TRUNCATE` / `DROP DATABASE` on production
 - Deleting, pausing or restoring over the Supabase project
 - Deleting database backups or their bucket
 - Rotating `SESSION_SECRET` without warning the user (invalidates all sessions)
@@ -88,5 +87,5 @@ Change something in the system below; don't trust caches in code or Terraform.
 | **Terraform state**             | Private S3 bucket `workshop-prod-tfstate-<account>`                                    | [Initialization and recovery](../infra/README.md)                                                |
 | **Cloudflare Pages**            | <https://dash.cloudflare.com/?to=/:account/pages/view/workshop>                        | Web build env vars (`EXPO_PUBLIC_*`), production URL `workshop-a2v.pages.dev`                    |
 | **GitHub Actions**              | <https://github.com/joshlebed/workshop/actions>                                        | CI runs, deploy runs, fingerprint tags (as git tags)                                             |
-| **Neon**                        | connection string in SSM `/workshop-prod/db/url`                                       | Production Postgres                                                                              |
+| **Supabase**                    | <https://supabase.com/dashboard>, connection strings in SSM `/workshop-prod/db/*`      | Production Postgres. See [the database runbook](database-runbook.md)                             |
 | **Discord (`#workshop-admin`)** | webhook in SSM `/workshop-prod/discord/notify_webhook_url`                             | Operator notifications. Rotate via channel ⚙ → Integrations → Webhooks, then `ssm put-parameter` |

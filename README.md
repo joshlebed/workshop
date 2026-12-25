@@ -16,7 +16,7 @@ Both build iOS + web from one component tree. Sign in with the same Apple ID on 
 you get the same account.
 
 - **Mobile + web**: Expo (React Native, TypeScript) — `apps/workshop`, `apps/highscore`
-- **Backend**: Hono on AWS Lambda + PostgreSQL on Neon — `apps/backend`
+- **Backend**: Hono on AWS Lambda + PostgreSQL on Supabase — `apps/backend`
 - **Shared client code**: `packages/ui` (design system), `packages/api-client` (API + session)
 - **Shared types**: `packages/shared`
 - **Games UI**: app-owned in `apps/highscore/src/games` (removed from Workshop on 2026-11-06;
@@ -98,7 +98,7 @@ pnpm run knip          # unused-code detection (required in CI)
 
 ./scripts/dev.sh                                          # local dev stack
 AWS_PROFILE=workshop-prod ./scripts/logs.sh               # tail prod Lambda logs
-AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod Neon
+AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod
 ```
 
 ### Browser smoke tests
@@ -138,7 +138,7 @@ external accounts (AWS, Expo, Apple Dev), one-time configuration and credential 
 ## Decisions
 
 See [`docs/decisions.md`](./docs/decisions.md) for architectural choices (why Lambda
-over EC2, why Neon over RDS, how this prototype stays on free tiers).
+over EC2, why Supabase over Neon, how this prototype stays on free tiers).
 
 ## For coding agents
 

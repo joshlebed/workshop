@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Open a psql shell against the production Postgres, pulling the connection
-# string from SSM. Read-only once a read-only connection is set (scripts/db-url.sh);
-# pass --write to change rows.
+# string from SSM. Read-only; pass --write to change rows.
 # Requires: aws CLI configured, psql installed.
 set -euo pipefail
 

@@ -20,7 +20,7 @@ resource "aws_ssm_parameter" "session_secret" {
   }
 }
 
-# DATABASE_URL points at an externally-managed Postgres (Neon). The connection
+# DATABASE_URL points at an externally-managed Postgres (Supabase). The connection
 # string is set via `var.database_url` in terraform.tfvars — never in git.
 resource "aws_ssm_parameter" "db_url" {
   name  = "/${local.prefix}/db/url"
@@ -28,25 +28,9 @@ resource "aws_ssm_parameter" "db_url" {
   value = var.database_url
 }
 
-# TEMPORARY, for the Neon to Supabase move (docs/db-move-runbook.md): the
-# database the API follows if `db/url` hands over. The placeholder is not a
-# Postgres URL, so the router stays off until the real value is set by hand.
-# Remove with apps/backend/src/db/router.ts after sign-off.
-resource "aws_ssm_parameter" "db_standby_url" {
-  name  = "/${local.prefix}/db/standby_url"
-  type  = "SecureString"
-  value = "unset"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 # Supabase needs different connections for different work: its app URL goes
 # through a transaction-mode pooler that migrations and pg_dump can't use, with a
-# role that can't alter tables. While these say "unset", every caller falls back
-# to `db/url`, which on Neon does it all. Set by hand at the move
-# (docs/db-move-runbook.md).
+# role that can't alter tables. Set by hand (docs/database-runbook.md).
 resource "aws_ssm_parameter" "db_migrate_url" {
   name  = "/${local.prefix}/db/migrate_url"
   type  = "SecureString"
