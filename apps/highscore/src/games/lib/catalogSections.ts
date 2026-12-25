@@ -27,8 +27,8 @@ import { searchFold } from "./searchText";
 export interface CatalogRow {
   game: Game;
   /**
-   * "3 friends · Sam, Alex +1" / "12 players" / "Your 14 scores come back" /
-   * the site of a game added by link.
+   * "3 friends · Sam, Alex +1" / "12 players" / "Your 14 scores come back";
+   * none on a game added by link, which `gameAboutLine` already describes.
    */
   subtitle: string | null;
   /** How many of your friends play it (0 = none): the first thing rows are ordered by. */
@@ -120,7 +120,7 @@ export function withLinkGames(rows: readonly CatalogRow[], games: readonly Game[
     have.add(game.id);
     extra.push({
       game,
-      subtitle: siteOf(game.url),
+      subtitle: null,
       friends: 0,
       weight: 0,
       inMyGames: true,
@@ -338,6 +338,23 @@ export function searchCatalog(
 export function siteOf(url: string): string {
   const m = /^[a-z]+:\/\/(?:www\.)?([^/?#]+)/i.exec(url);
   return m?.[1] ?? url;
+}
+
+/**
+ * What a game is, for someone who does not have it: "Word games · nytimes.com",
+ * on its row here and on its page. Only what is known: no "Other", and no site
+ * that the name already is (a game whose page gave it no better one).
+ */
+export function gameAboutLine(
+  game: Pick<Game, "title" | "url" | "gameKey" | "normalizedUrl">,
+): string | null {
+  const category = gameCategoryFor(game);
+  const site = siteOf(game.url);
+  const parts = [
+    category === "other" ? null : gameCategoryLabel(category),
+    site === game.url || site.toLowerCase() === game.title.trim().toLowerCase() ? null : site,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** The line in place of the list when a search finds nothing. */

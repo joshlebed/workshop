@@ -11,7 +11,7 @@ import type {
 } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, openExternalUrl } from "@workshop/ui";
-import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type Ref, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -55,7 +55,9 @@ import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import { usePokeSender } from "../hooks/usePokeSender";
+import { useReturnToPaste } from "../hooks/useReturnToPaste";
 import { usePendingScores, useScoreWrite } from "../hooks/useScoreWrite";
+import { gameAboutLine } from "../lib/catalogSections";
 import { formatGameDateLabel, resolveRailDate } from "../lib/gameDate";
 import { gameDetailHeaderButtons } from "../lib/gameDetail";
 import { goBack } from "../lib/navigation";
@@ -68,7 +70,7 @@ import {
   pokeRowStatus,
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
-import { targets, withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   composerScoreWrite,
@@ -78,11 +80,15 @@ import {
   restoreScoreDraft,
   type ScoreDraft,
 } from "../lib/scoreDraft";
+import { specForGame } from "../lib/scoreSpecs";
 import { summarizeGameScoreBody } from "../lib/scoresSummary";
+import { isBeingAdded, playStartsTrial } from "../lib/trialGame";
 import { type ScorePostExtras, useTeachAvailable } from "../lib/useScoreCheck";
 import { useGamesRuntime } from "../runtime";
 import { type SpoilerGate, useSpoilers } from "../state/spoilers";
+import { useTrialGame } from "../state/trialGame";
 import { useViewDay } from "../state/viewDay";
+import { GameScorePasteSheet } from "./GameScorePasteSheet";
 import {
   AddGameFooterButton,
   AlsoPlayLine,
@@ -219,6 +225,20 @@ export default function GameBoard() {
     pending: pendingScores,
     fetching: boardQuery.isFetching,
     bottomInset: feedbackInset,
+  });
+
+  // Play on a game outside My Games: today's trial, and the paste sheet on the
+  // way back, over this page (the home's sheet only knows My Games). A result
+  // already in the page's own box needs no sheet.
+  const postedToday =
+    date === today &&
+    !!boardQuery.data?.entries.some((e) => e.userId === user?.id && !!e.scoreRaw?.length);
+  const { start: startTrial } = useTrialGame(user?.id, (id) => inLibrary && id === gameId);
+  const returning = useReturnToPaste({
+    hasScoreForItem: () => postedToday || !!draft.trim(),
+    scope: `trial:${gameId}`,
+    // This game's page can also be open underneath (a friend's profile leads back to it).
+    focused: useIsFocused(),
   });
 
   // Teach v2: whoever set a game's direction changes it outright; anyone
@@ -368,9 +388,14 @@ export default function GameBoard() {
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
   const header = gameDetailHeaderButtons({ inLibrary, isToday });
-  const showAdd =
-    !inLibrary &&
-    !pendingScores.some((write) => write.kind === "post" && targets(write, game.id, game.url));
+  const beingAdded = isBeingAdded(game, pendingScores);
+  const showAdd = !inLibrary && !beingAdded;
+  const about = inLibrary ? null : gameAboutLine(game);
+  const onPlay = () => {
+    if (!playStartsTrial({ inLibrary, beingAdded, postedToday })) return;
+    startTrial(game);
+    returning.armReturn(game.id);
+  };
   // React Native Web renders a real anchor when given href. Let the browser
   // handle Enter, modifier clicks and opening a single new tab.
   const playLink =
@@ -378,8 +403,14 @@ export default function GameBoard() {
       ? {
           href: game.url,
           hrefAttrs: { target: "_blank", rel: "noopener noreferrer" },
+          onPress: onPlay,
         }
-      : { onPress: () => openExternalUrl(game.url) };
+      : {
+          onPress: () => {
+            onPlay();
+            openExternalUrl(game.url);
+          },
+        };
   // The menu's link icon shares this: my score for the day, when I have one.
   const challengeTarget = {
     gameId: game.id,
@@ -424,6 +455,18 @@ export default function GameBoard() {
     if (write && submitScore(write, postAndAdd ? "post-and-add" : undefined)) resetComposer();
   };
 
+  const onPostToOther = (
+    from: ScoreDraft,
+    periodKey: string,
+    other: { id: string; title: string },
+  ) => {
+    const write = postToOtherScoreWrite({ draft: from, fromGameId: game.id, other, periodKey });
+    if (!write || !submitScore(write)) return false;
+    resetComposer();
+    router.replace(routes.game(other.id, periodKey) as Href);
+    return true;
+  };
+
   // The paste/edit slot: leads the board before I've posted, replaces my
   // row (at its rank) while editing.
   const composer = (
@@ -447,18 +490,7 @@ export default function GameBoard() {
       periodKey={date}
       today={today}
       onSubmit={onSubmit}
-      onPostToOther={(other) => {
-        const write = postToOtherScoreWrite({
-          draft: composerDraft,
-          fromGameId: game.id,
-          other,
-          periodKey: date,
-        });
-        if (write && submitScore(write)) {
-          resetComposer();
-          router.replace(routes.game(other.id, date) as Href);
-        }
-      }}
+      onPostToOther={(other) => onPostToOther(composerDraft, date, other)}
       onCancel={resetComposer}
       onClear={async () => {
         const ok = await confirm({
@@ -635,6 +667,17 @@ export default function GameBoard() {
             ) : null}
           </View>
         </View>
+        {about ? (
+          <Text
+            variant="caption"
+            tone="secondary"
+            numberOfLines={1}
+            style={styles.about}
+            testID="game-board-about"
+          >
+            {about}
+          </Text>
+        ) : null}
         <ScoreLayout
           sidebar={
             wide && header.dayPicker ? (
@@ -835,6 +878,34 @@ export default function GameBoard() {
           />
         ) : null}
         <FeedbackButton context={{ gameId: game.id, periodKey: date }} />
+
+        <GameScorePasteSheet<Game>
+          item={returning.promptItemId === game.id && !inLibrary ? game : null}
+          spec={specForGame(game)}
+          periodKey={today}
+          submitLabel="Post score and add game"
+          onSubmit={(_, scoreRaw, sheetExtras, note) => {
+            if (!user) return;
+            const write = composerScoreWrite({
+              draft: { ...EMPTY_SCORE_DRAFT, scoreRaw, ...note },
+              stored: undefined,
+              pending: pendingScores,
+              viewerId: user.id,
+              game,
+              periodKey: today,
+              ...(sheetExtras ? { extras: sheetExtras } : {}),
+            });
+            if (!write || !submitScore(write, "post-and-add")) return;
+            returning.dismiss();
+            setViewDate(today);
+            resetComposer();
+          }}
+          onPostToOther={(other, scoreRaw, note) => {
+            if (onPostToOther({ ...EMPTY_SCORE_DRAFT, scoreRaw, ...note }, today, other))
+              returning.dismiss();
+          }}
+          onClose={returning.dismiss}
+        />
 
         {user && token ? (
           <ScoreCommentsSheet
@@ -1183,6 +1254,14 @@ const styles = StyleSheet.create({
     paddingRight: tokens.space.sm,
     rowGap: tokens.space.xs,
     paddingBottom: tokens.space.md,
+  },
+  // Under the title, on its left edge: past the header's inset, the back
+  // button and the icon with its margin (`headerNav`, `navButton`, `titleBadge`).
+  about: {
+    marginTop: -tokens.space.sm,
+    paddingLeft: tokens.space.xs + 44 + 32 + tokens.space.sm,
+    paddingRight: tokens.space.md,
+    paddingBottom: tokens.space.sm,
   },
   playButton: {
     flexDirection: "row",

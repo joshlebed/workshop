@@ -16,7 +16,12 @@ import { openExternalUrl } from "@workshop/ui";
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { getPendingPlay as getPending, setPendingPlay as setPending } from "../lib/pendingPlay";
+import { localDateKey } from "../lib/gameDate";
+import {
+  getPendingPlay as getPending,
+  pendingPlayOnReturn,
+  setPendingPlay as setPending,
+} from "../lib/pendingPlay";
 
 /** Anything playable: a list `Item` or a Games-catalog `Game`. */
 interface PlayTarget {
@@ -26,42 +31,48 @@ interface PlayTarget {
 
 interface UseReturnToPasteArgs {
   deferToSuggestion?: boolean;
-  todayKey: string;
   /** Latest "has the viewer logged a score for this game today" predicate. */
   hasScoreForItem: (itemId: string) => boolean;
   /**
    * Which surface this instance serves ("list" by default, "games" for the
-   * Games tab). A pending play armed on one surface must not pop the paste
-   * sheet on the other — the ids live in different tables.
+   * Games tab, `trial:<game id>` for the page of a game outside My Games). A
+   * pending play armed on one surface must not pop the paste sheet on the
+   * other — the ids live in different tables.
    */
   scope?: string;
+  /**
+   * Whether this is the screen in front. Covered screens stay mounted, so two
+   * of the same scope (a game's page open twice) would both ask.
+   */
+  focused?: boolean;
 }
 
 export function useReturnToPaste({
-  todayKey,
   hasScoreForItem,
   scope = "list",
+  focused = true,
   deferToSuggestion = false,
 }: UseReturnToPasteArgs) {
   const [promptItemId, setPromptItemId] = useState<string | null>(null);
-  // Read the freshest predicate/day inside the AppState listener without
+  // Read the freshest predicate and focus inside the AppState listener without
   // re-subscribing on every scores refetch.
   const hasScoreRef = useRef(hasScoreForItem);
   hasScoreRef.current = hasScoreForItem;
-  const todayRef = useRef(todayKey);
-  todayRef.current = todayKey;
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
 
   const checkPending = useCallback(() => {
+    if (!focusedRef.current) return;
     const pending = getPending();
-    if (!pending) return;
-    // Another surface's pending play — leave it for that surface's instance.
-    if ((pending.scope ?? "list") !== scope) return;
-    // Stale (yesterday's) pending, or they already logged it elsewhere: drop it.
-    if (pending.periodKey !== todayRef.current || hasScoreRef.current(pending.itemId)) {
-      setPending(null);
-      return;
-    }
-    setPromptItemId(pending.itemId);
+    // The clock, not the screen's `today`: this runs on the same event that
+    // moves `today` on, before the render that would show it.
+    const next = pendingPlayOnReturn(pending, {
+      scope,
+      today: localDateKey(),
+      hasScore: hasScoreRef.current,
+    });
+    if (next === "drop") setPending(null);
+    else if (next === "ask" && pending) setPromptItemId(pending.itemId);
   }, [scope]);
 
   useEffect(() => {
@@ -86,12 +97,19 @@ export function useReturnToPaste({
     }
   }, [pathname]);
 
+  // The half of `markPlaying` for a Play that is a real link: the browser
+  // opens it, this only remembers what to ask about on return.
+  const armReturn = useCallback(
+    (itemId: string) => setPending({ itemId, periodKey: localDateKey(), scope }),
+    [scope],
+  );
+
   const markPlaying = useCallback(
     (item: PlayTarget) => {
-      setPending({ itemId: item.id, periodKey: todayRef.current, scope });
+      armReturn(item.id);
       openExternalUrl(item.url);
     },
-    [scope],
+    [armReturn],
   );
 
   const openPasteFor = useCallback((item: PlayTarget) => {
@@ -103,5 +121,12 @@ export function useReturnToPaste({
     setPromptItemId(null);
   }, []);
 
-  return { promptItemId, markPlaying, openPasteFor, dismiss, checkPending };
+  return {
+    promptItemId: focused ? promptItemId : null,
+    armReturn,
+    markPlaying,
+    openPasteFor,
+    dismiss,
+    checkPending,
+  };
 }

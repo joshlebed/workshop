@@ -11,6 +11,20 @@ export interface PendingPlay {
   scope?: string;
 }
 
+/**
+ * What a surface does with the pending play when the player comes back: ask for
+ * the result, drop it (from an earlier day, or already posted), or leave it to
+ * the surface that armed it. `today` must be read from the clock at that
+ * moment: the screen's own day is still the last render's.
+ */
+export function pendingPlayOnReturn(
+  pending: PendingPlay | null,
+  { scope, today, hasScore }: { scope: string; today: string; hasScore: (id: string) => boolean },
+): "ask" | "drop" | "leave" {
+  if (!pending || (pending.scope ?? "list") !== scope) return "leave";
+  return pending.periodKey !== today || hasScore(pending.itemId) ? "drop" : "ask";
+}
+
 const SESSION_KEY = "workshop:pendingPlay";
 let memoryPending: PendingPlay | null = null;
 

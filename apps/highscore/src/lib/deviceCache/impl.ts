@@ -21,7 +21,8 @@ export function deviceCacheGet(key: string): string | null {
   if (!available) return null;
   try {
     const value = Settings.get(PREFIX + key);
-    return typeof value === "string" ? value : null;
+    // "" is a removed value (`deviceCacheRemove`).
+    return typeof value === "string" && value !== "" ? value : null;
   } catch {
     return null;
   }
@@ -39,8 +40,9 @@ export function deviceCacheSet(key: string, value: string): void {
 export function deviceCacheRemove(key: string): void {
   if (!available) return;
   try {
-    // A null value removes the key (RCTSettingsManager).
-    Settings.set({ [PREFIX + key]: null });
+    // Not null: React Native drops null values on the way to native, so the old
+    // value stayed on disk and came back at the next launch.
+    Settings.set({ [PREFIX + key]: "" });
   } catch {
     // Nothing to remove.
   }

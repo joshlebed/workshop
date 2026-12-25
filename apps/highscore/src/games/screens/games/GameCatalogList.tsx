@@ -2,8 +2,8 @@
 // then what everyone plays, never split into sections (`sortCatalogRows`; the
 // chips above it narrow it instead). Each row is one-tap addable. Ruled rows,
 // not boxed cards, so the eye runs down icons and names; the right edge says
-// only what you can do: Add, or a check once the game is yours. Tapping a row
-// opens the game.
+// only what you can do: Add, or a check once the game is yours. Under the name,
+// what the game is (type and site), then who plays it. Tapping a row opens it.
 //
 // Adding by link is one more row in the same shape (`LinkRow`): the search box
 // holds a link no game is at, so the link itself is a row (site and path) with
@@ -15,7 +15,7 @@ import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { GameIcon } from "../../components/GameIcon";
-import type { CatalogLinkOffer, CatalogRow } from "../../lib/catalogSections";
+import { type CatalogLinkOffer, type CatalogRow, gameAboutLine } from "../../lib/catalogSections";
 
 interface GameCatalogListProps {
   wide: boolean;
@@ -131,12 +131,13 @@ function CatalogRowView({
 }) {
   const { game } = row;
   const owned = row.inMyGames || added;
+  const about = gameAboutLine(game);
   return (
     <Pressable
       // No button role: the row holds the Add button, and a <button> can't
       // hold another on web. The name is the row's label.
       accessibilityLabel={game.title}
-      accessibilityHint={row.subtitle ?? undefined}
+      accessibilityHint={[about, row.subtitle].filter(Boolean).join(". ") || undefined}
       onPress={() => onOpen(game.id)}
       testID={`${testIDPrefix}-row-${game.id}`}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -156,6 +157,16 @@ function CatalogRowView({
         <Text variant="game" numberOfLines={2} style={styles.title}>
           {game.title}
         </Text>
+        {about ? (
+          <Text
+            variant="caption"
+            tone="secondary"
+            numberOfLines={1}
+            testID={`${testIDPrefix}-about-${game.id}`}
+          >
+            {about}
+          </Text>
+        ) : null}
         {row.subtitle ? (
           <Text variant="caption" tone="muted" numberOfLines={1}>
             {row.subtitle}
