@@ -65,12 +65,11 @@ new pair of files for the next release that freezes its own JS.
 
 Correct for Lambda — each container has its own client. Don't raise it.
 
-## Neon cold-starts: wrap the first DB touch in `withDbRetry`
+## Database connects: wrap the first DB touch in `withDbRetry`
 
-Neon's serverless compute scales to zero after ~5min idle. The first request
-back races its wake-up and, if it loses, postgres-js rejects with
-`CONNECT_TIMEOUT` — which surfaced as a burst of 10s-then-500 reads after an
-idle gap (the desktop app showed the logged-in shell but no data). The fix is
+A connection attempt can fail or time out, and postgres-js then rejects with
+`CONNECT_TIMEOUT`. On Neon, which slept when idle, that surfaced as a burst of
+10s-then-500 reads (the desktop app showed the logged-in shell but no data). The fix is
 `withDbRetry` (`src/db/retry.ts`): it retries **transient connection-establishment
 errors only** (never constraint/query errors) with bounded exponential backoff +
 jitter, capped well under the 15s Lambda timeout. `connect_timeout` in
@@ -81,7 +80,7 @@ op on a path: authenticated routes are already covered (the `requireAuth`
 session check in `lib/sessionRevocation.ts`); **new unauthenticated DB endpoints
 must wrap their opening query themselves** (see the public list-preview handlers
 in `routes/v1/lists.ts`). It's transparent on success, so wrapping is free on the
-warm path. We do NOT keep Neon warm with a ping — retry is the chosen tradeoff.
+warm path.
 
 ## Logger: pass full errors, not strings
 

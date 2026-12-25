@@ -56,8 +56,7 @@ docker exec "$CHECK" psql -q -U postgres -c \
 docker exec -i "$CHECK" pg_restore -U postgres -d restored --no-owner --no-privileges --exit-on-error \
   <"$DIR/db.dump" >/dev/null 2>&1 || fail "the dump does not restore"
 
-# The app's tables under their live name (a dump of a handed-over database has
-# them under `public_moved`), real rows, and a complete migration journal.
+# The app's tables, real rows, and a complete migration journal.
 journal="$(grep -c '"tag"' "$here/../apps/backend/drizzle/meta/_journal.json")"
 state="$(docker exec "$CHECK" psql -U postgres -d restored -At -c "
   select (select count(*) > 0 from public.users) and (select count(*) > 0 from public.lists)

@@ -25,7 +25,6 @@
     "admin:reformat-scores": "tsx scripts/reformat-scores.ts",
     "ops:catalog-audit": "tsx scripts/catalog-audit.ts",
     "ops:catalog-research": "tsx scripts/catalog-research.ts",
-    "ops:db-move": "tsx scripts/db-move.ts",
     "ops:import-album-library": "tsx scripts/import-album-library.ts",
     "ops:user-trail": "tsx scripts/user-trail.ts"
   },

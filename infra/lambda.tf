@@ -61,7 +61,6 @@ resource "aws_lambda_function" "api" {
     variables = sensitive({
       STAGE                                = "prod"
       DATABASE_URL                         = aws_ssm_parameter.db_url.value
-      DATABASE_STANDBY_URL                 = aws_ssm_parameter.db_standby_url.value
       SESSION_SECRET                       = aws_ssm_parameter.session_secret.value
       APPLE_BUNDLE_ID                      = aws_ssm_parameter.apple_bundle_id.value
       APPLE_SERVICES_ID                    = aws_ssm_parameter.apple_services_id.value

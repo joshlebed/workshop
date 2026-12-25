@@ -154,7 +154,7 @@ migration is partially applied.
 
 Check the migration logs and compare the live public schema and Drizzle journal
 with `apps/backend/drizzle/*.sql` and `meta/_journal.json`. Check the AWS account
-before connecting. Snapshot the Neon branch before recovery. The April baseline
+before connecting. [Take a backup](database-runbook.md) before recovery. The April baseline
 was specific to a missing journal on the original schema. Never replay it against
 a partially migrated database. Reconcile the first divergent migration before a
 retry, then verify `/health` and the error logs.

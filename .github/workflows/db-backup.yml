@@ -1,25 +1,26 @@
 name: Database backup
 
 # Dump production, prove the dump restores, upload it to the private bucket in
-# infra/db_backups.tf. See scripts/db-backup.sh.
+# infra/db_backups.tf. See scripts/db-backup.sh and docs/database-runbook.md.
 #
-# GitHub starts scheduled runs hours late or not at all, so this asks for far
-# more than it needs: every hour and after every merge. The API's `backup-check`
-# job posts to Discord when none has succeeded for 12 hours.
-#
-# Until the move to Supabase is signed off, each run also copies Supabase back to
-# Neon, so Neon stays ready to take over (docs/db-move-runbook.md).
+# GitHub starts scheduled runs hours late or not at all, so this wakes up far more
+# often than it backs up. Each dump downloads the whole database (8 MB in Dec 2026)
+# against Supabase's 5 GB a month, so a run does nothing within 5 hours of the last
+# backup. The `db-backup` artifact marks each one; it holds only the dump's name.
+# The API's `backup-check` job reads the same marker and posts to Discord when the
+# newest is over 12 hours old.
 
 on:
   schedule:
     - cron: "23 * * * *"
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: # always backs up
 
 permissions:
   id-token: write # OIDC to AWS
   contents: read
+  actions: read # find the last backup
 
 concurrency:
   group: db-backup
@@ -31,79 +32,61 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Is a backup due?
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # If GitHub can't say, back up.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=db-backup&per_page=1" \
+            --jq '.artifacts[0].created_at // empty') || last=""
+          if [ "$EVENT" != "workflow_dispatch" ] && [ -n "$last" ] &&
+            [ $(($(date +%s) - $(date -d "$last" +%s))) -lt 18000 ]; then
+            echo "Last backup: $last. Not due yet."
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.due.outputs.due == 'true'
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        if: steps.due.outputs.due == 'true'
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
       - name: Mask prod secrets
+        if: steps.due.outputs.due == 'true'
         run: node scripts/ci-prod-secrets.mjs mask
       - name: Back up
-        run: scripts/db-backup.sh
-
-  # TEMPORARY: remove with apps/backend/scripts/db-move.ts after sign-off.
-  mirror:
-    name: Keep Neon ready
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: us-east-1
-      - name: Mask prod secrets
-        run: node scripts/ci-prod-secrets.mjs mask
-      - name: Find which database is live
-        id: urls
+        if: steps.due.outputs.due == 'true'
         run: |
-          get() { aws ssm get-parameter --name "/workshop-prod/db/$1" --with-decryption --query Parameter.Value --output text; }
-          LIVE=$(get url)
-          STANDBY=$(get standby_url)
-          STANDBY="${STANDBY/-pooler./.}" # the copy needs Neon's direct connection
-          SOURCE=$(get readonly_url)
-          for url in "$LIVE" "$STANDBY" "$SOURCE"; do echo "::add-mask::$url"; done
-          if [[ "$LIVE" == *".supabase.com"* && "$STANDBY" == *".neon.tech"* && "$SOURCE" == *".supabase.com"* ]]; then
-            echo "MOVE_SOURCE_URL=$SOURCE" >> "$GITHUB_ENV"
-            echo "MOVE_TARGET_URL=$STANDBY" >> "$GITHUB_ENV"
-            echo "moved=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Neon is still live. Nothing to copy."
-          fi
-      - uses: ./.github/actions/setup-pnpm
-        if: steps.urls.outputs.moved == 'true'
-      - name: Copy changes to Neon
-        if: steps.urls.outputs.moved == 'true'
-        run: pnpm --filter @workshop/backend run ops:db-move pass
+          set -o pipefail
+          scripts/db-backup.sh | tee "$RUNNER_TEMP/db-backup.txt"
+      - name: Mark the backup
+        if: steps.due.outputs.due == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: db-backup
+          path: ${{ runner.temp }}/db-backup.txt
+          retention-days: 30
 
   notify:
     name: Notify on failure
-    needs: [backup, mirror]
-    if: always() && (needs.backup.result == 'failure' || needs.mirror.result == 'failure')
+    needs: backup
+    if: always() && needs.backup.result == 'failure'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read # repeat-failure reads earlier runs
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A failed backup always pings. The copy to Neon pings once per run of failures.
-      - uses: ./.github/actions/repeat-failure
-        id: repeat
-        if: needs.backup.result != 'failure'
-        with:
-          workflow: db-backup.yml
       - name: Post to Discord
-        if: steps.repeat.outputs.repeat != 'true'
         env:
           WEBHOOK: ${{ secrets.DISCORD_NOTIFY_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WHAT: ${{ needs.backup.result == 'failure' && 'Database backup' || 'Copy back to Neon' }}
         run: |
           set -euo pipefail
           if [ -z "$WEBHOOK" ]; then
             echo "::warning::DISCORD_NOTIFY_WEBHOOK_URL is not set, so nobody was told."
             exit 0
           fi
-          jq -n --arg content "🔴 **$WHAT failed.** Check the run: $RUN_URL" \
+          jq -n --arg content "🔴 **Database backup failed.** Check the run: $RUN_URL" \
             '{content: $content, allowed_mentions: {parse: []}}' |
             curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK"

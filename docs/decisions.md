@@ -2,6 +2,18 @@
 
 Architectural choices, and the constraints behind them. Read this before proposing rewrites.
 
+## 2026-12 — Postgres on Supabase (superseded Neon)
+
+**Context**: Neon's free plan suspends the database after 100 compute-hours a month, and both apps
+together were on pace to run out on about December 29.
+
+**Decision**: One Supabase Free project for both apps. Same Postgres 17, same Drizzle schema. Only
+the database is used: no Supabase Auth, Storage or Data API.
+
+**Tradeoffs**: No compute limit and no cold starts, but no built-in backups or branches, so we run
+our own backups. The pooler needs separate connections for the app, migrations and dumps. See the
+[database runbook](database-runbook.md).
+
 ## 2026-04 — Expo for the iOS client
 
 **Context**: Need TypeScript iOS client with fast iteration, over-the-air updates, and
@@ -31,7 +43,7 @@ and Node server targets (we use the Node target for local dev).
 **Known tradeoffs**: Cold starts ~300–500ms for a Node.js Lambda. Acceptable for this use case.
 If latency ever matters, provisioned concurrency is a knob we can turn.
 
-## 2026-04 — Postgres on Neon (superseded RDS)
+## 2026-04 — Postgres on Neon (superseded RDS, replaced by Supabase in 2026-12)
 
 **Context**: Initial prototype went live on RDS `db.t4g.micro` (public + SSL + strong password —
 see the history below). During the AWS-account migration, RDS provision/destroy latency (8-10

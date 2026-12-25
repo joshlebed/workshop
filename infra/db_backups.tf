@@ -1,4 +1,4 @@
-# Dated database dumps, written at least a few times a day by .github/workflows/db-backup.yml.
+# Dated database dumps, written about four times a day by .github/workflows/db-backup.yml.
 # Supabase's free plan keeps no backups, so these are the only copy outside the
 # database provider. They hold all user data: the bucket is private, and dumps
 # expire after 30 days, which is also how long a deleted account can linger here.
