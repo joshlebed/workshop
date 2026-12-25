@@ -1,5 +1,6 @@
 import { handle, type LambdaEvent } from "@hono/aws-lambda";
 import { buildApp } from "./app.js";
+import { runBackupCheckJob } from "./jobs/backupCheck.js";
 import { runDailyDigestJob } from "./jobs/dailyDigest.js";
 import { runDbShadowJob } from "./jobs/dbShadow.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";
@@ -23,6 +24,7 @@ const JOBS = [
   "discord-merged",
   "daily-digest",
   "neon-quota",
+  "backup-check",
   "db-shadow",
 ] as const;
 type JobName = (typeof JOBS)[number];
@@ -65,6 +67,8 @@ export async function handler(
       return runJob("daily-digest", () => runDailyDigestJob());
     case "neon-quota":
       return runJob("neon-quota", () => runNeonQuotaJob());
+    case "backup-check":
+      return runJob("backup-check", () => runBackupCheckJob());
     case "db-shadow":
       return runJob("db-shadow", () => runDbShadowJob((event as JobEvent).compare === true));
     default:
