@@ -153,28 +153,38 @@ test("no Listdle while the games load or when they fail to", async ({ page }) =>
   await expect(rows(page).first()).toBeVisible();
 });
 
-test.describe("switching between Find games and Manage library", () => {
+test.describe("switching between Add games and Manage library", () => {
   test("each header names the other, and Back leaves both at once", async ({ page }) => {
     await api(viewer, "POST", "/v1/games", { url: WORDLE });
     await page.goto(`${highscore}/`);
     await page.getByTestId("games-manage-library").click();
     await page.getByTestId("manage-library-add").click();
     await expect(page).toHaveURL(`${highscore}/games/add`);
-    await expect(page.getByRole("heading", { name: "Find games" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add games" })).toBeVisible();
     await page.getByTestId("add-game-manage-library").click();
     await expect(page).toHaveURL(`${highscore}/games/manage`);
     // The last row goes the same way as the header.
-    await page.getByRole("button", { name: "Find more games" }).click();
+    await page.getByRole("button", { name: "Add more games" }).click();
     await expect(page).toHaveURL(`${highscore}/games/add`);
     await page.getByTestId("add-game-back").click();
     await expect(page).toHaveURL(`${highscore}/`);
     await expect(page.getByTestId("games-library-bar")).toBeVisible();
   });
 
-  test("Post score has Find games from the start, and Back keeps its draft", async ({ page }) => {
+  test("the home plus opens paste with Add games one tap away", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await api(viewer, "POST", "/v1/games", { url: WORDLE });
+    await page.goto(`${highscore}/`);
+    await page.getByTestId("home-paste-score").click();
+    await expect(page.getByTestId("share-game-score-input")).toBeFocused();
+    await page.getByRole("button", { name: "Add games", exact: true }).click();
+    await expect(page).toHaveURL(`${highscore}/games/add`);
+    await expect(page.getByRole("heading", { name: "Add games" })).toBeVisible();
+  });
+
+  test("Back from Add games keeps the score draft", async ({ page }) => {
     await page.goto(`${highscore}/share`);
     const draft = page.getByTestId("share-game-score-input");
-    await expect(page.getByTestId("share-game-find-games")).toBeVisible();
     await draft.fill("Half a result");
     await page.getByTestId("share-game-find-games").click();
     await expect(page).toHaveURL(`${highscore}/games/add`);

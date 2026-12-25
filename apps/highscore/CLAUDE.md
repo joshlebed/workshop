@@ -258,7 +258,7 @@ by `legal.test.ts` — if the behavior changes, that copy changes in the same PR
 
 ## Home header, inbox, Profile page
 
-Header: `src/components/HomeHeaderActions.tsx`, in this order: the `DayPicker`, inbox → `/inbox`
+Header: `src/components/HomeHeaderActions.tsx`, in this order: inbox → `/inbox`
 with `inboxUnread` from the home's own games query (so no extra request), then the avatar →
 `/profile` with the inbound-request badge, at the far right where it has always been. Inbox: `src/games/screens/Inbox.tsx`, rules and copy in the pure, tested
 `src/games/lib/inbox.ts`. One plain list, newest first, every row the same ~56pt shape (picture,
@@ -544,7 +544,7 @@ that day and, for a non-friend, the challenger's score pinned on top with **Add 
 home list (`games/AddMoreGamesCard.tsx`, the list's footer on native and web) is a single centred button for 1–2 games and a
 quiet row from 3 games on. The empty home uses a hero with icons and
 one "Add some games" button, no title or line, and no invite link. Rows on a friend's profile
-and in Find games open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
+and in Add games open the detail (their Add button stays one tap). Rules: `src/games/lib/gameDetail.ts`
 (tested).
 
 **Trying a game.** Play on the page of a game outside My Games makes it today's trial
@@ -560,11 +560,11 @@ front asks (`focused`), and a return on a later day asks nothing (`pendingPlayOn
 clock, not the screen's `today`). A result already in the page's box, or a score posted today, asks for nothing. On
 the web Play stays a real link, so its `onPress` only records; it must never open or prevent anything.
 
-## Find games (`/games/add`)
+## Add games (`/games/add`)
 
 A full screen, not a sheet (`games/AddGame.tsx`; the route, file and `add-game-*` testIDs keep their
 old names). Ways in: the home's last row and empty state, Post score's header and list, Manage
-library, and the wide home's sidebar (`games/HomeSidebarLinks.tsx`). **Find games and Manage library
+library, and the wide home's sidebar (`games/HomeSidebarLinks.tsx`). **Add games and Manage library
 name each other at the top right** (`components/HeaderLink.tsx`) and take each other's place
 (`router.replace`, also from Manage library's last rows), so Back from either goes to wherever the
 player came from. Post score pushes, so its draft is there on Back.
@@ -608,7 +608,7 @@ says to use the game's own link or its name (`lib/listdle.ts`; it never fetches 
 shows only what the two reads return (`docs/catalog-ops-runbook.md`); do not add a client-side "all
 games" fallback.
 
-## Adding by link: the Find games search box, and nowhere else
+## Adding by link: the Add games search box, and nowhere else
 
 A link goes in the same box as a search ("Search or paste a game's link"). `linkQuery` says when the
 text is a link (no spaces, a dotted site with a letters-only ending; `normalizeGameUrl` gives the key,
@@ -645,11 +645,14 @@ parent in Fabric. On iOS 26 that made the keyboard open and immediately close on
 
 The Games home does not reorder or remove (operator call, Dec 2026). Both live in Manage library
 (`screens/ManageLibrary.tsx`, rules in the pure, tested `lib/manageLibrary.ts`, writes in
-`hooks/useLibraryEdits.ts`). Two ways in open the whole list: the home's pinned "My games N ·
-Manage library" row (`games/LibraryBar.tsx`, outside the list's scroll; a wide home's sidebar has the
-same link) and Find games' header, which switches in place. Two open it at one game
+`hooks/useLibraryEdits.ts`). Two ways in open the whole list: the home's pinned Manage
+library link beside the selected day (`games/LibraryBar.tsx`, outside the list's scroll) and
+Add games' header, which switches in place. Two open it at one game
 (`routes.manageLibrary(gameId)`, `?game=<id>`), with the row marked for a moment: a hold on a home
 card and the board header's game icon. The board has no remove button.
+
+On phones, home and the board share the calendar, date and chevron trigger in `DayPicker`.
+A wide home shows the date above the list and keeps the picker and a Manage library link in the sidebar.
 
 - **Drag** starts at once from a row's grip and after the shared hold anywhere else on the row.
   Native is `react-native-reorderable-list`; web is dnd-kit, where a mouse drags from anywhere and
@@ -696,7 +699,7 @@ card and the board header's game icon. The board has no remove button.
   added and is not offered the two sorts that need them. `fetchMyGames` drops malformed values.
 - Rows have a fixed height (`LIBRARY_ROW_HEIGHT`) so the list can open at any game.
 - **Under the last game**: "N games you played before" (`games/PlayedBeforeRow.tsx`, absent at zero
-  or when the server doesn't say), which opens Find games on that chip, then "Find more games". Both
+  or when the server doesn't say), which opens Add games on that chip, then "Add more games". Both
   stay under a sorted list and are hidden while a search or chip narrows it (`view.narrowed`).
 
 ## Hold vs. tap on cards and rows

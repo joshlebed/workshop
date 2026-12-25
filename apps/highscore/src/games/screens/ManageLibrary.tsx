@@ -76,7 +76,7 @@ export function ManageLibrary() {
     enabled: !!token,
   });
   const games = useMemo(() => gamesQuery.data?.games ?? [], [gamesQuery.data]);
-  // Who plays what, for the "Friends play" chip: the read Find games uses.
+  // Who plays what, for the "Friends play" chip: the read Add games uses.
   const discoveryQuery = useQuery({
     queryKey: queryKeys.games.discovery(),
     queryFn: () => fetchGameDiscovery(token, { includeOwned: true }),
@@ -100,9 +100,9 @@ export function ManageLibrary() {
   const [target, setTarget] = useState<MyGame | null>(null);
   const targetIndex = target ? games.findIndex((g) => g.gameId === target.gameId) : -1;
 
-  // Find games takes this screen's place, as this one takes its: Back from
+  // Add games takes this screen's place, as this one takes its: Back from
   // either goes to wherever the player came from.
-  const openFindGames = () => router.replace(routes.addGame as Href);
+  const openAddGames = () => router.replace(routes.addGame as Href);
   const catalogQuery = useQuery({
     queryKey: queryKeys.games.catalog,
     queryFn: () => fetchGameCatalog(token),
@@ -168,9 +168,9 @@ export function ManageLibrary() {
           Manage library
         </Text>
         <HeaderLink
-          icon="search"
-          label="Find games"
-          onPress={openFindGames}
+          icon="plus"
+          label="Add games"
+          onPress={openAddGames}
           testID="manage-library-add"
         />
       </View>
@@ -194,11 +194,7 @@ export function ManageLibrary() {
           <EmptyState
             title="No games yet"
             action={
-              <Button
-                label="Add a game"
-                onPress={openFindGames}
-                testID="manage-library-empty-add"
-              />
+              <Button label="Add a game" onPress={openAddGames} testID="manage-library-empty-add" />
             }
           />
           {playedBeforeRow}
@@ -224,7 +220,7 @@ export function ManageLibrary() {
             onUseOrder={saveSortAsOrder}
           />
           {/* The list shrinks above the keyboard while searching. The offset is
-              the root layout's top inset, as on Find games. */}
+              the root layout's top inset, as on Add games. */}
           <KeyboardAvoidingView
             style={styles.body}
             behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -254,11 +250,7 @@ export function ManageLibrary() {
                 view.narrowed ? null : (
                   <View style={styles.footer}>
                     {playedBeforeRow}
-                    <AddMoreGamesCard
-                      size="row"
-                      rowLabel="Find more games"
-                      onPress={openFindGames}
-                    />
+                    <AddMoreGamesCard size="row" onPress={openAddGames} />
                   </View>
                 )
               }

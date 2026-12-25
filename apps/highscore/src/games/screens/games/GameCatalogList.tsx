@@ -1,4 +1,4 @@
-// The Find games screen's list: one list of games, what your friends play first,
+// The Add games screen's list: one list of games, what your friends play first,
 // then what everyone plays, never split into sections (`sortCatalogRows`; the
 // chips above it narrow it instead). Each row is one-tap addable. Ruled rows,
 // not boxed cards, so the eye runs down icons and names; the right edge says

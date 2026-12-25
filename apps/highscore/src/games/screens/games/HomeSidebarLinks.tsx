@@ -1,4 +1,4 @@
-// Find games and Manage library at the end of the wide home's sidebar, in the
+// Add games and Manage library at the end of the wide home's sidebar, in the
 // same shape as the day list's "All dates" above them.
 
 import type { ComponentProps } from "react";
@@ -6,20 +6,15 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { PixelIcon, Text, tokens } from "../../../theme";
 
 export function HomeSidebarLinks({
-  onFindGames,
+  onAddGames,
   onManageLibrary,
 }: {
-  onFindGames: () => void;
+  onAddGames: () => void;
   onManageLibrary: () => void;
 }) {
   return (
     <View style={styles.links}>
-      <SidebarLink
-        icon="search"
-        label="Find games"
-        onPress={onFindGames}
-        testID="games-sidebar-find"
-      />
+      <SidebarLink icon="plus" label="Add games" onPress={onAddGames} testID="games-sidebar-find" />
       <SidebarLink
         icon="sliders"
         label="Manage library"

@@ -1,4 +1,4 @@
-// The Find games screen's one list: every game you could add, from two reads
+// The Add games screen's one list: every game you could add, from two reads
 // merged into one row shape (`mergeCatalogRows`): what your friends play
 // (`GET /v1/games/discovery?includeOwned=1`: listed or not, with names) and
 // the catalog (`GET /v1/games/catalog`: listed games, a platform-wide count,

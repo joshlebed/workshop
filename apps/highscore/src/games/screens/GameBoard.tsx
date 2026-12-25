@@ -560,7 +560,6 @@ export default function GameBoard() {
   ]
     .filter(Boolean)
     .join(". ");
-  const dayColor = isToday ? tokens.text.secondary : tokens.neon.pinkTint;
   const playColor = playedToday ? tokens.text.secondary : tokens.neon.pinkTint;
   const challengeColor = playedToday ? tokens.neon.pinkTint : tokens.text.secondary;
 
@@ -600,7 +599,7 @@ export default function GameBoard() {
               today={today}
               onSelectDate={onDate}
               testID="game-board-day-picker"
-              renderTrigger={(open) => (
+              renderTrigger={(open, dayLabel) => (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={pickerLabel}
@@ -614,13 +613,7 @@ export default function GameBoard() {
                 >
                   {!split ? title : null}
                   <View style={styles.dayLine}>
-                    <View style={styles.dayLabel}>
-                      <PixelIcon name="calendar" size={16} color={dayColor} />
-                      <Text variant="label" style={{ color: dayColor, flexShrink: 1 }}>
-                        {dateLabel}
-                      </Text>
-                      <PixelIcon name="chevron-down" size={16} color={dayColor} />
-                    </View>
+                    {dayLabel}
                     {streakBadge}
                   </View>
                 </Pressable>
@@ -1235,7 +1228,6 @@ const styles = StyleSheet.create({
     gap: tokens.space.xs,
     maxWidth: "100%",
   },
-  dayLabel: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, maxWidth: "100%" },
   actions: { flexDirection: "row", alignItems: "center", gap: tokens.space.xs, marginLeft: "auto" },
   action: {
     minWidth: 44,

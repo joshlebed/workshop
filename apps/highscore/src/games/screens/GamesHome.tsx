@@ -10,7 +10,7 @@
 //
 // The "Add more games" card sits under the list, and that card alone is the
 // empty home (`games/AddMoreGamesCard.tsx`). The header's right side is
-// `HomeHeaderActions` (calendar, inbox, avatar).
+// `HomeHeaderActions` (inbox, avatar).
 //
 // "Trying today" sits above the cards after Play on a game outside My Games, until
 // it is added or the day ends (`games/TrialRow.tsx`, `state/trialGame.ts`).
@@ -22,9 +22,9 @@
 //
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
-// game (`/games/add`, see `games/AddGame.tsx`) is that screen's "Find games".
+// game (`/games/add`, see `games/AddGame.tsx`) is that screen's "Add games".
 // The button is hidden on the empty home, whose card owns that action. A wide
-// window has a sidebar instead, with Find games and Manage library under the
+// window has a sidebar instead, with Add games and Manage library under the
 // days (`games/HomeSidebarLinks.tsx`).
 
 import { useQuery } from "@tanstack/react-query";
@@ -122,7 +122,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const spoilers = useSpoilers(user?.id);
   const gamesKey = queryKeys.games.mine(todayKey);
 
-  // The header day picker re-dates every card's standings. The home play→paste loop
+  // The day picker re-dates every card's standings. The home play→paste loop
   // stays pinned to `todayKey`; only the displayed standings follow
   // `viewDate`. Posting to a past day lives on the per-game board. The
   // selection is shared with each game board (state/viewDay.tsx), so paging
@@ -420,17 +420,8 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     <Screen wide={showSidebar} style={styles.root} testID="games-home">
       <HomeHeader
         left={headerLeft}
-        rightMinWidth={homeHeaderActionsMinWidth(!isEmpty && !showSidebar)}
-        right={
-          <HomeHeaderActions
-            inboxUnread={gamesQuery.data?.inboxUnread}
-            calendar={
-              isEmpty || showSidebar ? null : (
-                <DayPicker selectedDate={viewDate} today={todayKey} onSelectDate={setViewDate} />
-              )
-            }
-          />
-        }
+        rightMinWidth={homeHeaderActionsMinWidth}
+        right={<HomeHeaderActions inboxUnread={gamesQuery.data?.inboxUnread} />}
       />
 
       {/* The pokes notice shows alone: the other two wait until it is known
@@ -458,7 +449,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
                 today={todayKey}
                 onSelectDate={setViewDate}
               />
-              <HomeSidebarLinks onFindGames={openAddGame} onManageLibrary={() => openManage()} />
+              <HomeSidebarLinks onAddGames={openAddGame} onManageLibrary={() => openManage()} />
             </>
           ) : null
         }
@@ -506,7 +497,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           ) : (
             <>
               <LibraryBar
-                count={myGames.length}
+                showSidebar={showSidebar}
                 scrolled={listScrolled}
                 onManage={() => openManage()}
               />
@@ -542,7 +533,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         />
       ) : null}
       {/* The one write, always reachable, one-handed: post a score (adding
-          games is that screen's "Find games"). Hidden on the empty
+          games is that screen's "Add games"). Hidden on the empty
           home, whose card owns that action. */}
       {barVisible && !showSidebar ? (
         <HomeActionBar

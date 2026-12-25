@@ -1,4 +1,4 @@
-// The home header's right-hand cluster: calendar, inbox, avatar. The avatar
+// The home header's right-hand cluster: inbox and avatar. The avatar
 // stays at the far right. It opens the Profile page and carries the pending
 // friend-request badge (it stays until each one is accepted or declined
 // there); the inbox shows the unread count the games list already carries
@@ -13,7 +13,6 @@ import { fetchFriendRequests } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import { type Href, useRouter } from "expo-router";
-import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { badgeLabel, inboxButtonLabel, profileButtonLabel } from "../games/lib/inbox";
 import { useToday } from "../games/state/viewDay";
@@ -21,19 +20,14 @@ import { useAuth } from "../hooks/useAuth";
 import { useOnForeground } from "../hooks/useOnForeground";
 import { Avatar, bodyType, homeHeaderIcon, PixelIcon, Text, tokens } from "../theme";
 
-/** The cluster's narrowest width: the avatar at 32, the inbox and calendar at 28. */
-export function homeHeaderActionsMinWidth(withCalendar: boolean): number {
-  return 32 + (withCalendar ? 2 : 1) * homeHeaderIcon.minWidth;
-}
+/** The avatar needs 32pt even when the inbox button shrinks. */
+export const homeHeaderActionsMinWidth = 32 + homeHeaderIcon.minWidth;
 
 export function HomeHeaderActions({
   inboxUnread,
-  calendar,
 }: {
   /** `GamesResponse.inboxUnread`; absent from an older server or before the list loads. */
   inboxUnread: number | undefined;
-  /** The day picker, or null on an empty home (as today). */
-  calendar: ReactNode;
 }) {
   const { token, user } = useAuth();
   const router = useRouter();
@@ -56,7 +50,6 @@ export function HomeHeaderActions({
 
   return (
     <>
-      {calendar}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={inboxButtonLabel(inboxUnread)}

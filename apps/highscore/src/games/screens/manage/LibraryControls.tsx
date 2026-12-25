@@ -1,5 +1,5 @@
 // Above the Manage library list: the search field, then one row that scrolls
-// sideways with the Sort button and Find games' chips. The screen owns the
+// sideways with the Sort button and Add games' chips. The screen owns the
 // state (`LibraryViewState`); the rules are in `lib/manageLibrary.ts`.
 
 import { useRef } from "react";

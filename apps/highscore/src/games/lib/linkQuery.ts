@@ -1,4 +1,4 @@
-// Is the text in the Find games search box a link? The box takes a game's name
+// Is the text in the Add games search box a link? The box takes a game's name
 // or its link; a link shows its site and path in a separate row.
 // It is only ever text the player typed or pasted there: nothing here, or in
 // the screen, reads the clipboard.

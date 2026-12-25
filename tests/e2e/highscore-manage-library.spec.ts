@@ -61,7 +61,7 @@ test("the home's library row opens Manage library, and a hold on a card opens it
   page,
 }) => {
   await page.goto(`${highscore}/`);
-  await expect(page.getByTestId("games-library-count")).toHaveText("4");
+  await expect(page.getByTestId("games-library-bar")).toContainText("Today");
   // The home list no longer reorders: no grip on a card.
   await expect(page.getByTestId(`game-card-${id(0)}`)).toBeVisible();
   await expect(page.locator('[data-testid^="game-card-grip-"]')).toHaveCount(0);
@@ -528,7 +528,7 @@ test("the rows under the last game stay when sorted and go while a search or chi
   await page.getByTestId("manage-library-chip-geography").click();
   await expect(rows(page)).toHaveCount(1);
   await expectFooter(0);
-  // Find games is still one tap away, in the header.
+  // Add games is still one tap away, in the header.
   await page.getByTestId("manage-library-add").click();
   await expect(page).toHaveURL(`${highscore}/games/add`);
 });

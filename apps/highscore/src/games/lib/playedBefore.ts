@@ -1,5 +1,5 @@
 // Games played before: the ones the player has scores for and does not have in
-// My Games (`playedBefore` on `GET /v1/games/catalog`). Find games shows them
+// My Games (`playedBefore` on `GET /v1/games/catalog`). Add games shows them
 // under a chip, and Manage library ends with a line that opens it. Pure, so
 // the parsing, the count and the copy are tested without a renderer.
 

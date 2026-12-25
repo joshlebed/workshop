@@ -1,31 +1,33 @@
-// The Games home's library row: "MY GAMES 12" and the way into Manage library.
-// It sits above the list, outside its scroll, so it stays in view; a rule
-// appears under it once the list has moved.
+// The selected day and Manage library stay pinned above the standings.
+// A rule appears below the row once the list has moved.
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { bodyType, homeLayout, Text, tokens } from "../../../theme";
+import { DayPicker } from "../../components/DayPicker";
+import { formatGameDateLabel } from "../../lib/gameDate";
+import { useViewDay } from "../../state/viewDay";
 
 const LIBRARY_BAR_HEIGHT = 44;
 
 export function LibraryBar({
-  count,
+  showSidebar,
   scrolled,
   onManage,
 }: {
-  count: number;
+  showSidebar: boolean;
   scrolled: boolean;
   onManage: () => void;
 }) {
+  const { today, viewDate, setViewDate } = useViewDay();
   return (
     <View style={[styles.bar, scrolled && styles.barScrolled]} testID="games-library-bar">
-      <View style={styles.label}>
-        <Text variant="overline" tone="secondary" accessibilityRole="header">
-          My games
+      {showSidebar ? (
+        <Text variant="label" tone="secondary" accessibilityRole="header">
+          {formatGameDateLabel(viewDate, today)}
         </Text>
-        <Text variant="overline" tone="muted" testID="games-library-count">
-          {count}
-        </Text>
-      </View>
+      ) : (
+        <DayPicker selectedDate={viewDate} today={today} onSelectDate={setViewDate} />
+      )}
       <Pressable
         accessibilityRole="button"
         onPress={onManage}
@@ -41,7 +43,8 @@ export function LibraryBar({
 
 const styles = StyleSheet.create({
   bar: {
-    height: LIBRARY_BAR_HEIGHT,
+    minHeight: LIBRARY_BAR_HEIGHT,
+    gap: tokens.space.lg,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -50,7 +53,6 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
   },
   barScrolled: { borderBottomColor: tokens.border.subtle },
-  label: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
   manage: { height: LIBRARY_BAR_HEIGHT, justifyContent: "center" },
   pressed: { opacity: 0.7 },
   manageLabel: {
