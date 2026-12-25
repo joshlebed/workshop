@@ -10,15 +10,15 @@ const github = (runs: string[], status = 200) =>
 describe("runBackupCheckJob", () => {
   it("says nothing after a recent backup", async () => {
     const notify = vi.fn();
-    const fetcher = github(["2026-12-25T09:00:00Z"]);
-    expect(await runBackupCheckJob({ fetcher, notify, now })).toEqual({ ageHours: 6 });
+    const fetcher = github(["2026-12-24T09:00:00Z"]);
+    expect(await runBackupCheckJob({ fetcher, notify, now })).toEqual({ ageHours: 30 });
     expect(notify).not.toHaveBeenCalled();
   });
 
   it("reports an old backup, or none", async () => {
     const notify = vi.fn();
-    await runBackupCheckJob({ fetcher: github(["2026-12-25T01:30:00Z"]), notify, now });
-    expect(notify.mock.calls[0]?.[0]).toContain("for 13 hours");
+    await runBackupCheckJob({ fetcher: github(["2026-12-24T01:30:00Z"]), notify, now });
+    expect(notify.mock.calls[0]?.[0]).toContain("for 37 hours");
     await runBackupCheckJob({ fetcher: github([]), notify, now });
     expect(notify.mock.calls[1]?.[0]).toContain("succeeded yet");
   });

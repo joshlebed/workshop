@@ -1,4 +1,4 @@
-# Dated database dumps, written about four times a day by .github/workflows/db-backup.yml.
+# Dated database dumps, written once a day by .github/workflows/db-backup.yml.
 # Supabase's free plan keeps no backups, so these are the only copy outside the
 # database provider. They hold all user data: the bucket is private, and dumps
 # expire after 30 days, which is also how long a deleted account can linger here.
@@ -74,7 +74,7 @@ resource "aws_iam_role_policy" "github_db_backups" {
 # Looks from outside GitHub, which can delay or drop the backup's own schedule.
 resource "aws_scheduler_schedule" "backup_check" {
   name        = "${local.prefix}-backup-check"
-  description = "Warn when no database backup has succeeded for 12 hours"
+  description = "Warn when no database backup has succeeded for 36 hours"
 
   schedule_expression          = "cron(30 0/12 * * ? *)"
   schedule_expression_timezone = "UTC"
