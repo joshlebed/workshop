@@ -46,7 +46,6 @@
         // Declared here so autolinking and the iOS fingerprint don't move.
         "expo-clipboard",
         "expo-haptics",
-        "expo-image",
         "expo-linear-gradient",
         "expo-sharing",
         "expo-store-review",

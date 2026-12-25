@@ -7,6 +7,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { StoredImage } from "../lib/storedImage";
 import { Text } from "./Text";
 import { tokens } from "./tokens";
 import { bodyType } from "./type";
@@ -59,6 +60,15 @@ function colorFor(name: string | null): string {
   return PALETTE[seed % PALETTE.length] ?? tokens.text.primary;
 }
 
+/**
+ * An address that names one picture for good, so the phone can keep it: the
+ * content-hashed image route, or a player's picture at a given version. A
+ * player's bare address can change picture, and a `data:` URL is not a download.
+ */
+function namesOnePicture(url: string): boolean {
+  return /^https?:/.test(url) && (/\/v1\/images\//.test(url) || /\/avatar\?v=/.test(url));
+}
+
 /** Pixel-era avatar: a bare circle — no bezel. */
 export function Avatar({ name, imageUrl, size = "md", style, testID }: AvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -66,14 +76,16 @@ export function Avatar({ name, imageUrl, size = "md", style, testID }: AvatarPro
   const box: ViewStyle = { width: dim, height: dim };
 
   if (imageUrl && failedUrl !== imageUrl) {
-    return (
-      <Image
-        testID={testID}
-        source={{ uri: imageUrl }}
-        accessibilityLabel={name ? `${name}'s profile picture` : "Profile picture"}
-        onError={() => setFailedUrl(imageUrl)}
-        style={[styles.base, box, styles.image, style] as StyleProp<ImageStyle>}
-      />
+    const picture = {
+      testID,
+      accessibilityLabel: name ? `${name}'s profile picture` : "Profile picture",
+      onError: () => setFailedUrl(imageUrl),
+      style: [styles.base, box, styles.image, style] as StyleProp<ImageStyle>,
+    };
+    return namesOnePicture(imageUrl) ? (
+      <StoredImage uri={imageUrl} {...picture} />
+    ) : (
+      <Image source={{ uri: imageUrl }} {...picture} />
     );
   }
 

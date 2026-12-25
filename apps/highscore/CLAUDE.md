@@ -776,6 +776,15 @@ always answers with a PNG or JPEG, so nothing here needs an SVG renderer; `react
 in the 1.3.0 binary (see "Preloaded natives") for the day something does. `iconUrl` is still on
 the API shapes for old JS and for "does this game have an icon at all" (`catalogTeaser`).
 
+## Pictures kept on the phone (`src/lib/storedImage`)
+
+`StoredImage` downloads a picture once and then draws it from disk with no request
+(`expo-image`; the browser's own cache on web). It never re-checks, so give it only an address
+whose picture never changes. `Avatar` does this itself for `/v1/images/…` and `?v=` addresses and
+uses React Native's `Image` for a player's bare address, so pass `avatarVersion` to
+`userAvatarImageUrl` wherever the response has it. Game icons have no version: `storedGameIconUrl`
+puts the download day in the address, and after a week shows the old icon while a new one downloads.
+
 ## Posting a score never waits on a round trip
 
 The Post button is open the moment there is text. The server dry run (`useScoreCheck`) is
