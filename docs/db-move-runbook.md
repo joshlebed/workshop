@@ -48,10 +48,11 @@ It only connects to the standby, so up to 100 can run at once. Add `"compare":tr
 
 ## Backups
 
-[The backup workflow](../.github/workflows/db-backup.yml) dumps production every 6 hours, restores
+[The backup workflow](../.github/workflows/db-backup.yml) dumps production every hour and after every merge, restores
 the dump in a throwaway Postgres, checks it, and uploads it to the private `workshop-prod-db-backups`
 bucket. Dumps last 30 days. CI can add dumps but not read or delete them. After the handoff the same
-workflow copies Supabase back to Neon every hour, so Neon stays ready.
+workflow copies Supabase back to Neon on each run, so Neon stays ready. The `backup-check` job posts to
+Discord when no run has succeeded for 12 hours.
 
 To restore, download a dump and load it into a **new** database, never over the live one:
 
@@ -85,4 +86,4 @@ If the tool dies, run `status`. The side showing `public_moved` is the old one. 
 Swap `MOVE_SOURCE_URL` and `MOVE_TARGET_URL` and repeat. **Never start before step 3 above has
 finished and drained**, or a new container could write to the target too early. Writes made
 since the handoff are copied first, so none are lost. Set `db/migrate_url` and `db/readonly_url` back to
-"unset" and pause the backup workflow's hourly copy first.
+"unset" and pause the backup workflow first.

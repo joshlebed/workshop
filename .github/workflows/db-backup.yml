@@ -1,16 +1,20 @@
 name: Database backup
 
-# Every 6 hours: dump production, prove the dump restores, upload it to the
-# private bucket in infra/db_backups.tf. See scripts/db-backup.sh.
+# Dump production, prove the dump restores, upload it to the private bucket in
+# infra/db_backups.tf. See scripts/db-backup.sh.
 #
-# Until the move to Supabase is signed off, it also copies Supabase back to Neon
-# every hour, so Neon stays ready to take over (docs/db-move-runbook.md). That
-# job does nothing while Neon is still the live database.
+# GitHub starts scheduled runs hours late or not at all, so this asks for far
+# more than it needs: every hour and after every merge. The API's `backup-check`
+# job posts to Discord when none has succeeded for 12 hours.
+#
+# Until the move to Supabase is signed off, each run also copies Supabase back to
+# Neon, so Neon stays ready to take over (docs/db-move-runbook.md).
 
 on:
   schedule:
-    - cron: "23 */6 * * *"
-    - cron: "41 * * * *"
+    - cron: "23 * * * *"
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,13 +22,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: db-backup-${{ github.event.schedule || 'manual' }}
+  group: db-backup
   cancel-in-progress: false
 
 jobs:
   backup:
     name: Dump, restore, upload
-    if: github.event.schedule != '41 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -41,7 +44,6 @@ jobs:
   # TEMPORARY: remove with apps/backend/scripts/db-move.ts after sign-off.
   mirror:
     name: Keep Neon ready
-    if: github.event.schedule == '41 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,7 +86,7 @@ jobs:
       actions: read # repeat-failure reads earlier runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A failed backup always pings. The hourly copy pings once per run of failures.
+      # A failed backup always pings. The copy to Neon pings once per run of failures.
       - uses: ./.github/actions/repeat-failure
         id: repeat
         if: needs.backup.result != 'failure'
