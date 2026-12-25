@@ -30,6 +30,9 @@ restores the dump in a throwaway Postgres, checks it, and uploads it to the priv
 The `backup-check` job posts to `#workshop-admin` when the newest is over 36 hours old. Each
 one downloads the whole database, 8 MB in December 2026. Before a risky migration, take one by hand: `gh workflow run db-backup.yml --ref main`.
 
+Sandboxes load their local database from the latest backup, never from production
+(`scripts/devenv/db.sh`).
+
 To restore, download a dump and load it into a **new** database, never over the live one:
 
 ```bash
