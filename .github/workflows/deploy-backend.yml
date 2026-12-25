@@ -51,7 +51,7 @@ jobs:
   # wasn't, and five deploys in a row failed at `terraform init`. The values are
   # fixed names derived from `local.prefix` ("workshop-prod") in infra/, so they
   # live here as constants. If you rename one in infra/ (lambda.tf
-  # `function_name`, ssm.tf `db/url`, or a recreated API Gateway), change it
+  # `function_name`, or a recreated API Gateway), change it
   # here in the same PR; a wrong Lambda name fails the upload and a wrong API
   # URL fails the /health smoke test, so drift is loud, not silent.
   terraform:
@@ -59,7 +59,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lambda_name: ${{ steps.out.outputs.lambda_name }}
-      db_url_param: ${{ steps.out.outputs.db_url_param }}
       log_group: ${{ steps.out.outputs.log_group }}
       api_url: ${{ steps.out.outputs.api_url }}
     steps:
@@ -68,7 +67,6 @@ jobs:
         run: |
           {
             echo "lambda_name=workshop-prod-api"
-            echo "db_url_param=/workshop-prod/db/url"
             echo "log_group=/aws/lambda/workshop-prod-api"
             echo "api_url=https://flaqpucm3f.execute-api.us-east-1.amazonaws.com"
           } >> "$GITHUB_OUTPUT"
@@ -92,14 +90,9 @@ jobs:
       - uses: ./.github/actions/setup-pnpm
 
       - name: Fetch DB URL from SSM
-        id: ssm
-        env:
-          DB_URL_PARAM: ${{ needs.terraform.outputs.db_url_param }}
         run: |
-          DB_URL=$(aws ssm get-parameter \
-            --name "$DB_URL_PARAM" \
-            --with-decryption \
-            --query Parameter.Value --output text)
+          source scripts/db-url.sh
+          DB_URL=$(workshop_db_url migrate)
           echo "::add-mask::$DB_URL"
           echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
 

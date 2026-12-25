@@ -19,12 +19,13 @@
 WORKSHOP_DEVENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$WORKSHOP_DEVENV_DIR/profile.sh"
+# shellcheck source=scripts/db-url.sh
+source "$WORKSHOP_DEVENV_DIR/../db-url.sh"
 WORKSHOP_LOCAL_DB_SERVER_URL="postgres://postgres:postgres@localhost:5432"
 # The snapshot database. Only the snapshot profile restores into it.
 WORKSHOP_SNAPSHOT_DB_NAME="workshop"
 WORKSHOP_LOCAL_DB_URL="$WORKSHOP_LOCAL_DB_SERVER_URL/$WORKSHOP_SNAPSHOT_DB_NAME"
 WORKSHOP_PG_IMAGE="postgres:17"
-WORKSHOP_PROD_DB_SSM_PARAM="/workshop-prod/db/url"
 # Buckets from infra/images.tf, named `<prefix>-<purpose>-<account id>`.
 WORKSHOP_BUCKET_PREFIX="workshop-prod"
 # A cached dump younger than this is reused instead of dumping prod again.
@@ -210,10 +211,8 @@ workshop_sanitize_dump() (
 workshop_dump_prod() {
   local dir="$1" prod_url dump bucket
   workshop_refuse_synthetic "prod dump" || return 1
-  prod_url="$(aws ssm get-parameter --name "$WORKSHOP_PROD_DB_SSM_PARAM" \
-    --with-decryption --query Parameter.Value --output text 2>/dev/null)" || prod_url=""
-  if [ -z "$prod_url" ] || [ "$prod_url" = "None" ]; then
-    echo "prod DATABASE_URL not readable from SSM ($WORKSHOP_PROD_DB_SSM_PARAM)" >&2
+  if ! prod_url="$(workshop_db_url readonly)"; then
+    echo "prod database URL not readable from SSM" >&2
     return 1
   fi
   # Every step checks its own status: callers run this as `if fn; then`, which

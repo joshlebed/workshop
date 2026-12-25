@@ -24,7 +24,7 @@ Operational gotchas that apply every session live in `CLAUDE.md` / nested
 | See what infra would change on main | `gh workflow run terraform.yml --ref main`                                                                                                                        |
 | Tail prod logs                      | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 10m --filter error`                                                                                          |
 | Trace one request                   | `AWS_PROFILE=workshop-prod ./scripts/logs.sh --filter <reqid>`                                                                                                    |
-| psql into Neon prod                 | `AWS_PROFILE=workshop-prod ./scripts/db-connect.sh`                                                                                                               |
+| psql into prod (`--write` to edit)  | `AWS_PROFILE=workshop-prod ./scripts/db-connect.sh`                                                                                                               |
 | Neon branch for risky migration     | `neonctl branches create --name pre-<feature>` (needs `NEON_API_KEY`)                                                                                             |
 | Read SSM secret                     | `AWS_PROFILE=workshop-prod aws ssm get-parameter --name /workshop-prod/X --with-decryption --query 'Parameter.Value' --output text`                               |
 | Rotate SSM secret                   | `aws ssm put-parameter --name /workshop-prod/X --value … --overwrite --type SecureString` (SSM resources have `ignore_changes = [value]`)                         |
@@ -58,13 +58,18 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 - Apple Developer Portal capability toggles
 - OIDC provider rotation, GH Actions IAM role policy edits
 - Adding a new AWS service
+- Deleting production rows, or changing a database role or password (Neon or Supabase)
+- Supabase settings, add-ons or anything that could cost money. `SUPABASE_ACCESS_TOKEN` can
+  run SQL on production as the owner, so use `./scripts/db-connect.sh` for lookups
 - Anything in a different AWS account
 
 **Prohibited**:
 
 - Force-push to `main`
 - `terraform destroy` on prod
-- `DROP TABLE` / `TRUNCATE` on prod Neon
+- `DROP TABLE` / `TRUNCATE` / `DROP DATABASE` on production, Neon or Supabase
+- Deleting, pausing or restoring over the Supabase project
+- Deleting database backups or their bucket
 - Rotating `SESSION_SECRET` without warning the user (invalidates all sessions)
 - Removing Niteshift's IAM role trust policy while a task is in-flight
 

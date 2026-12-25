@@ -42,6 +42,31 @@ resource "aws_ssm_parameter" "db_standby_url" {
   }
 }
 
+# Supabase needs different connections for different work: its app URL goes
+# through a transaction-mode pooler that migrations and pg_dump can't use, with a
+# role that can't alter tables. While these say "unset", every caller falls back
+# to `db/url`, which on Neon does it all. Set by hand at the move
+# (docs/db-move-runbook.md).
+resource "aws_ssm_parameter" "db_migrate_url" {
+  name  = "/${local.prefix}/db/migrate_url"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "db_readonly_url" {
+  name  = "/${local.prefix}/db/readonly_url"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 # OAuth verification audiences. Values default to empty so `terraform apply`
 # succeeds before Apple/Google portals are configured; after portal setup,
 # paste the real IDs via `aws ssm put-parameter --overwrite` (see
