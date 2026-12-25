@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
 import { playerMessages } from "../../db/schema.js";
-import { isImageKeyOf, readImage } from "../../lib/images.js";
+import { isImageKeyOf, readAvatar, readImage } from "../../lib/images.js";
 import { err } from "../../lib/response.js";
 
 /**
@@ -11,7 +11,8 @@ import { err } from "../../lib/response.js";
  * by its key. Public and unauthenticated, like the pictures were when they
  * travelled inline: the 64-bit content hash in the key is unguessable, and the
  * API only hands a key to someone allowed to see that picture. The key names
- * the content, so every response can be cached for good. Only reply aliases
+ * the content, so every response can be cached for good. A profile picture
+ * comes back at the size the apps draw it (`readAvatar`). Only reply aliases
  * need a database query.
  */
 export const imageRoutes = new Hono();
@@ -38,7 +39,7 @@ imageRoutes.get("/:kind/:owner/:file", async (c) => {
 });
 
 async function serveImage(c: Context, key: string) {
-  const image = await readImage(key);
+  const image = await (key.startsWith("avatars/") ? readAvatar(key) : readImage(key));
   if (!image) return err(c, "NOT_FOUND", "image not found");
   return new Response(image.body, {
     headers: {

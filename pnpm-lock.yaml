@@ -92,6 +92,9 @@ importers:
       jose:
         specifier: 6.3.1
         version: 6.3.1
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
       postgres:
         specifier: 3.4.9
         version: 3.4.9(patch_hash=13ed3e8f1def8a60b51dc212e90f4a9bf8f40e7c450e860356aca6b2c8f44499)
@@ -4799,6 +4802,9 @@ packages:
 
   jose@6.3.1:
     resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
+
+  jpeg-js@0.4.4:
+    resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -10992,6 +10998,8 @@ snapshots:
   join-component@1.1.0: {}
 
   jose@6.3.1: {}
+
+  jpeg-js@0.4.4: {}
 
   js-tokens@4.0.0: {}
 

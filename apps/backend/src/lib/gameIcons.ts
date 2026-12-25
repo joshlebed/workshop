@@ -14,6 +14,7 @@ import { getImageObject, imageStorageAvailable, putImageObject } from "./imageSt
 import type { Image } from "./images.js";
 import { googleFaviconUrl } from "./link-preview/image-validation.js";
 import { logger } from "./logger.js";
+import { shrinkPicture } from "./smallPicture.js";
 import { assertHostnameSafe, parseAndValidateUrl } from "./ssrf-guard.js";
 
 /**
@@ -33,7 +34,8 @@ import { assertHostnameSafe, parseAndValidateUrl } from "./ssrf-guard.js";
  *   `lib/gameIconPicker.ts` ranks them.
  * - **Storing**: always a PNG or JPEG of at most 512px. `lib/iconRaster.ts`
  *   rasterizes an SVG, scales down an oversized picture and puts dark art
- *   with a see-through background on a light tile.
+ *   with a see-through background on a light tile. The app gets a smaller
+ *   copy kept in the same file (`readSmallGameIcon`).
  * - A refresh that finds nothing keeps serving the old copy and tries again in
  *   an hour; with no old copy, "no icon" is remembered for that hour, so a
  *   dead site costs one round of timeouts an hour, not one per request.
@@ -48,6 +50,8 @@ export const GAME_ICON_RETRY_MS = 60 * 60 * 1000;
  * older version chose are replaced on their next read instead of in a week.
  */
 const PICKER_VERSION = 2;
+/** The largest icon the app draws: 52 points on a 3x screen, rounded up. */
+const SMALL_EDGE = 160;
 const MAX_ICON_BYTES = 1024 * 1024;
 const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -73,6 +77,8 @@ interface StoredIcon {
   contentType: IconContentType | null;
   /** Base64 of the newest picture we got; null = never got one. */
   body: string | null;
+  /** `body` at the size the app draws it; absent until it is first asked for. */
+  small?: { contentType: IconContentType; body: string } | null;
   /** Where the picture came from, for whoever debugs a bad icon. */
   from?: { source: string; url: string } | null;
 }
@@ -93,16 +99,29 @@ function storageKey(gameId: string): string {
   return `game-icons/${gameId}.json`;
 }
 
+function isIconContentType(value: unknown): value is IconContentType {
+  return value === "image/png" || value === "image/jpeg";
+}
+
 function parseStored(body: Buffer): StoredIcon | null {
   try {
     const value: unknown = JSON.parse(body.toString("utf8"));
     if (typeof value !== "object" || value === null) return null;
-    const { v, checkedAt, ok, contentType, body: picture, from } = value as Record<string, unknown>;
+    const {
+      v,
+      checkedAt,
+      ok,
+      contentType,
+      body: picture,
+      small,
+      from,
+    } = value as Record<string, unknown>;
     if (typeof checkedAt !== "string" || typeof ok !== "boolean") return null;
     const version = typeof v === "number" ? v : 1;
     if (picture === null) return { v: version, checkedAt, ok, contentType: null, body: null };
     if (typeof picture !== "string") return null;
-    if (contentType !== "image/png" && contentType !== "image/jpeg") return null;
+    if (!isIconContentType(contentType)) return null;
+    const copy = (small ?? {}) as { contentType?: unknown; body?: unknown };
     const { source, url } = (from ?? {}) as { source?: unknown; url?: unknown };
     return {
       v: version,
@@ -110,6 +129,10 @@ function parseStored(body: Buffer): StoredIcon | null {
       ok,
       contentType,
       body: picture,
+      small:
+        isIconContentType(copy.contentType) && typeof copy.body === "string"
+          ? { contentType: copy.contentType, body: copy.body }
+          : null,
       from: typeof source === "string" && typeof url === "string" ? { source, url } : null,
     };
   } catch {
@@ -140,7 +163,7 @@ async function writeStored(gameId: string, stored: StoredIcon): Promise<void> {
   }
 }
 
-function imageOf(stored: StoredIcon | null): Image | null {
+function imageOf(stored: Pick<StoredIcon, "contentType" | "body"> | null): Image | null {
   if (!stored?.body || !stored.contentType) return null;
   return { contentType: stored.contentType, body: Buffer.from(stored.body, "base64") };
 }
@@ -289,7 +312,7 @@ async function pickIcon(
  * missing, over a week old, or from an older picker. Null = no such game, or
  * no drawable icon.
  */
-export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Promise<Image | null> {
+async function currentIcon(gameId: string, deps: GameIconDeps): Promise<StoredIcon | null> {
   const now = (deps.now ?? Date.now)();
   const fetchBytes = deps.fetchBytes ?? fetchGuarded;
 
@@ -297,7 +320,7 @@ export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Pro
   if (stored && stored.v === PICKER_VERSION) {
     const age = now - Date.parse(stored.checkedAt);
     if (age >= 0 && age < (stored.ok ? GAME_ICON_TTL_MS : GAME_ICON_RETRY_MS)) {
-      return imageOf(stored);
+      return stored;
     }
   }
 
@@ -313,27 +336,53 @@ export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Pro
   const checkedAt = new Date(now).toISOString();
   const picked = await pickIcon(game, fetchBytes);
   if (picked) {
-    await writeStored(gameId, {
+    const fresh: StoredIcon = {
       v: PICKER_VERSION,
       checkedAt,
       ok: true,
       contentType: picked.contentType,
       body: picked.body.toString("base64"),
       from: picked.from,
-    });
+    };
+    await writeStored(gameId, fresh);
     logger.info("game icon refreshed", { gameId, ...picked.from, bytes: picked.body.byteLength });
-    return { contentType: picked.contentType, body: picked.body };
+    return fresh;
   }
 
   logger.warn("game icon refresh failed", { gameId, hadCopy: !!stored?.body });
   // Keep the old picture (if any) and ask again in an hour.
-  await writeStored(gameId, {
+  const kept: StoredIcon = {
     v: PICKER_VERSION,
     checkedAt,
     ok: false,
     contentType: stored?.contentType ?? null,
     body: stored?.body ?? null,
+    small: stored?.small ?? null,
     from: stored?.from ?? null,
+  };
+  await writeStored(gameId, kept);
+  return kept;
+}
+
+/** The stored picture, at most 512px: what the challenge card draws from. */
+export async function readGameIcon(gameId: string, deps: GameIconDeps = {}): Promise<Image | null> {
+  return imageOf(await currentIcon(gameId, deps));
+}
+
+/** The same icon at the size the app draws it, made and stored on first use. */
+export async function readSmallGameIcon(
+  gameId: string,
+  deps: GameIconDeps = {},
+): Promise<Image | null> {
+  const stored = await currentIcon(gameId, deps);
+  const full = imageOf(stored);
+  if (!stored || !full) return null;
+  if (stored.small) return imageOf(stored.small);
+  const small = await shrinkPicture(full.body, SMALL_EDGE);
+  if (!small) return full;
+  await writeStored(gameId, {
+    ...stored,
+    small: { contentType: small.contentType, body: small.body.toString("base64") },
   });
-  return imageOf(stored);
+  return small;
 }

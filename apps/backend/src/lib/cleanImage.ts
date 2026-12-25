@@ -8,7 +8,7 @@ type Cleaned = { body: Buffer; ext: "png" | "jpg" } | null;
 // --- JPEG ----------------------------------------------------------------------
 
 /** EXIF orientation (1–8) from an APP1 payload, or null when it has none. */
-function exifOrientation(payload: Buffer): number | null {
+export function exifOrientation(payload: Buffer): number | null {
   if (payload.length < 14 || payload.toString("latin1", 0, 6) !== "Exif\u0000\u0000") return null;
   const tiff = payload.subarray(6);
   const order = tiff.toString("latin1", 0, 2);

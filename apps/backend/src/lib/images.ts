@@ -11,6 +11,7 @@ import {
   putImageObject,
 } from "./imageStorage.js";
 import { logger } from "./logger.js";
+import { shrinkPicture } from "./smallPicture.js";
 
 /**
  * User-uploaded images (profile pictures, list cover photos, feedback
@@ -99,6 +100,34 @@ export async function readImage(key: string): Promise<Image | null> {
   return { contentType: contentTypeOfExt(key.slice(key.lastIndexOf(".") + 1)), body };
 }
 
+/** The largest profile picture either app draws: 88 points on a 3x screen. */
+const AVATAR_EDGE = 264;
+
+function smallAvatarKey(key: string): string {
+  return `small/${key}`;
+}
+
+/**
+ * A profile picture at the size the apps draw it, made from the original the
+ * first time it is asked for and stored beside it. The upload itself is kept
+ * for the challenge card. Falls back to the original if no copy can be made.
+ */
+export async function readAvatar(key: string): Promise<Image | null> {
+  if (!isImageKey(key) || !key.startsWith("avatars/")) return null;
+  const stored = await getImageObject(smallAvatarKey(key));
+  if (stored) return { contentType: stored[0] === 0xff ? "image/jpeg" : "image/png", body: stored };
+  const original = await readImage(key);
+  if (!original) return null;
+  const small = await shrinkPicture(original.body, AVATAR_EDGE);
+  if (!small) return original;
+  try {
+    await putImageObject(smallAvatarKey(key), small.body, small.contentType);
+  } catch (error) {
+    logger.warn("small avatar not stored", { key, error });
+  }
+  return small;
+}
+
 /**
  * Gives another owner their own copy of a picture (duplicating a list), so
  * deleting one never takes the other's. Null when the source is missing.
@@ -123,6 +152,7 @@ export async function discardImage(key: string | null | undefined): Promise<void
   if (!key || !imageStorageAvailable()) return;
   try {
     await deleteImageObject(key);
+    if (key.startsWith("avatars/")) await deleteImageObject(smallAvatarKey(key));
   } catch (error) {
     logger.warn("image object delete failed", { key, error });
   }
