@@ -584,9 +584,9 @@ refresh cannot leave the cache half-cleared.
 
 `PATCH /v1/users/me` accepts a raster data URL for upload, the current API URL for no
 change, or null to clear. Both `auth.ts` and `users.ts` return the stable API URL. Keep
-expiring signatures out of those payloads and logs. In S3 mode the avatar routes issue a
-short-lived 302 to a signed GET or HEAD. Only the S3 object is immutable, so never give
-the redirect a year-long cache lifetime. Local disk mode serves the bytes in process.
+expiring signatures out of those payloads and logs. The avatar routes send the bytes
+themselves, cacheable for a year at a versioned URL. Never redirect to a signed S3 URL:
+each signature is a new address, so phones downloaded every picture again on every view.
 Use the row's nullable `avatarVersion` for lists so missing pictures cost no requests.
 
 ## Games surface is canonical for daily-game scores
