@@ -1,6 +1,6 @@
 // A quiet inset search field: a filled box with the magnifier and a
 // placeholder, no border until focused (then the one pink focus color), and a
-// clear button once there is text. Used by the challenge menu and the Find games
+// clear button once there is text. Used by the challenge menu and the Add games
 // screen; matching is `searchFold` in `lib/searchText.ts`.
 
 import { useState } from "react";

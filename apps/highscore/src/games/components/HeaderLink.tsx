@@ -1,6 +1,6 @@
 // The labelled button at the right of a screen's header that goes to another
-// screen: Find games and Manage library name each other here, and Post score
-// names Find games.
+// screen: Add games and Manage library name each other here, and Post score
+// names Add games.
 
 import type { ComponentProps } from "react";
 import { Pressable, StyleSheet } from "react-native";

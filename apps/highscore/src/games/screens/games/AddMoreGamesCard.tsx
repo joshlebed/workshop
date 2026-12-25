@@ -20,16 +20,10 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 interface AddMoreGamesCardProps {
   size: AddMoreGamesSize;
   onPress: () => void;
-  /** The row's words (Manage library says "Find more games"). */
-  rowLabel?: string;
 }
 
-export function AddMoreGamesCard({
-  size,
-  onPress,
-  rowLabel = "Add more games",
-}: AddMoreGamesCardProps) {
-  if (size === "row") return <AddMoreGamesRow label={rowLabel} onPress={onPress} />;
+export function AddMoreGamesCard({ size, onPress }: AddMoreGamesCardProps) {
+  if (size === "row") return <AddMoreGamesRow onPress={onPress} />;
   if (size === "hero") return <AddMoreGamesHero onPress={onPress} />;
   return (
     <View style={styles.more} testID="games-add-more-card">
@@ -44,7 +38,8 @@ export function AddMoreGamesCard({
   );
 }
 
-function AddMoreGamesRow({ label, onPress }: { label: string; onPress: () => void }) {
+function AddMoreGamesRow({ onPress }: { onPress: () => void }) {
+  const label = "Add more games";
   return (
     <Pressable
       accessibilityRole="button"

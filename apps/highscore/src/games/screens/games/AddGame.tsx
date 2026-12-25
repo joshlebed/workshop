@@ -1,4 +1,4 @@
-// Find games (`/games/add`): a full screen, reached from the home's last row
+// Add games (`/games/add`): a full screen, reached from the home's last row
 // and empty state, Post score's header and Manage library. Its own header
 // switches to Manage library in place. One box over one list:
 //
@@ -278,9 +278,9 @@ export function AddGame() {
             <PixelIcon name="chevron-left" size={24} color={tokens.text.primary} />
           </Pressable>
           <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={styles.title}>
-            Find games
+            Add games
           </Text>
-          {/* Takes this screen's place, as Manage library's "Find games" takes
+          {/* Takes this screen's place, as Manage library's "Add games" takes
               its: Back from either goes to wherever the player came from. */}
           <HeaderLink
             icon="sliders"

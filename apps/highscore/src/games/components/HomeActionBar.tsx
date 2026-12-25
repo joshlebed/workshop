@@ -1,6 +1,6 @@
 // The Games home's one write: a round pink "+" floating bottom-right. It opens
-// the post screen (`/share`), where you paste a score and, from the top of
-// "Your games", add more games. The card list pads its tail by
+// the post screen (`/share`), where you paste a score or open Add games
+// from the header. The card list pads its tail by
 // `homeActionBarListInset` so the last card clears the button.
 //
 // The disc is pixel art on a 3px grid, drawn from plain Views (no SVG —

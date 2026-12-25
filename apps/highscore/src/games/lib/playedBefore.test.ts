@@ -51,7 +51,7 @@ describe("Manage library's last line", () => {
     expect(pastGamesLine(4)).toBe("4 games you played before");
   });
 
-  it("opens Find games with the chip selected", () => {
+  it("opens Add games with the chip selected", () => {
     expect(PLAYED_BEFORE_ROUTE).toBe("/games/add?chip=past");
   });
 });

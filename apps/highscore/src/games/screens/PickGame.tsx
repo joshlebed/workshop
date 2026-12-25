@@ -189,7 +189,7 @@ export default function PickGame() {
   };
 
   // Pushed, so Back returns to this screen with its draft.
-  const openFindGames = () => router.push(routes.addGame as Href);
+  const openAddGames = () => router.push(routes.addGame as Href);
 
   const empty = scoreDraft.trim().length === 0;
   const resultless = !empty && (resultlessDraft || serverResultless);
@@ -238,9 +238,9 @@ export default function PickGame() {
           </Text>
         </View>
         <HeaderLink
-          icon="search"
-          label="Find games"
-          onPress={openFindGames}
+          icon="plus"
+          label="Add games"
+          onPress={openAddGames}
           testID="share-game-find-games"
         />
       </View>
@@ -377,7 +377,7 @@ export default function PickGame() {
                 setChosen(game);
                 setListOpen(false);
               }}
-              onFindGames={openFindGames}
+              onAddGames={openAddGames}
             />
           ) : null}
         </Columns>
@@ -392,7 +392,7 @@ function GameChoices({
   query,
   selectedId,
   onChoose,
-  onFindGames,
+  onAddGames,
 }: {
   heading: string;
   query: Pick<
@@ -401,7 +401,7 @@ function GameChoices({
   >;
   selectedId: string | null;
   onChoose: (game: ShareGameTarget) => void;
-  onFindGames: () => void;
+  onAddGames: () => void;
 }) {
   const games = query.data?.games ?? [];
   return (
@@ -433,14 +433,14 @@ function GameChoices({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        onPress={onFindGames}
+        onPress={onAddGames}
         testID="share-game-add-games"
         style={rowStyle}
       >
         <View style={[styles.rowIcon, styles.iconFallback]}>
           <PixelIcon name="plus" size={24} color={tokens.neon.pink} />
         </View>
-        <Text style={styles.findGames}>Find games</Text>
+        <Text style={styles.addGames}>Add games</Text>
       </Pressable>
     </View>
   );
@@ -557,5 +557,5 @@ const styles = StyleSheet.create({
   gameRowPressed: { backgroundColor: tokens.bg.surface },
   rowIcon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
   rowTitle: { flex: 1, minWidth: 0 },
-  findGames: { ...bodyType("semibold"), fontSize: tokens.font.size.md, color: tokens.neon.pink },
+  addGames: { ...bodyType("semibold"), fontSize: tokens.font.size.md, color: tokens.neon.pink },
 });

@@ -1,5 +1,5 @@
 // Manage library's last line about games the player has scores for and no
-// longer has: a quiet row that opens Find games on them. Nothing at zero.
+// longer has: a quiet row that opens Add games on them. Nothing at zero.
 
 import { Pressable, StyleSheet } from "react-native";
 import { bodyType, PixelIcon, Text, tokens } from "../../../theme";
@@ -10,7 +10,7 @@ export function PlayedBeforeRow({ count, onPress }: { count: number; onPress: ()
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${pastGamesLine(count)}. Find games`}
+      accessibilityLabel={`${pastGamesLine(count)}. Add games`}
       onPress={onPress}
       testID="manage-library-played-before"
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -22,7 +22,7 @@ export function PlayedBeforeRow({ count, onPress }: { count: number; onPress: ()
       <Text variant="label" tone="secondary" style={styles.text}>
         {pastGamesLine(count)}
       </Text>
-      <Text style={styles.link}>Find games</Text>
+      <Text style={styles.link}>Add games</Text>
       <PixelIcon name="chevron-right" size={16} color={tokens.text.secondary} />
     </Pressable>
   );

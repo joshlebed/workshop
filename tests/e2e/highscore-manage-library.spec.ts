@@ -528,7 +528,7 @@ test("the rows under the last game stay when sorted and go while a search or chi
   await page.getByTestId("manage-library-chip-geography").click();
   await expect(rows(page)).toHaveCount(1);
   await expectFooter(0);
-  // Find games is still one tap away, in the header.
+  // Add games is still one tap away, in the header.
   await page.getByTestId("manage-library-add").click();
   await expect(page).toHaveURL(`${highscore}/games/add`);
 });

@@ -22,9 +22,9 @@
 //
 // One floating pink "+" (`HomeActionBar`) opens the post screen (`/share`),
 // which recognises the game from the pasted text and posts to today. Adding a
-// game (`/games/add`, see `games/AddGame.tsx`) is that screen's "Find games".
+// game (`/games/add`, see `games/AddGame.tsx`) is that screen's "Add games".
 // The button is hidden on the empty home, whose card owns that action. A wide
-// window has a sidebar instead, with Find games and Manage library under the
+// window has a sidebar instead, with Add games and Manage library under the
 // days (`games/HomeSidebarLinks.tsx`).
 
 import { useQuery } from "@tanstack/react-query";
@@ -458,7 +458,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
                 today={todayKey}
                 onSelectDate={setViewDate}
               />
-              <HomeSidebarLinks onFindGames={openAddGame} onManageLibrary={() => openManage()} />
+              <HomeSidebarLinks onAddGames={openAddGame} onManageLibrary={() => openManage()} />
             </>
           ) : null
         }
@@ -542,7 +542,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         />
       ) : null}
       {/* The one write, always reachable, one-handed: post a score (adding
-          games is that screen's "Find games"). Hidden on the empty
+          games is that screen's "Add games"). Hidden on the empty
           home, whose card owns that action. */}
       {barVisible && !showSidebar ? (
         <HomeActionBar

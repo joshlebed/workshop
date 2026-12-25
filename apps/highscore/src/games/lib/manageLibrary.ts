@@ -253,13 +253,13 @@ function descending(a: string, b: string): number {
   return a === b ? 0 : a < b ? 1 : -1;
 }
 
-/** Find games' chips, over your own library: "Friends play", or one game type. */
+/** Add games' chips, over your own library: "Friends play", or one game type. */
 export type LibraryChipKey = GameCategory | "friends";
 
 const CATEGORY_RANK = new Map<GameCategory, number>(GAME_CATEGORIES.map((c, i) => [c.key, i]));
 
 /**
- * As on Find games: "Friends play" leads when it would narrow the list, then
+ * As on Add games: "Friends play" leads when it would narrow the list, then
  * each type in the library, the biggest first; a lone type gets no chip.
  */
 export function libraryChips(
