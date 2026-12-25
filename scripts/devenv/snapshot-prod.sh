@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Re-copy prod into the sandbox's local postgres (drops local data), then
+# Re-copy prod's latest backup into the local postgres (drops local data), then
 # apply any migrations on this branch and re-sync prod's uploaded images.
 # Run from an agent shell:
-#   scripts/devenv/snapshot-prod.sh                  # cached dump if < 24h old
-#   SNAPSHOT_FRESH=1 scripts/devenv/snapshot-prod.sh # dump prod now
+#   scripts/devenv/snapshot-prod.sh                  # the latest backup
+#   SNAPSHOT_FRESH=1 scripts/devenv/snapshot-prod.sh # sanitize it again
 # Refused in the synthetic profile (scripts/devenv/profile.sh): switch with
 # scripts/devenv/use-profile.sh snapshot first.
 set -euo pipefail
