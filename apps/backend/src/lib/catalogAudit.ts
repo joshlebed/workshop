@@ -24,7 +24,7 @@
 // The script adds a sixth: how our listed games compare with Listdle
 // (`listdle.ts`), from `listedGames`.
 //
-// Pure SQL reads via drizzle; the script wrapper opens the session read-only.
+// Pure SQL reads via drizzle; the script wrapper uses a read-only transaction.
 
 import {
   catalogDeclineReason,
@@ -45,6 +45,7 @@ import { containsObjectionableContent } from "./contentFilter.js";
 import { toIsoString } from "./dates.js";
 import { cleanGameTitle, titleLooksLikeTagline } from "./gameCatalog.js";
 import type { ListedGame } from "./listdle.js";
+import type { DbClient } from "./sql.js";
 
 const AUDIT_WINDOW_DAYS = 30;
 /** A listed game whose last-30-day scores read worse than this is flagged. */
@@ -230,8 +231,10 @@ export function suggestCategory(title: string, url: string): GameCategory {
   return "other";
 }
 
-export async function runCatalogAudit(now: Date = new Date()): Promise<CatalogAuditReport> {
-  const db = getDb();
+export async function runCatalogAudit(
+  now: Date = new Date(),
+  db: DbClient = getDb(),
+): Promise<CatalogAuditReport> {
   const since = new Date(now.getTime() - AUDIT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
   const players = db

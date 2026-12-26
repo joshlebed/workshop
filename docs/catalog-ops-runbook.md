@@ -54,15 +54,18 @@ ops/catalog-audit --limit 1`): read its comments. Anything they rejected goes in
 
 ```bash
 cd apps/backend
-set -a; . ./.env; set +a   # the scripts read the backend config; DATABASE_URL is then pointed at prod
-export DATABASE_URL="$(aws ssm get-parameter --name /workshop-prod/db/url --with-decryption --query Parameter.Value --output text)"
+set -a; . ./.env; set +a
+DATABASE_URL="$(../../scripts/db-url.sh readonly)" || exit 1
+export DATABASE_URL
 pnpm run -s ops:catalog-audit -- --json-file=/data/catalog-audit.json > /data/catalog-audit.md
 ```
 
 Run it once: that one command writes both reports, and it also reads
 [Listdle](#listdle), a public directory of daily games, to compare it with our listed games.
 
-The audit and research scripts open a read-only session. **Prod reads are allowed only through
+Use this same read-only URL for research, dry runs and the final audit. If the lookup fails,
+stop. Never substitute the API pool. Session settings can leak into later API requests on that
+pool (see the [database runbook](database-runbook.md)). **Prod reads are allowed only through
 `ops:catalog-audit`, `ops:catalog-research` and the `--dry` runs below; prod writes only after a
 merge (step 7).**
 
@@ -189,9 +192,17 @@ Then register **one** Signal on yourself (`register_signal`, trigger
 ### 7. After merge
 
 The merge Signal wakes the task. Merging confirmed exactly the commands under "Run after
-merge", and nothing else. From an up-to-date `main` (`git checkout main && git pull`), with the
-prod `DATABASE_URL` (and `apps/backend/.env` loaded, as in step 2), run each one **dry first,
-then for real**, in this order:
+merge", and nothing else. From an up-to-date `main` (`git checkout main && git pull`), repeat the
+environment setup in step 2. Keep the exported read-only URL for dry runs and the final audit.
+Run each command **dry first, then for real**, in this order. For each confirmed write only,
+use a subshell so the next command still uses the read-only URL.
+
+```bash
+(
+  DATABASE_URL="$(../../scripts/db-url.sh app)" || exit 1
+  # Run the confirmed write here.
+)
+```
 
 1. Code: `pnpm run -s admin:game-code -- --game=<url> --handwritten --dry`, then without
    `--dry` plus `--by=joshlebed@gmail.com --note="catalog audit #<pr>"` (and the
@@ -342,7 +353,10 @@ Run each command as `pnpm --filter @workshop/backend run <command> -- <flags>`. 
 ## Running it by hand
 
 ```bash
-export DATABASE_URL=…   # prod: SSM /workshop-prod/db/url; local: set -a; . apps/backend/.env; set +a
+set -a; . apps/backend/.env; set +a
+# Production only (omit this assignment for local runs)
+DATABASE_URL="$(scripts/db-url.sh readonly)" || exit 1
+export DATABASE_URL
 pnpm --filter @workshop/backend run ops:catalog-audit [-- --json | --json-file=<path>] [--skip-listdle]
 pnpm --filter @workshop/backend run ops:catalog-research -- --game=<url> [--samples=15] | --audit
 pnpm --filter @workshop/backend run admin:game-code -- --game=<url> --handwritten --dry

@@ -2,7 +2,7 @@
 // writes the game's parser and formatter: the stored code, how its scores have
 // been read, and the distinct share texts players actually posted
 // (docs/catalog-ops-runbook.md → "Research a game"). Read-only; the script
-// wrapper (scripts/catalog-research.ts) opens the session read-only.
+// wrapper (scripts/catalog-research.ts) uses a read-only transaction.
 //
 // The output carries real players' share text but never a user id, a name the
 // app stores, or an email. Share text can still quote a name or a personal
@@ -14,6 +14,7 @@ import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { type DbGame, gameScores, games, userGames } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
+import type { DbClient } from "./sql.js";
 
 const WINDOW_DAYS = 30;
 /** Rows read to find distinct texts: the newest N, so a game with years of history stays cheap. */
@@ -63,12 +64,13 @@ export interface GameResearch {
 /** Find games by uuid, registry key or normalized URL. Unknown refs are returned in `missing`. */
 export async function findResearchGames(
   refs: readonly string[],
+  db: DbClient = getDb(),
 ): Promise<{ found: DbGame[]; missing: string[] }> {
   const found: DbGame[] = [];
   const missing: string[] = [];
   for (const ref of refs) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(ref);
-    const rows = await getDb()
+    const rows = await db
       .select()
       .from(games)
       .where(isUuid ? eq(games.id, ref) : or(eq(games.gameKey, ref), eq(games.normalizedUrl, ref)));
@@ -81,8 +83,8 @@ export async function findResearchGames(
 export async function researchGame(
   game: DbGame,
   opts: { samples?: number; now?: Date } = {},
+  db: DbClient = getDb(),
 ): Promise<GameResearch> {
-  const db = getDb();
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const maxSamples = opts.samples ?? 15;

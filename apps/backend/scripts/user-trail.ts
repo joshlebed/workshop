@@ -1,8 +1,7 @@
 /**
  * What a user did after signing up — read-only (lib/userTrail.ts).
  *
- *   DATABASE_URL="$(aws ssm get-parameter --name /workshop-prod/db/url \
- *     --with-decryption --query Parameter.Value --output text)" \
+ *   DATABASE_URL="$(scripts/db-url.sh readonly)" \
  *     pnpm --filter @workshop/backend run ops:user-trail <user id | email> [--hours=48] [--no-logs]
  *   … run ops:user-trail --stalled [--days=14] [--no-logs]
  *
@@ -13,36 +12,23 @@
  * Lines marked ● are database rows; the rest are requests. The request log
  * needs AWS credentials that can run Logs Insights on the API's log group.
  *
- * STRICTLY READ-ONLY: the session is opened with
- * `default_transaction_read_only = on`. The output names real users: keep it
- * out of the repo, PRs and public logs.
+ * The output names real users. Keep it out of the repo, PRs and public logs.
  */
 
-import { sql } from "drizzle-orm";
-
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is required (pull it from SSM /workshop-prod/db/url).");
-  process.exit(1);
-}
-process.env.STAGE ??= "local";
-process.env.SESSION_SECRET ??= "user-trail-read-only-session-secret-unused";
-process.env.AWS_REGION ??= "us-east-1";
-
-const { getDb } = await import("../src/db/client.js");
-const trail = await import("../src/lib/userTrail.js");
+import { opsRead } from "../src/db/opsRead.js";
+import * as trail from "../src/lib/userTrail.js";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const withLogs = !args.includes("--no-logs");
 const hours = Number(flag("hours") ?? 48);
 
-const db = getDb();
-await db.execute(sql`set default_transaction_read_only = on`);
+process.env.AWS_REGION ??= "us-east-1";
 
 async function print(user: Awaited<ReturnType<typeof trail.findTrailUser>> & object) {
   const from = new Date(user.createdAt.getTime() - 60_000);
   const to = new Date(user.createdAt.getTime() + hours * 3_600_000);
-  const events = await trail.loadDbTrail(user.id, from, to, db);
+  const events = await opsRead((db) => trail.loadDbTrail(user.id, from, to, db));
   let note = `first ${hours}h${withLogs ? "" : " · database only"}`;
   if (withLogs) {
     try {
@@ -56,7 +42,7 @@ async function print(user: Awaited<ReturnType<typeof trail.findTrailUser>> & obj
 
 if (args.includes("--stalled")) {
   const days = Number(flag("days") ?? 14);
-  const users = await trail.findStalledSignups(days, new Date(), db);
+  const users = await opsRead((db) => trail.findStalledSignups(days, new Date(), db));
   console.log(`${users.length} signups in the last ${days} days missed a day-1 milestone\n`);
   for (const user of users) await print(user);
 } else {
@@ -65,7 +51,7 @@ if (args.includes("--stalled")) {
     console.error("usage: ops:user-trail <user id | email> | --stalled [--days=14]");
     process.exit(1);
   }
-  const user = await trail.findTrailUser(target, db);
+  const user = await opsRead((db) => trail.findTrailUser(target, db));
   if (!user) {
     console.error(`no user ${target}`);
     process.exit(1);
