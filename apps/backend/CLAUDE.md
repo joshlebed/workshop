@@ -800,12 +800,12 @@ text names; examples = the 20 most recent distinct usable scores, any player's).
 ## `GameStandings.viewerStreak` — the Games-home streak flame
 
 `GameStandings` carries `viewerStreak` (required): the viewer's consecutive-day play streak
-for that game **as of `periodKey`**, computed by `loadViewerStreaksByGame` in `routes/v1/games.ts`
-and only populated by `GET /v1/games` (the per-game `/leaderboard` doesn't build a
-`GameStandings`, so it doesn't carry one). The math is the pure `computeGameStreak` in
-`@workshop/shared/games`: a run only counts as "live" when the latest play is `periodKey` or
-the day before — so a streak that reached yesterday but isn't continued today still counts
-(that's the "play today to keep it" nudge), but a full-day gap resets it to 0. The query is
+for that game **as of `periodKey`**, computed by `loadViewerStreaksByGame` in `lib/gameStandings.ts`.
+The rule is the pure `computeGameStreak` in `@workshop/shared/games`: a run only counts as "live"
+when the latest play is `periodKey` or the day before — so a streak that reached yesterday but
+isn't continued today still counts (that's the "play today to keep it" nudge), but a full-day gap
+resets it to 0. The server counts it in SQL, so only the totals are downloaded;
+`gameStandings.test.ts` holds the query to `computeGameStreak`. Change both together. The query is
 bounded by `STREAK_LOOKBACK_DAYS` (a longer real streak reports as the window length — fine for
 a nudge). The client shows a 🔥 flame next to the title once it hits `STREAK_MIN_DAYS` (2). When
 you add a new path that builds `GameStandings`, set `viewerStreak` (it's required) — usually

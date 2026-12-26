@@ -8,9 +8,9 @@ import type {
   GameStandingsEntry,
   ScoreReactionSummary,
 } from "@workshop/shared/games";
-import { computeGameStreak, RECENT_SCORE_DAYS, shiftPeriodKey } from "@workshop/shared/games";
+import { RECENT_SCORE_DAYS, shiftPeriodKey } from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
-import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { type DbGame, gameScoreReactions, gameScores, users } from "../db/schema.js";
 import { toIsoOrNull } from "./dates.js";
@@ -181,48 +181,62 @@ export async function loadStandingsByGame(
 /**
  * How far back the streak query looks. A daily-game run longer than this is
  * exceptional; a streak that does exceed it is reported as the window length,
- * which is fine for what's ultimately a "keep playing" nudge. The bound keeps
- * the per-request read small (one viewer's own score-days across their games).
+ * which is fine for what's ultimately a "keep playing" nudge.
  */
 const STREAK_LOOKBACK_DAYS = 400;
 
 /**
- * The viewer's consecutive-day play streak per game, as of `today` (see
- * `computeGameStreak`). One batched read of the viewer's own recent score-days
- * across `gameIds`, then the pure day-walk per game. Keyed by gameId; games
- * with no live streak are omitted (the caller defaults them to 0).
+ * The viewer's consecutive-day play streak per game, as of `today`, keyed by
+ * gameId; games with no live streak are omitted (the caller defaults them to 0).
+ *
+ * `computeGameStreak` (`@workshop/shared/games`) is the rule; the test checks
+ * this query against it. It is counted in SQL because this runs on every
+ * `GET /v1/games`, and sending each player's whole history out of the database
+ * was its largest download. `n` is how many days ago a play was: the live run
+ * starts at 0 or 1 and ends at the first gap.
+ *
+ * Only `today` is ever cast to a date. `period_key` holds whatever text a
+ * client posted, so casting it could fail the request.
  */
 export async function loadViewerStreaksByGame(
   viewerId: string,
   gameIds: string[],
   today: string,
 ): Promise<Map<string, number>> {
-  const byGame = new Map<string, number>();
-  if (gameIds.length === 0) return byGame;
-  const since = shiftPeriodKey(today, -STREAK_LOOKBACK_DAYS);
-  const db = getDb();
-  const rows = await db
-    .select({ gameId: gameScores.gameId, periodKey: gameScores.periodKey })
-    .from(gameScores)
-    .where(
-      and(
-        inArray(gameScores.gameId, gameIds),
-        eq(gameScores.userId, viewerId),
-        gte(gameScores.periodKey, since),
-        lte(gameScores.periodKey, today),
-      ),
-    );
-  const daysByGame = new Map<string, Set<string>>();
-  for (const r of rows) {
-    const set = daysByGame.get(r.gameId) ?? new Set<string>();
-    set.add(r.periodKey);
-    daysByGame.set(r.gameId, set);
-  }
-  for (const gameId of gameIds) {
-    const streak = computeGameStreak(daysByGame.get(gameId) ?? new Set<string>(), today);
-    if (streak > 0) byGame.set(gameId, streak);
-  }
-  return byGame;
+  if (gameIds.length === 0 || !isCalendarDay(today)) return new Map();
+  const ids = sql.join(
+    gameIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const rows = await executeRows<{ game_id: string; streak: number }>(
+    getDb(),
+    sql`
+      WITH days AS (
+        SELECT n, to_char((${today}::date - n)::timestamp, 'YYYY-MM-DD') AS day
+        FROM generate_series(0, ${STREAK_LOOKBACK_DAYS}::int) AS n
+      ), played AS (
+        SELECT s.game_id, days.n,
+               MIN(days.n) OVER (PARTITION BY s.game_id) AS latest,
+               ROW_NUMBER() OVER (PARTITION BY s.game_id ORDER BY days.n) - 1 AS plays_since
+        FROM game_scores s
+        JOIN days ON days.day = s.period_key
+        WHERE s.user_id = ${viewerId}
+          AND s.game_id IN (${ids})
+          AND s.period_key BETWEEN ${shiftPeriodKey(today, -STREAK_LOOKBACK_DAYS)} AND ${today}
+      )
+      SELECT game_id, COUNT(*)::int AS streak
+      FROM played
+      WHERE latest <= 1 AND n - latest = plays_since
+      GROUP BY game_id
+    `,
+  );
+  return new Map(rows.map((r) => [r.game_id, Number(r.streak)]));
+}
+
+/** `period` in a request can be any short text; only a real day has a streak. */
+function isCalendarDay(key: string): boolean {
+  const before = shiftPeriodKey(key, -1);
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) && before !== key && shiftPeriodKey(before, 1) === key;
 }
 
 export interface ViewerGameActivity {
