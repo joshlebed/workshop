@@ -750,7 +750,8 @@ text names; examples = the 20 most recent distinct usable scores, any player's).
   Candidates are two probes: `user_games` by user, and `games` by exact `normalized_url` for the
   URLs the text links (`gameUrlKeysIn`) plus the registry games it names. Examples are one
   `LIMIT`ed backward scan per game on the existing `game_scores (game_id, period_key)` index
-  ("recent" = latest puzzle day, which is why no `created_at` index was added). Never filter
+  ("recent" = latest puzzle day, which is why no `created_at` index was added). It reads 60 scores a
+  game and downloads at most 25 distinct texts, which still leaves `selectExamples` its 20. Never filter
   `games` by an expression on title/url or window over a game's whole score history: at 20k games
   / 1.2M scores those cost 5 ms and 840 ms per post.
 - **Everything runs inside a time budget** (`SHADOW_BUDGET_MS` = 400 on a score post, 2.5 s on the
