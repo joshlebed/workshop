@@ -65,6 +65,10 @@ new pair of files for the next release that freezes its own JS.
 
 Correct for Lambda — each container has its own client. Don't raise it.
 
+postgres-js's type lookup is off (`fetch_types: false`), because it cost 8.6 KB and a round trip
+on every connection. `ARRAY_TYPES` in `db/client.ts` names the array types we read instead. Raw SQL
+that returns another one (`integer[]`) needs it added there, or it arrives as a string.
+
 ## Database connects: wrap the first DB touch in `withDbRetry`
 
 A connection attempt can fail or time out, and postgres-js then rejects with
