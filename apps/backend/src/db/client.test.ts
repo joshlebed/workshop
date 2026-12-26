@@ -124,7 +124,7 @@ it("reads the arrays Postgres prints", () => {
 
 // `ARRAY_TYPES` in client.ts lists these by hand.
 it("stores only the array types the client can read", () => {
-  const types = Object.values(schema)
+  const types = (Object.values(schema) as unknown[])
     .filter((table): table is PgTable => is(table, PgTable))
     .flatMap((table) => getTableConfig(table).columns)
     .filter((column) => is(column, PgArray))
