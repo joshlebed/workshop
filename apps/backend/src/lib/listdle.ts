@@ -42,7 +42,38 @@ interface ReviewedDifference {
  * Differences a past audit checked and settled in our favor. The report counts
  * them and stops listing them. See the runbook before adding one.
  */
-const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [];
+const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [
+  {
+    normalizedUrl: "flagle.io",
+    field: "same-name",
+    theirs: "flagle-game.com/daily",
+    reason: "another site's flag game; flagle.io is a separate site with its own daily",
+  },
+  {
+    normalizedUrl: "geogridgame.com",
+    field: "same-name",
+    theirs: "geographygrid.com",
+    reason: "another site's country grid with its own puzzle numbers",
+  },
+  {
+    normalizedUrl: "playplain.app",
+    field: "title",
+    theirs: "Jetish",
+    reason: 'Jetish is the site; the game is still Plain ("play Plain on Jetish", "PLAIN #69")',
+  },
+  {
+    normalizedUrl: "spotle.movie",
+    field: "title",
+    theirs: "Spotle Movie",
+    reason: 'the site calls itself "Spotle Movies"',
+  },
+  {
+    normalizedUrl: "travle.earth",
+    field: "title",
+    theirs: "Travle Earth",
+    reason: 'the site calls itself "Travle"; "earth" is only its domain',
+  },
+];
 
 /**
  * Listdle's categories that mean the same as one of ours. The rest (history,

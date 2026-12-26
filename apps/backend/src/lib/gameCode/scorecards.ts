@@ -676,7 +676,7 @@ export const SCORECARDS = [
   ),
   card(
     "angledle.com",
-    "Today’s Angle",
+    "Angledle",
     String.raw`
   const bare = get(/^([1-6X])(?:\/6)?$/i);
   if (bare) return result(+bare || null,bare+"/6");
@@ -826,6 +826,38 @@ export const SCORECARDS = [
       ),
     ],
     ["Geozee #48 — 639/712 · top 20%", "top 31%"],
+  ),
+  card(
+    "geozee.earth/cities",
+    "Geozee Cities",
+    // The site writes "worst possible 🥄" in place of the rank for the lowest
+    // score that round allows, and no rank at all until it has loaded.
+    String.raw`
+  const m = s.match(/^Geozee Cities #\d+ [—–-] ((\d+)\/(\d+)(?: · (?:top \d+%|worst possible 🥄))?)/i);
+  if (m && +m[2] <= +m[3]) return result(+m[2],m[1],lines(/^[🟩🟨🟥]{3}$/u));`,
+    [
+      example(
+        "Geozee Cities #11 — 169/843 · top 97% 🏙️\n🇬🇭🇭🇷🇸🇮🇲🇽🇱🇮🇧🇼🇰🇬🇹🇿🇮🇳\n\n🟩🟥🟥\n🟥🟥🟩\n🟥🟥🟥\n\nhttps://geozee.earth/cities?ref=share",
+        169,
+        "169/843 · top 97%\n🟩🟥🟥\n🟥🟥🟩\n🟥🟥🟥",
+      ),
+      example(
+        "Geozee Cities #11 — 58/843 · worst possible 🥄 🏙️\n🇬🇭🇭🇷🇸🇮🇲🇽🇱🇮🇧🇼🇰🇬🇹🇿🇮🇳\n\n🟥🟥🟥\n🟥🟥🟥\n🟥🟥🟥",
+        58,
+        "58/843 · worst possible 🥄\n🟥🟥🟥\n🟥🟥🟥\n🟥🟥🟥",
+      ),
+      example(
+        "Geozee Cities #11 — 843/843 🏙️\n🟩🟩🟩\n🟩🟩🟩\n🟩🟩🟩",
+        843,
+        "843/843\n🟩🟩🟩\n🟩🟩🟩\n🟩🟩🟩",
+      ),
+    ],
+    [
+      "Geozee #171 — 746/878 · top 10% 🌍",
+      "Geozee USA #48 — 639/712 · top 20% 🇺🇸",
+      "Geozee Cities #11",
+      "169/843",
+    ],
   ),
   card(
     "t30.teuteuf.fr",

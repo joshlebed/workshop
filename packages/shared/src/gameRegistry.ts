@@ -668,6 +668,7 @@ export interface OfficialCatalogEntry {
  * docs/catalog-ops-runbook.md → "Duplicate games".
  */
 export const REVIEWED_SEPARATE_GAMES: ReadonlyArray<string> = [
+  "geozee.earth/cities", // the world-cities edition of Geozee, its own daily puzzle
   "geozee.earth/usa", // the US-only edition of Geozee
   "globle-capitals.com", // Globle's capital-city edition, its own daily answer
   "redactle.net/fr", // the French edition, its own puzzle
@@ -686,6 +687,7 @@ export const REVIEWED_SEPARATE_GAMES: ReadonlyArray<string> = [
  */
 export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "amountle.dev", title: "Amountle", category: "puzzles" },
+  { normalizedUrl: "angledle.com", title: "Angledle", category: "puzzles" },
   { normalizedUrl: "anythinggrid.com", title: "Anything Grid", category: "trivia" },
   { normalizedUrl: "nga.gov/artle", title: "Artle", category: "trivia" },
   { normalizedUrl: "bandle.app", title: "Bandle", category: "music-movies" },
@@ -712,6 +714,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "geogridgame.com", title: "GeoGrid", category: "geography" },
   { normalizedUrl: "geohistory.gg", title: "GeoHistory", category: "geography" },
   { normalizedUrl: "geozee.earth", title: "Geozee", category: "geography" },
+  { normalizedUrl: "geozee.earth/cities", title: "Geozee Cities", category: "geography" },
   { normalizedUrl: "geozee.earth/usa", title: "Geozee USA", category: "geography" },
   { normalizedUrl: "gerrymandle.com", title: "Gerrymandle", category: "puzzles" },
   { normalizedUrl: "globle-capitals.com", title: "Globle Capitals", category: "geography" },
@@ -732,7 +735,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "longshots.app", title: "LONGSHOTS", category: "sports" },
   { normalizedUrl: "lnkd.in/minisudoku", title: "Mini Sudoku", category: "puzzles" },
   { normalizedUrl: "minutecryptic.com", title: "Minute Cryptic", category: "words" },
-  { normalizedUrl: "moonshotdailygame.com", title: "moonshotdailygame.com", category: "trivia" },
+  { normalizedUrl: "moonshotdailygame.com", title: "Moonshot", category: "trivia" },
   { normalizedUrl: "newyorkcillion.com", title: "Newyorkcillion", category: "trivia" },
   { normalizedUrl: "playdaily.org/noillirk", title: "Noillirk", category: "trivia" },
   { normalizedUrl: "wafflegame.net/numberwaffle", title: "Number Waffle", category: "puzzles" },
@@ -762,11 +765,10 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "britannica.com/games/loop", title: "The Loop", category: "puzzles" },
   { normalizedUrl: "t30.teuteuf.fr", title: "Thursday Thirty", category: "geography" },
   { normalizedUrl: "timeguessr.com", title: "TimeGuessr", category: "geography" },
-  { normalizedUrl: "angledle.com", title: "Today's Angle", category: "puzzles" },
   { normalizedUrl: "gamefinity.io/game/uncommet", title: "Uncommet", category: "trivia" },
   { normalizedUrl: "wafflegame.net/daily", title: "Waffle", category: "words" },
   { normalizedUrl: "lnkd.in/wend", title: "Wend", category: "words" },
-  { normalizedUrl: "wordgrid.clevergoat.com", title: "Word Grid", category: "trivia" },
+  { normalizedUrl: "wordgrid.clevergoat.com", title: "Word Grid", category: "words" },
   { normalizedUrl: "playzebra.io", title: "Zebra", category: "trivia" },
   { normalizedUrl: "lnkd.in/zip", title: "Zip", category: "puzzles" },
 ];

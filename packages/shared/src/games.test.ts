@@ -46,6 +46,8 @@ describe("normalizeGameUrl", () => {
     expect(normalizeGameUrl("https://wafflegame.net/numberwaffle")).toBe(
       "wafflegame.net/numberwaffle",
     );
+    expect(normalizeGameUrl("https://gerrymandle.cc/")).toBe("gerrymandle.com");
+    expect(normalizeGameUrl("https://semantle.novalis.org/")).toBe("semantle.com");
     expect(normalizeGameUrl("https://jetish.com/")).toBe("playplain.app");
     expect(normalizeGameUrl("jetish.com/play")).toBe("playplain.app");
     // A Jetish share's challenge link is not the game.

@@ -960,6 +960,9 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // Waffle's home page is its daily puzzle. Only the home page: Number Waffle and
   // the site's other games are their own.
   { variant: /^wafflegame\.net$/i, key: "wafflegame.net/daily" },
+  // Both redirect to the main address.
+  { variant: /^gerrymandle\.cc$/i, key: "gerrymandle.com" },
+  { variant: /^semantle\.novalis\.org$/i, key: "semantle.com" },
 ];
 
 /**
