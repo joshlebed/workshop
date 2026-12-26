@@ -1,7 +1,10 @@
 import { createServer, type Socket } from "node:net";
+import { is } from "drizzle-orm";
+import { getTableConfig, PgArray, PgTable } from "drizzle-orm/pg-core";
 import { afterEach, expect, it } from "vitest";
 import { connect } from "./client.js";
 import { takeDbBytes } from "./egress.js";
+import * as schema from "./schema.js";
 
 // Behind Supabase's transaction-mode pooler, pipelined queries can come back
 // with another query's rows. This fake server never answers a select, so any
@@ -20,6 +23,7 @@ function completed(tag: string, status: "I" | "T") {
 
 async function silentPostgres() {
   const queries: string[] = [];
+  const sent: string[] = [];
   const sockets: Socket[] = [];
   const server = createServer((socket) => {
     sockets.push(socket);
@@ -32,6 +36,7 @@ async function silentPostgres() {
         return;
       }
       const text = data.toString("latin1");
+      sent.push(text);
       queries.push(...(text.match(/select \d|begin|commit/gi) ?? []));
       if (/begin/i.test(text)) socket.write(completed("BEGIN", "T"));
       if (/commit/i.test(text)) socket.write(completed("COMMIT", "I"));
@@ -43,7 +48,7 @@ async function silentPostgres() {
     for (const s of sockets) s.destroy();
     server.close();
   };
-  return { url: `postgres://u:p@127.0.0.1:${port}/db?fetch_types=false`, queries };
+  return { url: `postgres://u:p@127.0.0.1:${port}/db`, queries, sent };
 }
 
 it("never sends a second query before the first is answered", async () => {
@@ -87,4 +92,42 @@ it("still reports a refused connection by address", async () => {
   const sql = connect(url);
   await expect(sql.unsafe("select 1")).rejects.toMatchObject({ code: "ECONNREFUSED" });
   await sql.end({ timeout: 0 });
+});
+
+it("sends nothing of its own when it connects", async () => {
+  const { url, sent } = await silentPostgres();
+  const sql = connect(url);
+  await sql.begin(async () => "done");
+  expect(sent.join("")).not.toContain("pg_type");
+  expect(sent).toHaveLength(2);
+  close();
+  await sql.end({ timeout: 0 });
+});
+
+it("reads the arrays Postgres prints", () => {
+  const { parsers } = connect("postgres://u:p@127.0.0.1:1/db").options;
+  // Left: `select <array>::text` on Postgres 17.
+  const printed: Record<string, string[]> = {
+    "{}": [],
+    "{ios}": ["ios"],
+    "{android,ios}": ["android", "ios"],
+    '{"date night","a,b",""}': ["date night", "a,b", ""],
+    '{"say \\"hi\\"","back\\\\slash","{curly}"}': ['say "hi"', "back\\slash", "{curly}"],
+    '{"two\nlines",🎉,"NULL"}': ["two\nlines", "🎉", "NULL"],
+  };
+  for (const [text, values] of Object.entries(printed)) {
+    expect(parsers[1009]?.(text), text).toEqual(values);
+  }
+  const id = "0b9ce4c4-3c1c-4d0e-9c55-0f5b1c2f9a11";
+  expect(parsers[2951]?.(`{${id},${id}}`)).toEqual([id, id]);
+});
+
+// `ARRAY_TYPES` in client.ts lists these by hand.
+it("stores only the array types the client can read", () => {
+  const types = Object.values(schema)
+    .filter((table): table is PgTable => is(table, PgTable))
+    .flatMap((table) => getTableConfig(table).columns)
+    .filter((column) => is(column, PgArray))
+    .map((column) => column.getSQLType());
+  expect(new Set(types)).toEqual(new Set(["text[]"]));
 });

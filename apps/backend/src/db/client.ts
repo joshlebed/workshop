@@ -13,6 +13,26 @@ const COUNTED = { socket: openCountedSocket };
 // repo-root patches/, where any change forces new iOS builds of both apps.
 const NO_PIPELINE = { max_pipeline: 0 };
 
+/** `{a,"b, \"c\""}` → `["a", 'b, "c"']`. One dimension, which is all we store. */
+function parseArray(text: string): string[] {
+  return Array.from(text.matchAll(/"((?:[^"\\]|\\.)*)"|[^,{}]+/gs), ([plain, quoted]) =>
+    quoted === undefined ? plain : quoted.replace(/\\(.)/gs, "$1"),
+  );
+}
+
+// The array types our queries return, by Postgres's fixed ids. postgres-js would
+// otherwise download the whole type list each time it connects (8.6 KB and a
+// round trip). An array type missing here arrives as a string like "{1,2}".
+const ARRAY_TYPES = {
+  arrays: {
+    to: 1009,
+    from: [1009, 2951], // text[], uuid[]
+    parse: parseArray,
+    // Drizzle has already written the array out as text.
+    serialize: String,
+  },
+};
+
 export function connect(databaseUrl: string) {
   const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(databaseUrl);
   return postgres(databaseUrl, {
@@ -29,6 +49,8 @@ export function connect(databaseUrl: string) {
     ...NO_PIPELINE,
     ...COUNTED,
     prepare: false,
+    fetch_types: false,
+    types: ARRAY_TYPES,
   });
 }
 
