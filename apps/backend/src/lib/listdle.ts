@@ -44,6 +44,18 @@ interface ReviewedDifference {
  */
 const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [
   {
+    normalizedUrl: "flagle.io",
+    field: "same-name",
+    theirs: "flagle-game.com/daily",
+    reason: "another site's flag game; flagle.io is a separate site with its own daily",
+  },
+  {
+    normalizedUrl: "geogridgame.com",
+    field: "same-name",
+    theirs: "geographygrid.com",
+    reason: "another site's country grid with its own puzzle numbers",
+  },
+  {
     normalizedUrl: "playplain.app",
     field: "title",
     theirs: "Jetish",
