@@ -3,13 +3,17 @@
 // and example queries are the point); only the Jev call is stubbed.
 
 import { PGlite } from "@electric-sql/pglite";
-import { type GameRecognizer, recognizeWithRecognizers } from "@workshop/shared/gameRecognition";
+import {
+  type GameRecognizer,
+  recognizerEvidence,
+  recognizeWithRecognizers,
+} from "@workshop/shared/gameRecognition";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { loadQuickJS, runJob } from "../../lib/gameCode/sandbox.js";
-import type { JudgeRequest, JudgeVerdict } from "../../lib/gameRecognition.js";
+import { type JudgeRequest, type JudgeVerdict, selectExamples } from "../../lib/gameRecognition.js";
 import { SHADOW_BUDGET_MS } from "../../lib/gameRecognitionService.js";
 import { logger } from "../../lib/logger.js";
 import { signSession } from "../../lib/session.js";
@@ -356,6 +360,43 @@ describe("GET /v1/games/recognizers", () => {
     expect(list.some((r) => r.normalizedUrl === "shrimpdle.io")).toBe(false);
     // No score text travels: only token sets and hosts.
     expect(JSON.stringify(list)).not.toContain("New York Times Mini Crossword");
+  });
+
+  it("learns the same from the few texts it downloads as from every recent score", async () => {
+    setMode("on");
+    const gameId = await addGame("https://tallyho.example");
+    // Newest first, one a day, with junk, repeats and another game's shares
+    // mixed in. Only the newest 60 may count.
+    const texts = Array.from({ length: 70 }, (_, i) => {
+      if (i % 10 === 3) return "hi";
+      if (i % 10 === 5) return "Tally day 9\n5 🪵 found";
+      if (i === 8 || i === 12) return MAPTAP;
+      if (i % 4 === 0) return `  Tally day ${200 - i}\n${i} 🪵 found tallyho.example/share\n`;
+      return `Tally day ${200 - i}\n${i} 🪵 lost in "the, {woods}\\"`;
+    });
+    for (const [i, text] of texts.entries()) {
+      const day = new Date(Date.UTC(2026, 4, 31 - i)).toISOString().slice(0, 10);
+      await rows(
+        `INSERT INTO game_scores (game_id, user_id, period_key, score_raw) VALUES ($1, $2, $3, $4)`,
+        [gameId, userId, day, text],
+      );
+    }
+    const execute = vi.spyOn(testDb, "execute");
+    const list = await listOf(await recognizers());
+    const results = await Promise.all(execute.mock.results.map((r) => r.value));
+    execute.mockRestore();
+
+    const game = list.find((r) => r.id === gameId) as GameRecognizer;
+    const examples = selectExamples(game, texts.slice(0, 60), list);
+    expect(examples).toHaveLength(20);
+    expect(game).toMatchObject(recognizerEvidence(examples));
+
+    const downloaded = results.flatMap(
+      (r) => (r.rows ?? r) as { game_id: string; texts: string[] }[],
+    );
+    expect(downloaded.find((r) => r.game_id === gameId)?.texts).toHaveLength(25);
+    await rows(`DELETE FROM user_games WHERE game_id = $1`, [gameId]);
+    await rows(`DELETE FROM game_scores WHERE game_id = $1`, [gameId]);
   });
 
   it("lets the client reach the server's deterministic answers for its own games", async () => {

@@ -50,6 +50,9 @@ interface RecognitionCandidateRow {
 // Stored scores read per game to end up with MAX_EXAMPLES_PER_GAME usable,
 // distinct ones (friends post identical texts; some rows are hand-typed junk).
 const STORED_SCORES_PER_GAME = MAX_EXAMPLES_PER_GAME * 3;
+// Of those, the texts downloaded: enough for MAX_EXAMPLES_PER_GAME after
+// `selectExamples` drops a few that name another game.
+const DOWNLOADED_PER_GAME = MAX_EXAMPLES_PER_GAME + 5;
 
 /**
  * What the shadow log may add to a score post, in total. Jev answers in
@@ -184,26 +187,30 @@ function storedScoreLoader(
     const notExcluded = exclude
       ? sql`and (s.user_id <> ${exclude.userId} or s.period_key <> ${exclude.periodKey})`
       : sql``;
-    const rows = await executeRows<{ game_id: string; score_raw: string }>(
+    // Score texts are most of what recognition downloads, so repeats and texts
+    // too short to be an example (`isUsableExample`; bytes are never fewer than
+    // JS characters) stay in the database, and each game is one row.
+    const rows = await executeRows<{ game_id: string; texts: string[] }>(
       db,
       sql`
-        select g.id as game_id, recent.score_raw
+        select g.id as game_id, array(
+          select recent.score_raw
+          from (
+            select s.score_raw, row_number() over (order by s.period_key desc) as nth
+            from ${gameScores} as s
+            where s.game_id = g.id ${notExcluded}
+            order by s.period_key desc
+            limit ${STORED_SCORES_PER_GAME}
+          ) as recent
+          where octet_length(recent.score_raw) >= 12
+          group by recent.score_raw
+          order by min(recent.nth)
+          limit ${DOWNLOADED_PER_GAME}
+        ) as texts
         from unnest(array[${ids}]) as g(id)
-        cross join lateral (
-          select s.score_raw, s.period_key
-          from ${gameScores} as s
-          where s.game_id = g.id ${notExcluded}
-          order by s.period_key desc
-          limit ${STORED_SCORES_PER_GAME}
-        ) as recent
-        order by g.id, recent.period_key desc
       `,
     );
-    for (const row of rows) {
-      const list = byGame.get(row.game_id);
-      if (list) list.push(row.score_raw);
-      else byGame.set(row.game_id, [row.score_raw]);
-    }
+    for (const row of rows) byGame.set(row.game_id, row.texts);
     return byGame;
   };
 }
