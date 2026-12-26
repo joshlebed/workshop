@@ -18,6 +18,9 @@ Supabase needs a different connection for each kind of work. SSM holds all three
   queries, so `apps/backend/src/db/client.ts` turns pipelining off. That needs
   `apps/backend/patches/postgres.patch`, which stays out of the root `patches/` because a change
   there forces new iOS builds.
+- **Read-only scripts** use `DATABASE_URL="$(scripts/db-url.sh readonly)"` and a read-only
+  transaction. Never issue `SET default_transaction_read_only` on the API pool. A later API
+  request can inherit it and fail with PostgreSQL error `25006`.
 - **Schema changes run as `workshop_migrator`**, which owns the tables. Tables it creates are
   readable and writable by the other two roles automatically. A sequence is not: grant it by hand.
 - **Free plan limits:** 500 MB of data and 5 GB of downloads a month. There are no built-in backups.
