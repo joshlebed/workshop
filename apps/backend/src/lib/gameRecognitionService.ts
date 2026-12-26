@@ -189,14 +189,15 @@ function storedScoreLoader(
       : sql``;
     // Score texts are most of what recognition downloads, so repeats and texts
     // too short to be an example (`isUsableExample`; bytes are never fewer than
-    // JS characters) stay in the database, and each game is one row.
+    // JS characters) stay in the database, and each game is one row. Grouping
+    // by bytes ("C"): a locale's rules took 9 ms a game over emoji grids.
     const rows = await executeRows<{ game_id: string; texts: string[] }>(
       db,
       sql`
         select g.id as game_id, array(
           select recent.score_raw
           from (
-            select s.score_raw, row_number() over (order by s.period_key desc) as nth
+            select s.score_raw collate "C" as score_raw, row_number() over (order by s.period_key desc) as nth
             from ${gameScores} as s
             where s.game_id = g.id ${notExcluded}
             order by s.period_key desc
