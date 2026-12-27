@@ -18,7 +18,7 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
-import { visibleCommentCount } from "./scoreComments.js";
+import { connected, visibleCommentCount } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
@@ -135,6 +135,19 @@ export async function loadStandingsByGame(
       note: gameScores.note,
       noteSpoiler: gameScores.noteSpoiler,
       commentCount: visibleCommentCount(viewerId),
+      entrySource: gameScores.entrySource,
+      // Don't expose a reusable group id or any non-friend's identity. A
+      // non-mutual viewer still sees that this was a collaborative result.
+      teammates: sql<(string | null)[] | null>`CASE WHEN ${gameScores.playGroup} IS NOT NULL THEN (
+        SELECT json_agg(CASE WHEN
+          ${connected(sql`${viewerId}::uuid`, sql`mate.user_id`)}
+          AND ${connected(sql`${gameScores.userId}`, sql`mate.user_id`)}
+          THEN mate.user_id END ORDER BY mate.user_id)
+        FROM game_scores mate WHERE mate.game_id = ${gameScores.gameId}
+          AND mate.period_key = ${gameScores.periodKey}
+          AND mate.play_group = ${gameScores.playGroup}
+          AND mate.user_id <> ${gameScores.userId}
+      ) END`,
     })
     .from(gameScores)
     .leftJoin(users, eq(users.id, gameScores.userId))
@@ -145,6 +158,7 @@ export async function loadStandingsByGame(
         inArray(gameScores.userId, visibleIds),
       ),
     );
+  const names = new Map(rows.map((r) => [r.userId, r.displayName]));
   const avatarVersions = await avatarVersionsFor([...new Set(rows.map((r) => r.userId))]);
   for (const r of rows) {
     const entries = byGame.get(r.gameId) ?? [];
@@ -161,6 +175,13 @@ export async function loadStandingsByGame(
       note: r.note,
       ...(r.noteSpoiler && { noteSpoiler: true }),
       commentCount: r.commentCount,
+      ...(r.userId === viewerId && r.entrySource !== "crosspost" && { canInviteTeammates: true }),
+      // Keep the collaboration label on a copy if the original is later cleared.
+      ...((r.teammates || r.entrySource === "crosspost") && {
+        playedWith: (r.teammates ?? []).flatMap((userId) =>
+          userId && names.has(userId) ? [{ userId, displayName: names.get(userId) ?? null }] : [],
+        ),
+      }),
       ...(teachOn ? scorePickFields(r) : {}),
     });
     byGame.set(r.gameId, entries);

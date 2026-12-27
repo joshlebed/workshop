@@ -2,7 +2,7 @@
 // routes. Entirely separate from the Lists leaderboard wrappers in
 // `scores.ts`; nothing here touches `/v1/items` or `/v1/lists`.
 
-import { apiRequest } from "@workshop/api-client/api";
+import { apiRequest, apiRequestParsed } from "@workshop/api-client/api";
 import type {
   AddGameResponse,
   ClearGameScoreResponse,
@@ -13,6 +13,7 @@ import type {
   GameScorePreview,
   GameShareLinkPreview,
   GamesResponse,
+  ScoreInvite,
   SendGameNudgeResponse,
   SetGameOrderRequest,
   SetGameOrderResponse,
@@ -61,6 +62,17 @@ const gameActivitySchema = z
   })
   .or(z.unknown().transform(() => ({})));
 
+const scoreInviteSchema = z.object({
+  id: z.string().uuid(),
+  gameId: z.string().uuid(),
+  title: z.string(),
+  senderId: z.string().uuid(),
+  displayName: z.string().nullable(),
+  scoreRaw: z.string(),
+  scoreValue: z.number().nullable(),
+  scoreUnit: z.literal("seconds").nullable(),
+}) satisfies z.ZodType<ScoreInvite>;
+
 export async function fetchMyGames(
   periodKey: string,
   token: string | null,
@@ -73,6 +85,7 @@ export async function fetchMyGames(
   });
   return {
     ...response,
+    scoreInvite: scoreInviteSchema.safeParse(response.scoreInvite).data,
     games: response.games.map(({ recentScoreCount, lastPlayedOn, ...game }) => ({
       ...game,
       ...gameActivitySchema.parse({ recentScoreCount, lastPlayedOn }),
@@ -320,5 +333,37 @@ export function fetchGameLeaderboard(
     method: "GET",
     path: `/v1/games/${gameId}/leaderboard?${params.toString()}`,
     token,
+  });
+}
+
+export function inviteTeammate(
+  gameId: string,
+  periodKey: string,
+  updatedAt: string,
+  recipientId: string,
+  token: string | null,
+) {
+  return apiRequestParsed({
+    schema: z.object({ sent: z.literal(true) }),
+    method: "POST",
+    path: `/v1/games/${gameId}/score-invites`,
+    token,
+    body: { periodKey, updatedAt, recipientId, offsetMinutes: -new Date().getTimezoneOffset() },
+  });
+}
+
+export function answerScoreInvite(
+  id: string,
+  periodKey: string,
+  scoreValue: number | null,
+  accept: boolean,
+  token: string | null,
+) {
+  return apiRequestParsed({
+    schema: z.object({ posted: z.literal(accept) }),
+    method: "POST",
+    path: `/v1/games/score-invites/${id}/answer`,
+    token,
+    body: { periodKey, scoreValue, accept, offsetMinutes: -new Date().getTimezoneOffset() },
   });
 }

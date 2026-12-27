@@ -830,6 +830,8 @@ export const gameScores = pgTable(
     periodKey: text("period_key").notNull(),
     scoreValue: numeric("score_value"),
     scoreRaw: text("score_raw").notNull(),
+    // Private grouping key for consenting teammates. A new result leaves the group.
+    playGroup: uuid("play_group"),
     /**
      * What the game's `parse` code made of `score_raw`: `score` (a number, in
      * `score_value`), `no_result` (a real share with no score — a loss), or
@@ -878,9 +880,9 @@ export const gameScores = pgTable(
     /**
      * How the latest write arrived — the score's *entry surface*, a different
      * fact from `score_source` (how its value was derived): `share_extension`
-     * (iOS share sheet → /share/pick-game) or `paste` (any in-app paste
-     * surface). NULL = written by a client from before entry reporting
-     * shipped. Latest write wins; the first-ever share-sheet score is durably
+     * (iOS share sheet → /share/pick-game), `paste` (in-app paste) or
+     * `crosspost` (accepted a teammate’s invitation). NULL predates reporting.
+     * Latest write wins; the first-ever share-sheet score is durably
      * recorded in `user_flags` instead (see the upsert routes).
      */
     entrySource: text("entry_source"),
@@ -922,6 +924,35 @@ export const gameScores = pgTable(
       "game_scores_parse_status_check",
       sql`${t.parseStatus} IN ('score', 'no_result', 'failed')`,
     ),
+  }),
+);
+
+/** Tied to one posted result. Replacing it retires outstanding invitations. */
+export const scoreInvites = pgTable(
+  "score_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    gameId: uuid("game_id").notNull(),
+    senderId: uuid("sender_id").notNull(),
+    periodKey: text("period_key").notNull(),
+    playGroup: uuid("play_group").notNull(),
+    recipientId: uuid("recipient_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    scoreFk: foreignKey({
+      columns: [t.gameId, t.senderId, t.periodKey],
+      foreignColumns: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
+      name: "score_invites_score_fk",
+    }).onDelete("cascade"),
+    once: uniqueIndex("score_invites_once").on(t.playGroup, t.senderId, t.recipientId),
+    recipientDay: index("score_invites_recipient_day").on(t.recipientId, t.periodKey),
   }),
 );
 

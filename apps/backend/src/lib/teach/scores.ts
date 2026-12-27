@@ -573,6 +573,7 @@ export async function applyPick(input: {
   const [row] = await db
     .update(gameScores)
     .set({
+      playGroup: null,
       scoreValue: pick.value === null ? null : String(pick.value),
       parseStatus: pick.status,
       codeVersion: game.codeVersion,

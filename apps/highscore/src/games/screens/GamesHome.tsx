@@ -64,6 +64,7 @@ import {
 } from "../components/HomeActionBar";
 import { PokesNotice } from "../components/PokesNotice";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
+import { ScoreInviteBanner, useScoreInvites } from "../components/ScoreInvites";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -135,6 +136,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const pokes = usePokeSender();
   const pokesNotice = usePokesNotice();
   const openProfile = useOpenProfile();
+  const { openInvite, sheet: inviteSheet, poll: invitePoll } = useScoreInvites();
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
     null,
@@ -146,7 +148,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     queryKey: gamesKey,
     queryFn: () => fetchMyGames(todayKey, token),
     enabled: !!token,
-    refetchInterval: livePoll,
+    refetchInterval: invitePoll || livePoll,
     // A poke still out shows as sent (`lib/pendingNudges.ts`).
     select: (list) =>
       withPendingScoresOnGames(withPendingNudgesOnGames(list, pendingNudges), pendingScores),
@@ -306,6 +308,19 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               ? user.avatarUrl
               : userAvatarImageUrl(entry.userId, entry.avatarVersion),
           rank: entry.rank,
+          playedWith: entry.playedWith,
+          ...(viewingToday &&
+            entry.canInviteTeammates &&
+            entry.updatedAt &&
+            entry.userId === user?.id && {
+              onInvite: () =>
+                openInvite({
+                  gameId: mg.gameId,
+                  title: mg.game.title,
+                  periodKey: todayKey,
+                  updatedAt: entry.updatedAt ?? "",
+                }),
+            }),
           body: summarizeGameScoreBody(mg.game, entry),
           scoreValue: entry.scoreValue,
           scoreUnit: mg.game.scoreUnit ?? null,
@@ -400,6 +415,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     },
     [
       pokes,
+      openInvite,
       gamesQuery.data?.nudges,
       todayKey,
       user?.id,
@@ -455,6 +471,14 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         }
       >
         <View style={styles.body}>
+          {viewingToday && gamesQuery.data?.scoreInvite && (
+            <ScoreInviteBanner
+              key={gamesQuery.data.scoreInvite.id}
+              invite={gamesQuery.data.scoreInvite}
+              periodKey={todayKey}
+              onReport={setReportTarget}
+            />
+          )}
           {additions.map(({ write, entry, unit }) => (
             <StandingsCard
               key={scoreScope(write)}
@@ -493,7 +517,11 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               />
             </View>
           ) : isEmpty ? (
-            <EmptyGamesHome trial={trialRow} onAddGame={openAddGame} />
+            <EmptyGamesHome
+              onRefresh={() => gamesQuery.refetch()}
+              trial={trialRow}
+              onAddGame={openAddGame}
+            />
           ) : (
             <>
               <LibraryBar
@@ -608,6 +636,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           onReport={setReportTarget}
         />
       ) : null}
+      {inviteSheet}
       <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
       <FixScoreSheet target={fixTarget} today={todayKey} onClose={() => setFixTarget(null)} />
       {pokes.sheets}

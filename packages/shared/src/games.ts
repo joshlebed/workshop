@@ -162,6 +162,10 @@ export interface ScoreReactionSummary {
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
+  /** Set only on the viewer's own original post by servers supporting invitations. */
+  canInviteTeammates?: boolean;
+  /** Absent on solo scores. Empty when no teammate names are visible to this viewer. */
+  playedWith?: { userId: string; displayName: string | null }[];
   userId: string;
   displayName: string | null;
   /**
@@ -275,7 +279,20 @@ export interface GamesCapabilities {
   teach?: boolean;
 }
 
+export interface ScoreInvite {
+  id: string;
+  gameId: string;
+  title: string;
+  senderId: string;
+  displayName: string | null;
+  scoreRaw: string;
+  scoreValue: number | null;
+  scoreUnit: GameScoreUnit | null;
+}
+
 export interface GamesResponse {
+  /** The next unanswered invitation for the requested local day, even outside My Games. */
+  scoreInvite?: ScoreInvite;
   periodKey: string;
   games: MyGame[];
   /** Absent from servers that predate capabilities — treat that as all off. */
@@ -409,6 +426,7 @@ export interface PokesPerson {
 export interface ChallengeCandidate extends PokesPerson {
   /** The viewer already challenged them on this game that day. */
   challenged: boolean;
+  invitedToScore?: boolean;
 }
 
 /**

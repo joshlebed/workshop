@@ -132,6 +132,7 @@ import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
 import { handleScorePreviewV2, handleScoreUpsertV2, registerGameTeachRoutes } from "./gameTeach.js";
 import { resolveLinkPreview } from "./link-preview.js";
 import { scoreCommentRoutes } from "./scoreComments.js";
+import { nextScoreInvite, scoreInviteRoutes } from "./scoreInvites.js";
 
 const addGameSchema = z.object({
   url: z.string().min(1, "url required").max(2000, "url too long"),
@@ -231,6 +232,7 @@ gameRoutes.use("*", async (c, next) => {
 gameRoutes.use("*", workshopGamesSunset());
 gameRoutes.use("*", requireAuth);
 gameRoutes.route("/", scoreCommentRoutes);
+gameRoutes.route("/", scoreInviteRoutes);
 
 gameRoutes.get("/", async (c) => {
   const userId = c.get("userId");
@@ -259,11 +261,12 @@ gameRoutes.get("/", async (c) => {
     );
 
   const gameIds = rows.map((r) => r.game.id);
-  const [standingsByGame, streaksByGame, activityByGame, pokes] = await Promise.all([
+  const [standingsByGame, streaksByGame, activityByGame, pokes, scoreInvite] = await Promise.all([
     loadStandingsByGame(userId, gameIds, periodKey),
     loadViewerStreaksByGame(userId, gameIds, periodKey),
     loadViewerActivityByGame(userId, gameIds, periodKey),
     loadHomePokes(userId, periodKey),
+    nextScoreInvite(userId, periodKey),
   ]);
 
   const teachOn = teachModeFor(userId) === "on";
@@ -305,6 +308,7 @@ gameRoutes.get("/", async (c) => {
       teach: teachOn,
     },
     inboxUnread: pokes.inboxUnread,
+    ...(scoreInvite && { scoreInvite }),
   };
   if (pokes.nudges) response.nudges = pokes.nudges.allowance;
   return ok(c, response);

@@ -22,6 +22,7 @@ interface CandidateRow {
   avatar_version: string | null;
   has_game: boolean;
   challenged: boolean;
+  invited: boolean;
 }
 
 export async function loadChallengeCandidates(
@@ -58,7 +59,14 @@ export async function loadChallengeCandidates(
           SELECT 1 FROM game_nudges n
           WHERE n.sender_id = ${viewerId}::uuid AND n.period_key = ${periodKey}
             AND n.game_id = ${gameId}::uuid AND n.recipient_id = u.id
-        ) AS challenged
+        ) AS challenged,
+        EXISTS (
+          SELECT 1 FROM score_invites i JOIN game_scores s
+            ON s.game_id = i.game_id AND s.period_key = i.period_key
+            AND s.user_id = i.sender_id AND s.play_group = i.play_group
+          WHERE i.sender_id = ${viewerId}::uuid AND i.period_key = ${periodKey}
+            AND i.game_id = ${gameId}::uuid AND i.recipient_id = u.id
+        ) AS invited
       FROM users u
       WHERE u.id IN (${idList})
         AND NOT EXISTS (
@@ -77,6 +85,7 @@ export async function loadChallengeCandidates(
       displayName: r.display_name,
       avatarVersion: r.avatar_version,
       challenged: r.challenged,
+      ...(r.invited && { invitedToScore: true }),
     };
     (r.has_game ? withGame : withoutGame).push(candidate);
   }

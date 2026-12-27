@@ -22,7 +22,7 @@
 // gaps between them. A short tap on any control still runs that control's
 // own action.
 
-import type { GameScoreUnit } from "@workshop/shared/games";
+import type { GameScoreUnit, GameStandingsEntry } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
 import { memo } from "react";
@@ -42,6 +42,7 @@ import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
+import { PlayedWith } from "./ScoreInvites";
 import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
@@ -75,6 +76,8 @@ export interface StandingsRow {
   onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
+  onInvite?: () => void;
+  playedWith?: GameStandingsEntry["playedWith"];
   /**
    * Pokes v2: the poke hand, just left of the score box. Set only on a
    * friend's row, once the viewer has posted that game today.
@@ -376,7 +379,17 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
             <Text style={styles.fixLinkText}>Fix score</Text>
           </Pressable>
         ) : null}
-        {row.poke && row.poke.status !== "hidden" ? (
+        {row.onInvite ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Played together? Invite friends"
+            onPress={row.onInvite}
+            hitSlop={8}
+            style={styles.pokeHand}
+          >
+            <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
+          </Pressable>
+        ) : row.poke && row.poke.status !== "hidden" ? (
           <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
         ) : roomy ? (
           // My own row has no hand: hold its place so every row reads the same.
@@ -388,6 +401,11 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           </View>
         ) : null}
       </View>
+      {row.playedWith && (
+        <View style={styles.noteSlot}>
+          <PlayedWith people={row.playedWith} compact />
+        </View>
+      )}
       {/* Under the share text, one line; the board shows it whole. */}
       {row.note || replies ? (
         <View style={styles.noteSlot}>

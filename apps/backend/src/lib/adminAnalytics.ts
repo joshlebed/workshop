@@ -31,7 +31,7 @@ import {
   type AdminAnalyticsPlatform,
   type WorkshopClient,
 } from "@workshop/shared/constants";
-import { and, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import {
   activityEvents,
@@ -46,6 +46,7 @@ import {
   lists,
   playerMessages,
   requestRollups,
+  scoreInvites,
   userActivityDays,
   userGames,
 } from "../db/schema.js";
@@ -194,7 +195,7 @@ interface ActionRow {
  * version-adoption chart.
  *
  * HighScore: posted a score, added a game, reacted to a score, poked a
- * friend, sent feedback or answered the team, minted a challenge link, or made a friend. Workshop: added an item, created a list, any activity-feed event
+ * friend, sent or answered a score invite, sent feedback or answered the team, minted a challenge link, or made a friend. Workshop: added an item, created a list, any activity-feed event
  * (edits, checks, joins, …), or made a friend. Friendships are app-agnostic
  * (both apps have the surface and the row carries no client), so a new
  * friendship counts both users as active in both apps that day.
@@ -220,6 +221,19 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
   }
 
   if (client === "highscore") {
+    push(
+      await db
+        .select({ userId: scoreInvites.senderId, day: utcDayOf(scoreInvites.createdAt) })
+        .from(scoreInvites)
+        .groupBy(scoreInvites.senderId, utcDayOf(scoreInvites.createdAt)),
+    );
+    push(
+      await db
+        .select({ userId: scoreInvites.recipientId, day: utcDayOf(scoreInvites.answeredAt) })
+        .from(scoreInvites)
+        .where(isNotNull(scoreInvites.answeredAt))
+        .groupBy(scoreInvites.recipientId, utcDayOf(scoreInvites.answeredAt)),
+    );
     push(
       await db
         .select({ userId: gameScores.userId, day: utcDayOf(gameScores.createdAt) })

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Button, homeLayout, PixelIcon, Text, tokens } from "../../../theme";
+import { Button, homeLayout, PixelIcon, PullToRefresh, Text, tokens } from "../../../theme";
 import { fetchGameCatalog } from "../../api/games";
 import { GameIcon } from "../../components/GameIcon";
 import {
@@ -138,18 +138,22 @@ const styles = StyleSheet.create({
  */
 export function EmptyGamesHome({
   trial = null,
+  onRefresh,
   onAddGame,
 }: {
   trial?: ReactNode;
+  onRefresh: () => Promise<unknown>;
   onAddGame: () => void;
 }) {
   return (
-    <ScrollView contentContainerStyle={emptyStyles.scroll} testID="games-empty-home">
-      {trial}
-      <View style={emptyStyles.card}>
-        <AddMoreGamesCard size="hero" onPress={onAddGame} />
-      </View>
-    </ScrollView>
+    <PullToRefresh onRefresh={onRefresh}>
+      <ScrollView contentContainerStyle={emptyStyles.scroll} testID="games-empty-home">
+        {trial}
+        <View style={emptyStyles.card}>
+          <AddMoreGamesCard size="hero" onPress={onAddGame} />
+        </View>
+      </ScrollView>
+    </PullToRefresh>
   );
 }
 

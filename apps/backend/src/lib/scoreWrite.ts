@@ -145,6 +145,7 @@ export async function persistScore(
   // two writes within one tick or a Lambda clock behind the previous writer.
   const changes = {
     ...columns,
+    playGroup: null,
     updatedAt: sql`greatest(${columns.updatedAt.toISOString()}::timestamptz,
       date_trunc('milliseconds', ${gameScores.updatedAt}) + interval '1 millisecond')`,
   };
@@ -251,7 +252,7 @@ export async function writeScoreIfCurrent<T>(
  */
 export async function afterScorePosted(input: {
   row: DbGameScore;
-  entrySource: GameScoreEntrySource | null;
+  entrySource: GameScoreEntrySource | "crosspost" | null;
 }): Promise<{ membership: Awaited<ReturnType<typeof addToMyGames>> }> {
   const { row, entrySource } = input;
   // Never inside a transaction: the milestone ping looks names up on `getDb()`.

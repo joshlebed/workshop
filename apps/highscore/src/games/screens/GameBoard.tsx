@@ -51,6 +51,7 @@ import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../compone
 import { useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
+import { PlayedWith, ScoreInviteBanner, useScoreInvites } from "../components/ScoreInvites";
 import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
@@ -187,7 +188,9 @@ export default function GameBoard() {
   const detail = useGameDetail(gameId, token, myGamesQuery.isSuccess && !myGame);
   const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
+  const { openInvite, sheet: inviteSheet, poll: invitePoll } = useScoreInvites();
   const boardQuery = useQuery({
+    refetchInterval: invitePoll,
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
@@ -736,6 +739,16 @@ export default function GameBoard() {
                 {/* Before I've posted for this day, the paste composer leads.
                   Once posted, my row sits at its rank among everyone else's;
                   editing swaps the composer in at that same spot. */}
+                {!myScore &&
+                  date === today &&
+                  myGamesQuery.data?.scoreInvite?.gameId === game.id && (
+                    <ScoreInviteBanner
+                      key={myGamesQuery.data.scoreInvite.id}
+                      invite={myGamesQuery.data.scoreInvite}
+                      periodKey={today}
+                      onReport={setReportTarget}
+                    />
+                  )}
                 {myScore ? null : composer}
                 {entries.map((entry) => {
                   if (entry.userId === user?.id) {
@@ -757,6 +770,17 @@ export default function GameBoard() {
                         myAvatarUrl={user.avatarUrl}
                         handSlot={!!nudgeState}
                         onPressPlayer={openProfile}
+                        {...(date === today &&
+                          entry.canInviteTeammates &&
+                          entry.updatedAt && {
+                            onInvite: () =>
+                              openInvite({
+                                gameId: game.id,
+                                title: game.title,
+                                periodKey: today,
+                                updatedAt: entry.updatedAt ?? "",
+                              }),
+                          })}
                         onEdit={() => startEdit(entry)}
                         onEditNote={() => startEdit(entry, true)}
                       />
@@ -915,6 +939,7 @@ export default function GameBoard() {
             onProfile={openProfile}
           />
         ) : null}
+        {inviteSheet}
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
@@ -933,6 +958,7 @@ interface EntryRowProps {
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
+  onInvite?: () => void;
   /** My row only: tapping my note opens the editor with the note focused. */
   onEditNote?: () => void;
   /** Long-press a friend's score → report it (Guideline 1.2). */
@@ -958,6 +984,7 @@ function EntryRow({
   isMe,
   myAvatarUrl,
   onEdit,
+  onInvite,
   onEditNote,
   onReport,
   onReplies,
@@ -1170,6 +1197,11 @@ function EntryRow({
             </View>
           ) : null}
         </View>
+        {entry.playedWith && (
+          <View style={styles.entryBody}>
+            <PlayedWith people={entry.playedWith} />
+          </View>
+        )}
         {/* Below the whole row, so the score box stays level with the share text. */}
         {/* The player's note: context, never part of the score. Mine opens
             the editor, where the note field is. */}
@@ -1196,6 +1228,14 @@ function EntryRow({
           </View>
         ) : null}
       </Pressable>
+      {onInvite && (
+        <Pressable accessibilityRole="button" onPress={onInvite} style={styles.invite}>
+          <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
+          <Text variant="label" style={{ color: tokens.neon.pinkTint }}>
+            {entry.playedWith ? "Invite another friend" : "Played together?"}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -1330,6 +1370,14 @@ const styles = StyleSheet.create({
   // Rows mirror the home card's standings: rank · avatar · name/time over the
   // share text · boxed parsed score. No rules between rows.
   entry: { gap: tokens.space.xs, paddingVertical: tokens.space.xs },
+  invite: {
+    flexDirection: "row",
+    gap: tokens.space.sm,
+    alignItems: "center",
+    minHeight: 44,
+    alignSelf: "flex-start",
+    paddingLeft: 20 + tokens.space.sm,
+  },
   entryBox: {
     paddingVertical: 4,
     paddingHorizontal: tokens.space.xs,
