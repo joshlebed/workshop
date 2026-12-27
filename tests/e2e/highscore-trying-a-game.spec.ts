@@ -226,8 +226,8 @@ test("the return sheet keeps the pasted result while choosing friends", async ({
     await page.getByTestId("game-paste-submit").click();
     await expect(toast(page, "Score posted and invite sent")).toBeVisible();
     await expect.poll(library).toEqual([framed.id]);
-    const home = await api<{ scoreInvite?: { gameId: string } }>(friend, "GET", "/v1/games");
-    expect(home.scoreInvite?.gameId).toBe(framed.id);
+    const home = await api<{ invitedGames?: { gameId: string }[] }>(friend, "GET", "/v1/games");
+    expect(home.invitedGames?.[0]?.gameId).toBe(framed.id);
   } finally {
     await api(friend, "DELETE", "/v1/users/me");
   }

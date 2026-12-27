@@ -32,7 +32,7 @@ import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type { Game, GameStandingsEntry, MyGame } from "@workshop/shared/games";
+import type { Game, GameStandingsEntry, HomeGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
 import { type Href, useIsFocused, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -64,7 +64,7 @@ import {
 } from "../components/HomeActionBar";
 import { PokesNotice } from "../components/PokesNotice";
 import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
-import { awaitingAcceptance, ScoreInviteBanner } from "../components/ScoreInvites";
+import { awaitingAcceptance, ScoreInvitation } from "../components/ScoreInvites";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -158,7 +158,20 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   });
   const myGames = gamesQuery.data?.games ?? [];
   const additions = pendingAdditions(myGames, viewDate, pendingScores);
-  const isEmpty = !gamesQuery.isPending && !!gamesQuery.data && myGames.length === 0;
+  // Temporary boards participate in the regular card list, never library
+  // ordering, recognizers or membership. Accepting replaces the card in place.
+  const invitedGames = viewingToday
+    ? gamesQuery.data?.invitedGames?.filter(
+        (g) => !isBeingAdded(g.game, pendingScores) && !myGames.some((m) => m.gameId === g.gameId),
+      )
+    : undefined;
+  const cards = invitedGames?.length ? [...myGames, ...invitedGames] : myGames;
+  // Keep the date picker available to get back from a past day.
+  const isEmpty =
+    !gamesQuery.isPending &&
+    !!gamesQuery.data &&
+    myGames.length === 0 &&
+    !gamesQuery.data.invitedGames?.length;
   const openAddGame = () => router.push(routes.addGame as Href);
   // Keeps this device's recognizers fresh, so the next share — often a cold
   // start straight into the share flow — is recognized with no request.
@@ -171,7 +184,9 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // posted, which adds it.
   const { trial, stop: stopTrial } = useTrialGame(user?.id, (id) => !!myGameIds?.has(id));
   const trialRow =
-    trial && !isBeingAdded(trial, pendingScores) ? (
+    trial &&
+    !invitedGames?.some((g) => g.gameId === trial.id) &&
+    !isBeingAdded(trial, pendingScores) ? (
       <TrialRow
         game={trial}
         onOpen={() => router.push(routes.game(trial.id, todayKey) as Href)}
@@ -199,13 +214,14 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     select: (list) => withPendingScoresOnGames(list, pendingScores),
   });
   const viewStandings = useMemo(() => {
-    const byGameId = new Map<string, MyGame["standings"]>();
+    const byGameId = new Map<string, HomeGame["standings"]>();
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
+    for (const g of viewQuery.data?.invitedGames ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
 
   const replyGame =
-    thread?.day === viewDate ? myGames.find((g) => g.gameId === thread.gameId)?.game : undefined;
+    thread?.day === viewDate ? cards.find((g) => g.gameId === thread.gameId)?.game : undefined;
   const replyEntry = replyGame
     ? findThreadOwner(viewStandings.get(replyGame.id)?.entries, thread?.ownerId)
     : undefined;
@@ -250,7 +266,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     scope: "games",
   });
   const pasteTarget: Game | null =
-    (promptItemId ? myGames.find((g) => g.gameId === promptItemId)?.game : null) ?? null;
+    (promptItemId ? cards.find((g) => g.gameId === promptItemId)?.game : null) ?? null;
 
   const post = ({
     game,
@@ -284,10 +300,16 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     (gameId?: string) => router.push(routes.manageLibrary(gameId) as Href),
     [router, routes],
   );
-  const onHoldCard = useCallback((mg: MyGame) => openManage(mg.gameId), [openManage]);
+  const onHoldCard = useCallback(
+    (mg: HomeGame) => {
+      if (myGameIds?.has(mg.gameId)) openManage(mg.gameId);
+      else router.push(routes.game(mg.gameId, viewDate) as Href);
+    },
+    [openManage, myGameIds, routes.game, router, viewDate],
+  );
 
   const renderCard = useCallback(
-    (mg: MyGame, onLongPressBody: () => void) => {
+    (mg: HomeGame, onLongPressBody: () => void) => {
       // Standings follow the rail's selected day; the game list itself (which
       // games, what order) stays the today-pinned canonical My Games.
       const standings = viewStandings.get(mg.gameId);
@@ -315,6 +337,25 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           playedWith: entry.playedWith,
           gate,
           onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),
+          invitation:
+            viewingToday && !posted && entry.inviteId ? (
+              <ScoreInvitation
+                key={`${entry.inviteId}-${entry.scoreValue}`}
+                inviteId={entry.inviteId}
+                entry={entry}
+                periodKey={todayKey}
+                addsGame={!myGameIds?.has(mg.gameId)}
+                onReport={() =>
+                  setReportTarget({
+                    userId: entry.userId,
+                    name: entry.displayName,
+                    kind: "score",
+                    gameId: mg.gameId,
+                    periodKey: todayKey,
+                  })
+                }
+              />
+            ) : null,
           pendingInvites: viewingToday ? entry.pendingInvites : undefined,
           body: summarizeGameScoreBody(mg.game, entry),
           scoreValue: entry.scoreValue,
@@ -410,6 +451,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     [
       pokes,
       gamesQuery.data?.nudges,
+      myGameIds,
       todayKey,
       user?.id,
       user?.avatarUrl,
@@ -464,14 +506,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         }
       >
         <View style={styles.body}>
-          {viewingToday && gamesQuery.data?.scoreInvite && (
-            <ScoreInviteBanner
-              key={gamesQuery.data.scoreInvite.id}
-              invite={gamesQuery.data.scoreInvite}
-              periodKey={todayKey}
-              onReport={setReportTarget}
-            />
-          )}
           {additions.map(({ write, entry, unit }) => (
             <StandingsCard
               key={scoreScope(write)}
@@ -495,7 +529,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               ]}
             />
           ))}
-          {additions.length && !myGames.length ? null : gamesQuery.isPending ? (
+          {additions.length && !cards.length ? null : gamesQuery.isPending ? (
             <View style={styles.center}>
               <ActivityIndicator color={tokens.accent.default} />
             </View>
@@ -528,14 +562,14 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               <GameCardList
                 ref={cardList}
                 userScroll={userScroll}
-                games={myGames}
+                games={cards}
                 renderCard={renderCard}
                 onHoldCard={onHoldCard}
                 onScrolledChange={setListScrolled}
                 onRefresh={() => gamesQuery.refetch()}
                 bottomInset={listInset}
                 footer={
-                  <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
+                  <AddMoreGamesCard size={addMoreGamesSize(cards.length)} onPress={openAddGame} />
                 }
               />
             </>

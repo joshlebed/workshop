@@ -162,6 +162,8 @@ export interface ScoreReactionSummary {
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
+  /** Only this viewer can answer this invitation on the original score. */
+  inviteId?: string;
   /** Only the original poster can see unanswered invitations. */
   pendingInvites?: { userId: string; displayName: string | null }[];
   /** One row per shared play. Credit crosses friend circles, private threads do not. */
@@ -284,20 +286,12 @@ export interface GamesCapabilities {
   teach?: boolean;
 }
 
-export interface ScoreInvite {
-  id: string;
-  gameId: string;
-  title: string;
-  senderId: string;
-  displayName: string | null;
-  scoreRaw: string;
-  scoreValue: number | null;
-  scoreUnit: GameScoreUnit | null;
-}
+/** A leaderboard can appear on Home without a saved library membership. */
+export type HomeGame = Omit<MyGame, "position" | "addedAt">;
 
 export interface GamesResponse {
-  /** The next unanswered invitation for the requested local day, even outside My Games. */
-  scoreInvite?: ScoreInvite;
+  /** Today's invitations for games outside My Games, removed on answer. */
+  invitedGames?: HomeGame[];
   periodKey: string;
   games: MyGame[];
   /** Absent from servers that predate capabilities — treat that as all off. */

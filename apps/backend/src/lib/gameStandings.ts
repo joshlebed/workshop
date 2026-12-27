@@ -18,6 +18,7 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
+import { isNudgeablePeriod } from "./nudges.js";
 import { connected, unblocked, visibleCommentCount } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 import { teachModeFor } from "./teach/gate.js";
@@ -137,6 +138,16 @@ export async function loadStandingsByGame(
       commentCount: visibleCommentCount(viewerId),
       entrySource: gameScores.entrySource,
       playGroup: gameScores.playGroup,
+      // Only a visible friend's current score can carry an invitation. The
+      // unique (play_group, sender_id, recipient_id) index gives at most one.
+      inviteId: sql<string | null>`CASE WHEN ${gameScores.playGroup} IS NOT NULL THEN (
+        SELECT i.id FROM score_invites i
+        WHERE i.play_group=${gameScores.playGroup} AND i.sender_id=${gameScores.userId}
+          AND i.recipient_id=${viewerId}::uuid AND i.answered_at IS NULL
+          AND i.game_id=${gameScores.gameId} AND i.period_key=${gameScores.periodKey}
+          AND NOT EXISTS (SELECT 1 FROM game_scores own WHERE own.game_id=i.game_id
+            AND own.period_key=i.period_key AND own.user_id=i.recipient_id)
+      ) END`,
       pendingInvites: sql<GameStandingsEntry["pendingInvites"] | null>`
         CASE WHEN ${gameScores.playGroup} IS NOT NULL AND ${gameScores.userId}=${viewerId}::uuid THEN (
           SELECT json_agg(json_build_object('userId',i.recipient_id,'displayName',friend.display_name)
@@ -209,6 +220,7 @@ export async function loadStandingsByGame(
       note: r.note,
       ...(r.noteSpoiler && { noteSpoiler: true }),
       commentCount: r.commentCount,
+      ...(r.inviteId && isNudgeablePeriod(periodKey) && { inviteId: r.inviteId }),
       ...(r.pendingInvites && { pendingInvites: r.pendingInvites }),
       // Keep the collaboration label on a copy if the original is later cleared.
       ...((r.teammates || r.entrySource === "crosspost") && {

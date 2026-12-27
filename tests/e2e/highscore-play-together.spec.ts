@@ -40,9 +40,15 @@ test("a friend can review a teammate’s result and join from an empty home", as
     const friend = await second.newPage();
     await friend.setViewportSize({ width: 375, height: 667 });
     await friend.goto(`${highscore}/`);
-    await friend.getByRole("button", { name: "Review", exact: true }).click();
-    await expect(friend.getByText(/Wordle 1,646/)).toBeVisible();
-    await expect(friend.getByText("Teamwork!")).toHaveCount(0);
+    const solo = friend.getByTestId(`game-card-row-${maya.user.id}`);
+    await expect(solo.getByTestId(`game-card-value-${maya.user.id}`)).toHaveText("3");
+    await expect(solo.getByText("Teamwork!")).toBeVisible();
+    await expect(friend.getByTestId("crosspost-names")).toHaveCount(0);
+    const invitation = solo.getByRole("button", { name: "Maya invited you to post together" });
+    await expect(invitation).toBeInViewport();
+    await expect(friend.getByRole("button", { name: "Post together", exact: true })).toHaveCount(0);
+    await invitation.click();
+    await expect(solo.getByText(/Everyone’s friends/)).toBeVisible();
     await friend.getByRole("button", { name: "Post together", exact: true }).click();
     await expect(friend.getByTestId("score-invite")).toHaveCount(0);
     await expect(friend.getByTestId(`game-card-row-${alex.user.id}`)).toContainText("Alex & Maya");
@@ -125,13 +131,13 @@ test("preselecting friends is reversible and both invitations travel with one sc
     await expect(choose).toContainText("Sam, Alex");
     expect(posts).toBe(0);
     for (const person of [alex, sam])
-      expect(await api(person, "GET", "/v1/games")).not.toHaveProperty("scoreInvite");
+      expect(await api(person, "GET", "/v1/games")).not.toHaveProperty("invitedGames");
     await page.getByRole("button", { name: "Post & invite" }).click();
     await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Alex, Sam");
     expect(posts).toBe(1);
     for (const friend of [alex, sam]) {
-      const home = await api<{ scoreInvite?: { gameId: string } }>(friend, "GET", "/v1/games");
-      expect(home.scoreInvite?.gameId).toBe(game.id);
+      const home = await api<{ invitedGames?: { gameId: string }[] }>(friend, "GET", "/v1/games");
+      expect(home.invitedGames?.[0]?.gameId).toBe(game.id);
     }
   } finally {
     for (const person of [sender, alex, sam]) await api(person, "DELETE", "/v1/users/me");
@@ -171,7 +177,7 @@ test("the board only offers collaboration for a new result today and sends nothi
     await page.getByRole("button", { name: "Post & invite" }).click();
     const retry = page.getByText("Retry", { exact: true });
     await expect(retry).toBeVisible();
-    expect(await api(friend, "GET", "/v1/games")).not.toHaveProperty("scoreInvite");
+    expect(await api(friend, "GET", "/v1/games")).not.toHaveProperty("invitedGames");
     await retry.click();
     await expect(toast(page, "Score posted and invite sent")).toBeVisible();
     await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Riley");
@@ -179,11 +185,56 @@ test("the board only offers collaboration for a new result today and sends nothi
     await expect(page.getByRole("button", { name: /Played together|Invite another/ })).toHaveCount(
       0,
     );
-    expect(await api(friend, "GET", "/v1/games")).toHaveProperty("scoreInvite");
+    expect(await api(friend, "GET", "/v1/games")).toHaveProperty("invitedGames");
     await page.getByTestId("game-board-edit-score").click();
     await expect(choose).toHaveCount(0);
   } finally {
     await api(sender, "DELETE", "/v1/users/me");
     await api(friend, "DELETE", "/v1/users/me");
+  }
+});
+
+test("an invite stays on the ranked score and declining it leaves the original solo post", async ({
+  page,
+}) => {
+  const maya = await mintScratchUser("Ranked", { client: "highscore", displayName: "Maya" });
+  const alex = await mintScratchUser("Decline", { client: "highscore", displayName: "Alex" });
+  try {
+    await api(maya, "POST", "/v1/friends/requests", { userId: alex.user.id });
+    await api(alex, "POST", "/v1/friends/requests", { userId: maya.user.id });
+    const { game } = await api<{ game: { id: string } }>(alex, "POST", "/v1/games", {
+      url: "https://www.nytimes.com/games/wordle",
+    });
+    await api(maya, "PUT", `/v1/games/${game.id}/scores`, {
+      periodKey: new Date().toISOString().slice(0, 10),
+      scoreRaw: wordleResult,
+      invitations: { recipientIds: [alex.user.id], offsetMinutes: 0 },
+    });
+    await seedSession(page, alex.token);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`${highscore}/`);
+    const card = page.getByTestId(`game-card-${game.id}`);
+    await expect(card).toHaveCount(1);
+    await expect(card.getByTestId("score-invite")).toHaveCount(1);
+    await page.getByRole("button", { name: "Open Wordle board" }).click();
+    const row = page.getByTestId(`game-board-row-${maya.user.id}`);
+    const toggle = row.getByRole("button", { name: "Maya invited you to post together" });
+    await expect(toggle).toBeVisible();
+    await page.getByTestId("game-board-day-picker").click();
+    await page.getByRole("button", { name: "Yesterday", exact: true }).click();
+    await expect(page.getByTestId("score-invite")).toHaveCount(0);
+    await page.getByTestId("game-board-day-picker").click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await toggle.click();
+    await expect(row.getByText(/adds the game to My Games/)).toHaveCount(0);
+    await row.getByRole("button", { name: "Decline" }).click();
+    await expect(row.getByTestId("score-invite")).toHaveCount(0);
+    await expect(row.getByTestId(`game-board-value-${maya.user.id}`)).toHaveText("3");
+    await page.goto(`${highscore}/`);
+    await expect(card.getByTestId(`game-card-value-${maya.user.id}`)).toHaveText("3");
+    await expect(card.getByTestId("score-invite")).toHaveCount(0);
+    await expect(card.getByTestId("crosspost-names")).toHaveCount(0);
+  } finally {
+    for (const person of [maya, alex]) await api(person, "DELETE", "/v1/users/me");
   }
 });

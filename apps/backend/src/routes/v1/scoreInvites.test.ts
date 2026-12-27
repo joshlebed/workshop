@@ -30,6 +30,11 @@ async function home(user: string) {
   expect(r.status).toBe(200);
   return (await r.json()) as GamesResponse;
 }
+function invitation(list: GamesResponse) {
+  return [...list.games, ...(list.invitedGames ?? [])]
+    .flatMap((g) => g.standings.entries)
+    .find((e) => e.inviteId)?.inviteId;
+}
 async function setup(multiple = false) {
   const maya = randomUUID(),
     alex = randomUUID(),
@@ -67,23 +72,34 @@ async function setup(multiple = false) {
   const answer = (id: string, accept = true, user = alex, other = {}) =>
     request(user, `/score-invites/${id}/answer`, { ...day, accept, scoreValue: 42, ...other });
   async function invite(id = alex) {
-    const pending = (await home(id)).scoreInvite;
+    const pending = invitation(await home(id));
     if (!pending) throw Error("Missing invite");
-    return pending.id;
+    return pending;
   }
   return { maya, alex, sam, post, answer, invite, url, game };
 }
 it("copies a reading once, gives each person a play, credits every teammate and leaves notes separate", async () => {
   const { maya, alex, sam, answer, invite, url, game } = await setup(true);
   const id = await invite();
-  expect((await home(alex)).games).toEqual([]);
+  const before = await home(alex);
+  expect(before.games).toEqual([]);
+  expect(before.invitedGames).toMatchObject([
+    {
+      gameId: game.id,
+      standings: {
+        viewerHasPlayed: false,
+        entries: [{ userId: maya, rank: 1, inviteId: id, scoreValue: 42 }],
+      },
+    },
+  ]);
   expect(await invite()).toBe(id);
   expect((await answer(id, true, sam)).status).toBe(404);
   expect((await answer(id, true, alex, { scoreValue: 99 })).status).toBe(409);
   expect((await answer(id)).status).toBe(200);
   expect((await answer(id)).status).toBe(200);
   const list = await home(alex);
-  expect(list.scoreInvite).toBeUndefined();
+  expect(invitation(list)).toBeUndefined();
+  expect(list.invitedGames).toBeUndefined();
   expect(list.games[0]?.standings).toMatchObject({ viewerHasPlayed: true, viewerStreak: 1 });
   expect(list.games[0]?.standings.entries).toMatchObject([
     {
@@ -126,21 +142,24 @@ it("only creates invitations during posting, filters unavailable friends and kee
     { userId: maya, pendingInvites: [{ userId: alex, displayName: "Alex" }] },
   ]);
   expect(sender?.[0]?.playedWith).toBeUndefined();
-  expect((await home(stranger)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(stranger))).toBeUndefined();
+  const id = await invite();
+  expect(invitation(await home(maya))).toBeUndefined();
   for (const viewer of [alex, sam]) {
     const r = await request(viewer, `/${game.id}/leaderboard?period=${periodKey}`);
     const board = (await r.json()) as { entries: object[] };
     expect(board.entries).toMatchObject([{ userId: maya }]);
     expect(board.entries[0]).not.toHaveProperty("pendingInvites");
     expect(board.entries[0]).not.toHaveProperty("playedWith");
+    if (viewer === alex) expect(board.entries[0]).toHaveProperty("inviteId", id);
+    else expect(board.entries[0]).not.toHaveProperty("inviteId");
   }
-  const id = await invite();
   // A lost response can replay the score but cannot start another collaboration.
   expect((await post([sam], { expectedUpdatedAt: null })).status).toBe(200);
-  expect((await home(sam)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(sam))).toBeUndefined();
   expect(await invite()).toBe(id);
   await db.rows("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ($1,$2)", [alex, maya]);
-  expect((await home(alex)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(alex))).toBeUndefined();
   expect((await answer(id)).status).toBe(404);
   expect((await post()).status).toBe(200);
   expect((await home(maya)).games[0]?.standings.entries[0]).not.toHaveProperty("pendingInvites");
@@ -151,16 +170,49 @@ it("keeps declines final and never replaces a competing post", async () => {
   const id = await invite();
   expect((await answer(id, false)).status).toBe(200);
   expect((await answer(id)).status).toBe(409);
-  expect((await home(alex)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(alex))).toBeUndefined();
   const pending = await invite(sam);
   expect((await request(sam, url, { periodKey, scoreRaw: "Mine 10" }, "PUT")).status).toBe(200);
   expect((await home(maya)).games[0]?.standings.entries[0]?.pendingInvites).toBeUndefined();
   expect((await answer(pending, true, sam)).status).toBe(409);
   expect((await post([sam])).status).toBe(200);
-  expect((await home(sam)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(sam))).toBeUndefined();
   expect(
     (await home(sam)).games[0]?.standings.entries.find((e) => e.userId === sam)?.scoreRaw,
   ).toBe("Mine 10");
+});
+it("marks each inviter at their own rank in an existing game and removes only the answered invite", async () => {
+  const { maya, alex, sam, game, url, answer, invite } = await setup();
+  const original = await invite();
+  await db.rows("INSERT INTO user_games(user_id,game_id) VALUES ($1,$2)", [alex, game.id]);
+  await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [alex, sam].sort());
+  expect(
+    (
+      await request(
+        sam,
+        url,
+        {
+          periodKey,
+          scoreRaw: "Second result 11",
+          invitations: { recipientIds: [alex], offsetMinutes: 0 },
+        },
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
+  const before = await home(alex);
+  expect(before.invitedGames).toBeUndefined();
+  const entries = before.games[0]?.standings.entries;
+  expect(entries).toHaveLength(2);
+  expect(entries?.find((e) => e.userId === maya)?.inviteId).toBe(original);
+  const second = entries?.find((e) => e.userId === sam)?.inviteId;
+  expect(second).toBeTruthy();
+  expect((await answer(original, false)).status).toBe(200);
+  const after = (await home(alex)).games[0]?.standings.entries;
+  expect(after).toEqual(
+    entries?.map((e) => (e.userId === maya ? { ...e, inviteId: undefined } : e)),
+  );
+  expect(invitation(await home(alex))).toBe(second);
 });
 it("invalidates an invite when the source is replaced", async () => {
   const { maya, alex, invite, answer, url } = await setup();
@@ -168,7 +220,7 @@ it("invalidates an invite when the source is replaced", async () => {
   expect((await request(maya, url, { periodKey, scoreRaw: "New result 10" }, "PUT")).status).toBe(
     200,
   );
-  expect((await home(alex)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(alex))).toBeUndefined();
   expect((await answer(id)).status).toBe(404);
 });
 
@@ -190,7 +242,7 @@ it("withdraws an unanswered invitation when the friendship ends", async () => {
   const { maya, alex, invite, answer } = await setup();
   const id = await invite();
   await db.rows("DELETE FROM friendships WHERE user_low=$1 AND user_high=$2", [maya, alex].sort());
-  expect((await home(alex)).scoreInvite).toBeUndefined();
+  expect(invitation(await home(alex))).toBeUndefined();
   expect((await answer(id)).status).toBe(404);
 });
 

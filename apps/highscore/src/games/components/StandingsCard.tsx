@@ -25,7 +25,7 @@
 import type { GameScoreUnit, GameStandingsEntry } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
@@ -75,6 +75,7 @@ export interface StandingsRow {
   commentCount?: number;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
+  invitation?: ReactNode;
   pendingInvites?: GameStandingsEntry["pendingInvites"];
   playedWith?: GameStandingsEntry["playedWith"];
   gate?: SpoilerGate;
@@ -167,10 +168,12 @@ export const StandingsCard = memo(function StandingsCard({
   // Top N by server rank, plus a pinned "you" row when the viewer played but
   // ranks outside the cut — the common leaderboard courtesy of always showing
   // people their own standing.
-  const topRows = scored.slice(0, TOP_N);
+  // Keep invites below the cut actionable in rank order, without moving
+  // them ahead of higher scores or counting them again in "+N more".
+  const topRows = scored.filter((row, index) => index < TOP_N || row.invitation);
   const selfInTop = selfId ? topRows.some((r) => r.userId === selfId) : false;
   const pinnedSelf = !selfInTop && myRow ? myRow : undefined;
-  const overflow = scored.slice(TOP_N).filter((r) => r.userId !== selfId).length;
+  const overflow = scored.length - topRows.length - (pinnedSelf ? 1 : 0);
 
   const ctaVisible = showCta && !loading;
   const emptyShown = !loading && playedCount === 0;
@@ -445,6 +448,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           ) : null}
         </View>
       ) : null}
+      {row.invitation && <View style={styles.crossPost}>{row.invitation}</View>}
     </View>
   );
 }

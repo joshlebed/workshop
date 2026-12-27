@@ -3,15 +3,12 @@ import { errorMessage } from "@workshop/api-client/api";
 import { fetchFriends } from "@workshop/api-client/friends";
 import {
   type ChallengeCandidate,
-  formatScoreValue,
   type GameStandingsEntry,
   MAX_SCORE_INVITEES,
   normalizeGameUrl,
-  type ScoreInvite,
 } from "@workshop/shared/games";
 import { useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from "react-native";
-import type { ReportTarget } from "../../moderation/ReportSheet";
 import { Button, PixelIcon, Sheet, Text, tokens, useToast } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import { answerScoreInvite } from "../api/games";
@@ -338,123 +335,81 @@ function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
   );
 }
 
-export function ScoreInviteBanner({
-  invite,
+// The score already has a rank, body and author. Keep the decision on that
+// row and disclose who will see it before a tap can publish anything.
+export function ScoreInvitation({
+  inviteId,
+  entry,
   periodKey,
+  addsGame,
   onReport,
 }: {
-  invite: ScoreInvite;
+  inviteId: string;
+  entry: Pick<GameStandingsEntry, "displayName" | "scoreValue">;
   periodKey: string;
-  onReport: (target: ReportTarget) => void;
+  addsGame: boolean;
+  onReport: () => void;
 }) {
   const { token } = useGamesRuntime();
   const client = useQueryClient();
-  const openProfile = useOpenProfile();
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
-  const [report, setReport] = useState(false);
-  const { senderId, displayName, title, scoreValue, scoreUnit, gameId } = invite;
   const answer = useMutation({
     mutationFn: (accept: boolean) =>
-      answerScoreInvite(invite.id, periodKey, scoreValue, accept, token),
+      answerScoreInvite(inviteId, periodKey, entry.scoreValue, accept, token),
     onSuccess: (_, accepted) => {
       setOpen(false);
-      if (accepted) showToast({ message: `Posted together · ${title}` });
+      if (accepted) showToast({ message: "Posted together" });
     },
     onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
     onSettled: () => client.invalidateQueries({ queryKey: ["games"] }),
   });
+  const label = `${friendName(entry.displayName)} invited you to post together`;
   return (
-    <View style={styles.banner} testID="score-invite">
-      <PixelIcon name="users" size={24} color={tokens.neon.pinkTint} />
-      <View style={styles.message}>
-        <Text variant="label" numberOfLines={2}>
-          <Text
-            variant="label"
-            style={styles.link}
-            onPress={() => openProfile(senderId)}
-            accessibilityRole="link"
-          >
-            {friendName(displayName)}
-          </Text>
-          {" invited you to post together"}
-        </Text>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>
-          {title} · Today
-        </Text>
-      </View>
-      <Button label="Review" size="md" onPress={() => setOpen(true)} disabled={answer.isPending} />
-      <Sheet
-        visible={open}
-        onRequestClose={() => setOpen(false)}
-        onClosed={() => {
-          if (report) {
-            setReport(false);
-            onReport({ userId: senderId, name: displayName, kind: "score", gameId, periodKey });
-          }
-        }}
+    <View testID="score-invite">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        accessibilityHint="Tap to respond. Long-press to report this score."
+        onPress={() => setOpen(!open)}
+        onLongPress={onReport}
+        style={styles.invitation}
+        hitSlop={{ top: 6, bottom: 6 }}
       >
-        <View style={styles.sheet}>
-          <Text variant="title" accessibilityRole="header">
-            Post together?
+        <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
+        <Text variant="caption" style={styles.inviteText} numberOfLines={2}>
+          {label}
+        </Text>
+        <PixelIcon
+          name={open ? "chevron-up" : "chevron-down"}
+          size={16}
+          color={tokens.neon.pinkTint}
+        />
+      </Pressable>
+      {open && (
+        <>
+          <Text variant="caption" tone="secondary">
+            Everyone’s friends will see one score with all your names.
+            {addsGame ? " This also adds the game to My Games." : ""}
           </Text>
-          <Text tone="secondary">
-            Post today’s {title} result with{" "}
-            <Text
-              style={styles.link}
-              accessibilityRole="link"
-              onPress={() => {
-                setOpen(false);
-                openProfile(senderId);
-              }}
-            >
-              {friendName(displayName)}
-            </Text>
-            . Everyone’s friends will see one score with all your names. This adds {title} to My
-            Games.
-          </Text>
-          <View style={styles.result}>
-            <View style={styles.line}>
-              <Text variant="game" style={styles.shrink}>
-                {title.toUpperCase()}
-              </Text>
-              {scoreValue !== null && (
-                <Text variant="score">{formatScoreValue(scoreValue, scoreUnit)}</Text>
-              )}
-            </View>
-            <Text selectable>{invite.scoreRaw}</Text>
-          </View>
-          <View style={styles.line}>
-            <Button
-              label="Decline"
-              variant="secondary"
-              style={styles.flex}
-              disabled={answer.isPending}
-              onPress={() => answer.mutate(false)}
-            />
-            <Button
+          <View style={styles.actions}>
+            <FriendAction
               label="Post together"
-              variant="filled"
-              style={styles.flex}
-              loading={answer.isPending && answer.variables}
+              busy={answer.isPending && answer.variables}
               disabled={answer.isPending}
               onPress={() => answer.mutate(true)}
             />
+            <FriendAction
+              quiet
+              label="Decline"
+              busy={answer.isPending && !answer.variables}
+              disabled={answer.isPending}
+              onPress={() => answer.mutate(false)}
+            />
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setReport(true);
-              setOpen(false);
-            }}
-            style={styles.report}
-          >
-            <Text variant="label" tone="secondary">
-              Report score
-            </Text>
-          </Pressable>
-        </View>
-      </Sheet>
+        </>
+      )}
     </View>
   );
 }
@@ -469,21 +424,22 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   sheet: { gap: tokens.space.lg },
-  line: {
+  invitation: {
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "flex-start",
+    gap: tokens.space.xs,
+    minHeight: 32,
+    maxWidth: "100%",
+  },
+  inviteText: { color: tokens.neon.pinkTint, flexShrink: 1 },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: tokens.space.sm,
-    justifyContent: "space-between",
+    paddingVertical: tokens.space.sm,
   },
-  result: {
-    backgroundColor: tokens.bg.canvas,
-    padding: tokens.space.lg,
-    gap: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-  },
-  flex: { flexGrow: 1, flexShrink: 1 },
   shrink: { flexShrink: 1 },
-  link: { color: tokens.neon.pinkTint },
   author: { maxWidth: "28%" },
   reply: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
   thread: {
@@ -492,16 +448,4 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.md,
-    backgroundColor: tokens.bg.elevated,
-    padding: tokens.space.md,
-    borderRadius: tokens.radius.sm,
-    marginVertical: tokens.space.sm,
-    marginHorizontal: tokens.space.md,
-  },
-  message: { flex: 1, gap: tokens.space.xs },
-  report: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

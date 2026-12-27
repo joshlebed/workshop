@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
+import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import { INBOX_DAYS } from "@workshop/shared/constants";
 import type {
   Game,
@@ -56,7 +57,7 @@ import {
   CrossPostNames,
   CrossPostThreads,
   PendingInvites,
-  ScoreInviteBanner,
+  ScoreInvitation,
 } from "../components/ScoreInvites";
 import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -195,11 +196,13 @@ export default function GameBoard() {
   const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
   const focused = useIsFocused();
+  const livePoll = useLivePollingInterval();
   const boardQuery = useQuery({
-    refetchInterval: (query) =>
-      focused && date === today && query.state.data?.entries.some(awaitingAcceptance)
-        ? 6000
-        : false,
+    // A friend may already have this board open when the invitation arrives.
+    refetchInterval: (query) => {
+      if (!focused || date !== today) return false;
+      return query.state.data?.entries.some(awaitingAcceptance) ? 6000 : livePoll;
+    },
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
@@ -763,16 +766,6 @@ export default function GameBoard() {
                 {/* Before I've posted for this day, the paste composer leads.
                   Once posted, my row sits at its rank among everyone else's;
                   editing swaps the composer in at that same spot. */}
-                {!myScore &&
-                  date === today &&
-                  myGamesQuery.data?.scoreInvite?.gameId === game.id && (
-                    <ScoreInviteBanner
-                      key={myGamesQuery.data.scoreInvite.id}
-                      invite={myGamesQuery.data.scoreInvite}
-                      periodKey={today}
-                      onReport={setReportTarget}
-                    />
-                  )}
                 {myScore ? null : composer}
                 {entries.map((entry) => {
                   if (entry.userId === user?.id) {
@@ -805,6 +798,18 @@ export default function GameBoard() {
                       teachAvailable={teachAvailable}
                       hiddenNote={entry.noteSpoiler ? gate : undefined}
                       isMe={false}
+                      invitation={
+                        isToday && !myScore && entry.inviteId ? (
+                          <ScoreInvitation
+                            key={`${entry.inviteId}-${entry.scoreValue}`}
+                            inviteId={entry.inviteId}
+                            entry={entry}
+                            periodKey={today}
+                            addsGame={!inLibrary}
+                            onReport={() => threadActions.reportAuthor(entry)}
+                          />
+                        ) : null
+                      }
                       onPressPlayer={openProfile}
                       nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
                       nudgeChallenged={
@@ -957,6 +962,7 @@ interface EntryRowProps {
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
+  invitation?: React.ReactNode;
   showPending?: boolean;
   /** My row only: tapping my note opens the editor with the note focused. */
   onEditNote?: () => void;
@@ -984,6 +990,7 @@ function EntryRow({
   myAvatarUrl,
   onEdit,
   showPending,
+  invitation,
   onEditNote,
   onPressPlayer,
   nudge = "hidden",
@@ -1239,6 +1246,7 @@ function EntryRow({
           </View>
         ) : null}
       </Pressable>
+      {invitation && <View style={styles.entryBody}>{invitation}</View>}
       {showPending && entry.pendingInvites && (
         <View style={styles.entryBody}>
           <PendingInvites people={entry.pendingInvites} />

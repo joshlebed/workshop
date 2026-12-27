@@ -1,14 +1,18 @@
-import type { ScoreInvite } from "@workshop/shared/games";
-import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
-import { games, scoreInvites as invites, gameScores as scores, users } from "../../db/schema.js";
+import {
+  games,
+  scoreInvites as invites,
+  gameScores as scores,
+  userGames,
+} from "../../db/schema.js";
 import {
   containsObjectionableContent,
   OBJECTIONABLE_CONTENT_MESSAGE,
 } from "../../lib/contentFilter.js";
-import { gameScoreUnit } from "../../lib/gameShapes.js";
+import { gameShapeColumns } from "../../lib/gameShapes.js";
 import { isNudgeablePeriod } from "../../lib/nudges.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
@@ -50,45 +54,30 @@ function noScore(recipientId: string) {
       AND mine.user_id = ${recipientId}::uuid)`;
 }
 
-// Bound the cost of home polling. Each answer reveals the next invite, if any.
-export async function nextScoreInvite(
-  viewer: string,
-  periodKey: string,
-): Promise<ScoreInvite | undefined> {
-  if (!isNudgeablePeriod(periodKey)) return;
-  const [row] = await getDb()
-    .select({
-      id: invites.id,
-      senderId: invites.senderId,
-      displayName: users.displayName,
-      gameId: games.id,
-      title: games.title,
-      scoreUnit: games.scoreUnit,
-      gameKey: games.gameKey,
-      scoreRaw: scores.scoreRaw,
-      scoreValue: scores.scoreValue,
-    })
-    .from(invites)
-    .innerJoin(scores, source)
-    .innerJoin(games, eq(games.id, invites.gameId))
-    .innerJoin(users, eq(users.id, invites.senderId))
-    .where(
-      and(
-        eq(invites.recipientId, viewer),
-        eq(invites.periodKey, periodKey),
-        isNull(invites.answeredAt),
-        noScore(viewer),
-      ),
-    )
-    .orderBy(desc(invites.createdAt), invites.id)
-    .limit(1);
-  if (!row) return;
-  const { gameKey, scoreUnit, scoreValue, ...rest } = row;
-  return {
-    ...rest,
-    scoreUnit: gameScoreUnit({ gameKey, scoreUnit }),
-    scoreValue: scoreValue === null ? null : Number(scoreValue),
-  };
+// Invitations outside the library still need a normal card. Only fetch the
+// game shape here. The standings query controls rank, visibility and actions.
+export async function invitedGamesOutsideLibrary(viewer: string, periodKey: string) {
+  if (!isNudgeablePeriod(periodKey)) return [];
+  return (
+    getDb()
+      .selectDistinctOn([games.id], gameShapeColumns)
+      .from(invites)
+      .innerJoin(scores, source)
+      .innerJoin(games, eq(games.id, invites.gameId))
+      .leftJoin(userGames, and(eq(userGames.gameId, games.id), eq(userGames.userId, viewer)))
+      .where(
+        and(
+          eq(invites.recipientId, viewer),
+          eq(invites.periodKey, periodKey),
+          isNull(invites.answeredAt),
+          isNull(userGames.gameId),
+          noScore(viewer),
+        ),
+      )
+      .orderBy(games.id)
+      // Bound extra boards on each Home refresh. Answering one frees its slot.
+      .limit(20)
+  );
 }
 
 scoreInviteRoutes.post("/score-invites/:id/answer", async (c) => {

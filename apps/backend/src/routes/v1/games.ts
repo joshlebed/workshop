@@ -88,6 +88,7 @@ import {
 } from "../../lib/gameRecognitionService.js";
 import {
   addedGameShape,
+  type GameShapeRow,
   gameShapeColumns,
   todayPeriodKey,
   toGameShape,
@@ -132,7 +133,7 @@ import { workshopGamesSunset } from "../../middleware/workshop-games-sunset.js";
 import { handleScorePreviewV2, handleScoreUpsertV2, registerGameTeachRoutes } from "./gameTeach.js";
 import { resolveLinkPreview } from "./link-preview.js";
 import { scoreCommentRoutes } from "./scoreComments.js";
-import { nextScoreInvite, scoreInviteRoutes } from "./scoreInvites.js";
+import { invitedGamesOutsideLibrary, scoreInviteRoutes } from "./scoreInvites.js";
 
 const addGameSchema = z.object({
   url: z.string().min(1, "url required").max(2000, "url too long"),
@@ -245,49 +246,56 @@ gameRoutes.get("/", async (c) => {
   }
 
   const db = getDb();
-  const rows = await db
-    .select({
-      game: gameShapeColumns,
-      position: userGames.position,
-      addedAt: userGames.addedAt,
-    })
-    .from(userGames)
-    .innerJoin(games, eq(games.id, userGames.gameId))
-    .where(eq(userGames.userId, userId))
-    .orderBy(
-      sql`${userGames.position} ASC NULLS LAST`,
-      asc(userGames.addedAt),
-      asc(userGames.gameId),
-    );
-
+  const [rows, outsideLibrary] = await Promise.all([
+    db
+      .select({
+        game: gameShapeColumns,
+        position: userGames.position,
+        addedAt: userGames.addedAt,
+      })
+      .from(userGames)
+      .innerJoin(games, eq(games.id, userGames.gameId))
+      .where(eq(userGames.userId, userId))
+      .orderBy(
+        sql`${userGames.position} ASC NULLS LAST`,
+        asc(userGames.addedAt),
+        asc(userGames.gameId),
+      ),
+    invitedGamesOutsideLibrary(userId, periodKey),
+  ]);
   const gameIds = rows.map((r) => r.game.id);
-  const [standingsByGame, streaksByGame, activityByGame, pokes, scoreInvite] = await Promise.all([
-    loadStandingsByGame(userId, gameIds, periodKey),
+  const boardIds = gameIds.concat(outsideLibrary.map((g) => g.id));
+  const [standingsByGame, streaksByGame, activityByGame, pokes] = await Promise.all([
+    loadStandingsByGame(userId, boardIds, periodKey),
     loadViewerStreaksByGame(userId, gameIds, periodKey),
     loadViewerActivityByGame(userId, gameIds, periodKey),
     loadHomePokes(userId, periodKey),
-    nextScoreInvite(userId, periodKey),
   ]);
 
   const teachOn = teachModeFor(userId) === "on";
-  const myGames: MyGame[] = rows.map((r) => {
+  function standingsFor(game: GameShapeRow): GameStandings {
     const entries = rankEntries(
-      standingsByGame.get(r.game.id) ?? [],
-      normalizeScoreDirection(r.game.scoreDirection),
+      standingsByGame.get(game.id) ?? [],
+      normalizeScoreDirection(game.scoreDirection),
     );
-    const standings: GameStandings = {
+    return {
       periodKey,
       entries,
       viewerHasPlayed: entries.some((e) => e.userId === userId),
-      viewerStreak: streaksByGame.get(r.game.id) ?? 0,
+      viewerStreak: streaksByGame.get(game.id) ?? 0,
     };
+  }
+  const invitedGames = outsideLibrary
+    .map((game) => ({ gameId: game.id, game: toGameShape(game), standings: standingsFor(game) }))
+    .filter((g) => g.standings.entries.some((e) => e.inviteId));
+  const myGames: MyGame[] = rows.map((r) => {
     const activity = activityByGame.get(r.game.id);
     return {
       gameId: r.game.id,
       position: r.position,
       addedAt: toIsoString(r.addedAt),
       game: toGameShape(r.game),
-      standings,
+      standings: standingsFor(r.game),
       recentScoreCount: activity?.recentScoreCount ?? 0,
       lastPlayedOn: activity?.lastPlayedOn ?? null,
       ...(pokes.nudges
@@ -308,7 +316,7 @@ gameRoutes.get("/", async (c) => {
       teach: teachOn,
     },
     inboxUnread: pokes.inboxUnread,
-    ...(scoreInvite && { scoreInvite }),
+    ...(invitedGames.length && { invitedGames }),
   };
   if (pokes.nudges) response.nudges = pokes.nudges.allowance;
   return ok(c, response);
