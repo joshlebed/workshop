@@ -11,6 +11,7 @@ export type Params = Partial<
     | "sort"
     | "order"
     | "mode"
+    | "models"
     | "feedbackId"
     | "filter"
     | "task"

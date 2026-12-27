@@ -34,6 +34,7 @@ import {
 } from "../theme";
 import { ActivationTable, PushFunnelTable } from "./ActivationTable";
 import { type AnalyticsView, analyticsSeries, analyticsStats } from "./analyticsView";
+import { HardwareCard } from "./HardwareCard";
 import { ChartCard, Columns, StatRow } from "./parts";
 import { useAdminRoute } from "./useAdminRoute";
 
@@ -138,6 +139,9 @@ export function AnalyticsPanel({ view, range, onRange }: Props) {
   const setVersionMode = (mode: "count" | "share") => go({ mode });
   const query = useAdminAnalytics(range);
   const data = query.data;
+  const breakdowns = (data?.breakdowns ?? []).map((b) => (
+    <BreakdownCard key={b.key} breakdown={b} />
+  ));
 
   return (
     <View style={styles.body} testID={`admin-analytics-${view}`}>
@@ -224,9 +228,17 @@ export function AnalyticsPanel({ view, range, onRange }: Props) {
 
           {view === "health" ? (
             <Columns>
-              {(data.breakdowns ?? []).map((b) => (
-                <BreakdownCard key={b.key} breakdown={b} />
-              ))}
+              {data.hardware !== undefined ? (
+                <HardwareCard key="hardware" hardware={data.hardware} />
+              ) : null}
+              {/* The model list is long: stack the shorter lists beside it. */}
+              {data.hardware !== undefined ? (
+                <View key="breakdowns" style={styles.stack}>
+                  {breakdowns}
+                </View>
+              ) : (
+                breakdowns
+              )}
             </Columns>
           ) : null}
 
@@ -249,5 +261,6 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: tokens.space.xl, alignItems: "center" },
   gap: { marginTop: tokens.space.sm },
   subhead: { gap: tokens.space.md, marginTop: tokens.space.md },
+  stack: { gap: tokens.space.md },
   footer: { marginTop: tokens.space.sm },
 });

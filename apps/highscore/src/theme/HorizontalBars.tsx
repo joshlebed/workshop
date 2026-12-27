@@ -10,15 +10,19 @@ interface HorizontalBarRow {
   label: string;
   value: number;
   color: string;
+  /** Second figure at the end of the row, such as a share of the total. */
+  detail?: string;
 }
 
 export interface HorizontalBarsProps {
   rows: HorizontalBarRow[];
+  /** Full-bar value; defaults to the largest row. Share it across lists that compare. */
+  max?: number;
   testID?: string;
 }
 
-export function HorizontalBars({ rows, testID }: HorizontalBarsProps) {
-  const max = rows.reduce((acc, r) => Math.max(acc, r.value), 0);
+export function HorizontalBars({ rows, max: fullBar, testID }: HorizontalBarsProps) {
+  const max = fullBar ?? rows.reduce((acc, r) => Math.max(acc, r.value), 0);
   if (rows.length === 0) {
     return (
       <Text variant="caption" tone="muted" testID={testID}>
@@ -47,6 +51,11 @@ export function HorizontalBars({ rows, testID }: HorizontalBarsProps) {
           <Text variant="label" style={styles.value}>
             {row.value.toLocaleString()}
           </Text>
+          {row.detail ? (
+            <Text variant="caption" tone="secondary" style={styles.detail}>
+              {row.detail}
+            </Text>
+          ) : null}
         </View>
       ))}
     </View>
@@ -65,4 +74,5 @@ const styles = StyleSheet.create({
   },
   bar: { height: "100%", borderRadius: theme.radius.sm },
   value: { width: 40, textAlign: "right" },
+  detail: { width: 44, textAlign: "right", fontVariant: ["tabular-nums"] },
 });
