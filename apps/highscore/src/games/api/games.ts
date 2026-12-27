@@ -2,7 +2,7 @@
 // routes. Entirely separate from the Lists leaderboard wrappers in
 // `scores.ts`; nothing here touches `/v1/items` or `/v1/lists`.
 
-import { apiRequest } from "@workshop/api-client/api";
+import { apiRequest, apiRequestParsed } from "@workshop/api-client/api";
 import type {
   AddGameResponse,
   ClearGameScoreResponse,
@@ -12,6 +12,7 @@ import type {
   GameScoreDirection,
   GameScorePreview,
   GameShareLinkPreview,
+  GameStandingsEntry,
   GamesResponse,
   SendGameNudgeResponse,
   SetGameOrderRequest,
@@ -61,6 +62,31 @@ const gameActivitySchema = z
   })
   .or(z.unknown().transform(() => ({})));
 
+const invitedGameSchema = z.object({
+  gameId: z.string().uuid(),
+  game: z.object({ id: z.string().uuid(), title: z.string(), url: z.string() }),
+  standings: z.object({
+    periodKey: z.string(),
+    viewerHasPlayed: z.literal(false),
+    entries: z.array(
+      z.object({
+        userId: z.string().uuid(),
+        displayName: z.string().nullable(),
+        scoreValue: z.number().nullable(),
+        scoreRaw: z.string().nullable(),
+        inviteId: z.string().uuid().optional(),
+      }),
+    ),
+  }),
+});
+
+// Only a validated ID on the row being shown can become an answer URL.
+const inviteId = z.string().uuid();
+function parseInvitation(entry: GameStandingsEntry) {
+  if (entry.inviteId === undefined || inviteId.safeParse(entry.inviteId).success) return entry;
+  return { ...entry, inviteId: undefined };
+}
+
 export async function fetchMyGames(
   periodKey: string,
   token: string | null,
@@ -73,8 +99,18 @@ export async function fetchMyGames(
   });
   return {
     ...response,
+    invitedGames: Array.isArray(response.invitedGames)
+      ? response.invitedGames.filter(
+          (g) =>
+            invitedGameSchema.safeParse(g).success &&
+            g.gameId === g.game.id &&
+            g.standings.periodKey === periodKey &&
+            g.standings.entries.some((e) => e.inviteId),
+        )
+      : undefined,
     games: response.games.map(({ recentScoreCount, lastPlayedOn, ...game }) => ({
       ...game,
+      standings: { ...game.standings, entries: game.standings.entries.map(parseInvitation) },
       ...gameActivitySchema.parse({ recentScoreCount, lastPlayedOn }),
     })),
   };
@@ -310,15 +346,32 @@ export async function fetchGameCatalog(token: string | null): Promise<GameCatalo
   return playedBefore ? { ...catalog, playedBefore } : catalog;
 }
 
-export function fetchGameLeaderboard(
+export async function fetchGameLeaderboard(
   gameId: string,
   periodKey: string,
   token: string | null,
 ): Promise<GameLeaderboardResponse> {
   const params = new URLSearchParams({ period: periodKey });
-  return apiRequest<GameLeaderboardResponse>({
+  const board = await apiRequest<GameLeaderboardResponse>({
     method: "GET",
     path: `/v1/games/${gameId}/leaderboard?${params.toString()}`,
     token,
+  });
+  return { ...board, entries: board.entries.map(parseInvitation) };
+}
+
+export function answerScoreInvite(
+  id: string,
+  periodKey: string,
+  scoreValue: number | null,
+  accept: boolean,
+  token: string | null,
+) {
+  return apiRequestParsed({
+    schema: z.object({ posted: z.literal(accept) }),
+    method: "POST",
+    path: `/v1/games/score-invites/${id}/answer`,
+    token,
+    body: { periodKey, scoreValue, accept, offsetMinutes: -new Date().getTimezoneOffset() },
   });
 }

@@ -18,7 +18,8 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
-import { visibleCommentCount } from "./scoreComments.js";
+import { isNudgeablePeriod } from "./nudges.js";
+import { connected, unblocked, visibleCommentCount } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
@@ -135,6 +136,43 @@ export async function loadStandingsByGame(
       note: gameScores.note,
       noteSpoiler: gameScores.noteSpoiler,
       commentCount: visibleCommentCount(viewerId),
+      entrySource: gameScores.entrySource,
+      playGroup: gameScores.playGroup,
+      // Only a visible friend's current score can carry an invitation. The
+      // unique (play_group, sender_id, recipient_id) index gives at most one.
+      inviteId: sql<string | null>`CASE WHEN ${gameScores.playGroup} IS NOT NULL THEN (
+        SELECT i.id FROM score_invites i
+        WHERE i.play_group=${gameScores.playGroup} AND i.sender_id=${gameScores.userId}
+          AND i.recipient_id=${viewerId}::uuid AND i.answered_at IS NULL
+          AND i.game_id=${gameScores.gameId} AND i.period_key=${gameScores.periodKey}
+          AND NOT EXISTS (SELECT 1 FROM game_scores own WHERE own.game_id=i.game_id
+            AND own.period_key=i.period_key AND own.user_id=i.recipient_id)
+      ) END`,
+      pendingInvites: sql<GameStandingsEntry["pendingInvites"] | null>`
+        CASE WHEN ${gameScores.playGroup} IS NOT NULL AND ${gameScores.userId}=${viewerId}::uuid THEN (
+          SELECT json_agg(json_build_object('userId',i.recipient_id,'displayName',friend.display_name)
+            ORDER BY friend.display_name,i.recipient_id)
+          FROM score_invites i JOIN users friend ON friend.id=i.recipient_id
+          WHERE i.play_group=${gameScores.playGroup} AND i.sender_id=${gameScores.userId}
+            AND i.answered_at IS NULL
+            AND ${connected(sql`i.sender_id`, sql`i.recipient_id`)}
+            AND NOT EXISTS (SELECT 1 FROM game_scores own WHERE own.game_id=i.game_id
+              AND own.period_key=i.period_key AND own.user_id=i.recipient_id)
+        ) END`,
+      // Friends of any participant can see all unblocked bylines. Never use
+      // this wider audience for notes, comments, reactions or other scores.
+      teammates: sql<
+        { userId: string; displayName: string | null }[] | null
+      >`CASE WHEN ${gameScores.playGroup} IS NOT NULL THEN (
+        SELECT json_agg(json_build_object('userId',mate.user_id,'displayName',author.display_name)
+          ORDER BY mate.created_at,mate.user_id)
+        FROM game_scores mate JOIN users author ON author.id = mate.user_id
+        WHERE mate.game_id = ${gameScores.gameId}
+          AND mate.period_key = ${gameScores.periodKey}
+          AND mate.play_group = ${gameScores.playGroup}
+          AND mate.user_id <> ${gameScores.userId}
+          AND ${unblocked(sql`${viewerId}::uuid`, sql`mate.user_id`)}
+      ) END`,
     })
     .from(gameScores)
     .leftJoin(users, eq(users.id, gameScores.userId))
@@ -143,10 +181,31 @@ export async function loadStandingsByGame(
         inArray(gameScores.gameId, gameIds),
         eq(gameScores.periodKey, periodKey),
         inArray(gameScores.userId, visibleIds),
+        unblocked(sql`${viewerId}::uuid`, sql`${gameScores.userId}`),
       ),
     );
+
+  // Collapse *before* ranking and the Home top-five cut. Keep my own row
+  // for edits and streaks, then prefer the original, then a stable friend.
+  const groups = new Map<string, (typeof rows)[number]>();
+  const visibleScores = new Map<string, (typeof rows)[number]>();
+  function priority(row: (typeof rows)[number]) {
+    return row.userId === viewerId ? 0 : row.entrySource === "crosspost" ? 2 : 1;
+  }
+  for (const row of rows) {
+    if (!row.playGroup) continue;
+    visibleScores.set(reactionKey(row.gameId, row.userId), row);
+    const current = groups.get(row.playGroup);
+    if (
+      !current ||
+      priority(row) < priority(current) ||
+      (priority(row) === priority(current) && row.userId < current.userId)
+    )
+      groups.set(row.playGroup, row);
+  }
   const avatarVersions = await avatarVersionsFor([...new Set(rows.map((r) => r.userId))]);
   for (const r of rows) {
+    if (r.playGroup && groups.get(r.playGroup) !== r) continue;
     const entries = byGame.get(r.gameId) ?? [];
     entries.push({
       userId: r.userId,
@@ -161,6 +220,24 @@ export async function loadStandingsByGame(
       note: r.note,
       ...(r.noteSpoiler && { noteSpoiler: true }),
       commentCount: r.commentCount,
+      ...(r.inviteId && isNudgeablePeriod(periodKey) && { inviteId: r.inviteId }),
+      ...(r.pendingInvites && { pendingInvites: r.pendingInvites }),
+      // Keep the collaboration label on a copy if the original is later cleared.
+      ...((r.teammates || r.entrySource === "crosspost") && {
+        playedWith: (r.teammates ?? []).map((person) => {
+          const friend = visibleScores.get(reactionKey(r.gameId, person.userId));
+          if (!friend) return person;
+          return {
+            ...person,
+            thread: {
+              avatarVersion: avatarVersions.get(friend.userId) ?? null,
+              note: friend.note,
+              noteSpoiler: friend.noteSpoiler,
+              commentCount: friend.commentCount,
+            },
+          };
+        }),
+      }),
       ...(teachOn ? scorePickFields(r) : {}),
     });
     byGame.set(r.gameId, entries);

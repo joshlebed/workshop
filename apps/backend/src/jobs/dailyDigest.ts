@@ -96,6 +96,12 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       SELECT author_id, created_at FROM game_score_comments, bounds
         WHERE created_at >= week_start_at AND created_at < end_at
       UNION ALL
+      SELECT sender_id, created_at FROM score_invites, bounds
+        WHERE created_at >= week_start_at AND created_at < end_at
+      UNION ALL
+      SELECT recipient_id, answered_at FROM score_invites, bounds
+        WHERE answered_at >= week_start_at AND answered_at < end_at
+      UNION ALL
       SELECT sender_id, created_at FROM game_nudges, bounds
         WHERE created_at >= week_start_at AND created_at < end_at
       UNION ALL

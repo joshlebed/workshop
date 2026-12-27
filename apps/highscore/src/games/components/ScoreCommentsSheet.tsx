@@ -40,7 +40,7 @@ interface Props {
   game: Pick<Game, "id" | "title" | "scoreUnit"> | undefined;
   periodKey: string;
   day: string;
-  entry: GameStandingsEntry | undefined;
+  entry: ThreadOwner | undefined;
   onClose: () => void;
   onProfile: (id: string) => void;
   onReport: (target: ReportTarget) => void;
@@ -69,7 +69,7 @@ export function ScoreCommentsSheet(props: Props) {
   const [drafts] = useState(() => new Map<string, Draft>());
   const [closingTarget, setClosingTarget] = useState<{
     game: NonNullable<Props["game"]>;
-    entry: GameStandingsEntry;
+    entry: ThreadOwner;
     gate: Props["gate"];
   }>();
   useEffect(() => {
@@ -128,7 +128,7 @@ function Thread({
   dismiss,
   drafts,
 }: Props & {
-  entry: GameStandingsEntry;
+  entry: ThreadOwner;
   game: NonNullable<Props["game"]>;
   listRef: ReturnType<typeof useAnimatedRef<ScrollViewInstance>>;
   listGesture: ReturnType<typeof Gesture.Native>;
@@ -565,3 +565,32 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   audience: { flexDirection: "row", alignItems: "center", gap: 12 },
 });
+
+// A reply notification can target either friend's thread on one joint row.
+type ThreadOwner = Pick<
+  GameStandingsEntry,
+  | "userId"
+  | "displayName"
+  | "avatarVersion"
+  | "note"
+  | "noteSpoiler"
+  | "commentCount"
+  | "scoreValue"
+>;
+export function findThreadOwner(
+  entries: GameStandingsEntry[] | undefined,
+  id: string | undefined,
+): ThreadOwner | undefined {
+  if (!id) return;
+  for (const entry of entries ?? []) {
+    if (entry.userId === id) return entry;
+    const teammate = entry.playedWith?.find((p) => p.userId === id);
+    if (teammate?.thread)
+      return {
+        userId: id,
+        displayName: teammate.displayName,
+        scoreValue: entry.scoreValue,
+        ...teammate.thread,
+      };
+  }
+}

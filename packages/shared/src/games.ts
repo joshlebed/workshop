@@ -162,6 +162,17 @@ export interface ScoreReactionSummary {
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
+  /** Only this viewer can answer this invitation on the original score. */
+  inviteId?: string;
+  /** Only the original poster can see unanswered invitations. */
+  pendingInvites?: { userId: string; displayName: string | null }[];
+  /** One row per shared play. Credit crosses friend circles, private threads do not. */
+  playedWith?: {
+    userId: string;
+    displayName: string | null;
+    /** Present only for teammates who are also friends of the viewer. */
+    thread?: Pick<GameStandingsEntry, "avatarVersion" | "note" | "noteSpoiler" | "commentCount">;
+  }[];
   userId: string;
   displayName: string | null;
   /**
@@ -275,7 +286,12 @@ export interface GamesCapabilities {
   teach?: boolean;
 }
 
+/** A leaderboard can appear on Home without a saved library membership. */
+export type HomeGame = Omit<MyGame, "position" | "addedAt">;
+
 export interface GamesResponse {
+  /** Today's invitations for games outside My Games, removed on answer. */
+  invitedGames?: HomeGame[];
   periodKey: string;
   games: MyGame[];
   /** Absent from servers that predate capabilities — treat that as all off. */
@@ -629,7 +645,10 @@ export interface ScoreCandidatesResponse {
 }
 
 /** `PUT /v1/games/:id/scores` body. `pick` and the rest are teach v2 only. */
+export const MAX_SCORE_INVITEES = 20;
 export interface UpsertGameScoreRequest {
+  /** Selected during posting. Only the posted result can create invitations. */
+  invitations?: { recipientIds: string[]; offsetMinutes: number };
   periodKey: string;
   scoreRaw: string;
   pick?: ScorePick;

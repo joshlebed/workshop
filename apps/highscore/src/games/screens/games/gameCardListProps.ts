@@ -2,7 +2,7 @@
 // (`GameCardList.web.tsx`) implementations of the Games-home card container.
 // The home list is read-only: reordering and removing live in Manage library.
 
-import type { MyGame } from "@workshop/shared/games";
+import type { HomeGame } from "@workshop/shared/games";
 import type { ReactNode, Ref } from "react";
 
 export interface GameCardListHandle {
@@ -14,12 +14,12 @@ export interface GameCardListProps {
   ref?: Ref<GameCardListHandle>;
   /** Handlers that tell the caller the player moved the list themselves. */
   userScroll?: { onScrollBeginDrag: () => void };
-  /** My Games in my order. */
-  games: MyGame[];
+  /** My Games in my order plus any temporary invitation cards. */
+  games: HomeGame[];
   /** Renders one card; `onLongPressBody` is the hold, for the card's own Pressables. */
-  renderCard: (game: MyGame, onLongPressBody: () => void) => ReactNode;
+  renderCard: (game: HomeGame, onLongPressBody: () => void) => ReactNode;
   /** A hold on a card (`REORDER_ACTIVATION.longPressMs`): opens Manage library there. */
-  onHoldCard: (game: MyGame) => void;
+  onHoldCard: (game: HomeGame) => void;
   /** The list left its top, or came back to it. */
   onScrolledChange?: (scrolled: boolean) => void;
   onRefresh: () => Promise<unknown>;

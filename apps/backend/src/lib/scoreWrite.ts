@@ -8,17 +8,19 @@
 // that revision, so a stale retry cannot undo a newer edit. Without one the
 // post is the unconditional upsert old binaries rely on.
 
+import { randomUUID } from "node:crypto";
 import type { GameScoreEntrySource } from "@workshop/shared/constants";
 import type { ScorePick } from "@workshop/shared/scoreCandidates";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { type DbGameScore, gameScores } from "../db/schema.js";
+import { type DbGameScore, gameScores, scoreInvites, users } from "../db/schema.js";
 import { toIsoString } from "./dates.js";
 import type { ParseStatus } from "./gameCode/scoring.js";
 import type { PostedScoreColumns } from "./gameCodeService.js";
 import { logger } from "./logger.js";
 import { recordScoreMilestones } from "./milestones.js";
 import { requestOriginColumns } from "./requestContext.js";
+import { connected } from "./scoreComments.js";
 import type { DbClient } from "./sql.js";
 import { type StoredPick, storedPickOf } from "./teach/types.js";
 import { recordShareExtensionScore } from "./userFlags.js";
@@ -76,6 +78,7 @@ export interface ScorePost {
   /** The surface this post came from; NULL for an older client. Latest post wins. */
   entrySource: GameScoreEntrySource | null;
   note: ScoreNoteChange;
+  inviteeIds?: string[] | undefined;
 }
 
 /** The columns a post sets, insert and update alike. */
@@ -140,7 +143,50 @@ export async function persistScore(
   db: DbClient = getDb(),
   guard?: ExpectedScore,
 ): Promise<DbGameScore> {
-  const columns = scorePostColumns(post, new Date());
+  const { inviteeIds, userId, gameId, periodKey } = post;
+  if (!inviteeIds?.length) return writeRow(post, db, guard, null);
+
+  // Publish the sender's score and their invitations in one commit. No
+  // recipient score or public byline exists until that person accepts.
+  return db.transaction(async (tx) => {
+    const recipients = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          inArray(users.id, inviteeIds),
+          sql`${users.id} <> ${userId}::uuid`,
+          connected(sql`${userId}::uuid`, sql`${users.id}`),
+          sql`NOT EXISTS (SELECT 1 FROM game_scores s
+        WHERE s.game_id=${gameId}::uuid AND s.period_key=${periodKey} AND s.user_id=${users.id})`,
+        ),
+      );
+    // A friend might have posted or disconnected while the draft was open.
+    // Preserve the sender's post and skip just those invitations.
+    const playGroup = recipients.length ? randomUUID() : null;
+    const row = await writeRow(post, tx, guard, playGroup);
+    if (playGroup)
+      await tx.insert(scoreInvites).values(
+        recipients.map(({ id }) => ({
+          gameId,
+          periodKey,
+          playGroup,
+          senderId: userId,
+          recipientId: id,
+          ...requestOriginColumns(),
+        })),
+      );
+    return row;
+  });
+}
+
+async function writeRow(
+  post: ScorePost,
+  db: DbClient,
+  guard: ExpectedScore | undefined,
+  playGroup: string | null,
+): Promise<DbGameScore> {
+  const columns = { ...scorePostColumns(post, new Date()), playGroup };
   // The API exposes milliseconds. Guarantee a distinct revision even for
   // two writes within one tick or a Lambda clock behind the previous writer.
   const changes = {
@@ -251,7 +297,7 @@ export async function writeScoreIfCurrent<T>(
  */
 export async function afterScorePosted(input: {
   row: DbGameScore;
-  entrySource: GameScoreEntrySource | null;
+  entrySource: GameScoreEntrySource | "crosspost" | null;
 }): Promise<{ membership: Awaited<ReturnType<typeof addToMyGames>> }> {
   const { row, entrySource } = input;
   // Never inside a transaction: the milestone ping looks names up on `getDb()`.

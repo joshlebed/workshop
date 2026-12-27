@@ -8,6 +8,7 @@ import { type ScorePostExtras, useScoreCheck } from "../lib/useScoreCheck";
 import { ResultField } from "./ResultField";
 import { ScoreActions } from "./ScoreActions";
 import { ScoreCheckPanel } from "./ScoreCheckPanel";
+import { useDraftInvites } from "./ScoreInvites";
 import { ScoreReading } from "./ScoreReading";
 
 interface ScoreComposerProps {
@@ -32,11 +33,12 @@ interface ScoreComposerProps {
    *  the keyboard would cover the note and Save before the player picks one. */
   focusNote?: boolean;
   gameId: string | null;
+  title: string;
   /** The day the paste is filed under. */
   periodKey: string;
   today: string;
   /** `extras` is set for a teach v2 account. */
-  onSubmit: (extras?: ScorePostExtras) => void;
+  onSubmit: (extras?: ScorePostExtras, inviteeIds?: string[]) => void;
   onPostToOther: (other: { id: string; title: string }) => void;
   onCancel: () => void;
   /** Edit mode: remove my score for this day. */
@@ -67,6 +69,7 @@ export function ScoreComposer({
   onChangeNote,
   focusNote = false,
   gameId,
+  title,
   periodKey,
   today,
   onSubmit,
@@ -89,15 +92,18 @@ export function ScoreComposer({
   const check = useScoreCheck({ gameId, text: draft, periodKey, entry: "paste", today });
   const blocked = check.available && !check.canPost;
   const canSubmit = !empty && !unchanged && !blocked && scoreNoteFits(note);
-  const submit = () => onSubmit(check.available ? check.extras() : undefined);
+
   const submitIfReady = () => {
-    if (canSubmit) submit();
+    if (canSubmit) onSubmit(check.available ? check.extras() : undefined, invites.inviteeIds);
   };
   const composing = isEdit || !empty;
   // The warning's two answers replace Post while it is up.
   const wrongGame = check.view.kind === "wrong_game";
   // Only a link so far: ask for the result before anything else.
   const noResult = check.view.kind === "no_result_text";
+  const invites = useDraftInvites(
+    isToday && !isEdit && !empty && !wrongGame && !noResult ? { gameId, title, periodKey } : null,
+  );
   return (
     <View style={styles.composer} testID="game-board-paste-slot">
       <View style={styles.entryHeader}>
@@ -130,6 +136,7 @@ export function ScoreComposer({
       />
       {composing ? (
         <ScoreActions
+          invites={invites}
           note={
             noResult
               ? null
@@ -143,7 +150,8 @@ export function ScoreComposer({
                 }
           }
           wrongGame={wrongGame}
-          label={isEdit ? "Save" : inLibrary ? "Post score" : "Post score and add game"}
+          editing={isEdit}
+          addsGame={!inLibrary}
           onSubmit={submitIfReady}
           disabled={!canSubmit}
           testID="game-board-paste-submit"

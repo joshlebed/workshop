@@ -5,7 +5,7 @@
 //
 // The list owns its own scroll: the header is pinned above it, outside it.
 
-import type { MyGame } from "@workshop/shared/games";
+import type { HomeGame } from "@workshop/shared/games";
 import { haptics, REORDER_ACTIVATION } from "@workshop/ui";
 import { memo, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import type { ListRenderItemInfo } from "react-native";
@@ -22,8 +22,8 @@ const MEASURE_MAX_TRIES = 100;
 // past its end: hold the position while they arrive.
 const HOLD_TRIES = 6;
 
-function useScrollToGame(games: MyGame[]) {
-  const list = useRef<FlatList<MyGame>>(null);
+function useScrollToGame(games: HomeGame[]) {
+  const list = useRef<FlatList<HomeGame>>(null);
   const latest = useRef(games);
   latest.current = games;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -89,7 +89,7 @@ export function GameCardList({
         scrollEventThrottle={32}
         data={games}
         keyExtractor={keyExtractor}
-        renderItem={({ item }: ListRenderItemInfo<MyGame>) => (
+        renderItem={({ item }: ListRenderItemInfo<HomeGame>) => (
           <HoldableCard game={item} render={renderCard} onHold={onHoldCard} />
         )}
         contentContainerStyle={[
@@ -103,12 +103,12 @@ export function GameCardList({
   );
 }
 
-function keyExtractor(game: MyGame): string {
+function keyExtractor(game: HomeGame): string {
   return game.gameId;
 }
 
 interface HoldableCardProps {
-  game: MyGame;
+  game: HomeGame;
   render: GameCardListProps["renderCard"];
   onHold: GameCardListProps["onHoldCard"];
 }

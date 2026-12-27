@@ -54,6 +54,7 @@ import { GameIcon } from "../components/GameIcon";
 import { ResultField } from "../components/ResultField";
 import { ScoreActions } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { useDraftInvites } from "../components/ScoreInvites";
 import { ScoreReading } from "../components/ScoreReading";
 import { WrongGameNotice } from "../components/WrongGameNotice";
 import { draftScoreNote, scoreNoteFits } from "../lib/scoreNotes";
@@ -66,9 +67,10 @@ import { useScorePreview } from "../lib/useScorePreview";
 // warn when the pasted text is recognizably another game's score.
 type PasteTarget = { title: string; id?: string };
 
-interface PasteNote {
-  note: string;
-  noteSpoiler: boolean;
+interface PasteDetails {
+  note?: string;
+  noteSpoiler?: boolean;
+  inviteeIds?: string[];
 }
 
 interface GameScorePasteSheetProps<T extends PasteTarget> {
@@ -85,7 +87,7 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
    * stores the spec, then posts the score. Offered automatically when there's
    * no `spec` (a game's first teach); see `canReteach` for re-teaching one.
    */
-  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec, note?: PasteNote) => void;
+  onTeach?: (item: T, scoreRaw: string, taught: TaughtScoreSpec, details?: PasteDetails) => void;
   /**
    * Allow the teach flow even when a `spec` already exists — i.e. re-teach an
    * already-parsed game. Admin-only on the Games surface (the backend gates
@@ -96,12 +98,15 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
   /** The day the paste is filed under (teach v2's same-text and day checks). */
   periodKey: string;
   /** `extras` is set for a teach v2 account: the pick and what the user answered. */
-  /** `note` is the optional note field's text, cleaned; absent when it is blank. */
-  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, note?: PasteNote) => void;
+  /** Details are limited to the note and any invitations for this result. */
+  onSubmit: (item: T, scoreRaw: string, extras?: ScorePostExtras, details?: PasteDetails) => void;
   /** Teach v2's "Post to <other game>" on a wrong-game warning. */
-  onPostToOther?: (game: { id: string; title: string }, scoreRaw: string, note?: PasteNote) => void;
-  /** The Post button's words; "Post score" unless posting does more than that. */
-  submitLabel?: string;
+  onPostToOther?: (
+    game: { id: string; title: string },
+    scoreRaw: string,
+    details?: PasteDetails,
+  ) => void;
+  addsGame?: boolean;
   onClose: () => void;
 }
 
@@ -115,7 +120,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   periodKey,
   onSubmit,
   onPostToOther,
-  submitLabel,
+  addsGame,
   onClose,
 }: GameScorePasteSheetProps<T>) {
   const [snapshot, setSnapshot] = useState<T | null>(item);
@@ -257,11 +262,19 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   // Only a link so far: ask for the result before anything else.
   const noResult = check.view.kind === "no_result_text";
   const cleanNote = draftScoreNote(note);
-  const noteToPost = cleanNote ? { note: cleanNote, noteSpoiler } : undefined;
+  const invites = useDraftInvites(
+    item?.id && !empty && !noResult && check.view.kind !== "wrong_game"
+      ? { gameId: item.id, title: item.title, periodKey }
+      : null,
+  );
+  const details = {
+    ...(cleanNote ? { note: cleanNote, noteSpoiler } : {}),
+    ...(invites.inviteeIds ? { inviteeIds: invites.inviteeIds } : {}),
+  };
   const submit = () => {
     if (!snapshot || empty || blocked) return;
-    if (check.available) onSubmit(snapshot, draft.trim(), check.extras(), noteToPost);
-    else if (taught && onTeach) onTeach(snapshot, draft.trim(), taught, noteToPost);
+    if (check.available) onSubmit(snapshot, draft.trim(), check.extras(), details);
+    else if (taught && onTeach) onTeach(snapshot, draft.trim(), taught, details);
     else
       onSubmit(
         snapshot,
@@ -277,7 +290,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               },
             }
           : undefined,
-        noteToPost,
+        details,
       );
   };
 
@@ -316,7 +329,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               {...(onPostToOther
                 ? {
                     onPostToOther: (id: string, title: string) =>
-                      onPostToOther({ id, title }, draft.trim(), noteToPost),
+                      onPostToOther({ id, title }, draft.trim(), details),
                   }
                 : {})}
             />
@@ -400,6 +413,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
             </View>
           ) : null}
           <ScoreActions
+            invites={invites}
             note={
               empty || noResult
                 ? null
@@ -412,7 +426,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
                   }
             }
             wrongGame={check.view.kind === "wrong_game"}
-            label={submitLabel}
+            addsGame={addsGame}
             onSubmit={submit}
             disabled={empty || blocked}
             testID="game-paste-submit"

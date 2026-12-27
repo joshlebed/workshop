@@ -32,9 +32,9 @@ import { errorMessage } from "@workshop/api-client/api";
 import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
-import type { Game, GameStandingsEntry, MyGame } from "@workshop/shared/games";
+import type { Game, GameStandingsEntry, HomeGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
-import { type Href, useRouter } from "expo-router";
+import { type Href, useIsFocused, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,7 +63,8 @@ import {
   homeActionBarListInset,
 } from "../components/HomeActionBar";
 import { PokesNotice } from "../components/PokesNotice";
-import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
+import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
+import { awaitingAcceptance, ScoreInvitation } from "../components/ScoreInvites";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -135,6 +136,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const pokes = usePokeSender();
   const pokesNotice = usePokesNotice();
   const openProfile = useOpenProfile();
+  const focused = useIsFocused();
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
     null,
@@ -146,14 +148,30 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     queryKey: gamesKey,
     queryFn: () => fetchMyGames(todayKey, token),
     enabled: !!token,
-    refetchInterval: livePoll,
+    refetchInterval: (query) =>
+      focused && query.state.data?.games.some((g) => g.standings.entries.some(awaitingAcceptance))
+        ? 6000
+        : livePoll,
     // A poke still out shows as sent (`lib/pendingNudges.ts`).
     select: (list) =>
       withPendingScoresOnGames(withPendingNudgesOnGames(list, pendingNudges), pendingScores),
   });
   const myGames = gamesQuery.data?.games ?? [];
   const additions = pendingAdditions(myGames, viewDate, pendingScores);
-  const isEmpty = !gamesQuery.isPending && !!gamesQuery.data && myGames.length === 0;
+  // Temporary boards participate in the regular card list, never library
+  // ordering, recognizers or membership. Accepting replaces the card in place.
+  const invitedGames = viewingToday
+    ? gamesQuery.data?.invitedGames?.filter(
+        (g) => !isBeingAdded(g.game, pendingScores) && !myGames.some((m) => m.gameId === g.gameId),
+      )
+    : undefined;
+  const cards = invitedGames?.length ? [...myGames, ...invitedGames] : myGames;
+  // Keep the date picker available to get back from a past day.
+  const isEmpty =
+    !gamesQuery.isPending &&
+    !!gamesQuery.data &&
+    myGames.length === 0 &&
+    !gamesQuery.data.invitedGames?.length;
   const openAddGame = () => router.push(routes.addGame as Href);
   // Keeps this device's recognizers fresh, so the next share — often a cold
   // start straight into the share flow — is recognized with no request.
@@ -166,7 +184,9 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   // posted, which adds it.
   const { trial, stop: stopTrial } = useTrialGame(user?.id, (id) => !!myGameIds?.has(id));
   const trialRow =
-    trial && !isBeingAdded(trial, pendingScores) ? (
+    trial &&
+    !invitedGames?.some((g) => g.gameId === trial.id) &&
+    !isBeingAdded(trial, pendingScores) ? (
       <TrialRow
         game={trial}
         onOpen={() => router.push(routes.game(trial.id, todayKey) as Href)}
@@ -194,15 +214,16 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     select: (list) => withPendingScoresOnGames(list, pendingScores),
   });
   const viewStandings = useMemo(() => {
-    const byGameId = new Map<string, MyGame["standings"]>();
+    const byGameId = new Map<string, HomeGame["standings"]>();
     for (const g of viewQuery.data?.games ?? []) byGameId.set(g.gameId, g.standings);
+    for (const g of viewQuery.data?.invitedGames ?? []) byGameId.set(g.gameId, g.standings);
     return byGameId;
   }, [viewQuery.data]);
 
   const replyGame =
-    thread?.day === viewDate ? myGames.find((g) => g.gameId === thread.gameId)?.game : undefined;
+    thread?.day === viewDate ? cards.find((g) => g.gameId === thread.gameId)?.game : undefined;
   const replyEntry = replyGame
-    ? viewStandings.get(replyGame.id)?.entries.find((entry) => entry.userId === thread?.ownerId)
+    ? findThreadOwner(viewStandings.get(replyGame.id)?.entries, thread?.ownerId)
     : undefined;
 
   // Coming back from (or making) a post: its game's card scrolls into view.
@@ -245,7 +266,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     scope: "games",
   });
   const pasteTarget: Game | null =
-    (promptItemId ? myGames.find((g) => g.gameId === promptItemId)?.game : null) ?? null;
+    (promptItemId ? cards.find((g) => g.gameId === promptItemId)?.game : null) ?? null;
 
   const post = ({
     game,
@@ -254,6 +275,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     game: Pick<Game, "id" | "title">;
     scoreRaw: string;
     taught?: TaughtScoreSpec;
+    inviteeIds?: string[];
     extras?: ScorePostExtras;
     note?: string;
     noteSpoiler?: boolean;
@@ -278,10 +300,16 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     (gameId?: string) => router.push(routes.manageLibrary(gameId) as Href),
     [router, routes],
   );
-  const onHoldCard = useCallback((mg: MyGame) => openManage(mg.gameId), [openManage]);
+  const onHoldCard = useCallback(
+    (mg: HomeGame) => {
+      if (myGameIds?.has(mg.gameId)) openManage(mg.gameId);
+      else router.push(routes.game(mg.gameId, viewDate) as Href);
+    },
+    [openManage, myGameIds, routes.game, router, viewDate],
+  );
 
   const renderCard = useCallback(
-    (mg: MyGame, onLongPressBody: () => void) => {
+    (mg: HomeGame, onLongPressBody: () => void) => {
       // Standings follow the rail's selected day; the game list itself (which
       // games, what order) stays the today-pinned canonical My Games.
       const standings = viewStandings.get(mg.gameId);
@@ -306,6 +334,29 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               ? user.avatarUrl
               : userAvatarImageUrl(entry.userId, entry.avatarVersion),
           rank: entry.rank,
+          playedWith: entry.playedWith,
+          gate,
+          onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),
+          invitation:
+            viewingToday && !posted && entry.inviteId ? (
+              <ScoreInvitation
+                key={`${entry.inviteId}-${entry.scoreValue}`}
+                inviteId={entry.inviteId}
+                entry={entry}
+                periodKey={todayKey}
+                addsGame={!myGameIds?.has(mg.gameId)}
+                onReport={() =>
+                  setReportTarget({
+                    userId: entry.userId,
+                    name: entry.displayName,
+                    kind: "score",
+                    gameId: mg.gameId,
+                    periodKey: todayKey,
+                  })
+                }
+              />
+            ) : null,
+          pendingInvites: viewingToday ? entry.pendingInvites : undefined,
           body: summarizeGameScoreBody(mg.game, entry),
           scoreValue: entry.scoreValue,
           scoreUnit: mg.game.scoreUnit ?? null,
@@ -319,7 +370,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               }
             : {}),
           commentCount: entry.commentCount,
-          onReplies: () => setThread({ gameId: mg.gameId, ownerId: entry.userId, day: viewDate }),
           ...(hands && entry.userId !== user?.id
             ? {
                 poke: {
@@ -401,6 +451,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     [
       pokes,
       gamesQuery.data?.nudges,
+      myGameIds,
       todayKey,
       user?.id,
       user?.avatarUrl,
@@ -478,7 +529,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               ]}
             />
           ))}
-          {additions.length && !myGames.length ? null : gamesQuery.isPending ? (
+          {additions.length && !cards.length ? null : gamesQuery.isPending ? (
             <View style={styles.center}>
               <ActivityIndicator color={tokens.accent.default} />
             </View>
@@ -493,7 +544,11 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               />
             </View>
           ) : isEmpty ? (
-            <EmptyGamesHome trial={trialRow} onAddGame={openAddGame} />
+            <EmptyGamesHome
+              onRefresh={() => gamesQuery.refetch()}
+              trial={trialRow}
+              onAddGame={openAddGame}
+            />
           ) : (
             <>
               <LibraryBar
@@ -507,14 +562,14 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               <GameCardList
                 ref={cardList}
                 userScroll={userScroll}
-                games={myGames}
+                games={cards}
                 renderCard={renderCard}
                 onHoldCard={onHoldCard}
                 onScrolledChange={setListScrolled}
                 onRefresh={() => gamesQuery.refetch()}
                 bottomInset={listInset}
                 footer={
-                  <AddMoreGamesCard size={addMoreGamesSize(myGames.length)} onPress={openAddGame} />
+                  <AddMoreGamesCard size={addMoreGamesSize(cards.length)} onPress={openAddGame} />
                 }
               />
             </>
@@ -557,16 +612,17 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         // it is only offered where it can succeed.
         {...(pasteTarget && (!pasteTarget.hasParser || user?.isAdmin)
           ? {
-              onTeach: (game, scoreRaw, taught, note) => post({ game, scoreRaw, taught, ...note }),
+              onTeach: (game, scoreRaw, taught, details) =>
+                post({ game, scoreRaw, taught, ...details }),
             }
           : {})}
         periodKey={todayKey}
-        onSubmit={(game, scoreRaw, extras, note) =>
+        onSubmit={(game, scoreRaw, extras, details) =>
           post({
             game,
             scoreRaw,
             ...(extras ? { extras } : {}),
-            ...note,
+            ...details,
           })
         }
         onPostToOther={(other, scoreRaw, note) => {

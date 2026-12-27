@@ -50,6 +50,7 @@ export const GAME_SCORE_COLUMNS = [
   "period_key",
   "score_value",
   "score_raw",
+  "play_group",
   "parse_status",
   "score_summary",
   "score_source",

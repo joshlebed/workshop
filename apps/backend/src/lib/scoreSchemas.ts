@@ -3,6 +3,7 @@
 // drifting copies.
 
 import { GAME_SCORE_ENTRY_SOURCES } from "@workshop/shared/constants";
+import { MAX_SCORE_INVITEES } from "@workshop/shared/games";
 import { z } from "zod";
 import { scoreNoteInputSchema } from "./scoreNotes.js";
 
@@ -21,15 +22,36 @@ export const scoreRawSchema = z.string().min(1, "scoreRaw required").max(2000, "
  */
 export const expectedUpdatedAtSchema = z.string().datetime({ offset: true }).nullable().optional();
 
-export const upsertScoreSchema = z.object({
-  periodKey: periodKeySchema,
-  scoreRaw: scoreRawSchema,
-  // Optional provenance: which surface produced this write. Omitted by
-  // pre-observability clients; stored on `game_scores.entry_source` as-is.
-  entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
-  // The player's note (`lib/scoreNotes.ts`). Absent = keep the stored one;
-  // null or blank = clear it.
-  note: scoreNoteInputSchema.optional(),
-  noteSpoiler: z.boolean().optional(),
-  expectedUpdatedAt: expectedUpdatedAtSchema,
-});
+export function isLocalToday(periodKey: string, offsetMinutes: number) {
+  return periodKey === new Date(Date.now() + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+export const invitationsSchema = z
+  .object({
+    recipientIds: z.array(z.string().uuid().toLowerCase()).min(1).max(MAX_SCORE_INVITEES),
+    offsetMinutes: z.number().int().min(-720).max(840),
+  })
+  .optional();
+
+export function validInviteDay(post: {
+  periodKey: string;
+  invitations?: z.infer<typeof invitationsSchema>;
+}) {
+  return !post.invitations || isLocalToday(post.periodKey, post.invitations.offsetMinutes);
+}
+
+export const upsertScoreSchema = z
+  .object({
+    invitations: invitationsSchema,
+    periodKey: periodKeySchema,
+    scoreRaw: scoreRawSchema,
+    // Optional provenance: which surface produced this write. Omitted by
+    // pre-observability clients; stored on `game_scores.entry_source` as-is.
+    entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
+    // The player's note (`lib/scoreNotes.ts`). Absent = keep the stored one;
+    // null or blank = clear it.
+    note: scoreNoteInputSchema.optional(),
+    noteSpoiler: z.boolean().optional(),
+    expectedUpdatedAt: expectedUpdatedAtSchema,
+  })
+  .refine(validInviteDay, "You can only post together today.");

@@ -22,10 +22,10 @@
 // gaps between them. A short tap on any control still runs that control's
 // own action.
 
-import type { GameScoreUnit } from "@workshop/shared/games";
+import type { GameScoreUnit, GameStandingsEntry } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Avatar,
@@ -42,6 +42,7 @@ import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
+import { CrossPostNames, CrossPostThreads, PendingInvites } from "./ScoreInvites";
 import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
@@ -72,9 +73,13 @@ export interface StandingsRow {
   hiddenNote?: SpoilerGate;
   noteSpoiler?: boolean;
   commentCount?: number;
-  onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
+  invitation?: ReactNode;
+  pendingInvites?: GameStandingsEntry["pendingInvites"];
+  playedWith?: GameStandingsEntry["playedWith"];
+  gate?: SpoilerGate;
+  onReplies?: (id: string) => void;
   /**
    * Pokes v2: the poke hand, just left of the score box. Set only on a
    * friend's row, once the viewer has posted that game today.
@@ -163,10 +168,12 @@ export const StandingsCard = memo(function StandingsCard({
   // Top N by server rank, plus a pinned "you" row when the viewer played but
   // ranks outside the cut — the common leaderboard courtesy of always showing
   // people their own standing.
-  const topRows = scored.slice(0, TOP_N);
+  // Keep invites below the cut actionable in rank order, without moving
+  // them ahead of higher scores or counting them again in "+N more".
+  const topRows = scored.filter((row, index) => index < TOP_N || row.invitation);
   const selfInTop = selfId ? topRows.some((r) => r.userId === selfId) : false;
   const pinnedSelf = !selfInTop && myRow ? myRow : undefined;
-  const overflow = scored.slice(TOP_N).filter((r) => r.userId !== selfId).length;
+  const overflow = scored.length - topRows.length - (pinnedSelf ? 1 : 0);
 
   const ctaVisible = showCta && !loading;
   const emptyShown = !loading && playedCount === 0;
@@ -388,8 +395,28 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           </View>
         ) : null}
       </View>
+      {row.pendingInvites && (
+        <View style={styles.crossPost}>
+          <PendingInvites people={row.pendingInvites} />
+        </View>
+      )}
+      {row.playedWith && (
+        <View style={styles.crossPost}>
+          <CrossPostNames owner={row} people={row.playedWith} />
+          {row.onReplies && (
+            <CrossPostThreads
+              compact
+              owner={row}
+              people={row.playedWith}
+              gate={row.gate}
+              isMe={isMe}
+              onReplies={row.onReplies}
+            />
+          )}
+        </View>
+      )}
       {/* Under the share text, one line; the board shows it whole. */}
-      {row.note || replies ? (
+      {!row.playedWith && (row.note || replies) ? (
         <View style={styles.noteSlot}>
           {row.hiddenNote ? (
             <HiddenSpoiler gate={row.hiddenNote} />
@@ -407,7 +434,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={replyActionLabel(name, isMe, row.commentCount ?? 0)}
-              onPress={replies}
+              onPress={() => replies(row.userId)}
               onLongPress={onLongPressBody}
               delayLongPress={REORDER_ACTIVATION.longPressMs}
               hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
@@ -421,6 +448,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           ) : null}
         </View>
       ) : null}
+      {row.invitation && <View style={styles.crossPost}>{row.invitation}</View>}
     </View>
   );
 }
@@ -598,6 +626,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
+  crossPost: { paddingLeft: SCORE_INDENT, marginTop: tokens.space.xs },
   noteSlot: {
     paddingLeft: SCORE_INDENT,
     paddingRight: tokens.space.xs,

@@ -84,14 +84,15 @@ export function useScoreWrite() {
     // executeWrite registers the mutation synchronously. Retire obsolete
     // actions before acknowledging the row, even when this tap is silent.
     retireStaleToasts();
-    if (feedback === "added" && mode !== "post-and-add") {
+    const invitees = write.kind === "post" ? write.inviteeIds : undefined;
+    if (!invitees && feedback === "added" && mode !== "post-and-add") {
       showToast({
         message: "Score added",
         tone: "success",
         score: { scope: scoreScope(write), title },
         isCurrent: current,
       });
-    } else if (feedback === "updated") {
+    } else if (!invitees && feedback === "updated") {
       showToast({ message: "Score updated", icon: "pencil", durationMs: 1600, isCurrent: current });
     }
     void request.then(
@@ -103,7 +104,20 @@ export function useScoreWrite() {
         if (write.kind === "post") {
           landing.saved(scoreScope(write), gameId);
           // The combined action gets one confirmation, only once membership is known.
-          if (mode === "post-and-add" && feedback === "added") {
+          if (invitees?.length) {
+            const own = result.standings?.entries.find((entry) => entry.userId === id);
+            const invited = [...(own?.pendingInvites ?? []), ...(own?.playedWith ?? [])];
+            const sent = invitees.every((person) => invited.some((p) => p.userId === person));
+            showToast({
+              message: sent
+                ? invitees.length === 1
+                  ? "Score posted and invite sent"
+                  : "Score posted and invites sent"
+                : "Score posted. Some friends couldn’t be invited.",
+              tone: sent ? "success" : "danger",
+              isCurrent: current,
+            });
+          } else if (mode === "post-and-add" && feedback === "added") {
             showToast({
               message: result.added ? "Score posted and game added" : "Score added",
               tone: "success",
