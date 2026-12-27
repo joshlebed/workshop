@@ -838,6 +838,7 @@ gameRoutes.put(
               periodKey: parsed.data.periodKey,
               scoreRaw: parsed.data.scoreRaw,
               reading: unpickedReading(scored),
+              inviteeIds: parsed.data.invitations?.recipientIds,
               entrySource,
               note: noteChange,
             },
@@ -872,6 +873,9 @@ gameRoutes.put(
     });
 
     const response: UpsertGameScoreResponse = {
+      ...(parsed.data.invitations && {
+        standings: await loadGameStandings(userId, game, parsed.data.periodKey),
+      }),
       ...(membership.created ? { added: addedGameShape(game, membership) } : {}),
       score: toScoreShape(row),
     };

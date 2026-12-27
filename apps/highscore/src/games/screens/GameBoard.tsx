@@ -52,10 +52,11 @@ import { useScoreActionsClearance } from "../components/ScoreActions";
 import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
 import {
+  awaitingAcceptance,
   CrossPostNames,
   CrossPostThreads,
+  PendingInvites,
   ScoreInviteBanner,
-  useScoreInvites,
 } from "../components/ScoreInvites";
 import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -193,9 +194,12 @@ export default function GameBoard() {
   const detail = useGameDetail(gameId, token, myGamesQuery.isSuccess && !myGame);
   const game = myGame?.game ?? detail.data?.game;
   const pendingNudges = usePendingNudges();
-  const { openInvite, sheet: inviteSheet, poll: invitePoll } = useScoreInvites();
+  const focused = useIsFocused();
   const boardQuery = useQuery({
-    refetchInterval: invitePoll,
+    refetchInterval: (query) =>
+      focused && date === today && query.state.data?.entries.some(awaitingAcceptance)
+        ? 6000
+        : false,
     queryKey: queryKeys.games.leaderboard(gameId ?? "", date),
     queryFn: () => fetchGameLeaderboard(gameId ?? "", date, token),
     enabled: !!token && !!gameId,
@@ -225,7 +229,10 @@ export default function GameBoard() {
     entries: boardQuery.data?.entries ?? [],
   });
   const inLibrary = extras.inLibrary;
-  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance(!inLibrary);
+  const { bottomOffset, onSpaceBelowCaret } = useScoreActionsClearance(
+    !inLibrary,
+    date === today && !editingScore,
+  );
   const landing = useBoardLanding({
     gameId,
     gameUrl: game?.url,
@@ -246,7 +253,7 @@ export default function GameBoard() {
     hasScoreForItem: () => postedToday || !!draft.trim(),
     scope: `trial:${gameId}`,
     // This game's page can also be open underneath (a friend's profile leads back to it).
-    focused: useIsFocused(),
+    focused,
   });
 
   // Teach v2: whoever set a game's direction changes it outright; anyone
@@ -459,10 +466,10 @@ export default function GameBoard() {
   function resetComposer() {
     setComposerDraft(EMPTY_SCORE_DRAFT);
   }
-  const onSubmit = (extras?: ScorePostExtras) => {
+  const onSubmit = (extras?: ScorePostExtras, inviteeIds?: string[]) => {
     if (!user) return;
     const write = composerScoreWrite({
-      draft: composerDraft,
+      draft: { ...composerDraft, inviteeIds },
       stored: myEntry,
       pending: pendingScores,
       viewerId: user.id,
@@ -490,6 +497,7 @@ export default function GameBoard() {
   // row (at its rank) while editing.
   const composer = (
     <ScoreComposer
+      title={game.title}
       onSpaceBelowCaret={onSpaceBelowCaret}
       mode={composerMode}
       inLibrary={inLibrary}
@@ -782,17 +790,7 @@ export default function GameBoard() {
                         myAvatarUrl={user.avatarUrl}
                         handSlot={!!nudgeState}
                         onPressPlayer={openProfile}
-                        {...(date === today &&
-                          entry.canInviteTeammates &&
-                          entry.updatedAt && {
-                            onInvite: () =>
-                              openInvite({
-                                gameId: game.id,
-                                title: game.title,
-                                periodKey: today,
-                                updatedAt: entry.updatedAt ?? "",
-                              }),
-                          })}
+                        showPending={isToday}
                         onEdit={() => startEdit(entry)}
                         onEditNote={() => startEdit(entry, true)}
                       />
@@ -899,11 +897,11 @@ export default function GameBoard() {
           item={returning.promptItemId === game.id && !inLibrary ? game : null}
           spec={specForGame(game)}
           periodKey={today}
-          submitLabel="Post score and add game"
-          onSubmit={(_, scoreRaw, sheetExtras, note) => {
+          addsGame
+          onSubmit={(_, scoreRaw, sheetExtras, details) => {
             if (!user) return;
             const write = composerScoreWrite({
-              draft: { ...EMPTY_SCORE_DRAFT, scoreRaw, ...note },
+              draft: { ...EMPTY_SCORE_DRAFT, scoreRaw, ...details },
               stored: undefined,
               pending: pendingScores,
               viewerId: user.id,
@@ -938,7 +936,6 @@ export default function GameBoard() {
             onProfile={openProfile}
           />
         ) : null}
-        {inviteSheet}
         <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
         {pokes.sheets}
       </Screen>
@@ -960,7 +957,7 @@ interface EntryRowProps {
   myAvatarUrl?: string | null;
   /** My row only: the pencil left of the score box opens the editor. */
   onEdit?: () => void;
-  onInvite?: () => void;
+  showPending?: boolean;
   /** My row only: tapping my note opens the editor with the note focused. */
   onEditNote?: () => void;
   /** Tap the avatar or name → that player's profile. */
@@ -986,7 +983,7 @@ function EntryRow({
   isMe,
   myAvatarUrl,
   onEdit,
-  onInvite,
+  showPending,
   onEditNote,
   onPressPlayer,
   nudge = "hidden",
@@ -1242,13 +1239,10 @@ function EntryRow({
           </View>
         ) : null}
       </Pressable>
-      {onInvite && (
-        <Pressable accessibilityRole="button" onPress={onInvite} style={styles.invite}>
-          <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
-          <Text variant="label" style={{ color: tokens.neon.pinkTint }}>
-            {entry.playedWith ? "Invite another friend" : "Played together?"}
-          </Text>
-        </Pressable>
+      {showPending && entry.pendingInvites && (
+        <View style={styles.entryBody}>
+          <PendingInvites people={entry.pendingInvites} />
+        </View>
       )}
     </View>
   );
@@ -1384,14 +1378,6 @@ const styles = StyleSheet.create({
   // Rows mirror the home card's standings: rank · avatar · name/time over the
   // share text · boxed parsed score. No rules between rows.
   entry: { gap: tokens.space.xs, paddingVertical: tokens.space.xs },
-  invite: {
-    flexDirection: "row",
-    gap: tokens.space.sm,
-    alignItems: "center",
-    minHeight: 44,
-    alignSelf: "flex-start",
-    paddingLeft: 20 + tokens.space.sm,
-  },
   entryBox: {
     paddingVertical: 4,
     paddingHorizontal: tokens.space.xs,

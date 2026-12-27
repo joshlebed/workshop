@@ -30,7 +30,7 @@ async function home(user: string) {
   expect(r.status).toBe(200);
   return (await r.json()) as GamesResponse;
 }
-async function setup() {
+async function setup(multiple = false) {
   const maya = randomUUID(),
     alex = randomUUID(),
     sam = randomUUID();
@@ -44,30 +44,37 @@ async function setup() {
   const [game] = await db.rows<{ id: string }>("SELECT id FROM games LIMIT 1");
   if (!game) throw Error("No catalog");
   const url = `/${game.id}/scores`;
-  const [score] = await db.rows<{ updated_at: Date }>(
-    `INSERT INTO game_scores(user_id,game_id,period_key,score_value,score_raw,score_source,parse_status,note,pick_is_example,pick_adjusted)
-    VALUES ($1,$2,$3,42,'Our result 42','picked','score','Just mine',true,true) RETURNING updated_at`,
-    [maya, game.id, periodKey],
+  const post = (recipientIds = [alex], other = {}) =>
+    request(
+      maya,
+      url,
+      {
+        periodKey,
+        scoreRaw: "Our result 42",
+        note: "Just mine",
+        invitations: { recipientIds, offsetMinutes: 0 },
+        ...other,
+      },
+      "PUT",
+    );
+  expect((await post(multiple ? [alex, sam] : [alex])).status).toBe(200);
+  // Exercise copying a stored pick independently of the catalog parser.
+  await db.rows(
+    `UPDATE game_scores SET score_value=42,score_source='picked',parse_status='score',
+    pick_is_example=true,pick_adjusted=true WHERE user_id=$1`,
+    [maya],
   );
-  const send = (recipientId = alex, other = {}) =>
-    request(maya, `/${game.id}/score-invites`, {
-      ...day,
-      recipientId,
-      updatedAt: score?.updated_at,
-      ...other,
-    });
   const answer = (id: string, accept = true, user = alex, other = {}) =>
     request(user, `/score-invites/${id}/answer`, { ...day, accept, scoreValue: 42, ...other });
   async function invite(id = alex) {
-    expect((await send(id)).status).toBe(200);
     const pending = (await home(id)).scoreInvite;
     if (!pending) throw Error("Missing invite");
     return pending.id;
   }
-  return { maya, alex, sam, send, answer, invite, url, game };
+  return { maya, alex, sam, post, answer, invite, url, game };
 }
 it("copies a reading once, gives each person a play, credits every teammate and leaves notes separate", async () => {
-  const { maya, alex, sam, answer, invite, url, game } = await setup();
+  const { maya, alex, sam, answer, invite, url, game } = await setup(true);
   const id = await invite();
   expect((await home(alex)).games).toEqual([]);
   expect(await invite()).toBe(id);
@@ -105,27 +112,52 @@ it("copies a reading once, gives each person a play, credits every teammate and 
   expect((await request(maya, `${url}/${periodKey}`, undefined, "DELETE")).status).toBe(200);
   expect((await home(alex)).games[0]?.standings.entries[0]?.scoreValue).toBe(42);
 });
-it("rejects self, strangers, stale days and blocked pairs even when a friendship remains", async () => {
-  const { maya, alex, invite, answer, send } = await setup();
-  expect((await send(maya)).status).toBe(400);
-  expect((await send(randomUUID())).status).toBe(409);
-  expect((await send(alex, { periodKey: "2001-01-01" })).status).toBe(400);
+it("only creates invitations during posting, filters unavailable friends and keeps pending names private", async () => {
+  const { maya, alex, sam, game, url, post, answer, invite } = await setup();
+  expect(
+    (await request(maya, `/${game.id}/score-invites`, { ...day, recipientId: sam })).status,
+  ).toBe(404);
+  expect((await post([alex], { periodKey: "2001-01-01" })).status).toBe(400);
+  const stranger = randomUUID();
+  await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [stranger]);
+  expect((await post([maya, stranger, alex, alex])).status).toBe(200);
+  const sender = (await home(maya)).games[0]?.standings.entries;
+  expect(sender).toMatchObject([
+    { userId: maya, pendingInvites: [{ userId: alex, displayName: "Alex" }] },
+  ]);
+  expect(sender?.[0]?.playedWith).toBeUndefined();
+  expect((await home(stranger)).scoreInvite).toBeUndefined();
+  for (const viewer of [alex, sam]) {
+    const r = await request(viewer, `/${game.id}/leaderboard?period=${periodKey}`);
+    const board = (await r.json()) as { entries: object[] };
+    expect(board.entries).toMatchObject([{ userId: maya }]);
+    expect(board.entries[0]).not.toHaveProperty("pendingInvites");
+    expect(board.entries[0]).not.toHaveProperty("playedWith");
+  }
   const id = await invite();
+  // A lost response can replay the score but cannot start another collaboration.
+  expect((await post([sam], { expectedUpdatedAt: null })).status).toBe(200);
+  expect((await home(sam)).scoreInvite).toBeUndefined();
+  expect(await invite()).toBe(id);
   await db.rows("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ($1,$2)", [alex, maya]);
   expect((await home(alex)).scoreInvite).toBeUndefined();
   expect((await answer(id)).status).toBe(404);
-  expect((await send()).status).toBe(409);
+  expect((await post()).status).toBe(200);
+  expect((await home(maya)).games[0]?.standings.entries[0]).not.toHaveProperty("pendingInvites");
+  expect((await request(maya, url, { periodKey, scoreRaw: "Solo" }, "PUT")).status).toBe(200);
 });
 it("keeps declines final and never replaces a competing post", async () => {
-  const { alex, sam, invite, answer, url, send } = await setup();
+  const { maya, alex, sam, invite, answer, url, post } = await setup(true);
   const id = await invite();
   expect((await answer(id, false)).status).toBe(200);
   expect((await answer(id)).status).toBe(409);
   expect((await home(alex)).scoreInvite).toBeUndefined();
   const pending = await invite(sam);
   expect((await request(sam, url, { periodKey, scoreRaw: "Mine 10" }, "PUT")).status).toBe(200);
-  expect((await send(sam)).status).toBe(409);
+  expect((await home(maya)).games[0]?.standings.entries[0]?.pendingInvites).toBeUndefined();
   expect((await answer(pending, true, sam)).status).toBe(409);
+  expect((await post([sam])).status).toBe(200);
+  expect((await home(sam)).scoreInvite).toBeUndefined();
   expect(
     (await home(sam)).games[0]?.standings.entries.find((e) => e.userId === sam)?.scoreRaw,
   ).toBe("Mine 10");

@@ -205,3 +205,30 @@ test("a return after midnight asks nothing about yesterday's play", async ({ pag
   await expect.poll(pending).toBeNull();
   await expect(page.getByText("Played Framed?")).toHaveCount(0);
 });
+
+test("the return sheet keeps the pasted result while choosing friends", async ({ page }) => {
+  const friend = await mintScratchUser("ReturnFriend", {
+    client: "highscore",
+    displayName: "Jordan",
+  });
+  try {
+    await api(viewer, "POST", "/v1/friends/requests", { userId: friend.user.id });
+    await api(friend, "POST", "/v1/friends/requests", { userId: viewer.user.id });
+    await page.goto(`${highscore}/games/${framed.id}`);
+    await playAndReturn(page);
+    const result = "Framed #1021 🎥 🟥 🟩 ⬛ ⬛ ⬛ ⬛";
+    await page.getByTestId("game-paste-input").fill(result);
+    await page.getByTestId("score-choose-teammates").click();
+    await page.getByRole("button", { name: "Add Jordan" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.getByTestId("game-paste-input")).toHaveValue(result);
+    await expect(page.getByTestId("game-paste-submit")).toContainText("invite");
+    await page.getByTestId("game-paste-submit").click();
+    await expect(toast(page, "Score posted and invite sent")).toBeVisible();
+    await expect.poll(library).toEqual([framed.id]);
+    const home = await api<{ scoreInvite?: { gameId: string } }>(friend, "GET", "/v1/games");
+    expect(home.scoreInvite?.gameId).toBe(framed.id);
+  } finally {
+    await api(friend, "DELETE", "/v1/users/me");
+  }
+});

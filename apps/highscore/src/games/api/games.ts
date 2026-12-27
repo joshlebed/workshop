@@ -336,22 +336,6 @@ export function fetchGameLeaderboard(
   });
 }
 
-export function inviteTeammate(
-  gameId: string,
-  periodKey: string,
-  updatedAt: string,
-  recipientId: string,
-  token: string | null,
-) {
-  return apiRequestParsed({
-    schema: z.object({ sent: z.literal(true) }),
-    method: "POST",
-    path: `/v1/games/${gameId}/score-invites`,
-    token,
-    body: { periodKey, updatedAt, recipientId, offsetMinutes: -new Date().getTimezoneOffset() },
-  });
-}
-
 export function answerScoreInvite(
   id: string,
   periodKey: string,

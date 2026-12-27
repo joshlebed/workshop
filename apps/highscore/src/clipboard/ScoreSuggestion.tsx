@@ -4,6 +4,7 @@ import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Keyboard, StyleSheet, View } from "react-native";
 import { NoteField } from "../games/components/NoteField";
+import { useDraftInvites } from "../games/components/ScoreInvites";
 import { useScoreWrite } from "../games/hooks/useScoreWrite";
 import { localDateKey } from "../games/lib/gameDate";
 import { getPendingPlay, setPendingPlay } from "../games/lib/pendingPlay";
@@ -143,6 +144,15 @@ function ActiveSuggestion(props: Props) {
     };
   }, [owner, today, boardId, ready]);
 
+  const invites = useDraftInvites(
+    offer && review && available
+      ? {
+          gameId: offer.game.id,
+          title: offer.game.title,
+          periodKey: today,
+        }
+      : null,
+  );
   if (!offer || !available) return null;
   const { game, raw, read, detail, canPostDirectly, key, revision } = offer;
   const { title, id } = game;
@@ -182,6 +192,7 @@ function ActiveSuggestion(props: Props) {
         title,
         periodKey: today,
         scoreRaw: raw,
+        inviteeIds: invites.inviteeIds,
         entrySource: "paste",
         basis: { updatedAt: null },
         note: draftScoreNote(note),
@@ -261,8 +272,9 @@ function ActiveSuggestion(props: Props) {
         <Text variant="label" tone="secondary">
           Posting uploads this result and shows it to your friends on HighScore.
         </Text>
+        {invites.control}
         <Button
-          label="Post for today"
+          label={invites.inviteeIds ? "Post & invite" : "Post for today"}
           onPress={post}
           loading={posting}
           disabled={!scoreNoteFits(note)}

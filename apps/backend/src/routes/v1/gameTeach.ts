@@ -48,7 +48,11 @@ import { logger } from "../../lib/logger.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
 import { scoreNoteInputSchema, validateScoreNote } from "../../lib/scoreNotes.js";
-import { expectedUpdatedAtSchema } from "../../lib/scoreSchemas.js";
+import {
+  expectedUpdatedAtSchema,
+  invitationsSchema,
+  validInviteDay,
+} from "../../lib/scoreSchemas.js";
 import {
   afterScorePosted,
   ScoreConflictError,
@@ -97,21 +101,26 @@ const previewSchema = z.object({
 });
 const sharePreviewSchema = z.object({ scoreRaw: rawSchema, periodKey: dayKeySchema });
 const candidatesSchema = z.object({ scoreRaw: rawSchema });
-const upsertSchema = z.object({
-  periodKey: dayKeySchema,
-  scoreRaw: rawSchema,
-  pick: pickSchema.optional(),
-  overrodeRole: roleSchema.optional(),
-  previewSeen: z.boolean().optional(),
-  wrongGame: z.object({ gameId: z.string().uuid(), choice: z.enum(["here", "there"]) }).optional(),
-  // Same optional entry-surface field as the legacy `upsertScoreSchema`.
-  entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
-  // Same optional note as the legacy `upsertScoreSchema`.
-  note: scoreNoteInputSchema.optional(),
-  noteSpoiler: z.boolean().optional(),
-  // Same optional precondition as the legacy `upsertScoreSchema`.
-  expectedUpdatedAt: expectedUpdatedAtSchema,
-});
+const upsertSchema = z
+  .object({
+    invitations: invitationsSchema,
+    periodKey: dayKeySchema,
+    scoreRaw: rawSchema,
+    pick: pickSchema.optional(),
+    overrodeRole: roleSchema.optional(),
+    previewSeen: z.boolean().optional(),
+    wrongGame: z
+      .object({ gameId: z.string().uuid(), choice: z.enum(["here", "there"]) })
+      .optional(),
+    // Same optional entry-surface field as the legacy `upsertScoreSchema`.
+    entrySource: z.enum(GAME_SCORE_ENTRY_SOURCES).optional(),
+    // Same optional note as the legacy `upsertScoreSchema`.
+    note: scoreNoteInputSchema.optional(),
+    noteSpoiler: z.boolean().optional(),
+    // Same optional precondition as the legacy `upsertScoreSchema`.
+    expectedUpdatedAt: expectedUpdatedAtSchema,
+  })
+  .refine(validInviteDay, "You can only post together today.");
 const applyPickSchema = z.object({ pick: pickSchema, overrodeRole: roleSchema.optional() });
 const teachSchema = z.object({
   periodKey: dayKeySchema,
@@ -228,6 +237,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
           previewSeen: parsed.data.previewSeen,
           entrySource,
           note: noteChange,
+          inviteeIds: parsed.data.invitations?.recipientIds,
           guard,
         }),
     );

@@ -22,6 +22,7 @@ type Target = { gameId: string; url?: string } | { gameId: null; url: string };
 type Post = Target & {
   kind: "post" | "fix";
   scoreRaw: string;
+  inviteeIds?: string[];
   entrySource?: UpsertGameScoreRequest["entrySource"];
   extras?: ScorePostExtras;
   taught?: TaughtScoreSpec;

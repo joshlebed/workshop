@@ -42,7 +42,7 @@ import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
-import { CrossPostNames, CrossPostThreads } from "./ScoreInvites";
+import { CrossPostNames, CrossPostThreads, PendingInvites } from "./ScoreInvites";
 import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
@@ -75,7 +75,7 @@ export interface StandingsRow {
   commentCount?: number;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
-  onInvite?: () => void;
+  pendingInvites?: GameStandingsEntry["pendingInvites"];
   playedWith?: GameStandingsEntry["playedWith"];
   gate?: SpoilerGate;
   onReplies?: (id: string) => void;
@@ -380,17 +380,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
             <Text style={styles.fixLinkText}>Fix score</Text>
           </Pressable>
         ) : null}
-        {row.onInvite ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Played together? Invite friends"
-            onPress={row.onInvite}
-            hitSlop={8}
-            style={styles.pokeHand}
-          >
-            <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
-          </Pressable>
-        ) : row.poke && row.poke.status !== "hidden" ? (
+        {row.poke && row.poke.status !== "hidden" ? (
           <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
         ) : roomy ? (
           // My own row has no hand: hold its place so every row reads the same.
@@ -402,6 +392,11 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
           </View>
         ) : null}
       </View>
+      {row.pendingInvites && (
+        <View style={styles.crossPost}>
+          <PendingInvites people={row.pendingInvites} />
+        </View>
+      )}
       {row.playedWith && (
         <View style={styles.crossPost}>
           <CrossPostNames owner={row} people={row.playedWith} />

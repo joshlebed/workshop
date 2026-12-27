@@ -14,12 +14,12 @@ import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { connected } from "../../lib/scoreComments.js";
+import { isLocalToday } from "../../lib/scoreSchemas.js";
 import { afterScorePosted } from "../../lib/scoreWrite.js";
-import { rateLimit } from "../../middleware/rate-limit.js";
 
 export const scoreInviteRoutes = new Hono();
 
-// The period is the local calendar day of the person tapping Invite or Post.
+// The period is the local calendar day of the person responding to the invitation.
 // Check it against the server clock, allowing real offsets from UTC−12 to UTC+14.
 const today = z
   .object({
@@ -27,15 +27,10 @@ const today = z
     offsetMinutes: z.number().int().min(-720).max(840),
   })
   .refine(
-    ({ periodKey, offsetMinutes }) =>
-      periodKey === new Date(Date.now() + offsetMinutes * 60000).toISOString().slice(0, 10),
+    ({ periodKey, offsetMinutes }) => isLocalToday(periodKey, offsetMinutes),
     "You can only post together today.",
   );
 
-const sendSchema = today.safeExtend({
-  recipientId: z.string().uuid().toLowerCase(),
-  updatedAt: z.string().datetime(),
-});
 const answerSchema = today.safeExtend({
   accept: z.boolean(),
   scoreValue: z.number().nullable(),
@@ -95,63 +90,6 @@ export async function nextScoreInvite(
     scoreValue: scoreValue === null ? null : Number(scoreValue),
   };
 }
-
-scoreInviteRoutes.post(
-  "/:id/score-invites",
-  rateLimit({
-    family: "v1.games.score-invites",
-    limit: 20,
-    windowSec: 60,
-    key: (c) => c.get("userId") ?? null,
-  }),
-  async (c) => {
-    const senderId = c.get("userId");
-    const game = z.string().uuid().safeParse(c.req.param("id"));
-    if (!game.success) return err(c, "NOT_FOUND", "Game unavailable.");
-    const parsed = await parseJsonBody(c, sendSchema);
-    if (!parsed.ok) return parsed.response;
-    const { recipientId, periodKey, updatedAt } = parsed.data;
-    if (recipientId === senderId) return err(c, "VALIDATION", "Choose a friend.");
-    const sent = await getDb().transaction(async (tx) => {
-      // Serialize group creation with edits, clears and other invitations.
-      const [row] = await tx
-        .update(scores)
-        .set({ playGroup: sql`coalesce(${scores.playGroup},gen_random_uuid())` })
-        .where(
-          and(
-            eq(scores.userId, senderId),
-            eq(scores.gameId, game.data),
-            eq(scores.periodKey, periodKey),
-            sql`${scores.entrySource} IS DISTINCT FROM 'crosspost'`,
-            sql`date_trunc('milliseconds', ${scores.updatedAt}) = ${updatedAt}::timestamptz`,
-            connected(sql`${senderId}::uuid`, sql`${recipientId}::uuid`),
-            noScore(recipientId),
-          ),
-        )
-        .returning({ playGroup: scores.playGroup });
-      if (!row?.playGroup) return false;
-      await tx
-        .insert(invites)
-        .values({
-          senderId,
-          recipientId,
-          periodKey,
-          gameId: game.data,
-          playGroup: row.playGroup,
-          ...requestOriginColumns(),
-        })
-        .onConflictDoNothing();
-      return true;
-    });
-    return sent
-      ? ok(c, { sent })
-      : err(
-          c,
-          "CONFLICT",
-          "Invite unavailable. Check your score and choose a friend who hasn’t posted yet.",
-        );
-  },
-);
 
 scoreInviteRoutes.post("/score-invites/:id/answer", async (c) => {
   const viewer = c.get("userId");

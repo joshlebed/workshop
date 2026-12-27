@@ -1,4 +1,4 @@
-import { api, expect, mintScratchUser, newLanedContext, seedSession, test } from "./helpers";
+import { api, expect, mintScratchUser, newLanedContext, seedSession, test, toast } from "./helpers";
 
 const highscore = process.env.HIGHSCORE_E2E_URL;
 test.skip(!highscore, "Requires the HighScore dev server");
@@ -26,11 +26,15 @@ test("a friend can review a teammate’s result and join from an empty home", as
       .getByTestId("share-game-score-input")
       .fill("Wordle 1,646 3/6\n\n⬛🟨⬛⬛⬛\n🟩🟩⬛🟩⬛\n🟩🟩🟩🟩🟩");
     await page.getByTestId("share-game-note").fill("Teamwork!");
-    await page.getByTestId("share-game-post-suggestion").click();
-    await page.getByRole("button", { name: "Played together? Invite friends" }).click();
-    await page.getByRole("button", { name: "Invite Alex" }).click();
-    await expect(page.getByRole("button", { name: "Invited Alex" })).toBeVisible();
+    await page.getByTestId("score-choose-teammates").click();
+    await page.getByRole("button", { name: "Add Alex" }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Post & invite" }).click();
+    await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Alex");
+    await expect(page.getByTestId("crosspost-names")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Played together|Invite another/ })).toHaveCount(
+      0,
+    );
 
     await seedSession(second, alex.token);
     const friend = await second.newPage();
@@ -45,6 +49,7 @@ test("a friend can review a teammate’s result and join from an empty home", as
     await expect(page.getByTestId(`game-card-row-${maya.user.id}`)).toContainText("Maya & Alex", {
       timeout: 15000,
     });
+    await expect(page.getByTestId("pending-invites")).toHaveCount(0);
     await friend.getByRole("button", { name: "Open Wordle board" }).click();
     await expect(friend.getByTestId(`game-board-value-${alex.user.id}`)).toHaveText("3");
     await expect(friend.getByTestId(`game-board-note-${alex.user.id}`)).toHaveCount(0);
@@ -76,5 +81,109 @@ test("a friend can review a teammate’s result and join from an empty home", as
     await second.close();
     await api(alex, "DELETE", "/v1/users/me");
     await api(maya, "DELETE", "/v1/users/me");
+  }
+});
+
+const wordleResult = "Wordle 1,646 3/6\n\n⬛🟨⬛⬛⬛\n🟩🟩⬛🟩⬛\n🟩🟩🟩🟩🟩";
+
+test("preselecting friends is reversible and both invitations travel with one score", async ({
+  page,
+}) => {
+  const sender = await mintScratchUser("Draft", { client: "highscore" });
+  const alex = await mintScratchUser("DraftAlex", { client: "highscore", displayName: "Alex" });
+  const sam = await mintScratchUser("DraftSam", { client: "highscore", displayName: "Sam" });
+  let posts = 0;
+  try {
+    for (const person of [alex, sam]) {
+      await api(sender, "POST", "/v1/friends/requests", { userId: person.user.id });
+      await api(person, "POST", "/v1/friends/requests", { userId: sender.user.id });
+    }
+    const { game } = await api<{ game: { id: string } }>(sender, "POST", "/v1/games", {
+      url: "https://www.nytimes.com/games/wordle",
+    });
+    await seedSession(page, sender.token);
+    await page.setViewportSize({ width: 375, height: 667 });
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && request.url().endsWith("/scores")) posts++;
+    });
+    await page.goto(`${highscore}/share`);
+    const choose = page.getByTestId("score-choose-teammates");
+    const input = page.getByTestId("share-game-score-input");
+    await expect(input).toBeVisible();
+    await expect(choose).toHaveCount(0);
+    await input.fill(wordleResult);
+    await expect(choose).toBeInViewport();
+    await choose.click();
+    await page.getByRole("button", { name: "Add Alex" }).click();
+    await page.getByRole("button", { name: "Remove Alex" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.getByTestId("share-game-post-suggestion")).toHaveText("Post score");
+    await choose.click();
+    await page.getByRole("button", { name: "Add Sam" }).click();
+    await page.getByRole("button", { name: "Add Alex" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(choose).toContainText("Sam, Alex");
+    expect(posts).toBe(0);
+    for (const person of [alex, sam])
+      expect(await api(person, "GET", "/v1/games")).not.toHaveProperty("scoreInvite");
+    await page.getByRole("button", { name: "Post & invite" }).click();
+    await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Alex, Sam");
+    expect(posts).toBe(1);
+    for (const friend of [alex, sam]) {
+      const home = await api<{ scoreInvite?: { gameId: string } }>(friend, "GET", "/v1/games");
+      expect(home.scoreInvite?.gameId).toBe(game.id);
+    }
+  } finally {
+    for (const person of [sender, alex, sam]) await api(person, "DELETE", "/v1/users/me");
+  }
+});
+
+test("the board only offers collaboration for a new result today and sends nothing on a failed save", async ({
+  page,
+}) => {
+  const sender = await mintScratchUser("BoardSender", { client: "highscore" });
+  const friend = await mintScratchUser("BoardFriend", {
+    client: "highscore",
+    displayName: "Riley",
+  });
+  try {
+    await api(sender, "POST", "/v1/friends/requests", { userId: friend.user.id });
+    await api(friend, "POST", "/v1/friends/requests", { userId: sender.user.id });
+    const { game } = await api<{ game: { id: string } }>(sender, "POST", "/v1/games", {
+      url: "https://www.nytimes.com/games/wordle",
+    });
+    await seedSession(page, sender.token);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${highscore}/games/${game.id}`);
+    const choose = page.getByTestId("score-choose-teammates");
+    const input = page.getByTestId("game-board-paste-input");
+    await page.getByTestId("game-board-day-picker").click();
+    await page.getByRole("button", { name: "Yesterday", exact: true }).click();
+    await input.fill(wordleResult);
+    await expect(choose).toHaveCount(0);
+    await page.getByTestId("game-board-day-picker").click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await input.fill(wordleResult);
+    await choose.click();
+    await page.getByRole("button", { name: "Add Riley" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.route("**/scores", (route) => route.abort(), { times: 1 });
+    await page.getByRole("button", { name: "Post & invite" }).click();
+    const retry = page.getByText("Retry", { exact: true });
+    await expect(retry).toBeVisible();
+    expect(await api(friend, "GET", "/v1/games")).not.toHaveProperty("scoreInvite");
+    await retry.click();
+    await expect(toast(page, "Score posted and invite sent")).toBeVisible();
+    await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Riley");
+    await expect(choose).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Played together|Invite another/ })).toHaveCount(
+      0,
+    );
+    expect(await api(friend, "GET", "/v1/games")).toHaveProperty("scoreInvite");
+    await page.getByTestId("game-board-edit-score").click();
+    await expect(choose).toHaveCount(0);
+  } finally {
+    await api(sender, "DELETE", "/v1/users/me");
+    await api(friend, "DELETE", "/v1/users/me");
   }
 });

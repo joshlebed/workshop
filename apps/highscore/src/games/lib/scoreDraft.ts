@@ -14,6 +14,7 @@ export interface ScoreDraft {
   note: string;
   noteSpoiler?: boolean;
   editing: boolean;
+  inviteeIds?: string[];
 }
 
 export const EMPTY_SCORE_DRAFT: ScoreDraft = { scoreRaw: "", note: "", editing: false };
@@ -115,6 +116,7 @@ export function composerScoreWrite(input: {
       note: draftScoreNote(draft.note),
       noteSpoiler: draft.noteSpoiler,
       entrySource: pending.entrySource,
+      ...(pending.inviteeIds && { inviteeIds: pending.inviteeIds }),
       ...(reading ? { extras: reading } : {}),
     };
   }
@@ -135,6 +137,7 @@ export function composerScoreWrite(input: {
     ...target,
     kind: "post",
     scoreRaw,
+    ...(draft.inviteeIds && { inviteeIds: draft.inviteeIds }),
     ...(extras ? { extras } : {}),
     ...(note !== undefined ? { note, noteSpoiler: draft.noteSpoiler } : {}),
   };

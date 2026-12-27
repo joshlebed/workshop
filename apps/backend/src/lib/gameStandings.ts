@@ -18,7 +18,7 @@ import { friendsOf } from "./friends.js";
 import { normalizeScoreDirection } from "./gameCatalog.js";
 import { scoreCodeFields } from "./gameCodeService.js";
 import { avatarVersionSql } from "./images.js";
-import { unblocked, visibleCommentCount } from "./scoreComments.js";
+import { connected, unblocked, visibleCommentCount } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 import { teachModeFor } from "./teach/gate.js";
 import { scorePickFields } from "./teach/scores.js";
@@ -137,6 +137,17 @@ export async function loadStandingsByGame(
       commentCount: visibleCommentCount(viewerId),
       entrySource: gameScores.entrySource,
       playGroup: gameScores.playGroup,
+      pendingInvites: sql<GameStandingsEntry["pendingInvites"] | null>`
+        CASE WHEN ${gameScores.playGroup} IS NOT NULL AND ${gameScores.userId}=${viewerId}::uuid THEN (
+          SELECT json_agg(json_build_object('userId',i.recipient_id,'displayName',friend.display_name)
+            ORDER BY friend.display_name,i.recipient_id)
+          FROM score_invites i JOIN users friend ON friend.id=i.recipient_id
+          WHERE i.play_group=${gameScores.playGroup} AND i.sender_id=${gameScores.userId}
+            AND i.answered_at IS NULL
+            AND ${connected(sql`i.sender_id`, sql`i.recipient_id`)}
+            AND NOT EXISTS (SELECT 1 FROM game_scores own WHERE own.game_id=i.game_id
+              AND own.period_key=i.period_key AND own.user_id=i.recipient_id)
+        ) END`,
       // Friends of any participant can see all unblocked bylines. Never use
       // this wider audience for notes, comments, reactions or other scores.
       teammates: sql<
@@ -198,7 +209,7 @@ export async function loadStandingsByGame(
       note: r.note,
       ...(r.noteSpoiler && { noteSpoiler: true }),
       commentCount: r.commentCount,
-      ...(r.userId === viewerId && r.entrySource !== "crosspost" && { canInviteTeammates: true }),
+      ...(r.pendingInvites && { pendingInvites: r.pendingInvites }),
       // Keep the collaboration label on a copy if the original is later cleared.
       ...((r.teammates || r.entrySource === "crosspost") && {
         playedWith: (r.teammates ?? []).map((person) => {

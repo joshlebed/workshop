@@ -61,6 +61,7 @@ export function pendingConflict(client: QueryClient, write: PendingScore) {
       write.kind === "post" &&
       other.kind === "post" &&
       other.scoreRaw === write.scoreRaw &&
+      JSON.stringify(other.inviteeIds) === JSON.stringify(write.inviteeIds) &&
       other.note === write.note &&
       !!other.noteSpoiler === !!write.noteSpoiler &&
       !write.moveFrom &&
@@ -261,6 +262,12 @@ export function executeWrite(
               periodKey,
               entrySource: write.entrySource ?? "paste",
               ...body,
+              ...(write.inviteeIds?.length && {
+                invitations: {
+                  recipientIds: write.inviteeIds,
+                  offsetMinutes: -new Date().getTimezoneOffset(),
+                },
+              }),
               ...(write.note !== undefined
                 ? { note: write.note, noteSpoiler: write.noteSpoiler }
                 : {}),

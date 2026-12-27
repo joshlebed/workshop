@@ -162,8 +162,8 @@ export interface ScoreReactionSummary {
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
-  /** Set only on the viewer's own original post by servers supporting invitations. */
-  canInviteTeammates?: boolean;
+  /** Only the original poster can see unanswered invitations. */
+  pendingInvites?: { userId: string; displayName: string | null }[];
   /** One row per shared play. Credit crosses friend circles, private threads do not. */
   playedWith?: {
     userId: string;
@@ -431,7 +431,6 @@ export interface PokesPerson {
 export interface ChallengeCandidate extends PokesPerson {
   /** The viewer already challenged them on this game that day. */
   challenged: boolean;
-  invitedToScore?: boolean;
 }
 
 /**
@@ -652,7 +651,10 @@ export interface ScoreCandidatesResponse {
 }
 
 /** `PUT /v1/games/:id/scores` body. `pick` and the rest are teach v2 only. */
+export const MAX_SCORE_INVITEES = 20;
 export interface UpsertGameScoreRequest {
+  /** Selected during posting. Only the posted result can create invitations. */
+  invitations?: { recipientIds: string[]; offsetMinutes: number };
   periodKey: string;
   scoreRaw: string;
   pick?: ScorePick;

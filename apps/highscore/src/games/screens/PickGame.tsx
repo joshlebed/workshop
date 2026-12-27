@@ -24,6 +24,7 @@ import { HeaderLink } from "../components/HeaderLink";
 import { ResultField } from "../components/ResultField";
 import { ScoreActions, useScoreActionsClearance } from "../components/ScoreActions";
 import { ScoreCheckPanel } from "../components/ScoreCheckPanel";
+import { useDraftInvites } from "../components/ScoreInvites";
 import { ScoreReading } from "../components/ScoreReading";
 import { useScoreWrite } from "../hooks/useScoreWrite";
 import { recognizeLocally } from "../lib/localRecognition";
@@ -157,6 +158,13 @@ export default function PickGame() {
   // The server refused the text (a link or a title with no result in it).
   const serverResultless = shared?.kind === "rejected" || check.view.kind === "no_result_text";
 
+  const empty = scoreDraft.trim().length === 0;
+  const resultless = !empty && (resultlessDraft || serverResultless);
+  const invites = useDraftInvites(
+    target && !empty && !resultless && check.view.kind !== "wrong_game"
+      ? { gameId: targetId, title: target.title, periodKey: today, url: target.url }
+      : null,
+  );
   const postScore = (target: ShareGameTarget & { extras?: ScorePostExtras }) => {
     const note = draftScoreNote(noteDraft);
     // Posting by ID already adds the game. Only a registry-only match
@@ -171,6 +179,7 @@ export default function PickGame() {
         scoreRaw: scoreDraft.trim(),
         periodKey: today,
         entrySource,
+        inviteeIds: invites.inviteeIds,
         ...(target.extras ? { extras: target.extras } : {}),
         ...(note ? { note, noteSpoiler } : {}),
       })
@@ -191,8 +200,6 @@ export default function PickGame() {
   // Pushed, so Back returns to this screen with its draft.
   const openAddGames = () => router.push(routes.addGame as Href);
 
-  const empty = scoreDraft.trim().length === 0;
-  const resultless = !empty && (resultlessDraft || serverResultless);
   const canPost =
     !empty &&
     !!target &&
@@ -335,6 +342,7 @@ export default function PickGame() {
                     }
                   />
                   <ScoreActions
+                    invites={invites}
                     note={{
                       value: noteDraft,
                       onChange: setNoteDraft,

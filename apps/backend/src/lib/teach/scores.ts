@@ -440,6 +440,7 @@ export async function saveScore(input: {
   entrySource: GameScoreEntrySource | null;
   /** A validated note (`lib/scoreNotes.ts`), or keep the stored one. */
   note: ScoreNoteChange;
+  inviteeIds?: string[] | undefined;
   /** The post's precondition (`writeScoreIfCurrent`); the write throws `ScoreConflictError` past it. */
   guard?: ScoreGuard | undefined;
   db?: DbClient;
@@ -519,6 +520,7 @@ export async function saveScore(input: {
       reading,
       entrySource: input.entrySource,
       note: input.note,
+      inviteeIds: input.inviteeIds,
     },
     db,
     input.guard,

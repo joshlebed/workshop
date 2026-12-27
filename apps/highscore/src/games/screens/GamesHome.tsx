@@ -34,7 +34,7 @@ import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import type { Game, GameStandingsEntry, MyGame } from "@workshop/shared/games";
 import { formatScoreValue } from "@workshop/shared/games";
-import { type Href, useRouter } from "expo-router";
+import { type Href, useIsFocused, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -64,7 +64,7 @@ import {
 } from "../components/HomeActionBar";
 import { PokesNotice } from "../components/PokesNotice";
 import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
-import { ScoreInviteBanner, useScoreInvites } from "../components/ScoreInvites";
+import { awaitingAcceptance, ScoreInviteBanner } from "../components/ScoreInvites";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -136,7 +136,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const pokes = usePokeSender();
   const pokesNotice = usePokesNotice();
   const openProfile = useOpenProfile();
-  const { openInvite, sheet: inviteSheet, poll: invitePoll } = useScoreInvites();
+  const focused = useIsFocused();
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [thread, setThread] = useState<{ gameId: string; ownerId: string; day: string } | null>(
     null,
@@ -148,7 +148,10 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     queryKey: gamesKey,
     queryFn: () => fetchMyGames(todayKey, token),
     enabled: !!token,
-    refetchInterval: invitePoll || livePoll,
+    refetchInterval: (query) =>
+      focused && query.state.data?.games.some((g) => g.standings.entries.some(awaitingAcceptance))
+        ? 6000
+        : livePoll,
     // A poke still out shows as sent (`lib/pendingNudges.ts`).
     select: (list) =>
       withPendingScoresOnGames(withPendingNudgesOnGames(list, pendingNudges), pendingScores),
@@ -256,6 +259,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     game: Pick<Game, "id" | "title">;
     scoreRaw: string;
     taught?: TaughtScoreSpec;
+    inviteeIds?: string[];
     extras?: ScorePostExtras;
     note?: string;
     noteSpoiler?: boolean;
@@ -311,18 +315,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           playedWith: entry.playedWith,
           gate,
           onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),
-          ...(viewingToday &&
-            entry.canInviteTeammates &&
-            entry.updatedAt &&
-            entry.userId === user?.id && {
-              onInvite: () =>
-                openInvite({
-                  gameId: mg.gameId,
-                  title: mg.game.title,
-                  periodKey: todayKey,
-                  updatedAt: entry.updatedAt ?? "",
-                }),
-            }),
+          pendingInvites: viewingToday ? entry.pendingInvites : undefined,
           body: summarizeGameScoreBody(mg.game, entry),
           scoreValue: entry.scoreValue,
           scoreUnit: mg.game.scoreUnit ?? null,
@@ -416,7 +409,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
     },
     [
       pokes,
-      openInvite,
       gamesQuery.data?.nudges,
       todayKey,
       user?.id,
@@ -586,16 +578,17 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         // it is only offered where it can succeed.
         {...(pasteTarget && (!pasteTarget.hasParser || user?.isAdmin)
           ? {
-              onTeach: (game, scoreRaw, taught, note) => post({ game, scoreRaw, taught, ...note }),
+              onTeach: (game, scoreRaw, taught, details) =>
+                post({ game, scoreRaw, taught, ...details }),
             }
           : {})}
         periodKey={todayKey}
-        onSubmit={(game, scoreRaw, extras, note) =>
+        onSubmit={(game, scoreRaw, extras, details) =>
           post({
             game,
             scoreRaw,
             ...(extras ? { extras } : {}),
-            ...note,
+            ...details,
           })
         }
         onPostToOther={(other, scoreRaw, note) => {
@@ -637,7 +630,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           onReport={setReportTarget}
         />
       ) : null}
-      {inviteSheet}
       <ReportSheet target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
       <FixScoreSheet target={fixTarget} today={todayKey} onClose={() => setFixTarget(null)} />
       {pokes.sheets}
