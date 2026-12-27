@@ -1,7 +1,7 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { queryKeys } from "@workshop/api-client/queryKeys";
-import type { GamesResponse, MyGame } from "@workshop/shared/games";
+import { type GamesResponse, hasScoreCredit, type MyGame } from "@workshop/shared/games";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -68,7 +68,7 @@ export default function PickGame() {
   const [chosen, setChosen] = useState<ShareGameTarget | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const router = useRouter();
-  const { token, routes } = useGamesRuntime();
+  const { token, routes, user } = useGamesRuntime();
   const submitScore = useScoreWrite();
 
   // Detect against the live draft, not the frozen share payload: the paste box
@@ -160,8 +160,12 @@ export default function PickGame() {
 
   const empty = scoreDraft.trim().length === 0;
   const resultless = !empty && (resultlessDraft || serverResultless);
+  const existing = myGames
+    .find((g) => g.gameId === targetId)
+    ?.standings.entries.find((e) => hasScoreCredit(e, user?.id));
+  const teammate = existing && existing.userId !== user?.id;
   const invites = useDraftInvites(
-    target && !empty && !resultless && check.view.kind !== "wrong_game"
+    target && !existing && !empty && !resultless && check.view.kind !== "wrong_game"
       ? { gameId: targetId, title: target.title, periodKey: today, url: target.url }
       : null,
   );
@@ -201,6 +205,7 @@ export default function PickGame() {
   const openAddGames = () => router.push(routes.addGame as Href);
 
   const canPost =
+    !teammate &&
     !empty &&
     !!target &&
     !resultless &&
@@ -341,20 +346,40 @@ export default function PickGame() {
                       })
                     }
                   />
-                  <ScoreActions
-                    invites={invites}
-                    note={{
-                      value: noteDraft,
-                      onChange: setNoteDraft,
-                      spoiler: noteSpoiler,
-                      onSpoiler: setNoteSpoiler,
-                      testID: "share-game-note",
-                    }}
-                    wrongGame={check.view.kind === "wrong_game"}
-                    disabled={!canPost}
-                    onSubmit={post}
-                    testID="share-game-post-suggestion"
-                  />
+                  {teammate && targetId ? (
+                    <ComposerNotice>
+                      <Text variant="label">
+                        You’re already on a shared score. Leave it on the board to post your own.
+                      </Text>
+                      <Button
+                        label="Open shared score"
+                        variant="secondary"
+                        onPress={() => router.push(routes.game(targetId, today) as Href)}
+                      />
+                    </ComposerNotice>
+                  ) : (
+                    <>
+                      {!!existing?.playedWith?.length && (
+                        <ComposerNotice>
+                          <Text variant="label">This updates the shared score for everyone.</Text>
+                        </ComposerNotice>
+                      )}
+                      <ScoreActions
+                        invites={invites}
+                        note={{
+                          value: noteDraft,
+                          onChange: setNoteDraft,
+                          spoiler: noteSpoiler,
+                          onSpoiler: setNoteSpoiler,
+                          testID: "share-game-note",
+                        }}
+                        wrongGame={check.view.kind === "wrong_game"}
+                        disabled={!canPost}
+                        onSubmit={post}
+                        testID="share-game-post-suggestion"
+                      />
+                    </>
+                  )}
                   {wide ? null : (
                     <Pressable
                       accessibilityRole="button"

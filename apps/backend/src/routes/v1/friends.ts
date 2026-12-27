@@ -32,7 +32,7 @@ import {
   friendInviteJoins,
   friendRequests,
   friendships,
-  gameScores,
+  gameScoreCredits,
   games,
   userGames,
   users,
@@ -65,6 +65,7 @@ import { isUniqueViolation } from "../../lib/pgErrors.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
+import { unblocked } from "../../lib/scoreComments.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
 import { generateShareSlug, isValidShareSlug } from "../../lib/shareSlug.js";
 import { friendInviteCardTitle, readTextCard } from "../../lib/textCard.js";
@@ -879,18 +880,19 @@ friendRoutes.get("/users/:userId", requireAuth, async (c) => {
         ? Promise.resolve([])
         : db
             .select({
-              gameId: gameScores.gameId,
-              scoreRaw: gameScores.scoreRaw,
-              scoreValue: gameScores.scoreValue,
-              parseStatus: gameScores.parseStatus,
-              scoreSummary: gameScores.scoreSummary,
+              gameId: gameScoreCredits.gameId,
+              scoreRaw: gameScoreCredits.scoreRaw,
+              scoreValue: gameScoreCredits.scoreValue,
+              parseStatus: gameScoreCredits.parseStatus,
+              scoreSummary: gameScoreCredits.scoreSummary,
             })
-            .from(gameScores)
+            .from(gameScoreCredits)
             .where(
               and(
-                eq(gameScores.userId, targetId),
-                eq(gameScores.periodKey, periodKey),
-                inArray(gameScores.gameId, gameIds),
+                eq(gameScoreCredits.userId, targetId),
+                unblocked(sql`${viewerId}::uuid`, sql`${gameScoreCredits.ownerId}`),
+                eq(gameScoreCredits.periodKey, periodKey),
+                inArray(gameScoreCredits.gameId, gameIds),
               ),
             ),
       db.select({ gameId: userGames.gameId }).from(userGames).where(eq(userGames.userId, viewerId)),

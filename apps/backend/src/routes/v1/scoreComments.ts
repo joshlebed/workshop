@@ -7,7 +7,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
-import { gameScoreComments as comments, gameScores, users } from "../../db/schema.js";
+import { gameScoreComments as comments, users } from "../../db/schema.js";
 import {
   containsObjectionableContent,
   OBJECTIONABLE_CONTENT_MESSAGE,
@@ -17,7 +17,7 @@ import { avatarVersionSql } from "../../lib/images.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
-import { connected, visibleComment } from "../../lib/scoreComments.js";
+import { visibleComment, visibleScore } from "../../lib/scoreComments.js";
 import { cleanScoreNote } from "../../lib/scoreNotes.js";
 import { sendScoreReplyPush } from "../../lib/scoreReplyPush.js";
 import { periodKeySchema } from "../../lib/scoreSchemas.js";
@@ -32,10 +32,13 @@ const threadSchema = z.object({
 const createSchema = z.object({
   body: z.string().max(1000),
   spoiler: z.boolean().default(false),
+  shared: z.boolean().default(false),
   requestId: z.string().min(8).max(80),
 });
 const pageSize = 30;
-export const scoreCommentRoutes = new Hono();
+export const scoreCommentRoutes = new Hono<{
+  Variables: { thread: z.infer<typeof threadSchema> };
+}>();
 
 function inThread({ id, ownerId, periodKey }: z.infer<typeof threadSchema>) {
   return and(
@@ -49,18 +52,9 @@ scoreCommentRoutes.use(threadPath, async (c, next) => {
   const params = threadSchema.safeParse(c.req.param());
   if (!params.success) return err(c, "NOT_FOUND", "Score unavailable.");
   const { id, ownerId, periodKey } = params.data;
-  const [score] = await getDb()
-    .select({ id: gameScores.userId })
-    .from(gameScores)
-    .where(
-      and(
-        eq(gameScores.gameId, id),
-        eq(gameScores.periodKey, periodKey),
-        eq(gameScores.userId, ownerId),
-        connected(sql`${c.get("userId")}::uuid`, sql`${gameScores.userId}`),
-      ),
-    );
+  const score = await visibleScore(c.get("userId"), id, periodKey, ownerId);
   if (!score) return err(c, "NOT_FOUND", "Score unavailable.");
+  c.set("thread", { id, periodKey, ownerId: score.ownerId });
   await next();
 });
 
@@ -85,7 +79,7 @@ scoreCommentRoutes.get(threadPath, async (c) => {
     .innerJoin(users, eq(users.id, comments.authorId))
     .where(
       and(
-        inThread(c.req.param()),
+        inThread(c.get("thread")),
         visibleComment(viewer),
         before.success
           ? sql`(${comments.createdAt},${comments.id}) < (${before.data.at}::timestamptz,${before.data.id}::uuid)`
@@ -122,7 +116,7 @@ scoreCommentRoutes.post(
       return err(c, "VALIDATION", `Use 1–${SCORE_COMMENT_LIMIT} characters.`);
     if (containsObjectionableContent(body))
       return err(c, "VALIDATION", OBJECTIONABLE_CONTENT_MESSAGE);
-    const { id, periodKey, ownerId } = c.req.param();
+    const { id, periodKey, ownerId } = c.get("thread");
     const authorId = c.get("userId");
     const requestId = parsed.data.requestId;
     const [created] = await getDb()
@@ -134,6 +128,7 @@ scoreCommentRoutes.post(
         authorId,
         body,
         spoiler: parsed.data.spoiler,
+        shared: parsed.data.shared,
         requestId,
         ...requestOriginColumns(),
       })
@@ -145,7 +140,7 @@ scoreCommentRoutes.post(
         .from(comments)
         .where(
           and(
-            inThread(c.req.param()),
+            inThread(c.get("thread")),
             eq(comments.authorId, authorId),
             eq(comments.requestId, requestId),
             eq(comments.body, body),

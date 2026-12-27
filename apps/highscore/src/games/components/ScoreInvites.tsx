@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { fetchFriends } from "@workshop/api-client/friends";
 import {
@@ -8,19 +8,24 @@ import {
   normalizeGameUrl,
 } from "@workshop/shared/games";
 import { useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PixelIcon, Sheet, Text, tokens, useToast } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
-import { answerScoreInvite } from "../api/games";
+import { answerScoreInvite, inviteScorePlayers, removeScorePlayer } from "../api/games";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { challengeMenuSearchRows, challengeMenuSearchShown, friendName } from "../lib/nudges";
 import { useGamesRuntime } from "../runtime";
-import type { SpoilerGate } from "../state/spoilers";
 import { FriendAction, FriendRow } from "./FriendRow";
-import { NoteBubble } from "./NoteBubble";
-import { ReplyIndicator, replyActionLabel } from "./ReplyIndicator";
 import { SearchField } from "./SearchField";
-import { HiddenSpoiler } from "./Spoilers";
 
 type Authors = NonNullable<GameStandingsEntry["playedWith"]>;
 type Owner = Pick<GameStandingsEntry, "userId" | "displayName">;
@@ -42,80 +47,117 @@ export function CrossPostNames({ owner, people }: { owner: Owner; people: Author
   );
 }
 
-// The score is shared, but a note, report or reply belongs to a specific author.
-export function CrossPostThreads({
-  owner,
-  people,
-  compact = false,
-  gate,
-  onReplies,
-  onReport,
-  onEditNote,
-  isMe,
+function refreshScores(client: QueryClient) {
+  return Promise.all(
+    ["games", "friends", "game-score-check"].map((key) =>
+      client.invalidateQueries({ queryKey: [key] }),
+    ),
+  );
+}
+
+/** Management stays on the detail board. */
+export function SharedScoreActions({
+  entry,
+  gameId,
+  periodKey,
 }: {
-  owner: Owner & Pick<GameStandingsEntry, "note" | "noteSpoiler" | "commentCount">;
-  people: Authors;
-  compact?: boolean;
-  isMe: boolean;
-  gate?: SpoilerGate;
-  onReplies: (id: string) => void;
-  onReport?: (person: Owner) => void;
-  onEditNote?: () => void;
+  entry: GameStandingsEntry;
+  gameId: string;
+  periodKey: string;
 }) {
-  const openProfile = useOpenProfile();
-  const authors = [owner, ...people.flatMap((p) => (p.thread ? [{ ...p, ...p.thread }] : []))];
+  const { user, token } = useGamesRuntime();
+  const client = useQueryClient();
+  const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<Owner | null>(null);
+  const insets = useSafeAreaInsets();
+  const owner = user?.id === entry.userId;
+  const name = friendName(entry.displayName);
+  const remove = useMutation({
+    mutationFn: (id: string) => removeScorePlayer(gameId, periodKey, entry.userId, id, token),
+    onSuccess: () => {
+      setOpen(false);
+      setSelected(null);
+      showToast({ message: owner ? "Player removed" : "You left the score" });
+    },
+    onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
+    onSettled: () => refreshScores(client),
+  });
+  const close = () => {
+    setOpen(false);
+    setSelected(null);
+  };
+  if (!user || !entry.playedWith?.length) return null;
   return (
     <>
-      {authors.map((person) => {
-        const { userId, displayName, note, commentCount, noteSpoiler } = person;
-        if (!note && !commentCount) return null;
-        const mine = isMe && userId === owner.userId;
-        const name = friendName(displayName);
-        const prefix = compact ? "game-card" : "game-board";
-        const report = onReport && !mine ? () => onReport(person) : undefined;
-        return (
-          <View key={userId} style={styles.thread}>
-            <Text
-              variant="caption"
-              tone="secondary"
-              numberOfLines={1}
-              accessibilityRole="link"
-              onPress={() => openProfile(userId)}
-              style={styles.author}
-            >
-              {name}
+      <Pressable
+        accessibilityRole="button"
+        testID="shared-score-actions"
+        style={styles.choose}
+        onPress={() => setOpen(true)}
+      >
+        <Text variant="caption" tone="link">
+          {owner ? "Manage players" : "Leave shared score"}
+        </Text>
+      </Pressable>
+      {open && (
+        <Sheet
+          visible
+          onRequestClose={close}
+          topInset={insets.top}
+          scrollable={false}
+          testID="shared-score-sheet"
+        >
+          <View style={styles.sheet}>
+            <Text variant="title" accessibilityRole="header">
+              {owner
+                ? selected
+                  ? `Remove ${friendName(selected.displayName)}?`
+                  : "Manage players"
+                : "Leave shared score?"}
             </Text>
-            {note && noteSpoiler && gate ? (
-              <HiddenSpoiler gate={gate} />
-            ) : note ? (
-              <View style={styles.shrink}>
-                <NoteBubble
-                  compact={compact}
-                  note={note}
-                  tagged={mine && noteSpoiler}
-                  onPress={mine ? onEditNote : () => onReplies(userId)}
-                  onLongPress={report}
-                  accessibilityHint={mine ? undefined : "Open replies"}
-                  accessibilityLabel={mine ? `Your note: ${note}` : `Note by ${name}: ${note}`}
-                  testID={`${prefix}-note-${userId}`}
+            {owner && !selected ? (
+              <>
+                <Text tone="secondary">
+                  You posted this score. Edits apply to everyone. Removing a player takes the score
+                  out of their history and can break their streak.
+                </Text>
+                <ScrollView style={styles.list} bounces={false}>
+                  {entry.playedWith.map((person) => (
+                    <View style={styles.player} key={person.userId}>
+                      <Text style={styles.shrink} variant="label">
+                        {friendName(person.displayName)}
+                      </Text>
+                      <FriendAction
+                        label="Remove"
+                        quiet
+                        accessibilityLabel={`Remove ${friendName(person.displayName)} from score`}
+                        onPress={() => setSelected(person)}
+                      />
+                    </View>
+                  ))}
+                </ScrollView>
+                <Button label="Done" variant="secondary" onPress={close} />
+              </>
+            ) : (
+              <>
+                <Text tone="secondary">
+                  {selected
+                    ? `${friendName(selected.displayName)} will lose credit for this play. Your score and its replies will stay.`
+                    : `${name} keeps the score and its replies. You’ll lose credit for this play, which may break your streak.`}
+                </Text>
+                <Button
+                  label={owner ? "Remove player" : "Leave score"}
+                  variant="filled"
+                  loading={remove.isPending}
+                  onPress={() => remove.mutate(selected?.userId ?? user.id)}
                 />
-              </View>
-            ) : null}
-            {commentCount != null && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={replyActionLabel(name, mine, commentCount)}
-                hitSlop={8}
-                style={styles.reply}
-                onPress={() => onReplies(userId)}
-                onLongPress={report}
-              >
-                <ReplyIndicator count={commentCount} testID={`${prefix}-replies-${userId}`} />
-              </Pressable>
+                <Button label="Cancel" variant="secondary" onPress={close} />
+              </>
             )}
           </View>
-        );
-      })}
+        </Sheet>
+      )}
     </>
   );
 }
@@ -149,10 +191,13 @@ export function PendingInvites({
 }
 
 export function awaitingAcceptance(entry: GameStandingsEntry) {
+  // The score may have been posted hours before the invitation. Older
+  // cached entries only have the original score timestamp.
   return (
-    !!entry.pendingInvites?.length &&
-    !!entry.updatedAt &&
-    Date.now() - Date.parse(entry.updatedAt) < 60_000
+    entry.pendingInvites?.some(({ invitedAt }) => {
+      const sent = invitedAt ?? entry.updatedAt;
+      return !!sent && Date.now() - Date.parse(sent) < 60_000;
+    }) ?? false
   );
 }
 
@@ -217,11 +262,95 @@ export function useDraftInvites(target: DraftTarget | null) {
 type InviteSheetProps = {
   target: DraftTarget;
   selected: ChallengeCandidate[];
+  excluded?: Authors;
+  sending?: boolean;
+  problem?: string;
   onClose: () => void;
   onDone: (people: ChallengeCandidate[]) => void;
 };
 
-function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
+/** Invite against the displayed revision, without parsing or reposting it. */
+export function PostedScoreInvites({
+  entry,
+  gameId,
+  periodKey,
+  title,
+}: {
+  entry: GameStandingsEntry;
+  gameId: string;
+  periodKey: string;
+  title: string;
+}) {
+  const { token, user } = useGamesRuntime();
+  const client = useQueryClient();
+  const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const send = useMutation({
+    mutationFn: ({ people, updatedAt }: { people: ChallengeCandidate[]; updatedAt: string }) =>
+      inviteScorePlayers(
+        gameId,
+        periodKey,
+        updatedAt,
+        people.map((p) => p.id),
+        token,
+      ),
+    onSuccess: (_, input) => {
+      setOpen(false);
+      showToast({ message: input.people.length === 1 ? "Invitation sent" : "Invitations sent" });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["games"] }),
+  });
+  const excluded = [...(entry.playedWith ?? []), ...(entry.pendingInvites ?? [])];
+  if (user?.id !== entry.userId || !entry.updatedAt || excluded.length >= MAX_SCORE_INVITEES)
+    return null;
+  const updatedAt = entry.updatedAt;
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          Keyboard.dismiss();
+          send.reset();
+          setOpen(true);
+        }}
+        style={styles.choose}
+        testID="invite-on-score"
+      >
+        <PixelIcon name="users" size={24} color={tokens.text.secondary} />
+        <Text variant="caption" tone="secondary">
+          {excluded.length ? "Invite more friends" : "Played together?"}
+        </Text>
+      </Pressable>
+      {open && (
+        <InviteSheet
+          key={updatedAt}
+          target={{ gameId, periodKey, title }}
+          selected={[]}
+          onClose={() => setOpen(false)}
+          excluded={excluded}
+          sending={send.isPending}
+          problem={send.error ? errorMessage(send.error) : undefined}
+          onDone={(people) => send.mutate({ people, updatedAt })}
+        />
+      )}
+    </>
+  );
+}
+
+function InviteSheet({
+  target,
+  onClose,
+  selected,
+  onDone,
+  excluded,
+  sending,
+  problem,
+}: InviteSheetProps) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const posted = !!excluded;
+  const limit = MAX_SCORE_INVITEES - (excluded?.length ?? 0);
+
   const { token, user } = useGamesRuntime();
   const openProfile = useOpenProfile();
   const [search, setSearch] = useState("");
@@ -249,7 +378,9 @@ function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
     },
     staleTime: 0,
   });
-  const { withGame = [], withoutGame = [] } = candidates.data ?? {};
+  const skip = new Set(excluded?.map((p) => p.userId));
+  const withGame = (candidates.data?.withGame ?? []).filter((p) => !skip.has(p.id));
+  const withoutGame = (candidates.data?.withoutGame ?? []).filter((p) => !skip.has(p.id));
   // Someone may have posted since they were chosen. Keep their Remove
   // button available when reopening the picker.
   const eligible = new Set([...withGame, ...withoutGame].map((person) => person.id));
@@ -260,77 +391,117 @@ function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
     ...withoutGame,
   ];
   return (
-    <Sheet visible onRequestClose={onClose} testID="invite-teammates">
-      <View style={styles.sheet}>
-        <Text variant="title" accessibilityRole="header">
+    <Sheet
+      visible
+      onRequestClose={onClose}
+      testID="invite-teammates"
+      scrollable={false}
+      topInset={insets.top + tokens.space.sm}
+      contentStyle={{
+        gap: tokens.space.md,
+        paddingBottom: Math.max(insets.bottom, tokens.space.lg),
+      }}
+    >
+      {/* The header and search must stay reachable when the list fills the
+          phone or iOS raises the keyboard. Only the friends scroll. */}
+      <View style={styles.pickerHeader}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel invitations"
+          style={styles.close}
+          onPress={onClose}
+        >
+          <PixelIcon name="close" size={16} color={tokens.text.secondary} />
+        </Pressable>
+        <Text variant="heading" accessibilityRole="header" style={styles.pickerTitle}>
           Played together?
         </Text>
-        <Text tone="secondary">
-          Your score posts right away. Once friends accept, their friends and yours see one score
-          with all your names. Only your friends see your note.
-        </Text>
-        {challengeMenuSearchShown(withGame.length + withoutGame.length) && (
-          <SearchField
-            value={search}
-            onChange={setSearch}
-            placeholder="Search friends"
-            testID="teammate-search"
-          />
-        )}
-        {chosen.length >= MAX_SCORE_INVITEES && (
-          <Text tone="secondary">You can invite up to {MAX_SCORE_INVITEES} friends.</Text>
-        )}
-        {candidates.isPending ? (
-          <ActivityIndicator color={tokens.neon.pink} />
-        ) : candidates.isError ? (
-          <Button
-            label="Retry loading friends"
-            variant="secondary"
-            onPress={() => void candidates.refetch()}
-          />
-        ) : people.length === 0 ? (
-          <Text tone="secondary">
-            {search.trim()
-              ? "No matching friends."
-              : "Only friends who haven’t posted this game today can join."}
-          </Text>
-        ) : (
-          <View>
-            {people.map((person) => {
-              const added = chosen.some((p) => p.id === person.id);
-              const label = added ? "Remove" : "Add";
-              return (
-                <FriendRow
-                  key={person.id}
-                  person={{
-                    userId: person.id,
-                    displayName: person.displayName,
-                    avatarVersion: person.avatarVersion,
-                  }}
-                  onPress={() => {
-                    onClose();
-                    openProfile(person.id);
-                  }}
-                  action={
-                    <FriendAction
-                      label={label}
-                      accessibilityLabel={`${label} ${friendName(person.displayName)}`}
-                      disabled={!added && chosen.length >= MAX_SCORE_INVITEES}
-                      quiet={added}
-                      onPress={() => {
-                        setChosen(
-                          added ? chosen.filter((p) => p.id !== person.id) : [...chosen, person],
-                        );
-                      }}
-                    />
-                  }
-                />
-              );
-            })}
-          </View>
-        )}
-        <Button label="Done" variant="filled" onPress={() => onDone(chosen)} />
+        <Button
+          label={posted ? "Invite" : "Done"}
+          testID="invite-confirm"
+          variant="filled"
+          loading={sending}
+          disabled={posted && chosen.length === 0}
+          onPress={() => {
+            Keyboard.dismiss();
+            onDone(chosen);
+          }}
+        />
       </View>
+      <Text variant="label" tone="secondary">
+        {posted ? "" : "Your score posts right away. "}Once friends accept, everyone’s friends see
+        the score, your note and shared replies. Only you can edit or delete it.
+      </Text>
+      {challengeMenuSearchShown(withGame.length + withoutGame.length) && (
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Search friends"
+          testID="teammate-search"
+        />
+      )}
+      {problem ? (
+        <Text tone="danger">{problem}</Text>
+      ) : (
+        chosen.length >= limit && (
+          <Text tone="secondary">You can invite up to {MAX_SCORE_INVITEES} friends.</Text>
+        )
+      )}
+      {candidates.isPending ? (
+        <ActivityIndicator color={tokens.neon.pink} />
+      ) : candidates.isError ? (
+        <Button
+          label="Retry loading friends"
+          variant="secondary"
+          onPress={() => void candidates.refetch()}
+        />
+      ) : people.length === 0 ? (
+        <Text tone="secondary">
+          {search.trim()
+            ? "No matching friends."
+            : "Only friends who haven’t posted this game today can join."}
+        </Text>
+      ) : (
+        <ScrollView
+          style={[styles.list, { maxHeight: height * 0.55 }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          bounces={false}
+          testID="invite-friends-list"
+        >
+          {people.map((person) => {
+            const added = chosen.some((p) => p.id === person.id);
+            const label = added ? "Remove" : "Add";
+            return (
+              <FriendRow
+                key={person.id}
+                person={{
+                  userId: person.id,
+                  displayName: person.displayName,
+                  avatarVersion: person.avatarVersion,
+                }}
+                onPress={() => {
+                  onClose();
+                  openProfile(person.id);
+                }}
+                action={
+                  <FriendAction
+                    label={label}
+                    accessibilityLabel={`${label} ${friendName(person.displayName)}`}
+                    disabled={sending || (!added && chosen.length >= limit)}
+                    quiet={added}
+                    onPress={() => {
+                      setChosen(
+                        added ? chosen.filter((p) => p.id !== person.id) : [...chosen, person],
+                      );
+                    }}
+                  />
+                }
+              />
+            );
+          })}
+        </ScrollView>
+      )}
     </Sheet>
   );
 }
@@ -359,7 +530,7 @@ export function ScoreInvitation({
       if (accepted) showToast({ message: "Posted together" });
     },
     onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
-    onSettled: () => client.invalidateQueries({ queryKey: ["games"] }),
+    onSettled: () => refreshScores(client),
   });
   const name = friendName(entry.displayName);
   const label = `${name} invited you to post together`;
@@ -369,7 +540,7 @@ export function ScoreInvitation({
         accessibilityRole="text"
         tabIndex={-1}
         accessibilityLabel={label}
-        accessibilityHint={`Accepting shares this score with everyone’s friends.${addsGame ? " It also adds the game to My Games." : ""} Long-press to report this score.`}
+        accessibilityHint={`Accepting shares this score with everyone’s friends. ${name} can edit or delete it for everyone.${addsGame ? " It also adds the game to My Games." : ""} Long-press to report this score.`}
         onLongPress={onReport}
         style={styles.inviteLabel}
       >
@@ -399,6 +570,10 @@ export function ScoreInvitation({
 }
 
 const styles = StyleSheet.create({
+  pickerHeader: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
+  pickerTitle: { flex: 1 },
+  close: { width: 44, height: 44, marginLeft: -12, alignItems: "center", justifyContent: "center" },
+  list: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   choose: {
     flexDirection: "row",
     alignSelf: "flex-start",
@@ -407,7 +582,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     maxWidth: "100%",
   },
-  sheet: { gap: tokens.space.lg },
+  sheet: { flexShrink: 1, gap: tokens.space.lg },
   invitation: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -418,12 +593,10 @@ const styles = StyleSheet.create({
   inviteLabel: { flexGrow: 1, flexBasis: 100, minWidth: 0, maxWidth: 224, cursor: "auto" },
   actions: { flexDirection: "row", gap: tokens.space.xs },
   shrink: { flexShrink: 1 },
-  author: { maxWidth: "28%" },
-  reply: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
-  thread: {
+  player: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: tokens.space.sm,
-    marginTop: tokens.space.xs,
   },
 });

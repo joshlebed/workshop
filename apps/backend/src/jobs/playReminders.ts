@@ -1,7 +1,7 @@
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { withDbRetry } from "../db/retry.js";
-import { gameScores, notificationPrefs, pushTokens } from "../db/schema.js";
+import { gameScoreCredits, notificationPrefs, pushTokens } from "../db/schema.js";
 import { getConfig } from "../lib/config.js";
 import { sendExpoPushMessages } from "../lib/expoPush.js";
 import { logger } from "../lib/logger.js";
@@ -57,10 +57,10 @@ export async function suggestPlayReminderHour(
     db,
     sql`
       SELECT
-        EXTRACT(HOUR FROM ${gameScores.createdAt} AT TIME ZONE ${timezone})::int AS hour,
+        EXTRACT(HOUR FROM ${gameScoreCredits.createdAt} AT TIME ZONE ${timezone})::int AS hour,
         SUM(COUNT(*)) OVER ()::int AS "totalCount"
-      FROM ${gameScores}
-      WHERE ${gameScores.userId} = ${userId}
+      FROM ${gameScoreCredits}
+      WHERE ${gameScoreCredits.userId} = ${userId}
       GROUP BY 1
       ORDER BY COUNT(*) DESC, hour ASC
       LIMIT 1
@@ -91,7 +91,7 @@ async function selectCandidateTokens(db: DbClient, now: Date): Promise<Candidate
           canonical.timezone,
           EXISTS (
             SELECT 1
-            FROM ${gameScores} scores
+            FROM ${gameScoreCredits} scores
             WHERE scores.user_id = ${notificationPrefs.userId}
               AND (scores.created_at AT TIME ZONE canonical.timezone)::date =
                 (${now.toISOString()}::timestamptz AT TIME ZONE canonical.timezone)::date

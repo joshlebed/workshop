@@ -615,8 +615,20 @@ Migration `0028` backfilled s2 favicons for pre-existing rows;
 `scripts/backfill-game-metadata.ts` upgrades rows to real favicons / preview titles and is
 safe to re-run. Routes are flag-gated **inside
 the router** (404 when off): on when `STAGE=local`, otherwise requires `ENABLE_GAMES=1` in
-the Lambda env (set by Terraform). Standings cover `viewer ∪ friends_of(viewer)` via
-`visibleUserIds()` (G2a) — the friend graph lives in `friendships` (one canonical row per
+the Lambda env (set by Terraform).
+
+**Posting together** uses one `game_scores` result owned by its poster. An insert trigger
+reserves the poster’s slot in `game_score_players`. Accepting adds a player there, subject to
+the same daily key. Use `game_score_credits` for per-player readings and activity, and
+`game_score_players` for existence and streaks. Rank only `game_scores`. Corrections keep
+accepted players and retire pending invitations by clearing `play_group`. The owner can add
+invitations to today's saved result with `POST /v1/games/:id/scores/:periodKey/invitations`.
+Lock and compare the revision, reuse its group and leave the score timestamp alone. Removing a player
+deletes just their credit. Removing the post cascades to all players, replies and reactions.
+`canViewScore` grants friends of any player access while honoring blocks. Keep the narrower
+audience for legacy notes and replies. See `scoreInvites.test.ts` and `sharedScoreMigration.test.ts`.
+
+The friend graph lives in `friendships` (one canonical row per
 pair, `user_low < user_high`; `lib/friends.ts` is the only writer and owns the invariant)
 with invites in `friend_requests` (`routes/v1/friends.ts`, same flag gate as
 games). **Two row shapes share `friend_requests`, discriminated by `invitee_id`**: share-link
@@ -695,12 +707,10 @@ duplicate's joins into the main row's link. Tests: `challengeLinks.test.ts` (PGl
 (`(game_id, period_key, score_user_id, reactor_user_id)` PK — one reaction per reactor per
 score, tapback-style; re-reacting upserts the emoji). A composite FK to `game_scores` keeps a
 reaction from outliving the score it decorates. `PUT /v1/games/:id/reactions/:periodKey/:scoreUserId`
-sets/replaces, `DELETE` clears — both echo the score's full reaction summary. The setter gates
-on `friendsOf(viewer)` (a non-friend / missing score both 404, so it can't probe a stranger)
-and rejects reacting to your own score. **Reactions are attached to every standings entry by
-`loadStandingsByGame`** (so both `GET /v1/games` and `/leaderboard` carry them), and the
-reactor set is gated to `visibleUserIds(viewer)` exactly like the scores — a non-mutual
-friend's reaction on a shared friend's score never reveals who they are. The emoji string is
+sets/replaces, `DELETE` clears — both echo the score's full reaction summary. The setter checks
+score visibility and rejects reactions by credited players. `loadStandingsByGame` includes
+reactions from friends on solo posts and from the whole audience on shared posts, subject to
+blocks. The emoji string is
 validated by `isReactionEmoji` (`@workshop/shared/games`). When you add a new code path that
 builds `GameStandingsEntry`, populate `reactions` (it's a required field now).
 
@@ -823,7 +833,7 @@ Push installations live in `push_tokens`; account-level settings live in `notifi
 `last_seen_at`. When a user has multiple installations, the most recently seen token supplies the
 single canonical timezone for both `suggestedHour` and the `{ "job": "play-reminders" }` Lambda
 invocation; delivery still targets all of that user's tokens. The job is Games-flag-gated, wraps its
-opening query in `withDbRetry`, skips any user with a `game_scores.created_at` on their current local
+opening query in `withDbRetry`, skips any user with a `game_score_credits.created_at` on their current local
 date, and excludes anyone with `notification_prefs.last_reminded_at` in the past 20 hours (including
 the repeated fall-back DST hour). Expo batches contain at most 100 tokens; each batch handles and
 logs failures independently, successful batches advance `last_reminded_at`, and all collected

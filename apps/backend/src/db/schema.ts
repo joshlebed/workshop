@@ -11,6 +11,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  pgView,
   primaryKey,
   smallint,
   text,
@@ -815,8 +816,8 @@ export const itemAcceptances = pgTable(
  * Scores for daily games. One row per (game, user, period_key); `period_key`
  * is the puzzle day ("YYYY-MM-DD"). Games-tab posts write here directly, and
  * migrated Lists leaderboard items translate their legacy `item_id` into
- * `game_id` before reading or writing scores. The primary key enforces one
- * score per user per game per day.
+ * `game_id` before reading or writing scores. The primary key identifies
+ * the post. gameScorePlayers enforces one play per player per day.
  */
 export const gameScores = pgTable(
   "game_scores",
@@ -830,7 +831,7 @@ export const gameScores = pgTable(
     periodKey: text("period_key").notNull(),
     scoreValue: numeric("score_value"),
     scoreRaw: text("score_raw").notNull(),
-    // Private grouping key for consenting teammates. A new result leaves the group.
+    // Revision key for outstanding invitations. Accepted players survive edits.
     playGroup: uuid("play_group"),
     /**
      * What the game's `parse` code made of `score_raw`: `score` (a number, in
@@ -880,8 +881,7 @@ export const gameScores = pgTable(
     /**
      * How the latest write arrived — the score's *entry surface*, a different
      * fact from `score_source` (how its value was derived): `share_extension`
-     * (iOS share sheet → /share/pick-game), `paste` (in-app paste) or
-     * `crosspost` (accepted a teammate’s invitation). NULL predates reporting.
+     * (iOS share sheet → /share/pick-game), `paste` (in-app paste) or NULL before reporting.
      * Latest write wins; the first-ever share-sheet score is durably
      * recorded in `user_flags` instead (see the upsert routes).
      */
@@ -904,6 +904,8 @@ export const gameScores = pgTable(
      * score deletes it with the row. NULL = no note; never blank.
      */
     note: text("note"),
+    // Preserve the audience of notes posted before shared conversations.
+    noteFriendsOnly: boolean("note_friends_only").notNull().default(false),
     noteSpoiler: boolean("note_spoiler").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
@@ -926,6 +928,63 @@ export const gameScores = pgTable(
     ),
   }),
 );
+
+/**
+ * One daily slot per player, including the original poster. Inserting the
+ * score reserves the owner's slot in the same statement (migration 0085).
+ * Accepting competes for that same key without copying any result fields.
+ */
+export const gameScorePlayers = pgTable(
+  "game_score_players",
+  {
+    gameId: uuid("game_id").notNull(),
+    periodKey: text("period_key").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    client: text("client"),
+    platform: text("platform"),
+    appVersion: text("app_version"),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "game_score_players_pk", columns: [t.gameId, t.userId, t.periodKey] }),
+    scoreFk: foreignKey({
+      columns: [t.gameId, t.ownerId, t.periodKey],
+      foreignColumns: [gameScores.gameId, gameScores.userId, gameScores.periodKey],
+      name: "game_score_players_score_fk",
+    }).onDelete("cascade"),
+    byOwner: index("game_score_players_owner_idx").on(t.gameId, t.ownerId, t.periodKey),
+    byPlayer: index("game_score_players_user_created_idx").on(t.userId, t.createdAt),
+  }),
+);
+
+/** For per-player stats and activity only. Boards and editing use gameScores. */
+export const gameScoreCredits = pgView("game_score_credits", {
+  gameId: uuid("game_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  ownerId: uuid("owner_id").notNull(),
+  periodKey: text("period_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  scoreValue: numeric("score_value"),
+  scoreRaw: text("score_raw").notNull(),
+  scoreSummary: text("score_summary"),
+  parseStatus: text("parse_status"),
+  entrySource: text("entry_source"),
+  client: text("client"),
+  platform: text("platform"),
+  appVersion: text("app_version"),
+}).as(sql`
+  SELECT p.game_id, p.user_id, p.owner_id, p.period_key, p.created_at,
+    s.score_value, s.score_raw, s.score_summary, s.parse_status,
+    CASE WHEN p.user_id = p.owner_id THEN s.entry_source ELSE 'crosspost' END AS entry_source,
+    CASE WHEN p.user_id = p.owner_id THEN s.client ELSE p.client END AS client,
+    CASE WHEN p.user_id = p.owner_id THEN s.platform ELSE p.platform END AS platform,
+    CASE WHEN p.user_id = p.owner_id THEN s.app_version ELSE p.app_version END AS app_version
+  FROM game_score_players p JOIN game_scores s
+    ON (s.game_id, s.user_id, s.period_key) = (p.game_id, p.owner_id, p.period_key)
+`);
 
 /** Tied to one posted result. Replacing it retires outstanding invitations. */
 export const scoreInvites = pgTable(
@@ -1175,6 +1234,10 @@ export const gameScoreComments = pgTable(
     authorId: uuid("author_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // Only clients showing the shared audience can opt in to wider replies.
+    shared: boolean("shared").notNull().default(false),
+    // Former thread owner for migrated replies on a teammate's copy.
+    originalOwnerId: uuid("original_owner_id").references(() => users.id, { onDelete: "cascade" }),
     requestId: text("request_id").notNull(),
     body: text("body").notNull(),
     spoiler: boolean("spoiler").notNull().default(false),

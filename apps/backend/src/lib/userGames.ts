@@ -1,7 +1,7 @@
 import type { PlayedBeforeGame } from "@workshop/shared/games";
 import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { gameScores, games, userGames } from "../db/schema.js";
+import { gameScorePlayers, games, userGames } from "../db/schema.js";
 import { appendUserGamePosition } from "./gamePositions.js";
 import { gameShapeColumns, toGameShape } from "./gameShapes.js";
 import { recordGameMilestones } from "./milestones.js";
@@ -76,7 +76,7 @@ export async function restoreToMyGames(
 /**
  * The games `userId` has scores for that are not in their My Games, listed in
  * the catalog or not. The count reads only the caller's own score rows, by
- * index (`game_scores_user_created_idx`, or the primary key), before any game
+ * index (`game_score_players_user_created_idx`, or the primary key), before any game
  * row is joined: its cost follows this player's history, never a game's.
  */
 export async function loadPlayedBefore(
@@ -85,15 +85,15 @@ export async function loadPlayedBefore(
 ): Promise<PlayedBeforeGame[]> {
   const played = db
     .select({
-      gameId: gameScores.gameId,
+      gameId: gameScorePlayers.gameId,
       scoreCount: sql<number>`count(*)::int`.as("score_count"),
     })
-    .from(gameScores)
+    .from(gameScorePlayers)
     .where(
       and(
-        eq(gameScores.userId, userId),
+        eq(gameScorePlayers.userId, userId),
         notInArray(
-          gameScores.gameId,
+          gameScorePlayers.gameId,
           db
             .select({ gameId: userGames.gameId })
             .from(userGames)
@@ -101,7 +101,7 @@ export async function loadPlayedBefore(
         ),
       ),
     )
-    .groupBy(gameScores.gameId)
+    .groupBy(gameScorePlayers.gameId)
     .as("played");
   const rows = await db
     .select({ game: gameShapeColumns, scoreCount: played.scoreCount })

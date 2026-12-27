@@ -2,7 +2,7 @@
 // tab (`GET /v1/admin/play-time`, `GET /v1/admin/play-time/:userId?day=`).
 //
 // We never see a game being played, only the moment its score is posted
-// (`game_scores.created_at`), so time is inferred from those timestamps:
+// (`game_score_credits.created_at`), so time is inferred from those timestamps:
 //
 // - Posts by one player less than SESSION_GAP apart form a **session**: the
 //   player sits down and works through their games, posting each as they go.
@@ -32,7 +32,7 @@ import type {
 } from "@workshop/shared";
 import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { gameScores, games, pushTokens, users } from "../db/schema.js";
+import { gameScoreCredits, games, pushTokens, users } from "../db/schema.js";
 
 const SESSION_GAP_MINUTES = 20;
 export const DEFAULT_TYPICAL_SECONDS = 120;
@@ -255,20 +255,20 @@ async function loadPlays(since: Date, until: Date, userId?: string): Promise<Loa
   const [scoreRows, tokenRows] = await Promise.all([
     db
       .select({
-        userId: gameScores.userId,
-        gameId: gameScores.gameId,
+        userId: gameScoreCredits.userId,
+        gameId: gameScoreCredits.gameId,
         gameTitle: games.title,
-        createdAt: gameScores.createdAt,
-        periodKey: gameScores.periodKey,
-        scoreValue: gameScores.scoreValue,
+        createdAt: gameScoreCredits.createdAt,
+        periodKey: gameScoreCredits.periodKey,
+        scoreValue: gameScoreCredits.scoreValue,
         scoreUnit: games.scoreUnit,
-        summary: gameScores.scoreSummary,
-        entrySource: gameScores.entrySource,
+        summary: gameScoreCredits.scoreSummary,
+        entrySource: gameScoreCredits.entrySource,
       })
-      .from(gameScores)
-      .innerJoin(games, eq(games.id, gameScores.gameId))
-      .where(and(gte(gameScores.createdAt, since), lt(gameScores.createdAt, until)))
-      .orderBy(gameScores.createdAt),
+      .from(gameScoreCredits)
+      .innerJoin(games, eq(games.id, gameScoreCredits.gameId))
+      .where(and(gte(gameScoreCredits.createdAt, since), lt(gameScoreCredits.createdAt, until)))
+      .orderBy(gameScoreCredits.createdAt),
     db
       .select({ userId: pushTokens.userId, timezone: pushTokens.timezone })
       .from(pushTokens)

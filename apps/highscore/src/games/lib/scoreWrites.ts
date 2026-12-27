@@ -7,7 +7,7 @@ import type {
   GamesResponse,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
-import { SCORE_CONFLICT_CODE } from "@workshop/shared/games";
+import { hasScoreCredit, SCORE_CONFLICT_CODE } from "@workshop/shared/games";
 import {
   addGame,
   clearGameScore,
@@ -92,7 +92,7 @@ export function scoreAcknowledgement(client: QueryClient, write: PendingScore) {
     .getQueryData<GamesResponse>(queryKeys.games.mine(periodKey))
     ?.games.find((g) => targets(write, g.gameId, g.game.url));
   const played = board
-    ? board.entries.some((e) => e.userId === viewer.id && !!e.scoreRaw)
+    ? board.entries.some((e) => hasScoreCredit(e, viewer.id) && !!e.scoreRaw)
     : game?.standings.viewerHasPlayed;
   return played ? "updated" : "added";
 }
@@ -107,6 +107,12 @@ export function observedRevision(
   client: QueryClient,
   write: PendingScore,
 ): string | null | undefined {
+  const own = observedPlay(client, write);
+  if (own === undefined) return undefined;
+  return own?.userId === write.viewer.id ? (own.updatedAt ?? undefined) : null;
+}
+
+export function observedPlay(client: QueryClient, write: PendingScore) {
   const { periodKey, viewer } = write;
   const reads: { entries: GameStandingsEntry[]; at: number }[] = [];
   if (write.gameId) {
@@ -127,8 +133,7 @@ export function observedRevision(
   }
   const latest = reads.sort((a, b) => b.at - a.at)[0];
   if (!latest) return undefined;
-  const own = latest.entries.find((e) => e.userId === viewer.id && !!e.scoreRaw);
-  return own ? (own.updatedAt ?? undefined) : null;
+  return latest.entries.find((e) => hasScoreCredit(e, viewer.id) && !!e.scoreRaw) ?? null;
 }
 
 /**
@@ -265,6 +270,7 @@ export function executeWrite(
               ...(write.inviteeIds?.length && {
                 invitations: {
                   recipientIds: write.inviteeIds,
+                  shareNote: true,
                   offsetMinutes: -new Date().getTimezoneOffset(),
                 },
               }),
@@ -303,7 +309,8 @@ export function executeWrite(
       onSettled: () => {
         if (!active()) return;
         void client.invalidateQueries({ queryKey: ["games"] });
-        if (write.kind === "fix" || write.kind === "post") {
+        void client.invalidateQueries({ queryKey: queryKeys.friends.all });
+        if (write.kind !== "note") {
           void client.invalidateQueries({
             queryKey: ["game-score-check", write.gameId, periodKey],
           });

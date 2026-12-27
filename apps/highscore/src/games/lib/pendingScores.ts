@@ -11,7 +11,7 @@ import type {
   MyGame,
   UpsertGameScoreRequest,
 } from "@workshop/shared/games";
-import { normalizeGameUrl } from "@workshop/shared/games";
+import { hasScoreCredit, normalizeGameUrl } from "@workshop/shared/games";
 import { rankEntries } from "@workshop/shared/ranking";
 import { type PostedScoreViewer, replaceScore } from "./postedScore";
 import type { ScorePostExtras } from "./scorePicker";
@@ -165,7 +165,9 @@ export function withPendingScoresOnGames(
       if (write.periodKey !== standings.periodKey || !affects(write, mg.gameId, mg.game.url))
         continue;
       const entries = project(standings.entries, write, mg.game, mg.gameId, avatar);
-      const viewerHasPlayed = entries.some((e) => e.userId === write.viewer.id && !!e.scoreRaw);
+      const viewerHasPlayed = entries.some(
+        (e) => hasScoreCredit(e, write.viewer.id) && !!e.scoreRaw,
+      );
       const delta = Number(viewerHasPlayed) - Number(standings.viewerHasPlayed);
       standings = {
         ...standings,

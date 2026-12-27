@@ -10,7 +10,7 @@ import type {
   GameStandingsEntry,
   GamesResponse,
 } from "@workshop/shared/games";
-import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
+import { formatScoreValue, hasScoreCredit, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { confirm, formatRelative, openExternalUrl } from "@workshop/ui";
 import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type Ref, useEffect, useState } from "react";
@@ -55,9 +55,10 @@ import { ScoreComposer } from "../components/ScoreComposer";
 import {
   awaitingAcceptance,
   CrossPostNames,
-  CrossPostThreads,
   PendingInvites,
+  PostedScoreInvites,
   ScoreInvitation,
+  SharedScoreActions,
 } from "../components/ScoreInvites";
 import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
@@ -250,7 +251,7 @@ export default function GameBoard() {
   // already in the page's own box needs no sheet.
   const postedToday =
     date === today &&
-    !!boardQuery.data?.entries.some((e) => e.userId === user?.id && !!e.scoreRaw?.length);
+    !!boardQuery.data?.entries.some((e) => hasScoreCredit(e, user?.id) && !!e.scoreRaw?.length);
   const { start: startTrial } = useTrialGame(user?.id, (id) => inLibrary && id === gameId);
   const returning = useReturnToPaste({
     hasScoreForItem: () => postedToday || !!draft.trim(),
@@ -391,18 +392,23 @@ export default function GameBoard() {
   const isToday = date === today;
   const entries = boardQuery.data?.entries ?? [];
   const nudgeState = boardQuery.data?.nudges ?? null;
-  const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
+  const friendsOnBoard = entries.filter(
+    (e) => !e.viaTeammate && !hasScoreCredit(e, user?.id),
+  ).length;
   const nudgeLabel = pokeAllowanceLabel(nudgeState, friendsOnBoard);
   const thread = replyTo?.day === date ? findThreadOwner(entries, replyTo.ownerId) : undefined;
-  const myEntry = entries.find((e) => e.userId === user?.id);
+  const myEntry = entries.find((e) => hasScoreCredit(e, user?.id));
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
   // the picker can reach, not just today, so a puzzle finished right after
   // midnight still lands on the day it belongs to.
+  const inviteOnScore =
+    isToday && myEntry?.userId === user?.id && myEntry && gameId ? (
+      <PostedScoreInvites entry={myEntry} gameId={gameId} periodKey={date} title={game.title} />
+    ) : null;
   const composerMode: "new" | "edit" = myScore ? "edit" : "new";
   const gate = spoilers(game, !!myScore);
   const threadActions = {
-    gate,
     onThread: (ownerId: string) => setReplyTo({ ownerId, day: date }),
     reportAuthor: (person: Pick<GameStandingsEntry, "userId" | "displayName">) =>
       setReportTarget({
@@ -503,6 +509,8 @@ export default function GameBoard() {
       title={game.title}
       onSpaceBelowCaret={onSpaceBelowCaret}
       mode={composerMode}
+      shared={!!myEntry?.playedWith?.length}
+      inviteOnScore={inviteOnScore}
       inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
@@ -524,10 +532,16 @@ export default function GameBoard() {
       onCancel={resetComposer}
       onClear={async () => {
         const ok = await confirm({
-          title: isToday ? "Clear your score for today?" : `Clear your score for ${dateLabel}?`,
-          message: myEntry?.commentCount
-            ? "Your score and its replies will be removed. Other days are kept."
-            : "Your result is removed. Scores on other days are kept.",
+          title: myEntry?.playedWith?.length
+            ? "Clear the score for everyone?"
+            : isToday
+              ? "Clear your score for today?"
+              : `Clear your score for ${dateLabel}?`,
+          message: myEntry?.playedWith?.length
+            ? "Everyone loses credit for this play. The score and all replies will be deleted."
+            : myEntry?.commentCount
+              ? "Your score and its replies will be removed. Other days are kept."
+              : "Your result is removed. Scores on other days are kept.",
           confirmLabel: "Clear",
           destructive: true,
         });
@@ -768,9 +782,10 @@ export default function GameBoard() {
                   editing swaps the composer in at that same spot. */}
                 {myScore ? null : composer}
                 {entries.map((entry) => {
-                  if (entry.userId === user?.id) {
+                  if (user && hasScoreCredit(entry, user.id)) {
+                    const owner = entry.userId === user.id;
                     if (!myScore) return null;
-                    if (editingScore) return <View key={entry.userId}>{composer}</View>;
+                    if (owner && editingScore) return <View key={entry.userId}>{composer}</View>;
                     return (
                       <EntryRow
                         key={entry.userId}
@@ -779,13 +794,27 @@ export default function GameBoard() {
                         entry={entry}
                         game={game}
                         teachAvailable={teachAvailable}
-                        isMe
-                        myAvatarUrl={user.avatarUrl}
+                        isMe={owner}
+                        sharedActions={
+                          entry.playedWith?.length || inviteOnScore ? (
+                            <View style={styles.playerActions}>
+                              {inviteOnScore}
+                              {!!entry.playedWith?.length && (
+                                <SharedScoreActions
+                                  entry={entry}
+                                  gameId={gameId}
+                                  periodKey={date}
+                                />
+                              )}
+                            </View>
+                          ) : undefined
+                        }
+                        myAvatarUrl={owner ? user.avatarUrl : undefined}
                         handSlot={!!nudgeState}
                         onPressPlayer={openProfile}
                         showPending={isToday}
-                        onEdit={() => startEdit(entry)}
-                        onEditNote={() => startEdit(entry, true)}
+                        onEdit={owner ? () => startEdit(entry) : undefined}
+                        onEditNote={owner ? () => startEdit(entry, true) : undefined}
                       />
                     );
                   }
@@ -811,7 +840,11 @@ export default function GameBoard() {
                         ) : null
                       }
                       onPressPlayer={openProfile}
-                      nudge={pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)}
+                      nudge={
+                        entry.viaTeammate
+                          ? "hidden"
+                          : pokeRowStatus(nudgeState, nudgeState?.nudgedUserIds, entry.userId)
+                      }
                       nudgeChallenged={
                         nudgeState?.challengedUserIds?.includes(entry.userId) ?? false
                       }
@@ -950,7 +983,7 @@ export default function GameBoard() {
 
 interface EntryRowProps {
   rowRef?: Ref<ViewInstance>;
-  gate?: SpoilerGate;
+  sharedActions?: React.ReactNode;
   onThread: (id: string) => void;
   reportAuthor: (person: Pick<GameStandingsEntry, "userId" | "displayName">) => void;
   entry: GameStandingsEntry;
@@ -979,7 +1012,7 @@ interface EntryRowProps {
 
 function EntryRow({
   rowRef,
-  gate,
+  sharedActions,
   onThread,
   reportAuthor,
   entry,
@@ -1060,7 +1093,7 @@ function EntryRow({
         accessible={Platform.OS === "web" ? undefined : false}
         style={({ pressed }) => [
           styles.entryBox,
-          isMe && styles.entryLineMe,
+          (isMe || !!sharedActions) && styles.entryLineMe,
           pressed && onReplies && styles.pressedEntry,
         ]}
         onPress={onReplies}
@@ -1207,23 +1240,10 @@ function EntryRow({
             </View>
           ) : null}
         </View>
-        {entry.playedWith && (
-          <View style={styles.entryBody}>
-            <CrossPostThreads
-              owner={entry}
-              people={entry.playedWith}
-              gate={gate}
-              isMe={isMe}
-              onReplies={onThread}
-              onReport={reportAuthor}
-              onEditNote={onEditNote}
-            />
-          </View>
-        )}
         {/* Below the whole row, so the score box stays level with the share text. */}
         {/* The player's note: context, never part of the score. Mine opens
             the editor, where the note field is. */}
-        {!entry.playedWith && (entry.note || indicator) ? (
+        {entry.note || indicator ? (
           <View style={styles.noteSlot}>
             {hiddenNote ? (
               <HiddenSpoiler gate={hiddenNote} />
@@ -1246,6 +1266,7 @@ function EntryRow({
           </View>
         ) : null}
       </Pressable>
+      {sharedActions && <View style={styles.entryBody}>{sharedActions}</View>}
       {invitation && <View style={styles.entryBody}>{invitation}</View>}
       {showPending && entry.pendingInvites && (
         <View style={styles.entryBody}>
@@ -1257,6 +1278,12 @@ function EntryRow({
 }
 
 const styles = StyleSheet.create({
+  playerActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.space.lg,
+  },
   root: { flex: 1, backgroundColor: tokens.bg.canvas, paddingTop: tokens.space.xl },
   adjustedLabel: { fontStyle: "italic", textDecorationLine: "underline" },
   pickedRow: {

@@ -130,7 +130,7 @@ export async function loadDbTrail(
       UNION ALL
       SELECT created_at, 'posted a score on "' || ${title("s.game_id")} || '" for ' || period_key
           || ' (' || coalesce(entry_source, 'unknown entry') || ', ' || coalesce(parse_status, 'legacy') || ')'
-        FROM game_scores s WHERE user_id = ${userId}
+        FROM game_score_credits s WHERE user_id = ${userId}
       UNION ALL
       SELECT created_at, 'became friends with ' ||
           ${name(sql`CASE WHEN f.user_low = ${userId} THEN f.user_high ELSE f.user_low END`)}

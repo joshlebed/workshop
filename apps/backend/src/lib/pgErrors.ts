@@ -11,8 +11,13 @@ export function isUniqueViolation(e: unknown, constraint: string): boolean {
   let cur: unknown = e;
   for (let i = 0; i < 5; i++) {
     if (!cur || typeof cur !== "object") return false;
-    const obj = cur as { code?: unknown; constraint_name?: unknown; cause?: unknown };
-    if (obj.code === "23505" && obj.constraint_name === constraint) return true;
+    const obj = cur as {
+      code?: unknown;
+      constraint_name?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (obj.code === "23505" && (obj.constraint_name ?? obj.constraint) === constraint) return true;
     cur = obj.cause;
   }
   return false;

@@ -33,7 +33,7 @@ import { getDb } from "../db/client.js";
 import {
   type DbGame,
   gameNudges,
-  gameScores,
+  gameScoreCredits,
   notificationPrefs,
   pushTokens,
   users,
@@ -326,13 +326,13 @@ export async function sendGameNudge(
 
   const [played, deviceRows, rules, prefs] = await Promise.all([
     db
-      .select({ userId: gameScores.userId, scoreValue: gameScores.scoreValue })
-      .from(gameScores)
+      .select({ userId: gameScoreCredits.userId, scoreValue: gameScoreCredits.scoreValue })
+      .from(gameScoreCredits)
       .where(
         and(
-          eq(gameScores.gameId, game.id),
-          eq(gameScores.periodKey, periodKey),
-          inArray(gameScores.userId, [senderId, recipientId]),
+          eq(gameScoreCredits.gameId, game.id),
+          eq(gameScoreCredits.periodKey, periodKey),
+          inArray(gameScoreCredits.userId, [senderId, recipientId]),
         ),
       ),
     // The recipient's devices only: the sender's are never read.

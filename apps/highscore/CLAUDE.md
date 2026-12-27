@@ -785,6 +785,17 @@ uses React Native's `Image` for a player's bare address, so pass `avatarVersion`
 `userAvatarImageUrl` wherever the response has it. Game icons have no version: `storedGameIconUrl`
 puts the download day in the address, and after a week shows the old icon while a new one downloads.
 
+## Posting together
+
+Offer “Played together?” on today's draft and on the poster's saved result in the board
+or unchanged editor. The initial post is solo. Later invitations use the displayed
+revision and never re-post the score. Keep the picker actions outside the scrolling list.
+Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
+on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
+Use `hasScoreCredit` for highlighting and played state. Only the owner can edit or clear.
+The detail board lets teammates leave and the owner remove them. Shared replies must show
+their wider audience before sending. Cover both friend circles in `highscore-play-together.spec.ts`.
+
 ## Posting a score never waits on a round trip
 
 The Post button is open the moment there is text. The server dry run (`useScoreCheck`) is

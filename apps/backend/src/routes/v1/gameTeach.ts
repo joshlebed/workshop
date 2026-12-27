@@ -238,6 +238,7 @@ export async function handleScoreUpsertV2(c: Context, gameId: string): Promise<R
           entrySource,
           note: noteChange,
           inviteeIds: parsed.data.invitations?.recipientIds,
+          shareNote: parsed.data.invitations?.shareNote,
           guard,
         }),
     );

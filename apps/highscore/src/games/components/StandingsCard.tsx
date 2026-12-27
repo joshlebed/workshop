@@ -1,3 +1,4 @@
+import { hasScoreCredit } from "@workshop/shared/games";
 // Presentational leaderboard section — one per game, shared between the
 // Lists surface (leaderboard lists render it via `GameLeaderboardCard`) and
 // the Games tab home (one section per game in My Games).
@@ -42,7 +43,7 @@ import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
-import { CrossPostNames, CrossPostThreads, PendingInvites } from "./ScoreInvites";
+import { CrossPostNames, PendingInvites } from "./ScoreInvites";
 import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
@@ -78,7 +79,6 @@ export interface StandingsRow {
   invitation?: ReactNode;
   pendingInvites?: GameStandingsEntry["pendingInvites"];
   playedWith?: GameStandingsEntry["playedWith"];
-  gate?: SpoilerGate;
   onReplies?: (id: string) => void;
   /**
    * Pokes v2: the poke hand, just left of the score box. Set only on a
@@ -163,7 +163,7 @@ export const StandingsCard = memo(function StandingsCard({
   const playedCount = scored.length;
   const showStreak = (streak ?? 0) >= STREAK_MIN_DAYS;
 
-  const myRow = selfId ? scored.find((r) => r.userId === selfId) : undefined;
+  const myRow = selfId ? scored.find((r) => hasScoreCredit(r, selfId)) : undefined;
 
   // Top N by server rank, plus a pinned "you" row when the viewer played but
   // ranks outside the cut — the common leaderboard courtesy of always showing
@@ -171,7 +171,7 @@ export const StandingsCard = memo(function StandingsCard({
   // Keep invites below the cut actionable in rank order, without moving
   // them ahead of higher scores or counting them again in "+N more".
   const topRows = scored.filter((row, index) => index < TOP_N || row.invitation);
-  const selfInTop = selfId ? topRows.some((r) => r.userId === selfId) : false;
+  const selfInTop = selfId ? topRows.some((r) => hasScoreCredit(r, selfId)) : false;
   const pinnedSelf = !selfInTop && myRow ? myRow : undefined;
   const overflow = scored.length - topRows.length - (pinnedSelf ? 1 : 0);
 
@@ -298,6 +298,7 @@ export const StandingsCard = memo(function StandingsCard({
               key={row.userId}
               row={row}
               isMe={row.userId === selfId}
+              credited={hasScoreCredit(row, selfId)}
               roomy={hands}
               onLongPressBody={onLongPressBody}
             />
@@ -305,7 +306,13 @@ export const StandingsCard = memo(function StandingsCard({
           {pinnedSelf ? (
             <>
               <View style={styles.pinnedDivider} />
-              <PlayerRow row={pinnedSelf} isMe roomy={hands} onLongPressBody={onLongPressBody} />
+              <PlayerRow
+                row={pinnedSelf}
+                credited
+                isMe={pinnedSelf.userId === selfId}
+                roomy={hands}
+                onLongPressBody={onLongPressBody}
+              />
             </>
           ) : null}
           {overflow > 0 ? (
@@ -322,12 +329,13 @@ export const StandingsCard = memo(function StandingsCard({
 interface PlayerRowProps {
   row: StandingsRow;
   isMe: boolean;
+  credited: boolean;
   /** The card shows poke hands: rows are spaced for their tap targets. */
   roomy?: boolean;
   onLongPressBody?: () => void;
 }
 
-function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
+function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowProps) {
   const name = row.displayName ?? "Someone";
   const replies =
     row.onReplies && showReplyIndicator(row.commentCount, row.note, isMe)
@@ -341,7 +349,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
   // label so screen readers still announce who's who.
   return (
     <View
-      style={[styles.playerRowBox, roomy && styles.playerRowRoomy, isMe && styles.playerRowMe]}
+      style={[styles.playerRowBox, roomy && styles.playerRowRoomy, credited && styles.playerRowMe]}
       testID={`game-card-row-${row.userId}`}
     >
       <View style={styles.playerRow}>
@@ -403,20 +411,10 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
       {row.playedWith && (
         <View style={styles.crossPost}>
           <CrossPostNames owner={row} people={row.playedWith} />
-          {row.onReplies && (
-            <CrossPostThreads
-              compact
-              owner={row}
-              people={row.playedWith}
-              gate={row.gate}
-              isMe={isMe}
-              onReplies={row.onReplies}
-            />
-          )}
         </View>
       )}
       {/* Under the share text, one line; the board shows it whole. */}
-      {!row.playedWith && (row.note || replies) ? (
+      {row.note || replies ? (
         <View style={styles.noteSlot}>
           {row.hiddenNote ? (
             <HiddenSpoiler gate={row.hiddenNote} />
