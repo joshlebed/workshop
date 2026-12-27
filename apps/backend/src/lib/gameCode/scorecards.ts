@@ -814,9 +814,11 @@ export const SCORECARDS = [
   card(
     "geozee.earth/usa",
     "Geozee USA",
+    // Same endings as Geozee Cities below. A bare "705/812" with neither the
+    // title nor a rank could be anything, so it is not read.
     String.raw`
-  const m = s.match(/^(?:Geozee USA #\d+ [—–-] )?((\d+(?:,\d{3})*)\/[\d,]+ · top \d+%)/i);
-  if (m) return result(Number(m[2].replace(/,/g,"")),m[1],lines(/^[🟩🟨🟥]{3}$/u));`,
+  const m = s.match(/^(Geozee USA #\d+ [—–-] )?((\d+(?:,\d{3})*)\/[\d,]+( · (?:top \d+%|worst possible 🥄))?)/i);
+  if (m && (m[1] || m[4])) return result(Number(m[3].replace(/,/g,"")),m[2],lines(/^[🟩🟨🟥]{3}$/u));`,
     [
       example("705/812 · top 31% 🇺🇸\n🟩🟩🟩", 705, "705/812 · top 31%\n🟩🟩🟩"),
       example(
@@ -824,8 +826,14 @@ export const SCORECARDS = [
         639,
         "639/712 · top 20%\n🟩🟩🟨",
       ),
+      example(
+        "Geozee USA #48 — 58/712 · worst possible 🥄 🇺🇸\nNC LA CT\n🟥🟥🟥",
+        58,
+        "58/712 · worst possible 🥄\n🟥🟥🟥",
+      ),
+      example("Geozee USA #48 — 639/712 🇺🇸\nNC LA CT\n🟩🟩🟨", 639, "639/712\n🟩🟩🟨"),
     ],
-    ["Geozee #48 — 639/712 · top 20%", "top 31%"],
+    ["Geozee #48 — 639/712 · top 20%", "top 31%", "639/712"],
   ),
   card(
     "geozee.earth/cities",

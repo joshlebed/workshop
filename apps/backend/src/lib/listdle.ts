@@ -56,6 +56,12 @@ const REVIEWED_LISTDLE_DIFFERENCES: ReadonlyArray<ReviewedDifference> = [
     reason: "another site's country grid with its own puzzle numbers",
   },
   {
+    normalizedUrl: "lnkd.in/tango",
+    field: "same-name",
+    theirs: "puzzletheory.fun/games/tango",
+    reason: "another site's free alternative to LinkedIn's Tango, with its own daily board",
+  },
+  {
     normalizedUrl: "playplain.app",
     field: "title",
     theirs: "Jetish",
