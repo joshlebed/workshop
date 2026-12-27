@@ -56,6 +56,7 @@ import {
   awaitingAcceptance,
   CrossPostNames,
   PendingInvites,
+  PostedScoreInvites,
   ScoreInvitation,
   SharedScoreActions,
 } from "../components/ScoreInvites";
@@ -401,6 +402,10 @@ export default function GameBoard() {
   // The composer posts a first result OR edits an existing one — on any day
   // the picker can reach, not just today, so a puzzle finished right after
   // midnight still lands on the day it belongs to.
+  const inviteOnScore =
+    isToday && myEntry?.userId === user?.id && myEntry && gameId ? (
+      <PostedScoreInvites entry={myEntry} gameId={gameId} periodKey={date} title={game.title} />
+    ) : null;
   const composerMode: "new" | "edit" = myScore ? "edit" : "new";
   const gate = spoilers(game, !!myScore);
   const threadActions = {
@@ -505,6 +510,7 @@ export default function GameBoard() {
       onSpaceBelowCaret={onSpaceBelowCaret}
       mode={composerMode}
       shared={!!myEntry?.playedWith?.length}
+      inviteOnScore={inviteOnScore}
       inLibrary={inLibrary}
       isToday={isToday}
       dateLabel={dateLabel}
@@ -790,8 +796,17 @@ export default function GameBoard() {
                         teachAvailable={teachAvailable}
                         isMe={owner}
                         sharedActions={
-                          entry.playedWith?.length ? (
-                            <SharedScoreActions entry={entry} gameId={gameId} periodKey={date} />
+                          entry.playedWith?.length || inviteOnScore ? (
+                            <View style={styles.playerActions}>
+                              {inviteOnScore}
+                              {!!entry.playedWith?.length && (
+                                <SharedScoreActions
+                                  entry={entry}
+                                  gameId={gameId}
+                                  periodKey={date}
+                                />
+                              )}
+                            </View>
                           ) : undefined
                         }
                         myAvatarUrl={owner ? user.avatarUrl : undefined}
@@ -1263,6 +1278,12 @@ function EntryRow({
 }
 
 const styles = StyleSheet.create({
+  playerActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.space.lg,
+  },
   root: { flex: 1, backgroundColor: tokens.bg.canvas, paddingTop: tokens.space.xl },
   adjustedLabel: { fontStyle: "italic", textDecorationLine: "underline" },
   pickedRow: {

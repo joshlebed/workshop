@@ -787,7 +787,9 @@ puts the download day in the address, and after a week shows the old icon while 
 
 ## Posting together
 
-Offer “Played together?” only for a new result today. Posting first publishes the solo score.
+Offer “Played together?” on today's draft and on the poster's saved result in the board
+or unchanged editor. The initial post is solo. Later invitations use the displayed
+revision and never re-post the score. Keep the picker actions outside the scrolling list.
 Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
 on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
 Use `hasScoreCredit` for highlighting and played state. Only the owner can edit or clear.

@@ -14,6 +14,7 @@ import { ScoreReading } from "./ScoreReading";
 interface ScoreComposerProps {
   mode: "new" | "edit";
   shared?: boolean;
+  inviteOnScore?: React.ReactNode;
   inLibrary: boolean;
   /** Whether the board is showing today; past days get a dated caption. */
   isToday: boolean;
@@ -56,6 +57,7 @@ interface ScoreComposerProps {
 export function ScoreComposer({
   mode,
   shared,
+  inviteOnScore,
   inLibrary,
   isToday,
   dateLabel,
@@ -163,6 +165,7 @@ export function ScoreComposer({
           testID="game-board-paste-submit"
         />
       ) : null}
+      {unchanged && inviteOnScore}
       {isEdit ? (
         <View style={styles.actions}>
           <Button

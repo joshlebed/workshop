@@ -175,7 +175,7 @@ export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
   /** Only this viewer can answer this invitation on the original score. */
   inviteId?: string;
   /** Only the original poster can see unanswered invitations. */
-  pendingInvites?: { userId: string; displayName: string | null }[];
+  pendingInvites?: { userId: string; displayName: string | null; invitedAt?: string }[];
   /** Accepted players on the original poster's score and conversation. */
   playedWith?: { userId: string; displayName: string | null }[];
   /** The owner alone may change or delete this score. */
@@ -653,7 +653,7 @@ export interface ScoreCandidatesResponse {
 /** `PUT /v1/games/:id/scores` body. `pick` and the rest are teach v2 only. */
 export const MAX_SCORE_INVITEES = 20;
 export interface UpsertGameScoreRequest {
-  /** Selected during posting. Only the posted result can create invitations. */
+  /** Initial invitations on insert. Use the separate invitations endpoint for a saved score. */
   invitations?: { recipientIds: string[]; offsetMinutes: number; shareNote?: boolean };
   periodKey: string;
   scoreRaw: string;

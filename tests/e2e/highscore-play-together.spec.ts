@@ -186,7 +186,7 @@ test("preselecting friends is reversible and both invitations travel with one sc
   }
 });
 
-test("the board only offers collaboration for a new result today and sends nothing on a failed save", async ({
+test("the board only offers invitations today and sends nothing on a failed save", async ({
   page,
 }) => {
   const sender = await mintScratchUser("BoardSender", { client: "highscore" });
@@ -224,15 +224,81 @@ test("the board only offers collaboration for a new result today and sends nothi
     await expect(toast(page, "Score posted and invite sent")).toBeVisible();
     await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Riley");
     await expect(choose).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Played together|Invite another/ })).toHaveCount(
-      0,
-    );
+    await expect(page.getByTestId("invite-on-score")).toContainText("Invite more friends");
     expect(await api(friend, "GET", "/v1/games")).toHaveProperty("invitedGames");
     await page.getByTestId("game-board-edit-score").click();
     await expect(choose).toHaveCount(0);
+    await expect(page.getByTestId("invite-on-score")).toBeVisible();
+    await input.fill("A different score");
+    await expect(page.getByTestId("invite-on-score")).toHaveCount(0);
   } finally {
     await api(sender, "DELETE", "/v1/users/me");
     await api(friend, "DELETE", "/v1/users/me");
+  }
+});
+
+test("an owner can invite from a saved solo score with a long list and no second post", async ({
+  page,
+}) => {
+  const maya = await mintScratchUser("Solo", { client: "highscore", displayName: "Maya" });
+  const alex = await mintScratchUser("Late", { client: "highscore", displayName: "Alex" });
+  try {
+    await api(maya, "POST", "/v1/friends/requests", { userId: alex.user.id });
+    await api(alex, "POST", "/v1/friends/requests", { userId: maya.user.id });
+    const { game } = await api<{ game: { id: string } }>(maya, "POST", "/v1/games", {
+      url: "https://www.nytimes.com/games/wordle",
+    });
+    await api(maya, "PUT", `/v1/games/${game.id}/scores`, {
+      periodKey: new Date().toISOString().slice(0, 10),
+      scoreRaw: wordleResult,
+      note: "Still here",
+    });
+    await seedSession(page, maya.token);
+    await page.setViewportSize({ width: 375, height: 667 });
+    let writes = 0;
+    page.on("request", (req) => {
+      if (req.method() === "PUT" && req.url().endsWith("/scores")) writes++;
+    });
+    // Pad the real friend list to force overflow without creating dozens of accounts.
+    await page.route("**/challenge-candidates?*", async (route) => {
+      const response = await route.fetch();
+      const result = await response.json();
+      for (let i = 0; i < 26; i++)
+        result.withoutGame.push({
+          id: crypto.randomUUID(),
+          displayName: `Friend ${i}`,
+          avatarVersion: null,
+          challenged: false,
+        });
+      await route.fulfill({ response, json: result });
+    });
+    await page.goto(`${highscore}/games/${game.id}`);
+    const choose = page.getByTestId("invite-on-score");
+    await expect(choose).toContainText("Played together?");
+    await choose.click();
+    const confirm = page.getByTestId("invite-confirm");
+    await expect(confirm).toBeDisabled();
+    const last = page.getByRole("button", { name: "Add Friend 25" });
+    await expect(last).toBeAttached();
+    await expect(last).not.toBeInViewport();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(confirm).toBeInViewport();
+    await page.getByRole("button", { name: "Cancel invitations" }).click();
+    await choose.click();
+    await page.getByTestId("teammate-search").fill("Alex");
+    await page.getByRole("button", { name: "Add Alex" }).click();
+    await expect(confirm).toBeInViewport();
+    await confirm.click();
+    await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Alex");
+    await expect(page.getByText("Still here")).toBeVisible();
+    expect(writes).toBe(0);
+    expect(await api(alex, "GET", "/v1/games")).toHaveProperty("invitedGames");
+    await choose.click();
+    await expect(page.getByRole("button", { name: "Add Friend 25" })).toBeAttached();
+    await expect(page.getByRole("button", { name: "Add Alex" })).toHaveCount(0);
+  } finally {
+    for (const person of [maya, alex]) await api(person, "DELETE", "/v1/users/me");
   }
 });
 

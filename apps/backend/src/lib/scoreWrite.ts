@@ -139,45 +139,51 @@ function scoreKey(key: Pick<ScorePost, "userId" | "gameId" | "periodKey">) {
   );
 }
 
+export async function scoreInvitationRows(
+  db: DbClient,
+  { userId, gameId, periodKey }: Pick<ScorePost, "userId" | "gameId" | "periodKey">,
+  playGroup: string,
+  inviteeIds: string[],
+) {
+  const recipients = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        inArray(users.id, inviteeIds),
+        sql`${users.id} <> ${userId}::uuid`,
+        connected(sql`${userId}::uuid`, sql`${users.id}`),
+        sql`NOT EXISTS (SELECT 1 FROM game_score_players s
+        WHERE s.game_id=${gameId}::uuid AND s.period_key=${periodKey} AND s.user_id=${users.id})`,
+      ),
+    );
+  return recipients.map(({ id }) => ({
+    gameId,
+    periodKey,
+    playGroup,
+    senderId: userId,
+    recipientId: id,
+    ...requestOriginColumns(),
+  }));
+}
+
 /** Conditional updates must never reinsert a score cleared during parsing. */
 export async function persistScore(
   post: ScorePost,
   db: DbClient = getDb(),
   guard?: ExpectedScore,
 ): Promise<DbGameScore> {
-  const { inviteeIds, userId, gameId, periodKey } = post;
+  const { inviteeIds } = post;
   if (!inviteeIds?.length) return writeRow(post, db, guard, null);
 
   // Publish the sender's score and their invitations in one commit. No
   // recipient score or public byline exists until that person accepts.
   return db.transaction(async (tx) => {
-    const recipients = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          inArray(users.id, inviteeIds),
-          sql`${users.id} <> ${userId}::uuid`,
-          connected(sql`${userId}::uuid`, sql`${users.id}`),
-          sql`NOT EXISTS (SELECT 1 FROM game_score_players s
-        WHERE s.game_id=${gameId}::uuid AND s.period_key=${periodKey} AND s.user_id=${users.id})`,
-        ),
-      );
-    // A friend might have posted or disconnected while the draft was open.
-    // Preserve the sender's post and skip just those invitations.
-    const playGroup = recipients.length ? randomUUID() : null;
-    const row = await writeRow(post, tx, guard, playGroup);
-    if (playGroup && row.playGroup === playGroup)
-      await tx.insert(scoreInvites).values(
-        recipients.map(({ id }) => ({
-          gameId,
-          periodKey,
-          playGroup,
-          senderId: userId,
-          recipientId: id,
-          ...requestOriginColumns(),
-        })),
-      );
+    const playGroup = randomUUID();
+    const invitations = await scoreInvitationRows(tx, post, playGroup, inviteeIds);
+    // Friends can post or disconnect while the draft is open. Still publish the score.
+    const row = await writeRow(post, tx, guard, invitations.length ? playGroup : null);
+    if (row.playGroup === playGroup) await tx.insert(scoreInvites).values(invitations);
     return row;
   });
 }
@@ -193,8 +199,8 @@ async function writeRow(
   // two writes within one tick or a Lambda clock behind the previous writer.
   const changes = {
     ...columns,
-    // Invitations can only originate on a new post. Edits retire pending
-    // invites and keep the players already attached to the score.
+    // Reposting retires pending invitations but keeps accepted players.
+    // Sending more invitations uses a separate, revision-checked operation.
     playGroup: null,
     updatedAt: sql`greatest(${columns.updatedAt.toISOString()}::timestamptz,
       date_trunc('milliseconds', ${gameScores.updatedAt}) + interval '1 millisecond')`,

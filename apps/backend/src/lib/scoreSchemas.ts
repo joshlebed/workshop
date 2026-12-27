@@ -20,19 +20,21 @@ export const scoreRawSchema = z.string().min(1, "scoreRaw required").max(2000, "
  * `updatedAt` of the row the player saw, or null when they saw none. Absent
  * on older clients, whose posts stay unconditional.
  */
-export const expectedUpdatedAtSchema = z.string().datetime({ offset: true }).nullable().optional();
+const scoreRevision = z.string().datetime({ offset: true });
+export const expectedUpdatedAtSchema = scoreRevision.nullable().optional();
 
 export function isLocalToday(periodKey: string, offsetMinutes: number) {
   return periodKey === new Date(Date.now() + offsetMinutes * 60_000).toISOString().slice(0, 10);
 }
 
-export const invitationsSchema = z
-  .object({
-    shareNote: z.boolean().optional(),
-    recipientIds: z.array(z.string().uuid().toLowerCase()).min(1).max(MAX_SCORE_INVITEES),
-    offsetMinutes: z.number().int().min(-720).max(840),
-  })
+const recipients = z.object({
+  recipientIds: z.array(z.string().uuid().toLowerCase()).min(1).max(MAX_SCORE_INVITEES),
+  offsetMinutes: z.number().int().min(-720).max(840),
+});
+export const invitationsSchema = recipients
+  .extend({ shareNote: z.boolean().optional() })
   .optional();
+export const savedScoreInvitationsSchema = recipients.extend({ expectedUpdatedAt: scoreRevision });
 
 export function validInviteDay(post: {
   periodKey: string;

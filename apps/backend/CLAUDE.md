@@ -621,7 +621,9 @@ the Lambda env (set by Terraform).
 reserves the poster’s slot in `game_score_players`. Accepting adds a player there, subject to
 the same daily key. Use `game_score_credits` for per-player readings and activity, and
 `game_score_players` for existence and streaks. Rank only `game_scores`. Corrections keep
-accepted players and retire pending invitations by clearing `play_group`. Removing a player
+accepted players and retire pending invitations by clearing `play_group`. The owner can add
+invitations to today's saved result with `POST /v1/games/:id/scores/:periodKey/invitations`.
+Lock and compare the revision, reuse its group and leave the score timestamp alone. Removing a player
 deletes just their credit. Removing the post cascades to all players, replies and reactions.
 `canViewScore` grants friends of any player access while honoring blocks. Keep the narrower
 audience for legacy notes and replies. See `scoreInvites.test.ts` and `sharedScoreMigration.test.ts`.

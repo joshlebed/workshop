@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { MAX_SCORE_INVITEES } from "@workshop/shared/games";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -13,14 +15,20 @@ import {
   containsObjectionableContent,
   OBJECTIONABLE_CONTENT_MESSAGE,
 } from "../../lib/contentFilter.js";
+import { toIsoString } from "../../lib/dates.js";
 import { gameShapeColumns } from "../../lib/gameShapes.js";
 import { isNudgeablePeriod } from "../../lib/nudges.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { connected } from "../../lib/scoreComments.js";
-import { isLocalToday, periodKeySchema } from "../../lib/scoreSchemas.js";
-import { afterScorePosted } from "../../lib/scoreWrite.js";
+import {
+  isLocalToday,
+  periodKeySchema,
+  savedScoreInvitationsSchema,
+} from "../../lib/scoreSchemas.js";
+import { afterScorePosted, scoreInvitationRows } from "../../lib/scoreWrite.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
 
 export const scoreInviteRoutes = new Hono();
 
@@ -80,6 +88,87 @@ export async function invitedGamesOutsideLibrary(viewer: string, periodKey: stri
       .limit(20)
   );
 }
+
+// Adding friends is independent of publishing. Lock the current score so edits,
+// deletes and simultaneous sends cannot change which result is being shared.
+scoreInviteRoutes.post(
+  "/:id/scores/:periodKey/invitations",
+  rateLimit({
+    family: "v1.games.scores.invite",
+    limit: 60,
+    windowSec: 3600,
+    key: (c) => c.get("userId") ?? null,
+  }),
+  async (c) => {
+    const userId = c.get("userId");
+    const id = z.string().uuid().safeParse(c.req.param("id"));
+    if (!id.success) return err(c, "NOT_FOUND", "Score unavailable.");
+    const gameId = id.data;
+    const periodKey = c.req.param("periodKey");
+    const parsed = await parseJsonBody(c, savedScoreInvitationsSchema);
+    if (!parsed.ok) return parsed.response;
+    const { expectedUpdatedAt, recipientIds, offsetMinutes } = parsed.data;
+    if (!isLocalToday(periodKey, offsetMinutes))
+      return err(c, "VALIDATION", "You can only post together today.");
+
+    return getDb().transaction(async (tx) => {
+      const ownScore = and(
+        eq(scores.userId, userId),
+        eq(scores.gameId, gameId),
+        eq(scores.periodKey, periodKey),
+      );
+      const [score] = await tx
+        .select({ playGroup: scores.playGroup, updatedAt: scores.updatedAt })
+        .from(scores)
+        .where(ownScore)
+        .for("update");
+      if (!score) return err(c, "NOT_FOUND", "Score unavailable.");
+      if (toIsoString(score.updatedAt) !== expectedUpdatedAt)
+        return err(c, "CONFLICT", "This score changed. Check it before inviting friends.");
+
+      const previous = score.playGroup
+        ? await tx
+            .select({ id: invites.recipientId, answeredAt: invites.answeredAt })
+            .from(invites)
+            .where(and(eq(invites.playGroup, score.playGroup), eq(invites.senderId, userId)))
+        : [];
+      const credited = await tx
+        .select({ id: players.userId })
+        .from(players)
+        .where(
+          and(
+            eq(players.gameId, gameId),
+            eq(players.ownerId, userId),
+            eq(players.periodKey, periodKey),
+          ),
+        );
+      const used = new Set([...previous, ...credited].map((p) => p.id));
+      used.delete(userId);
+      const requested = new Set(recipientIds);
+      // Retrying a successful send is harmless. Never reopen a declined invite.
+      for (const row of previous) if (!row.answeredAt) requested.delete(row.id);
+      if (!requested.size) return ok(c, { ok: true });
+      if ([...requested].some((id) => used.has(id)))
+        return err(c, "CONFLICT", "You already invited one of these friends.");
+      if (used.size + requested.size > MAX_SCORE_INVITEES)
+        return err(c, "CONFLICT", `You can invite up to ${MAX_SCORE_INVITEES} friends per score.`);
+
+      const playGroup = score.playGroup ?? randomUUID();
+      const rows = await scoreInvitationRows(tx, { userId, gameId, periodKey }, playGroup, [
+        ...requested,
+      ]);
+      if (rows.length !== requested.size)
+        return err(
+          c,
+          "CONFLICT",
+          "One of these friends is no longer available. Check your selection.",
+        );
+      if (!score.playGroup) await tx.update(scores).set({ playGroup }).where(ownScore);
+      await tx.insert(invites).values(rows);
+      return ok(c, { ok: true });
+    });
+  },
+);
 
 scoreInviteRoutes.post("/score-invites/:id/answer", async (c) => {
   const viewer = c.get("userId");

@@ -151,7 +151,8 @@ export async function loadStandingsByGame(
       ) END`,
       pendingInvites: sql<GameStandingsEntry["pendingInvites"] | null>`
         CASE WHEN ${gameScores.playGroup} IS NOT NULL AND ${gameScores.userId}=${viewerId}::uuid THEN (
-          SELECT json_agg(json_build_object('userId',i.recipient_id,'displayName',friend.display_name)
+          SELECT json_agg(json_build_object('userId',i.recipient_id,'displayName',friend.display_name,
+            'invitedAt',date_trunc('milliseconds',i.created_at))
             ORDER BY friend.display_name,i.recipient_id)
           FROM score_invites i JOIN users friend ON friend.id=i.recipient_id
           WHERE i.play_group=${gameScores.playGroup} AND i.sender_id=${gameScores.userId}

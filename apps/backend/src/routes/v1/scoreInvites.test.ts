@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { GamesResponse } from "@workshop/shared/games";
+import { type GamesResponse, MAX_SCORE_INVITEES } from "@workshop/shared/games";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadHeadToHead } from "../../lib/headToHead.js";
 import { signSession } from "../../lib/session.js";
@@ -142,7 +142,100 @@ it("credits each teammate once, sharing a single result, note and rank", async (
     viewerStreak: 0,
   });
 });
-it("only creates invitations during posting, filters unavailable friends and keeps pending names private", async () => {
+it("invites from a saved solo score without reposting, and preserves existing invites and credit", async () => {
+  const { maya, alex, sam, invite, answer, url, post } = await setup();
+  await request(maya, `${url}/${periodKey}`, undefined, "DELETE");
+  expect((await post([], { invitations: undefined })).status).toBe(200);
+  const snapshot = () =>
+    db.rows("SELECT to_jsonb(s) - 'play_group' AS payload FROM game_scores s WHERE user_id=$1", [
+      maya,
+    ]);
+  const before = await snapshot();
+  const saved = (await home(maya)).games[0]?.standings.entries[0];
+  const payload = { expectedUpdatedAt: saved?.updatedAt, offsetMinutes: 0, recipientIds: [alex] };
+  const path = `${url}/${periodKey}/invitations`;
+  expect((await request(maya, path, payload)).status).toBe(200);
+  const first = await invite();
+  expect((await request(maya, path, payload)).status).toBe(200);
+  expect((await request(maya, path, { ...payload, recipientIds: [alex, sam, sam] })).status).toBe(
+    200,
+  );
+  expect(await invite()).toBe(first);
+  expect((await home(maya)).games[0]?.standings.entries).toMatchObject([
+    {
+      userId: maya,
+      pendingInvites: [
+        { userId: alex, invitedAt: expect.any(String) },
+        { userId: sam, invitedAt: expect.any(String) },
+      ],
+    },
+  ]);
+  const second = await invite(sam);
+  expect((await answer(first, true, alex, { scoreValue: saved?.scoreValue })).status).toBe(200);
+  expect((await request(alex, path, { ...payload, recipientIds: [sam] })).status).toBe(404);
+  expect(await invite(sam)).toBe(second);
+  expect((await answer(second, false, sam)).status).toBe(200);
+  expect((await request(maya, path, { ...payload, recipientIds: [sam] })).status).toBe(409);
+  expect(invitation(await home(sam))).toBeUndefined();
+  expect((await home(maya)).games[0]?.standings.entries).toMatchObject([
+    { userId: maya, playedWith: [{ userId: alex }] },
+  ]);
+  expect(await snapshot()).toEqual(before);
+});
+
+it("requires today's current score and eligible friends when adding to an existing team", async () => {
+  const { maya, alex, sam, url, invite, answer } = await setup();
+  expect((await answer(await invite())).status).toBe(200);
+  const path = `${url}/${periodKey}/invitations`;
+  const saved = (await home(maya)).games[0]?.standings.entries[0];
+  const payload = { expectedUpdatedAt: saved?.updatedAt, offsetMinutes: 0, recipientIds: [sam] };
+  expect((await request(maya, `${url}/2001-01-01/invitations`, payload)).status).toBe(400);
+  expect((await request(maya, path, { ...payload, expectedUpdatedAt: null })).status).toBe(400);
+  expect(
+    (await request(maya, path, { ...payload, expectedUpdatedAt: "2002-01-01T00:00:00.000Z" }))
+      .status,
+  ).toBe(409);
+  for (const id of [randomUUID(), maya, alex]) {
+    expect((await request(maya, path, { ...payload, recipientIds: [id, sam] })).status).toBe(409);
+    expect(invitation(await home(sam))).toBeUndefined();
+  }
+  await db.rows("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ($1,$2)", [sam, maya]);
+  expect((await request(maya, path, payload)).status).toBe(409);
+  await db.rows("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", [sam, maya]);
+  expect((await request(maya, path, payload)).status).toBe(200);
+  expect((await answer(await invite(sam), true, sam)).status).toBe(200);
+  const entries = (await home(maya)).games[0]?.standings.entries;
+  expect(entries).toMatchObject([
+    { userId: maya, scoreValue: 42, playedWith: [{ userId: alex }, { userId: sam }] },
+  ]);
+});
+
+it("applies the invitation limit across multiple sends for the same score", async () => {
+  const { maya, sam, url } = await setup();
+  const entry = (await home(maya)).games[0]?.standings.entries[0];
+  const path = `${url}/${periodKey}/invitations`;
+  const add = (recipientIds: string[]) =>
+    request(maya, path, { expectedUpdatedAt: entry?.updatedAt, offsetMinutes: 0, recipientIds });
+  const friends = await db.rows<{ id: string }>(
+    `
+    WITH added AS (
+      INSERT INTO users(id, display_name)
+      SELECT gen_random_uuid(), 'Friend ' || n FROM generate_series(1,$2::int) n RETURNING id
+    )
+    INSERT INTO friendships(user_low,user_high)
+      SELECT least(id,$1::uuid), greatest(id,$1::uuid) FROM added
+      RETURNING CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS id`,
+    [maya, MAX_SCORE_INVITEES - 1],
+  );
+  expect((await add(friends.map((f) => f.id))).status).toBe(200);
+  expect((await add([sam])).status).toBe(409);
+  expect(invitation(await home(sam))).toBeUndefined();
+  expect((await home(maya)).games[0]?.standings.entries[0]?.pendingInvites).toHaveLength(
+    MAX_SCORE_INVITEES,
+  );
+});
+
+it("filters unavailable friends and keeps pending names private", async () => {
   const { maya, alex, sam, game, url, post, answer, invite } = await setup();
   expect(
     (await request(maya, `/${game.id}/score-invites`, { ...day, recipientId: sam })).status,

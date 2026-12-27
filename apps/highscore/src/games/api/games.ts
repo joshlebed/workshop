@@ -390,3 +390,19 @@ export function removeScorePlayer(
     token,
   });
 }
+
+export function inviteScorePlayers(
+  gameId: string,
+  periodKey: string,
+  expectedUpdatedAt: string,
+  recipientIds: string[],
+  token: string | null,
+) {
+  return apiRequestParsed({
+    schema: z.object({ ok: z.literal(true) }),
+    method: "POST",
+    path: `/v1/games/${gameId}/scores/${encodeURIComponent(periodKey)}/invitations`,
+    body: { recipientIds, expectedUpdatedAt, offsetMinutes: -new Date().getTimezoneOffset() },
+    token,
+  });
+}
