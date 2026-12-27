@@ -3,7 +3,7 @@ import { api, expect, mintScratchUser, newLanedContext, seedSession, test, toast
 const highscore = process.env.HIGHSCORE_E2E_URL;
 test.skip(!highscore, "Requires the HighScore dev server");
 
-test("a friend can review a teammate’s result and join from an empty home", async ({
+test("a friend can accept on the score in one tap from an empty home", async ({
   page,
   browser,
 }) => {
@@ -44,12 +44,15 @@ test("a friend can review a teammate’s result and join from an empty home", as
     await expect(solo.getByTestId(`game-card-value-${maya.user.id}`)).toHaveText("3");
     await expect(solo.getByText("Teamwork!")).toBeVisible();
     await expect(friend.getByTestId("crosspost-names")).toHaveCount(0);
-    const invitation = solo.getByRole("button", { name: "Maya invited you to post together" });
-    await expect(invitation).toBeInViewport();
-    await expect(friend.getByRole("button", { name: "Post together", exact: true })).toHaveCount(0);
-    await invitation.click();
-    await expect(solo.getByText(/Everyone’s friends/)).toBeVisible();
-    await friend.getByRole("button", { name: "Post together", exact: true }).click();
+    const invitation = solo.getByTestId("score-invite");
+    await expect(invitation).toContainText("Maya invited you to post together");
+    await expect(invitation.getByRole("button")).toHaveCount(2);
+    const accept = invitation.getByRole("button", { name: "Accept invitation to post with Maya" });
+    await expect(accept).toBeInViewport();
+    await expect(
+      invitation.getByRole("button", { name: "Decline invitation from Maya" }),
+    ).toBeInViewport();
+    await accept.click();
     await expect(friend.getByTestId("score-invite")).toHaveCount(0);
     await expect(friend.getByTestId(`game-card-row-${alex.user.id}`)).toContainText("Alex & Maya");
     await expect(page.getByTestId(`game-card-row-${maya.user.id}`)).toContainText("Maya & Alex", {
@@ -194,7 +197,7 @@ test("the board only offers collaboration for a new result today and sends nothi
   }
 });
 
-test("an invite stays on the ranked score and declining it leaves the original solo post", async ({
+test("one tap declines an invitation on the board and leaves the solo score intact", async ({
   page,
 }) => {
   const maya = await mintScratchUser("Ranked", { client: "highscore", displayName: "Maya" });
@@ -218,16 +221,17 @@ test("an invite stays on the ranked score and declining it leaves the original s
     await expect(card.getByTestId("score-invite")).toHaveCount(1);
     await page.getByRole("button", { name: "Open Wordle board" }).click();
     const row = page.getByTestId(`game-board-row-${maya.user.id}`);
-    const toggle = row.getByRole("button", { name: "Maya invited you to post together" });
-    await expect(toggle).toBeVisible();
+    const invitation = row.getByTestId("score-invite");
+    await expect(
+      invitation.getByRole("button", { name: "Accept invitation to post with Maya" }),
+    ).toBeVisible();
+    await expect(invitation.getByRole("button")).toHaveCount(2);
     await page.getByTestId("game-board-day-picker").click();
     await page.getByRole("button", { name: "Yesterday", exact: true }).click();
     await expect(page.getByTestId("score-invite")).toHaveCount(0);
     await page.getByTestId("game-board-day-picker").click();
     await page.getByRole("button", { name: "Today", exact: true }).click();
-    await toggle.click();
-    await expect(row.getByText(/adds the game to My Games/)).toHaveCount(0);
-    await row.getByRole("button", { name: "Decline" }).click();
+    await invitation.getByRole("button", { name: "Decline invitation from Maya" }).click();
     await expect(row.getByTestId("score-invite")).toHaveCount(0);
     await expect(row.getByTestId(`game-board-value-${maya.user.id}`)).toHaveText("3");
     await page.goto(`${highscore}/`);

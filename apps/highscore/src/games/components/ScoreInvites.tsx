@@ -335,8 +335,7 @@ function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
   );
 }
 
-// The score already has a rank, body and author. Keep the decision on that
-// row and disclose who will see it before a tap can publish anything.
+// Match incoming friend requests. Both answers are available on the score itself.
 export function ScoreInvitation({
   inviteId,
   entry,
@@ -353,63 +352,48 @@ export function ScoreInvitation({
   const { token } = useGamesRuntime();
   const client = useQueryClient();
   const { showToast } = useToast();
-  const [open, setOpen] = useState(false);
   const answer = useMutation({
     mutationFn: (accept: boolean) =>
       answerScoreInvite(inviteId, periodKey, entry.scoreValue, accept, token),
     onSuccess: (_, accepted) => {
-      setOpen(false);
       if (accepted) showToast({ message: "Posted together" });
     },
     onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
     onSettled: () => client.invalidateQueries({ queryKey: ["games"] }),
   });
-  const label = `${friendName(entry.displayName)} invited you to post together`;
+  const name = friendName(entry.displayName);
+  const label = `${name} invited you to post together`;
   return (
-    <View testID="score-invite">
+    <View style={styles.invitation} testID="score-invite">
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole="text"
+        tabIndex={-1}
         accessibilityLabel={label}
-        accessibilityState={{ expanded: open }}
-        accessibilityHint="Tap to respond. Long-press to report this score."
-        onPress={() => setOpen(!open)}
+        accessibilityHint={`Accepting shares this score with everyone’s friends.${addsGame ? " It also adds the game to My Games." : ""} Long-press to report this score.`}
         onLongPress={onReport}
-        style={styles.invitation}
-        hitSlop={{ top: 6, bottom: 6 }}
+        style={styles.inviteLabel}
       >
-        <PixelIcon name="users" size={16} color={tokens.neon.pinkTint} />
-        <Text variant="caption" style={styles.inviteText} numberOfLines={2}>
+        <Text variant="caption" tone="secondary">
           {label}
         </Text>
-        <PixelIcon
-          name={open ? "chevron-up" : "chevron-down"}
-          size={16}
-          color={tokens.neon.pinkTint}
-        />
       </Pressable>
-      {open && (
-        <>
-          <Text variant="caption" tone="secondary">
-            Everyone’s friends will see one score with all your names.
-            {addsGame ? " This also adds the game to My Games." : ""}
-          </Text>
-          <View style={styles.actions}>
-            <FriendAction
-              label="Post together"
-              busy={answer.isPending && answer.variables}
-              disabled={answer.isPending}
-              onPress={() => answer.mutate(true)}
-            />
-            <FriendAction
-              quiet
-              label="Decline"
-              busy={answer.isPending && !answer.variables}
-              disabled={answer.isPending}
-              onPress={() => answer.mutate(false)}
-            />
-          </View>
-        </>
-      )}
+      <View style={styles.actions}>
+        <FriendAction
+          label="Accept"
+          accessibilityLabel={`Accept invitation to post with ${name}`}
+          busy={answer.isPending && answer.variables}
+          disabled={answer.isPending}
+          onPress={() => answer.mutate(true)}
+        />
+        <FriendAction
+          quiet
+          label="Decline"
+          accessibilityLabel={`Decline invitation from ${name}`}
+          busy={answer.isPending && !answer.variables}
+          disabled={answer.isPending}
+          onPress={() => answer.mutate(false)}
+        />
+      </View>
     </View>
   );
 }
@@ -426,19 +410,13 @@ const styles = StyleSheet.create({
   sheet: { gap: tokens.space.lg },
   invitation: {
     flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: tokens.space.xs,
-    minHeight: 32,
-    maxWidth: "100%",
-  },
-  inviteText: { color: tokens.neon.pinkTint, flexShrink: 1 },
-  actions: {
-    flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "center",
     gap: tokens.space.sm,
-    paddingVertical: tokens.space.sm,
+    paddingVertical: tokens.space.xs,
   },
+  inviteLabel: { flexGrow: 1, flexBasis: 100, minWidth: 0, maxWidth: 224, cursor: "auto" },
+  actions: { flexDirection: "row", gap: tokens.space.xs },
   shrink: { flexShrink: 1 },
   author: { maxWidth: "28%" },
   reply: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
