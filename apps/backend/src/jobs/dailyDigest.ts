@@ -84,7 +84,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
         (date_trunc('day', ${nowIso}::timestamptz AT TIME ZONE ${tz}) - interval '7 days') AT TIME ZONE ${tz} AS week_start_at
     ),
     actions AS (
-      SELECT user_id, created_at AS at FROM game_scores, bounds
+      SELECT user_id, created_at AS at FROM game_score_credits, bounds
         WHERE created_at >= week_start_at AND created_at < end_at
       UNION ALL
       SELECT user_id, added_at FROM user_games, bounds
@@ -130,7 +130,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
     cohort AS (
       SELECT
         u.created_at >= b.start_at AS in_window,
-        EXISTS (SELECT 1 FROM game_scores s WHERE s.user_id = u.id) AS scored
+        EXISTS (SELECT 1 FROM game_score_credits s WHERE s.user_id = u.id) AS scored
       FROM users u, bounds b
       WHERE u.created_at >= b.end_at - interval '30 days' AND u.created_at < b.end_at
     ),
@@ -151,7 +151,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       f.recent_never_scored AS "recentNeverScored",
       coalesce((SELECT active_users FROM active), 0) AS "activeUsers",
       coalesce((SELECT active_user_days FROM active), 0) / 7.0 AS "activeUsersWeekAvg",
-      (SELECT count(*)::int FROM game_scores
+      (SELECT count(*)::int FROM game_score_credits
         WHERE created_at >= b.start_at AND created_at < b.end_at) AS "scores",
       (SELECT count(*)::int FROM user_games
         WHERE added_at >= b.start_at AND added_at < b.end_at) AS "gamesAdded",
@@ -164,7 +164,7 @@ export async function loadDailyDigest(db: DbClient, now: Date): Promise<DailyDig
       (SELECT count(*)::int FROM game_nudges
         WHERE NOT pushed AND created_at >= b.start_at AND created_at < b.end_at) AS "nudgesInboxOnly",
       (SELECT count(*)::int FROM (
-        SELECT user_id FROM game_scores GROUP BY user_id
+        SELECT user_id FROM game_score_credits GROUP BY user_id
         HAVING min(created_at) >= b.start_at AND min(created_at) < b.end_at
       ) first_scores) AS "firstScores",
       (SELECT count(*)::int FROM users u

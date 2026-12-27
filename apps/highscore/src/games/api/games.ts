@@ -375,3 +375,18 @@ export function answerScoreInvite(
     body: { periodKey, scoreValue, accept, offsetMinutes: -new Date().getTimezoneOffset() },
   });
 }
+
+export function removeScorePlayer(
+  gameId: string,
+  periodKey: string,
+  ownerId: string,
+  playerId: string,
+  token: string | null,
+) {
+  return apiRequestParsed({
+    schema: z.object({ ok: z.literal(true) }),
+    method: "DELETE",
+    path: `/v1/games/${gameId}/scores/${encodeURIComponent(periodKey)}/${ownerId}/players/${playerId}`,
+    token,
+  });
+}

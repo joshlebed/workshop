@@ -92,6 +92,38 @@ describe("game merge", () => {
     ]);
   });
 
+  it("moves accepted players and pending invites only with their original score", async () => {
+    const main = await addGame("merge-team.example");
+    const extra = await addGame("merge-team.example/play");
+    const period = "2026-12-13";
+    await score(extra, p[0] as string, period, 8);
+    await score(main, p[2] as string, period, 5);
+    await rows(
+      `INSERT INTO game_score_players(game_id,period_key,owner_id,user_id)
+      VALUES ($1,$2,$3,$4),($1,$2,$3,$5)`,
+      [extra, period, p[0], p[1], p[2]],
+    );
+    await rows(
+      `INSERT INTO score_invites(game_id,period_key,sender_id,recipient_id,play_group)
+      VALUES ($1,$2,$3,$4,gen_random_uuid())`,
+      [extra, period, p[0], p[3]],
+    );
+    await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
+    expect(
+      await rows(
+        "SELECT user_id,owner_id FROM game_score_players WHERE game_id=$1 ORDER BY user_id",
+        [main],
+      ),
+    ).toEqual([
+      { user_id: p[0], owner_id: p[0] },
+      { user_id: p[1], owner_id: p[0] },
+      { user_id: p[2], owner_id: p[2] },
+    ]);
+    expect(await rows("SELECT recipient_id FROM score_invites WHERE game_id=$1", [main])).toEqual([
+      { recipient_id: p[3] },
+    ]);
+  });
+
   it("copies every game_scores column", async () => {
     const cols = await rows<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'game_scores' AND column_name <> 'game_id'",

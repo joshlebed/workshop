@@ -1,3 +1,4 @@
+import { hasScoreCredit } from "@workshop/shared/games";
 // Games home (G1b, issue #284) — THE main page of the Games tab: My Games in
 // my order, each rendered as a today's-leaderboard card (shared
 // `StandingsCard`, same chrome as the Lists surface's leaderboard view).
@@ -335,7 +336,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               : userAvatarImageUrl(entry.userId, entry.avatarVersion),
           rank: entry.rank,
           playedWith: entry.playedWith,
-          gate,
           onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),
           invitation:
             viewingToday && !posted && entry.inviteId ? (
@@ -370,7 +370,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               }
             : {}),
           commentCount: entry.commentCount,
-          ...(hands && entry.userId !== user?.id
+          ...(hands && !entry.viaTeammate && !hasScoreCredit(entry, user?.id)
             ? {
                 poke: {
                   status: pokeRowStatus(pokeAllowance, mg.nudgedUserIds, entry.userId),
@@ -430,7 +430,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           {...(posted
             ? {
                 onPoke: () => {
-                  const mine = mg.standings.entries.find((e) => e.userId === user?.id);
+                  const mine = mg.standings.entries.find((e) => hasScoreCredit(e, user?.id));
                   pokes.openMenu({
                     gameId: mg.gameId,
                     gameTitle: mg.game.title,

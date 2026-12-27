@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { GamesResponse } from "@workshop/shared/games";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { loadHeadToHead } from "../../lib/headToHead.js";
 import { signSession } from "../../lib/session.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 import { gameRoutes } from "./games.js";
@@ -57,13 +58,13 @@ async function setup(multiple = false) {
         periodKey,
         scoreRaw: "Our result 42",
         note: "Just mine",
-        invitations: { recipientIds, offsetMinutes: 0 },
+        invitations: { recipientIds, offsetMinutes: 0, shareNote: true },
         ...other,
       },
       "PUT",
     );
   expect((await post(multiple ? [alex, sam] : [alex])).status).toBe(200);
-  // Exercise copying a stored pick independently of the catalog parser.
+  // Exercise a stored pick independently of the catalog parser.
   await db.rows(
     `UPDATE game_scores SET score_value=42,score_source='picked',parse_status='score',
     pick_is_example=true,pick_adjusted=true WHERE user_id=$1`,
@@ -78,7 +79,7 @@ async function setup(multiple = false) {
   }
   return { maya, alex, sam, post, answer, invite, url, game };
 }
-it("copies a reading once, gives each person a play, credits every teammate and leaves notes separate", async () => {
+it("credits each teammate once, sharing a single result, note and rank", async () => {
   const { maya, alex, sam, answer, invite, url, game } = await setup(true);
   const id = await invite();
   const before = await home(alex);
@@ -103,19 +104,28 @@ it("copies a reading once, gives each person a play, credits every teammate and 
   expect(list.games[0]?.standings).toMatchObject({ viewerHasPlayed: true, viewerStreak: 1 });
   expect(list.games[0]?.standings.entries).toMatchObject([
     {
-      userId: alex,
+      userId: maya,
       rank: 1,
       scoreValue: 42,
-      note: null,
-      playedWith: [{ userId: maya, displayName: "Maya", thread: { note: "Just mine" } }],
+      note: "Just mine",
+      playedWith: [{ userId: alex, displayName: "Alex" }],
     },
   ]);
   expect(
-    await db.rows(
-      "SELECT entry_source,pick_adjusted,pick_is_example FROM game_scores WHERE user_id=$1",
-      [alex],
-    ),
-  ).toEqual([{ entry_source: "crosspost", pick_adjusted: true, pick_is_example: false }]);
+    await db.rows("SELECT user_id FROM game_scores WHERE user_id IN ($1,$2)", [maya, alex]),
+  ).toEqual([{ user_id: maya }]);
+  expect(
+    await db.rows("SELECT entry_source,owner_id FROM game_score_credits WHERE user_id=$1", [alex]),
+  ).toEqual([{ entry_source: "crosspost", owner_id: maya }]);
+  const comparison = await loadHeadToHead(maya, alex, "all", periodKey);
+  expect(comparison.games).toMatchObject([
+    {
+      viewer: { plays: 1, averageScore: 42 },
+      friend: { plays: 1, averageScore: 42 },
+      ties: 0,
+      days: [],
+    },
+  ]);
   const outsider = await request(sam, `/${game.id}/leaderboard?period=${periodKey}`);
   expect(await outsider.json()).toMatchObject({
     entries: [{ userId: maya, playedWith: [{ userId: alex, displayName: "Alex" }] }],
@@ -126,7 +136,11 @@ it("copies a reading once, gives each person a play, credits every teammate and 
     displayName: "Sam",
   });
   expect((await request(maya, `${url}/${periodKey}`, undefined, "DELETE")).status).toBe(200);
-  expect((await home(alex)).games[0]?.standings.entries[0]?.scoreValue).toBe(42);
+  expect((await home(alex)).games[0]?.standings).toMatchObject({
+    entries: [],
+    viewerHasPlayed: false,
+    viewerStreak: 0,
+  });
 });
 it("only creates invitations during posting, filters unavailable friends and keeps pending names private", async () => {
   const { maya, alex, sam, game, url, post, answer, invite } = await setup();
@@ -136,6 +150,7 @@ it("only creates invitations during posting, filters unavailable friends and kee
   expect((await post([alex], { periodKey: "2001-01-01" })).status).toBe(400);
   const stranger = randomUUID();
   await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [stranger]);
+  await request(maya, `${url}/${periodKey}`, undefined, "DELETE");
   expect((await post([maya, stranger, alex, alex])).status).toBe(200);
   const sender = (await home(maya)).games[0]?.standings.entries;
   expect(sender).toMatchObject([
@@ -224,17 +239,57 @@ it("invalidates an invite when the source is replaced", async () => {
   expect((await answer(id)).status).toBe(404);
 });
 
-it("leaves credit on a note edit, removes names after a clear and cannot replay a cleared copy", async () => {
-  const { maya, alex, invite, answer, url } = await setup();
+it("only lets the owner edit, preserves credit on edits and allows a final leave", async () => {
+  const { maya, alex, sam, invite, answer, url } = await setup();
   const id = await invite();
   expect((await answer(id)).status).toBe(200);
+  const score = `${url}/${periodKey}`;
+  const remove = (actor: string, who: string) =>
+    request(actor, `${score}/${maya}/players/${who}`, undefined, "DELETE");
+  expect((await remove(sam, alex)).status).toBe(404);
+  expect((await remove(alex, maya)).status).toBe(404);
+  expect((await remove(maya, maya)).status).toBe(404);
+  expect((await request(alex, `${score}/note`, { note: "Oops" }, "PUT")).status).toBe(404);
+  expect((await request(alex, url, { periodKey, scoreRaw: "Other 10" }, "PUT")).status).toBe(409);
+  expect((await request(alex, score, undefined, "DELETE")).status).toBe(200);
+  expect((await request(maya, `${score}/note`, { note: "Our best" }, "PUT")).status).toBe(200);
+  expect((await home(alex)).games[0]?.standings.entries).toMatchObject([
+    { userId: maya, note: "Our best", playedWith: [{ userId: alex }] },
+  ]);
   expect(
-    (await request(alex, `${url}/${periodKey}/note`, { note: "Our best" }, "PUT")).status,
+    (
+      await request(
+        maya,
+        url,
+        {
+          periodKey,
+          scoreRaw: "Edited 55",
+          invitations: { recipientIds: [sam], offsetMinutes: 0 },
+        },
+        "PUT",
+      )
+    ).status,
   ).toBe(200);
-  const entry = (await home(alex)).games[0]?.standings.entries.find((e) => e.userId === alex);
-  expect(entry).toMatchObject({ note: "Our best", playedWith: [{ userId: maya }] });
-  expect((await request(alex, `${url}/${periodKey}`, undefined, "DELETE")).status).toBe(200);
+  expect(invitation(await home(sam))).toBeUndefined();
+  expect((await home(alex)).games[0]?.standings.entries).toMatchObject([
+    { userId: maya, scoreRaw: "Edited 55", playedWith: [{ userId: alex }] },
+  ]);
+  expect((await remove(alex, alex)).status).toBe(200);
+  expect((await answer(id)).status).toBe(404);
+  expect((await home(alex)).games[0]?.standings.viewerHasPlayed).toBe(false);
+  expect((await request(alex, url, { periodKey, scoreRaw: "Mine 10" }, "PUT")).status).toBe(200);
+});
+
+it("allows the owner to remove a player without deleting the post or enabling a replay", async () => {
+  const { maya, alex, invite, answer, url } = await setup();
+  const id = await invite();
+  await answer(id);
+  expect(
+    (await request(maya, `${url}/${periodKey}/${maya}/players/${alex}`, undefined, "DELETE"))
+      .status,
+  ).toBe(200);
   expect((await answer(id)).status).toBe(409);
+  expect((await home(maya)).games[0]?.standings.entries[0]).not.toHaveProperty("playedWith");
   expect((await home(alex)).games[0]?.standings.viewerHasPlayed).toBe(false);
 });
 
@@ -246,13 +301,10 @@ it("withdraws an unanswered invitation when the friendship ends", async () => {
   expect((await answer(id)).status).toBe(404);
 });
 
-it("shows one rank to mutuals and both names to either side without sharing private notes", async () => {
+it("shares one rank and one conversation across both audiences, preserving private replies and blocks", async () => {
   const { maya, alex, sam, game, answer, invite, url } = await setup();
   const id = await invite();
   expect((await answer(id)).status).toBe(200);
-  expect(
-    (await request(alex, `${url}/${periodKey}/note`, { note: "Alex only" }, "PUT")).status,
-  ).toBe(200);
   const lee = randomUUID();
   await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [lee]);
   await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [lee, alex].sort());
@@ -267,15 +319,25 @@ it("shows one rank to mutuals and both names to either side without sharing priv
       { userId: maya, note: "Just mine", playedWith: [{ userId: alex, displayName: "Alex" }] },
     ],
   });
-  expect(JSON.stringify(fromMaya)).not.toContain("Alex only");
-  const fromAlex = await board(lee);
-  expect(fromAlex).toMatchObject({
-    entries: [
-      { userId: alex, note: "Alex only", playedWith: [{ userId: maya, displayName: "Maya" }] },
-    ],
+  expect(await board(lee)).toMatchObject(fromMaya as object);
+  const thread = `${url}/${periodKey}/${maya}/comments`;
+  const reaction = `/${game.id}/reactions/${periodKey}/${maya}`;
+  expect(
+    (await request(lee, thread, { body: "Wow", shared: true, requestId: randomUUID() })).status,
+  ).toBe(201);
+  expect((await request(sam, thread, { body: "Private", requestId: randomUUID() })).status).toBe(
+    201,
+  );
+  expect(await (await request(sam, thread)).json()).toMatchObject({ total: 2 });
+  expect(await (await request(lee, `${url}/${periodKey}/${alex}/comments`)).json()).toMatchObject({
+    total: 1,
+    comments: [{ body: "Wow" }],
   });
-  expect(JSON.stringify(fromAlex)).not.toContain("Just mine");
-
+  expect((await request(lee, reaction, { emoji: "🔥" }, "PUT")).status).toBe(200);
+  expect((await request(alex, reaction, { emoji: "🔥" }, "PUT")).status).toBe(400);
+  expect(await board(sam)).toMatchObject({
+    entries: [{ commentCount: 2, reactions: [{ emoji: "🔥", count: 1 }] }],
+  });
   await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [sam, alex].sort());
   await db.rows("UPDATE games SET score_direction='asc' WHERE id=$1", [game.id]);
   await db.rows(
@@ -284,7 +346,7 @@ it("shows one rank to mutuals and both names to either side without sharing priv
   );
   expect(await board(sam)).toMatchObject({
     entries: [
-      { rank: 1, userId: maya, playedWith: [{ userId: alex, thread: { note: "Alex only" } }] },
+      { rank: 1, userId: maya, playedWith: [{ userId: alex }] },
       { rank: 2, userId: sam },
     ],
   });
@@ -297,4 +359,39 @@ it("shows one rank to mutuals and both names to either side without sharing priv
   }
   expect(JSON.stringify(await board(sam))).not.toContain(alex);
   expect(JSON.stringify(await board(lee))).not.toContain(maya);
+});
+
+it("keeps notes from old clients private and ends access after leaving", async () => {
+  const { maya, alex, url, game, answer, invite, post } = await setup();
+  await request(maya, `${url}/${periodKey}`, undefined, "DELETE");
+  await post([alex], { invitations: { recipientIds: [alex], offsetMinutes: 0 } });
+  const id = await invite();
+  await db.rows("UPDATE game_scores SET score_value=42 WHERE user_id=$1", [maya]);
+  expect((await answer(id)).status).toBe(200);
+  const lee = randomUUID();
+  await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [lee]);
+  await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [lee, alex].sort());
+  const board = `/${game.id}/leaderboard?period=${periodKey}`;
+  expect(await (await request(lee, board)).json()).toMatchObject({
+    entries: [{ userId: maya, note: null }],
+  });
+  const thread = `${url}/${periodKey}/${maya}/comments`;
+  expect((await request(lee, thread)).status).toBe(200);
+  await request(alex, `${url}/${periodKey}/${maya}/players/${alex}`, undefined, "DELETE");
+  expect((await request(lee, thread)).status).toBe(404);
+  expect(await (await request(lee, board)).json()).toMatchObject({ entries: [] });
+});
+
+it("deleting a teammate account keeps the original while deleting its owner clears every credit", async () => {
+  const { maya, alex, sam, invite, answer } = await setup(true);
+  for (const id of [alex, sam]) await answer(await invite(id), true, id);
+  await db.rows("DELETE FROM users WHERE id=$1", [alex]);
+  expect((await home(sam)).games[0]?.standings.entries).toMatchObject([
+    { userId: maya, playedWith: [{ userId: sam }] },
+  ]);
+  await db.rows("DELETE FROM users WHERE id=$1", [maya]);
+  expect((await home(sam)).games[0]?.standings).toMatchObject({
+    entries: [],
+    viewerHasPlayed: false,
+  });
 });

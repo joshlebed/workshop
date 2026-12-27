@@ -1,7 +1,7 @@
 // Numbers behind the per-app admin dashboards (`GET /v1/admin/analytics`).
 //
 // Everything is aggregated in JS from small day-grained result sets: the
-// tables involved (`game_scores`, `items`, `lists`, `friendships`, …) are
+// tables involved (`game_score_credits`, `items`, `lists`, `friendships`, …) are
 // tiny at this product's scale, and keeping the arithmetic here means the
 // same code runs against Postgres in prod and PGlite in tests.
 //
@@ -40,8 +40,8 @@ import {
   friendships,
   gameNudges,
   gameScoreComments,
+  gameScoreCredits,
   gameScoreReactions,
-  gameScores,
   items,
   lists,
   playerMessages,
@@ -237,9 +237,9 @@ async function actionRows(db: Db, client: WorkshopClient): Promise<ActionRow[]> 
     );
     push(
       await db
-        .select({ userId: gameScores.userId, day: utcDayOf(gameScores.createdAt) })
-        .from(gameScores)
-        .groupBy(gameScores.userId, utcDayOf(gameScores.createdAt)),
+        .select({ userId: gameScoreCredits.userId, day: utcDayOf(gameScoreCredits.createdAt) })
+        .from(gameScoreCredits)
+        .groupBy(gameScoreCredits.userId, utcDayOf(gameScoreCredits.createdAt)),
     );
     push(
       await db
@@ -505,19 +505,19 @@ async function activeUserSeries(
 async function highscoreSeries(db: Db, buckets: Bucket[]) {
   const first = buckets[0]?.start ?? utcDay(new Date());
   const sinceTs = new Date(`${first}T00:00:00Z`);
-  const createdDay = utcDayOf(gameScores.createdAt);
+  const createdDay = utcDayOf(gameScoreCredits.createdAt);
   // (day, user) pairs rather than per-day counts so a weekly bucket can count
   // distinct scorers across the week.
   const rows = await db
     .select({
       day: createdDay,
-      userId: gameScores.userId,
-      platform: gameScores.platform,
+      userId: gameScoreCredits.userId,
+      platform: gameScoreCredits.platform,
       scores: sql<number>`count(*)`,
     })
-    .from(gameScores)
-    .where(gte(gameScores.createdAt, sinceTs))
-    .groupBy(createdDay, gameScores.userId, gameScores.platform);
+    .from(gameScoreCredits)
+    .where(gte(gameScoreCredits.createdAt, sinceTs))
+    .groupBy(createdDay, gameScoreCredits.userId, gameScoreCredits.platform);
   const scoreCounts = (list: typeof rows) => {
     const byDay = new Map<string, number>();
     for (const r of list) byDay.set(r.day, (byDay.get(r.day) ?? 0) + Number(r.scores));

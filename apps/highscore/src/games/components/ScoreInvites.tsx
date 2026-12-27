@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import { fetchFriends } from "@workshop/api-client/friends";
 import {
@@ -11,16 +11,12 @@ import { useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { Button, PixelIcon, Sheet, Text, tokens, useToast } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
-import { answerScoreInvite } from "../api/games";
+import { answerScoreInvite, removeScorePlayer } from "../api/games";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { challengeMenuSearchRows, challengeMenuSearchShown, friendName } from "../lib/nudges";
 import { useGamesRuntime } from "../runtime";
-import type { SpoilerGate } from "../state/spoilers";
 import { FriendAction, FriendRow } from "./FriendRow";
-import { NoteBubble } from "./NoteBubble";
-import { ReplyIndicator, replyActionLabel } from "./ReplyIndicator";
 import { SearchField } from "./SearchField";
-import { HiddenSpoiler } from "./Spoilers";
 
 type Authors = NonNullable<GameStandingsEntry["playedWith"]>;
 type Owner = Pick<GameStandingsEntry, "userId" | "displayName">;
@@ -42,80 +38,108 @@ export function CrossPostNames({ owner, people }: { owner: Owner; people: Author
   );
 }
 
-// The score is shared, but a note, report or reply belongs to a specific author.
-export function CrossPostThreads({
-  owner,
-  people,
-  compact = false,
-  gate,
-  onReplies,
-  onReport,
-  onEditNote,
-  isMe,
+function refreshScores(client: QueryClient) {
+  return Promise.all(
+    ["games", "friends", "game-score-check"].map((key) =>
+      client.invalidateQueries({ queryKey: [key] }),
+    ),
+  );
+}
+
+/** Management stays on the detail board. No invitations after posting. */
+export function SharedScoreActions({
+  entry,
+  gameId,
+  periodKey,
 }: {
-  owner: Owner & Pick<GameStandingsEntry, "note" | "noteSpoiler" | "commentCount">;
-  people: Authors;
-  compact?: boolean;
-  isMe: boolean;
-  gate?: SpoilerGate;
-  onReplies: (id: string) => void;
-  onReport?: (person: Owner) => void;
-  onEditNote?: () => void;
+  entry: GameStandingsEntry;
+  gameId: string;
+  periodKey: string;
 }) {
-  const openProfile = useOpenProfile();
-  const authors = [owner, ...people.flatMap((p) => (p.thread ? [{ ...p, ...p.thread }] : []))];
+  const { user, token } = useGamesRuntime();
+  const client = useQueryClient();
+  const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<Owner | null>(null);
+  const owner = user?.id === entry.userId;
+  const name = friendName(entry.displayName);
+  const remove = useMutation({
+    mutationFn: (id: string) => removeScorePlayer(gameId, periodKey, entry.userId, id, token),
+    onSuccess: () => {
+      setOpen(false);
+      setSelected(null);
+      showToast({ message: owner ? "Player removed" : "You left the score" });
+    },
+    onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
+    onSettled: () => refreshScores(client),
+  });
+  const close = () => {
+    setOpen(false);
+    setSelected(null);
+  };
+  if (!user || !entry.playedWith?.length) return null;
   return (
     <>
-      {authors.map((person) => {
-        const { userId, displayName, note, commentCount, noteSpoiler } = person;
-        if (!note && !commentCount) return null;
-        const mine = isMe && userId === owner.userId;
-        const name = friendName(displayName);
-        const prefix = compact ? "game-card" : "game-board";
-        const report = onReport && !mine ? () => onReport(person) : undefined;
-        return (
-          <View key={userId} style={styles.thread}>
-            <Text
-              variant="caption"
-              tone="secondary"
-              numberOfLines={1}
-              accessibilityRole="link"
-              onPress={() => openProfile(userId)}
-              style={styles.author}
-            >
-              {name}
+      <Pressable
+        accessibilityRole="button"
+        testID="shared-score-actions"
+        style={styles.choose}
+        onPress={() => setOpen(true)}
+      >
+        <Text variant="caption" tone="link">
+          {owner ? "Manage players" : "Leave shared score"}
+        </Text>
+      </Pressable>
+      {open && (
+        <Sheet visible onRequestClose={close} testID="shared-score-sheet">
+          <View style={styles.sheet}>
+            <Text variant="title" accessibilityRole="header">
+              {owner
+                ? selected
+                  ? `Remove ${friendName(selected.displayName)}?`
+                  : "Manage players"
+                : "Leave shared score?"}
             </Text>
-            {note && noteSpoiler && gate ? (
-              <HiddenSpoiler gate={gate} />
-            ) : note ? (
-              <View style={styles.shrink}>
-                <NoteBubble
-                  compact={compact}
-                  note={note}
-                  tagged={mine && noteSpoiler}
-                  onPress={mine ? onEditNote : () => onReplies(userId)}
-                  onLongPress={report}
-                  accessibilityHint={mine ? undefined : "Open replies"}
-                  accessibilityLabel={mine ? `Your note: ${note}` : `Note by ${name}: ${note}`}
-                  testID={`${prefix}-note-${userId}`}
+            {owner && !selected ? (
+              <>
+                <Text tone="secondary">
+                  You posted this score. Edits apply to everyone. Removing a player takes the score
+                  out of their history and can break their streak.
+                </Text>
+                {entry.playedWith.map((person) => (
+                  <View style={styles.player} key={person.userId}>
+                    <Text style={styles.shrink} variant="label">
+                      {friendName(person.displayName)}
+                    </Text>
+                    <FriendAction
+                      label="Remove"
+                      quiet
+                      accessibilityLabel={`Remove ${friendName(person.displayName)} from score`}
+                      onPress={() => setSelected(person)}
+                    />
+                  </View>
+                ))}
+                <Button label="Done" variant="secondary" onPress={close} />
+              </>
+            ) : (
+              <>
+                <Text tone="secondary">
+                  {selected
+                    ? `${friendName(selected.displayName)} will lose credit for this play. Your score and its replies will stay.`
+                    : `${name} keeps the score and its replies. You’ll lose credit for this play, which may break your streak.`}
+                </Text>
+                <Button
+                  label={owner ? "Remove player" : "Leave score"}
+                  variant="filled"
+                  loading={remove.isPending}
+                  onPress={() => remove.mutate(selected?.userId ?? user.id)}
                 />
-              </View>
-            ) : null}
-            {commentCount != null && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={replyActionLabel(name, mine, commentCount)}
-                hitSlop={8}
-                style={styles.reply}
-                onPress={() => onReplies(userId)}
-                onLongPress={report}
-              >
-                <ReplyIndicator count={commentCount} testID={`${prefix}-replies-${userId}`} />
-              </Pressable>
+                <Button label="Cancel" variant="secondary" onPress={close} />
+              </>
             )}
           </View>
-        );
-      })}
+        </Sheet>
+      )}
     </>
   );
 }
@@ -266,8 +290,8 @@ function InviteSheet({ target, onClose, selected, onDone }: InviteSheetProps) {
           Played together?
         </Text>
         <Text tone="secondary">
-          Your score posts right away. Once friends accept, their friends and yours see one score
-          with all your names. Only your friends see your note.
+          Your score posts right away. Once friends accept, everyone’s friends see one score, your
+          note and shared replies. Only you can edit or delete the score.
         </Text>
         {challengeMenuSearchShown(withGame.length + withoutGame.length) && (
           <SearchField
@@ -359,7 +383,7 @@ export function ScoreInvitation({
       if (accepted) showToast({ message: "Posted together" });
     },
     onError: (e) => showToast({ message: errorMessage(e), tone: "danger" }),
-    onSettled: () => client.invalidateQueries({ queryKey: ["games"] }),
+    onSettled: () => refreshScores(client),
   });
   const name = friendName(entry.displayName);
   const label = `${name} invited you to post together`;
@@ -369,7 +393,7 @@ export function ScoreInvitation({
         accessibilityRole="text"
         tabIndex={-1}
         accessibilityLabel={label}
-        accessibilityHint={`Accepting shares this score with everyone’s friends.${addsGame ? " It also adds the game to My Games." : ""} Long-press to report this score.`}
+        accessibilityHint={`Accepting shares this score with everyone’s friends. ${name} can edit or delete it for everyone.${addsGame ? " It also adds the game to My Games." : ""} Long-press to report this score.`}
         onLongPress={onReport}
         style={styles.inviteLabel}
       >
@@ -418,12 +442,10 @@ const styles = StyleSheet.create({
   inviteLabel: { flexGrow: 1, flexBasis: 100, minWidth: 0, maxWidth: 224, cursor: "auto" },
   actions: { flexDirection: "row", gap: tokens.space.xs },
   shrink: { flexShrink: 1 },
-  author: { maxWidth: "28%" },
-  reply: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
-  thread: {
+  player: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: tokens.space.sm,
-    marginTop: tokens.space.xs,
   },
 });

@@ -157,22 +157,28 @@ export interface ScoreReactionSummary {
   viewerReacted: boolean;
 }
 
+/** Credit includes teammates. Only entry.userId owns the result. */
+export function hasScoreCredit(
+  entry: Pick<GameStandingsEntry, "userId" | "playedWith">,
+  userId: string | undefined | null,
+): boolean {
+  return entry.userId === userId || !!entry.playedWith?.some((p) => p.userId === userId);
+}
+
 /**
  * One row of a game's standings for a period. Covers the viewer and their
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
+  /** True for a shared result reached solely through a teammate. */
+  viaTeammate?: boolean;
   /** Only this viewer can answer this invitation on the original score. */
   inviteId?: string;
   /** Only the original poster can see unanswered invitations. */
   pendingInvites?: { userId: string; displayName: string | null }[];
-  /** One row per shared play. Credit crosses friend circles, private threads do not. */
-  playedWith?: {
-    userId: string;
-    displayName: string | null;
-    /** Present only for teammates who are also friends of the viewer. */
-    thread?: Pick<GameStandingsEntry, "avatarVersion" | "note" | "noteSpoiler" | "commentCount">;
-  }[];
+  /** Accepted players on the original poster's score and conversation. */
+  playedWith?: { userId: string; displayName: string | null }[];
+  /** The owner alone may change or delete this score. */
   userId: string;
   displayName: string | null;
   /**
@@ -648,7 +654,7 @@ export interface ScoreCandidatesResponse {
 export const MAX_SCORE_INVITEES = 20;
 export interface UpsertGameScoreRequest {
   /** Selected during posting. Only the posted result can create invitations. */
-  invitations?: { recipientIds: string[]; offsetMinutes: number };
+  invitations?: { recipientIds: string[]; offsetMinutes: number; shareNote?: boolean };
   periodKey: string;
   scoreRaw: string;
   pick?: ScorePick;

@@ -180,7 +180,13 @@ describe("privacy page — pokes v2 (challenges, the inbox, challenge links)", (
       "for 7 days after you create it, and for its first 10 people, it lets someone who opens it become your friend at once; you're told each time, and you can remove them",
     );
     expect(privacyText).toContain("after that it sends you a friend request instead");
-    expect(privacyText).toContain("the one exception is a challenge link you choose to share");
+    expect(privacyText).toContain("a challenge link you choose to share");
+  });
+
+  it("explains shared audiences and who controls the result", () => {
+    expect(privacyText).toContain("friends of any player");
+    expect(privacyText).toContain("the original poster can edit or delete the score for everyone");
+    expect(privacyText).toContain("losing the score can change your streak");
   });
 
   it("says poke and challenge notifications can be turned off", () => {

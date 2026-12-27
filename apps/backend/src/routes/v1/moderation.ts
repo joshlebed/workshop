@@ -5,8 +5,8 @@
 //   1. records `user_blocks(blocker → blocked)` (idempotent),
 //   2. removes the `friendships` edge and any pending directed request between
 //      the pair, so the blocked user's scores leave the blocker's leaderboards
-//      on the next fetch (scores are friends-only: `visibleUserIds` in
-//      routes/v1/games.ts), and their own leaderboards lose the blocker,
+//      on the next fetch. A block also ends shared credit between a
+//      poster and a teammate (see canViewScore in lib/scoreComments.ts).
 //   3. pings #workshop-admin — Apple wants blocks to reach the developer.
 //   Every friend-forming path (`routes/v1/friends.ts`) refuses while a block
 //   exists in either direction, so the pair can't quietly re-friend.
@@ -16,7 +16,7 @@
 // within 24h via docs/moderation-runbook.md (`pnpm admin:eject`).
 
 import type { BlockedUsersResponse, CreateReportResponse } from "@workshop/shared/moderation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
@@ -25,6 +25,7 @@ import {
   friendRequests,
   gameScoreComments,
   gameScores,
+  gameScorePlayers as players,
   userBlocks,
   users,
 } from "../../db/schema.js";
@@ -97,6 +98,16 @@ moderationRoutes.post(
       .onConflictDoNothing()
       .returning({ blockerId: userBlocks.blockerId });
     await removeFriendship(userId, target.data);
+    // A block ends sharing between the owner and that player. Other
+    // participants retain their credit, as does the original poster.
+    await db
+      .delete(players)
+      .where(
+        or(
+          and(eq(players.ownerId, userId), eq(players.userId, target.data)),
+          and(eq(players.ownerId, target.data), eq(players.userId, userId)),
+        ),
+      );
     await db.delete(friendRequests).where(
       and(
         eq(friendRequests.status, "pending"),

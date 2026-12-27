@@ -1,3 +1,4 @@
+import { hasScoreCredit } from "@workshop/shared/games";
 // Install confirmed results before the pending score disappears. Fix score
 // and legacy posts return just the score, so rank those rows locally too.
 
@@ -25,7 +26,8 @@ export function replaceScore(
   viewer: PostedScoreViewer,
   fallback?: GameStandingsEntry,
 ): GameStandingsEntry[] {
-  const previous = entries.find((e) => e.userId === viewer.id);
+  const previous = entries.find((e) => hasScoreCredit(e, viewer.id));
+  if (previous && previous.userId !== viewer.id) return entries;
   // The picture version is server-authored; on a first post of the day
   // borrow it from any other row of the viewer's so the new row doesn't
   // flash initials before the refetch settles.
@@ -36,6 +38,8 @@ export function replaceScore(
     avatarVersion: viewerRow?.avatarVersion ?? null,
     rank: previous?.rank ?? null,
     reactions: previous?.reactions ?? [],
+    ...(previous?.playedWith && { playedWith: previous.playedWith }),
+    ...(previous?.commentCount != null && { commentCount: previous.commentCount }),
     scoreRaw: score.scoreRaw,
     scoreValue: score.scoreValue,
     updatedAt: score.updatedAt,

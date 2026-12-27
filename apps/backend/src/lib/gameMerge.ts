@@ -64,6 +64,7 @@ export const GAME_SCORE_COLUMNS = [
   "app_version",
   "note",
   "note_spoiler",
+  "note_friends_only",
   "created_at",
   "updated_at",
 ] as const;
@@ -89,7 +90,7 @@ export async function planGameMerge(
   const into = await loadGame(db, intoId);
   const f = from.id;
   const t = into.id;
-  const conflict = sql`EXISTS (SELECT 1 FROM game_scores x WHERE x.game_id = ${t} AND x.user_id = s.user_id AND x.period_key = s.period_key)`;
+  const conflict = sql`EXISTS (SELECT 1 FROM game_score_players x WHERE x.game_id = ${t} AND x.user_id = s.user_id AND x.period_key = s.period_key)`;
   return {
     from: { id: f, normalizedUrl: from.normalizedUrl, title: from.title },
     into: { id: t, normalizedUrl: into.normalizedUrl, title: into.title },
@@ -118,7 +119,7 @@ export async function planGameMerge(
     reactions: await count(
       db,
       sql`SELECT count(*) AS n FROM game_score_reactions r WHERE r.game_id = ${f}
-          AND NOT EXISTS (SELECT 1 FROM game_scores x WHERE x.game_id = ${t} AND x.user_id = r.score_user_id AND x.period_key = r.period_key)`,
+          AND NOT EXISTS (SELECT 1 FROM game_score_players x WHERE x.game_id = ${t} AND x.user_id = r.score_user_id AND x.period_key = r.period_key)`,
     ),
     pokes: await count(
       db,
@@ -195,8 +196,18 @@ export async function applyGameMerge(
         INSERT INTO game_scores (game_id, ${columns})
         SELECT ${t}, ${columns} FROM game_scores s
         WHERE s.game_id = ${f}
-          AND NOT EXISTS (SELECT 1 FROM game_scores x WHERE x.game_id = ${t} AND x.user_id = s.user_id AND x.period_key = s.period_key)
+          AND NOT EXISTS (SELECT 1 FROM game_score_players x WHERE x.game_id = ${t} AND x.user_id = s.user_id AND x.period_key = s.period_key)
         RETURNING user_id, period_key
+      ), moved_invites AS (
+        UPDATE score_invites i SET game_id = ${t}
+        FROM moved m
+        WHERE i.game_id = ${f} AND i.sender_id = m.user_id AND i.period_key = m.period_key
+      ), moved_players AS (
+        INSERT INTO game_score_players (game_id, user_id, period_key, owner_id, created_at, client, platform, app_version)
+        SELECT ${t}, p.user_id, p.period_key, p.owner_id, p.created_at, p.client, p.platform, p.app_version
+        FROM game_score_players p JOIN moved m ON p.owner_id = m.user_id AND p.period_key = m.period_key
+        WHERE p.game_id = ${f} AND p.user_id <> p.owner_id
+        ON CONFLICT DO NOTHING
       ), moved_comments AS (
         UPDATE game_score_comments c SET game_id = ${t}
         FROM moved m

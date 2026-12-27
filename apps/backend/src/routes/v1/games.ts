@@ -32,6 +32,7 @@ import type {
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
 import {
+  hasScoreCredit,
   isReactionEmoji,
   normalizeGameUrl,
   SCORE_CONFLICT_CODE,
@@ -100,7 +101,6 @@ import {
   loadViewerActivityByGame,
   loadViewerStreaksByGame,
   reactionKey,
-  visibleUserIds,
 } from "../../lib/gameStandings.js";
 import { avatarVersionSql } from "../../lib/images.js";
 import { countInboxUnread } from "../../lib/inbox.js";
@@ -114,6 +114,7 @@ import {
 import { notifyScoreSpecTaught } from "../../lib/opsNotifications.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
+import { visibleScore } from "../../lib/scoreComments.js";
 import { setScoreNoteSchema, validateScoreNote } from "../../lib/scoreNotes.js";
 import { periodKeySchema, scoreRawSchema, upsertScoreSchema } from "../../lib/scoreSchemas.js";
 import {
@@ -281,7 +282,7 @@ gameRoutes.get("/", async (c) => {
     return {
       periodKey,
       entries,
-      viewerHasPlayed: entries.some((e) => e.userId === userId),
+      viewerHasPlayed: entries.some((e) => hasScoreCredit(e, userId)),
       viewerStreak: streaksByGame.get(game.id) ?? 0,
     };
   }
@@ -847,6 +848,7 @@ gameRoutes.put(
               scoreRaw: parsed.data.scoreRaw,
               reading: unpickedReading(scored),
               inviteeIds: parsed.data.invitations?.recipientIds,
+              shareNote: parsed.data.invitations?.shareNote,
               entrySource,
               note: noteChange,
             },
@@ -1049,18 +1051,16 @@ gameRoutes.get("/:id/leaderboard", async (c) => {
 
   const response: GameLeaderboardResponse = { gameId: game.id, periodKey, entries };
   // Nudging is offered once the viewer has played, and only for a current day.
-  if (isNudgeablePeriod(periodKey) && entries.some((e) => e.userId === userId)) {
+  if (isNudgeablePeriod(periodKey) && entries.some((e) => hasScoreCredit(e, userId))) {
+    const friends = new Set(await friendsOf(userId));
     response.nudges = await loadNudgeState(
       userId,
       game.id,
       periodKey,
-      // Count both friends on shared rows, never a name-only credit.
       entries
-        .flatMap((e) => [
-          e.userId,
-          ...(e.playedWith ?? []).filter((p) => p.thread).map((p) => p.userId),
-        ])
-        .filter((id) => id !== userId),
+        .filter((e) => !hasScoreCredit(e, userId))
+        .flatMap((e) => [e.userId, ...(e.playedWith ?? []).map((p) => p.userId)])
+        .filter((id) => friends.has(id)),
     );
   }
   return ok(c, response);
@@ -1164,8 +1164,7 @@ async function reactionsForOneScore(
   scoreUserId: string,
   periodKey: string,
 ): Promise<ScoreReactionSummary[]> {
-  const visibleIds = await visibleUserIds(viewerId);
-  const byScore = await loadReactionsForScores(viewerId, [gameId], periodKey, visibleIds);
+  const byScore = await loadReactionsForScores(viewerId, [gameId], periodKey);
   return byScore.get(reactionKey(gameId, scoreUserId)) ?? [];
 }
 
@@ -1199,34 +1198,17 @@ gameRoutes.put(
     if (scoreUserId.data === userId) {
       return err(c, "VALIDATION", "you can't react to your own score");
     }
-    // Friend-graph gate — a non-friend 404s, indistinguishable from a missing
-    // score, so reactions can't be used to probe a stranger.
-    const friendIds = await friendsOf(userId);
-    if (!friendIds.includes(scoreUserId.data)) {
-      return err(c, "NOT_FOUND", "score not found");
-    }
-
-    const db = getDb();
-    const [score] = await db
-      .select({ userId: gameScores.userId })
-      .from(gameScores)
-      .where(
-        and(
-          eq(gameScores.gameId, gameId.data),
-          eq(gameScores.userId, scoreUserId.data),
-          eq(gameScores.periodKey, periodKey.data),
-        ),
-      )
-      .limit(1);
+    const score = await visibleScore(userId, gameId.data, periodKey.data, scoreUserId.data);
     if (!score) return err(c, "NOT_FOUND", "score not found");
-
+    if (score.credited) return err(c, "VALIDATION", "you can't react to your own score");
+    const db = getDb();
     const now = new Date();
     await db
       .insert(gameScoreReactions)
       .values({
         gameId: gameId.data,
         periodKey: periodKey.data,
-        scoreUserId: scoreUserId.data,
+        scoreUserId: score.ownerId,
         reactorUserId: userId,
         emoji: parsed.data.emoji,
         updatedAt: now,
@@ -1244,7 +1226,7 @@ gameRoutes.put(
     const reactions = await reactionsForOneScore(
       userId,
       gameId.data,
-      scoreUserId.data,
+      score.ownerId,
       periodKey.data,
     );
     const response: SetScoreReactionResponse = { reactions };
@@ -1266,6 +1248,8 @@ gameRoutes.delete("/:id/reactions/:periodKey/:scoreUserId", async (c) => {
   const periodKey = periodKeySchema.safeParse(c.req.param("periodKey"));
   if (!periodKey.success) return err(c, "VALIDATION", "invalid period");
 
+  const score = await visibleScore(userId, gameId.data, periodKey.data, scoreUserId.data);
+  const ownerId = score?.ownerId ?? scoreUserId.data;
   const db = getDb();
   await db
     .delete(gameScoreReactions)
@@ -1273,17 +1257,12 @@ gameRoutes.delete("/:id/reactions/:periodKey/:scoreUserId", async (c) => {
       and(
         eq(gameScoreReactions.gameId, gameId.data),
         eq(gameScoreReactions.periodKey, periodKey.data),
-        eq(gameScoreReactions.scoreUserId, scoreUserId.data),
+        eq(gameScoreReactions.scoreUserId, ownerId),
         eq(gameScoreReactions.reactorUserId, userId),
       ),
     );
 
-  const reactions = await reactionsForOneScore(
-    userId,
-    gameId.data,
-    scoreUserId.data,
-    periodKey.data,
-  );
+  const reactions = await reactionsForOneScore(userId, gameId.data, ownerId, periodKey.data);
   const response: SetScoreReactionResponse = { reactions };
   return ok(c, response);
 });

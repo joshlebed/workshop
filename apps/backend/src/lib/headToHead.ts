@@ -12,8 +12,9 @@ import type {
 import { rankEntries } from "@workshop/shared/ranking";
 import { and, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { gameScores, games } from "../db/schema.js";
+import { gameScoreCredits, games } from "../db/schema.js";
 import { gameShapeColumns, toGameShape } from "./gameShapes.js";
+import { unblocked } from "./scoreComments.js";
 import { executeRows } from "./sql.js";
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -81,10 +82,10 @@ export async function anySharedGame(
   const [row] = await executeRows<{ shared: boolean }>(
     getDb(),
     sql`SELECT EXISTS (
-      SELECT 1 FROM game_scores a
+      SELECT 1 FROM game_score_credits a
       WHERE a.user_id = ${viewerId}::uuid AND a.period_key <= ${today}
         AND EXISTS (
-          SELECT 1 FROM game_scores b
+          SELECT 1 FROM game_score_credits b
           WHERE b.game_id = a.game_id AND b.user_id = ${friendId}::uuid
             AND b.period_key <= ${today}
         )
@@ -103,24 +104,26 @@ export async function loadHeadToHead(
   const db = getDb();
   const rows = await db
     .select({
-      gameId: gameScores.gameId,
-      userId: gameScores.userId,
-      periodKey: gameScores.periodKey,
-      scoreValue: gameScores.scoreValue,
-      parseStatus: gameScores.parseStatus,
+      gameId: gameScoreCredits.gameId,
+      userId: gameScoreCredits.userId,
+      ownerId: gameScoreCredits.ownerId,
+      periodKey: gameScoreCredits.periodKey,
+      scoreValue: gameScoreCredits.scoreValue,
+      parseStatus: gameScoreCredits.parseStatus,
     })
-    .from(gameScores)
+    .from(gameScoreCredits)
     .where(
       and(
-        inArray(gameScores.userId, [viewerId, friendId]),
+        inArray(gameScoreCredits.userId, [viewerId, friendId]),
+        unblocked(sql`${viewerId}::uuid`, sql`${gameScoreCredits.ownerId}`),
         // Period keys are the poster's local date, so "today" can be a day
         // ahead of the viewer's; nothing later than the viewer's today counts.
-        lte(gameScores.periodKey, today),
-        from === null ? undefined : gte(gameScores.periodKey, from),
+        lte(gameScoreCredits.periodKey, today),
+        from === null ? undefined : gte(gameScoreCredits.periodKey, from),
       ),
     );
 
-  type Side = Map<string, DayScore>;
+  type Side = Map<string, DayScore & { ownerId: string }>;
   const byGame = new Map<string, { viewer: Side; friend: Side }>();
   for (const r of rows) {
     if (!DATE_KEY.test(r.periodKey)) continue;
@@ -131,6 +134,7 @@ export async function loadHeadToHead(
     }
     const side = r.userId === viewerId ? entry.viewer : entry.friend;
     side.set(r.periodKey, {
+      ownerId: r.ownerId,
       scoreValue: r.scoreValue === null ? null : Number(r.scoreValue),
       ...(r.parseStatus ? { parseStatus: r.parseStatus } : {}),
     });
@@ -154,7 +158,8 @@ export async function loadHeadToHead(
     const days: HeadToHeadDay[] = [];
     for (const [periodKey, mine] of entry.viewer) {
       const theirs = entry.friend.get(periodKey);
-      if (!theirs) continue;
+      // A shared result counts toward both play histories, never a competitive tie.
+      if (!theirs || mine.ownerId === theirs.ownerId) continue;
       days.push({
         periodKey,
         outcome: headToHeadOutcome(mine, theirs, direction),

@@ -21,6 +21,7 @@ import { scoreNoteErrorMessage } from "../lib/scoreNotes";
 import {
   executeWrite,
   matchScoreScope,
+  observedPlay,
   PartialMoveError,
   pendingConflict,
   scoreAcknowledgement,
@@ -60,6 +61,14 @@ export function useScoreWrite() {
         timestamp: new Date().toISOString(),
       }),
     );
+    const play = observedPlay(client, write);
+    if (play && play.userId !== id) {
+      showToast({
+        message: "You’re on a shared score. Leave it on the game board before posting your own.",
+        tone: "danger",
+      });
+      return false;
+    }
     const conflict = pendingConflict(client, write);
     if (conflict === "duplicate") {
       landing.request(write);

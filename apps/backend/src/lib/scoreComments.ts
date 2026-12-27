@@ -1,8 +1,12 @@
-import { type SQL, sql } from "drizzle-orm";
-import { gameScoreComments as comments, gameScores } from "../db/schema.js";
+import { and, eq, type SQL, sql } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import {
+  gameScoreComments as comments,
+  gameScores,
+  gameScorePlayers as players,
+} from "../db/schema.js";
 
-// Everyone who sees a reply must be connected to both participants. A block
-// overrides even a friendship that's still present while a block is processed.
+// Direct relationship for invitations and private conversations.
 export function connected(a: SQL, b: SQL) {
   return sql`(${a} = ${b} OR (
     EXISTS (
@@ -20,11 +24,67 @@ export function unblocked(a: SQL, b: SQL) {
   )`;
 }
 
+/** A friend of any credited player may see the score. A block with
+ * the owner always wins, including when a different player is a friend. */
+export function canViewScore(viewer: SQL, game: SQL, period: SQL, owner: SQL) {
+  return sql`(${unblocked(viewer, owner)} AND EXISTS (
+    SELECT 1 FROM game_score_players audience
+    WHERE (audience.game_id,audience.period_key,audience.owner_id) = (${game},${period},${owner})
+      AND ${connected(viewer, sql`audience.user_id`)}
+  ))`;
+}
+
+/** Also resolves old links to an accepted player's former score. */
+export async function visibleScore(
+  viewerId: string,
+  gameId: string,
+  periodKey: string,
+  userId: string,
+) {
+  const viewer = sql`${viewerId}::uuid`;
+  const [score] = await getDb()
+    .select({
+      ownerId: players.ownerId,
+      credited: sql<boolean>`EXISTS (SELECT 1 FROM game_score_players mine WHERE
+      (mine.game_id,mine.period_key,mine.owner_id,mine.user_id) =
+      (${gameId}::uuid,${periodKey},game_score_players.owner_id,${viewer}))`,
+    })
+    .from(players)
+    .where(
+      and(
+        eq(players.gameId, gameId),
+        eq(players.periodKey, periodKey),
+        eq(players.userId, userId),
+        unblocked(viewer, sql`${players.userId}`),
+        canViewScore(
+          viewer,
+          sql`${players.gameId}`,
+          sql`${players.periodKey}`,
+          sql`${players.ownerId}`,
+        ),
+      ),
+    );
+  return score;
+}
+
+export function hasTeammates(game: SQL, period: SQL, owner: SQL) {
+  return sql`EXISTS (SELECT 1 FROM game_score_players p
+    WHERE (p.game_id,p.period_key,p.owner_id)=(${game},${period},${owner})
+      AND p.user_id<>p.owner_id)`;
+}
+
 export function visibleComment(viewerId: string | SQL) {
   const viewer = typeof viewerId === "string" ? sql`${viewerId}::uuid` : viewerId;
   const owner = sql`${comments.scoreUserId}`;
   const author = sql`${comments.authorId}`;
-  return sql`${connected(viewer, owner)} AND ${connected(viewer, author)} AND ${connected(owner, author)}`;
+  const original = sql`coalesce(${comments.originalOwnerId},${owner})`;
+  const access = (actor: SQL) =>
+    canViewScore(actor, sql`${comments.gameId}`, sql`${comments.periodKey}`, owner);
+  // Replies posted before a collaboration (or on older clients) retain
+  // their original mutual-friends boundary, even after migration.
+  return sql`(${access(viewer)} AND ${access(author)} AND ${unblocked(viewer, author)}
+    AND ((${comments.shared} AND ${hasTeammates(sql`${comments.gameId}`, sql`${comments.periodKey}`, owner)}) OR
+      (${connected(viewer, original)} AND ${connected(viewer, author)} AND ${connected(original, author)})))`;
 }
 
 export function visibleCommentCount(viewerId: string) {
@@ -73,5 +133,6 @@ export function scoreReplyNotifications(
       AND (prior.created_at, prior.id) < (${comments.createdAt}, ${comments.id})
     WHERE ${replies}
       AND prior.author_id <> ${comments.authorId}
+      AND ${connected(sql`prior.author_id`, sql`${comments.authorId}`)}
       AND ${visibleComment(sql`prior.author_id`)}`;
 }

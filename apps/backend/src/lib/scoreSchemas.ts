@@ -28,6 +28,7 @@ export function isLocalToday(periodKey: string, offsetMinutes: number) {
 
 export const invitationsSchema = z
   .object({
+    shareNote: z.boolean().optional(),
     recipientIds: z.array(z.string().uuid().toLowerCase()).min(1).max(MAX_SCORE_INVITEES),
     offsetMinutes: z.number().int().min(-720).max(840),
   })

@@ -36,7 +36,7 @@ export async function loadChallengeCandidates(
   const since = shiftPeriodKey(periodKey, -(LOOKBACK_DAYS - 1));
   // A score for a day can't be created before that day (period keys are the
   // client's local date, so give it two), which bounds the "any game" count
-  // to the `game_scores (user_id, created_at)` index.
+  // to the `game_score_players (user_id, created_at)` index.
   const createdAfter = `${shiftPeriodKey(since, -2)}T00:00:00Z`;
   const idList = sql.join(
     ids.map((id) => sql`${id}::uuid`),
@@ -48,10 +48,10 @@ export async function loadChallengeCandidates(
         EXISTS (
           SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = ${gameId}::uuid
         ) AS has_game,
-        (SELECT count(DISTINCT s.period_key) FROM game_scores s
+        (SELECT count(DISTINCT s.period_key) FROM game_score_players s
           WHERE s.game_id = ${gameId}::uuid AND s.user_id = u.id
             AND s.period_key BETWEEN ${since} AND ${periodKey})::int AS game_days,
-        (SELECT count(DISTINCT s.period_key) FROM game_scores s
+        (SELECT count(DISTINCT s.period_key) FROM game_score_players s
           WHERE s.user_id = u.id AND s.created_at >= ${createdAfter}::timestamptz
             AND s.period_key BETWEEN ${since} AND ${periodKey})::int AS any_days,
         EXISTS (
@@ -62,7 +62,7 @@ export async function loadChallengeCandidates(
       FROM users u
       WHERE u.id IN (${idList})
         AND NOT EXISTS (
-          SELECT 1 FROM game_scores s
+          SELECT 1 FROM game_score_players s
           WHERE s.game_id = ${gameId}::uuid AND s.user_id = u.id AND s.period_key = ${periodKey}
         )
       ORDER BY has_game DESC, game_days DESC, any_days DESC,

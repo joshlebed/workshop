@@ -34,7 +34,7 @@ import { withDbRetry } from "../../db/retry.js";
 import {
   challengeLinkJoins,
   challengeLinks,
-  gameScores,
+  gameScoreCredits,
   games,
   userGames,
   users,
@@ -163,13 +163,13 @@ async function liveChallengerScore(
 ): Promise<{ played: boolean; score: ChallengeLinkScore | null }> {
   if (!isNudgeablePeriod(link.periodKey)) return { played: false, score: null };
   const [row] = await getDb()
-    .select({ value: gameScores.scoreValue })
-    .from(gameScores)
+    .select({ value: gameScoreCredits.scoreValue })
+    .from(gameScoreCredits)
     .where(
       and(
-        eq(gameScores.gameId, link.gameId),
-        eq(gameScores.userId, link.challengerId),
-        eq(gameScores.periodKey, link.periodKey),
+        eq(gameScoreCredits.gameId, link.gameId),
+        eq(gameScoreCredits.userId, link.challengerId),
+        eq(gameScoreCredits.periodKey, link.periodKey),
       ),
     )
     .limit(1);

@@ -14,7 +14,7 @@ import { getDb } from "../db/client.js";
 import {
   friendRequests,
   friendships,
-  gameScores,
+  gameScoreCredits,
   userActivityDays,
   userFlags,
   userGames,
@@ -55,14 +55,14 @@ export async function buildAdminGraph(now = new Date()): Promise<AdminGraphRespo
         .from(friendships),
       db
         .select({
-          userId: gameScores.userId,
+          userId: gameScoreCredits.userId,
           scoreCount: sql<number>`count(*)`,
-          gamesScored: sql<number>`count(distinct ${gameScores.gameId})`,
-          firstScoreAt: sql<string>`min(${gameScores.createdAt})`,
-          lastScoreAt: sql<string>`max(${gameScores.createdAt})`,
+          gamesScored: sql<number>`count(distinct ${gameScoreCredits.gameId})`,
+          firstScoreAt: sql<string>`min(${gameScoreCredits.createdAt})`,
+          lastScoreAt: sql<string>`max(${gameScoreCredits.createdAt})`,
         })
-        .from(gameScores)
-        .groupBy(gameScores.userId),
+        .from(gameScoreCredits)
+        .groupBy(gameScoreCredits.userId),
       db
         .select({
           userId: userActivityDays.userId,

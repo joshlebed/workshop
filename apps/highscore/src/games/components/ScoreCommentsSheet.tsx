@@ -6,6 +6,7 @@ import {
   formatScoreValue,
   type Game,
   type GameStandingsEntry,
+  hasScoreCredit,
   normalizeScoreNote,
 } from "@workshop/shared/games";
 import { SCORE_COMMENT_LIMIT, type ScoreCommentsPage } from "@workshop/shared/scoreComments";
@@ -139,6 +140,9 @@ function Thread({
   const draftKey = `${game.id}:${owner}`;
   const mine = viewerId === owner;
   const name = entry.displayName || "Someone";
+  const team = entry.playedWith?.length
+    ? [name, ...entry.playedWith.map((p) => p.displayName || "Someone")].join(" & ")
+    : null;
   const { height } = useWindowDimensions();
   const client = useQueryClient();
   const key = queryKeys.games.comments(viewerId, game.id, periodKey, owner);
@@ -184,7 +188,7 @@ function Thread({
     return client.invalidateQueries({ queryKey: key });
   }
   const send = useMutation({
-    mutationFn: api.send,
+    mutationFn: (draft: Draft) => api.send({ ...draft, shared: !!team }),
     onSuccess: (_, sent) => {
       if (drafts.get(draftKey) === sent) {
         drafts.delete(draftKey);
@@ -207,7 +211,7 @@ function Thread({
     !send.isPending &&
     !!query.data &&
     (!query.isError || query.isFetchNextPageError);
-  const prompt = mine ? "Write a reply" : `Reply to ${name}`;
+  const prompt = mine || team ? "Write a reply" : `Reply to ${name}`;
   const total = query.data?.pages[0]?.total ?? entry.commentCount;
   // A friend may have replied since the board loaded. Reconcile the count
   // once per fresh read, without treating every pagination request as a write.
@@ -227,7 +231,7 @@ function Thread({
         />
         <View style={styles.grow}>
           <Text variant="heading" accessibilityRole="header" numberOfLines={1}>
-            {mine ? "Your score" : `${name}’s score`}
+            {team ?? (mine ? "Your score" : `${name}’s score`)}
           </Text>
           <Text variant="caption" tone="muted" numberOfLines={1}>
             {game.title} · {day}
@@ -471,7 +475,11 @@ function Thread({
             onChange={(value) => updateDraft(text, value)}
           />
           <Text variant="caption" tone="muted" style={styles.grow}>
-            {mine ? "Visible to your friends" : `Visible to ${name} and mutual friends`}
+            {team
+              ? "Visible to friends of every player"
+              : mine
+                ? "Visible to your friends"
+                : `Visible to ${name} and mutual friends`}
           </Text>
           {length >= SCORE_COMMENT_LIMIT - 30 ? (
             <Text variant="caption" tone={length > SCORE_COMMENT_LIMIT ? "danger" : "muted"}>
@@ -566,10 +574,11 @@ const styles = StyleSheet.create({
   audience: { flexDirection: "row", alignItems: "center", gap: 12 },
 });
 
-// A reply notification can target either friend's thread on one joint row.
+// Older notifications may still refer to a teammate. Always open the owner’s conversation.
 type ThreadOwner = Pick<
   GameStandingsEntry,
   | "userId"
+  | "playedWith"
   | "displayName"
   | "avatarVersion"
   | "note"
@@ -582,15 +591,5 @@ export function findThreadOwner(
   id: string | undefined,
 ): ThreadOwner | undefined {
   if (!id) return;
-  for (const entry of entries ?? []) {
-    if (entry.userId === id) return entry;
-    const teammate = entry.playedWith?.find((p) => p.userId === id);
-    if (teammate?.thread)
-      return {
-        userId: id,
-        displayName: teammate.displayName,
-        scoreValue: entry.scoreValue,
-        ...teammate.thread,
-      };
-  }
+  return entries?.find((entry) => hasScoreCredit(entry, id));
 }

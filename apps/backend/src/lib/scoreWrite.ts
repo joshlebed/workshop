@@ -19,6 +19,7 @@ import type { ParseStatus } from "./gameCode/scoring.js";
 import type { PostedScoreColumns } from "./gameCodeService.js";
 import { logger } from "./logger.js";
 import { recordScoreMilestones } from "./milestones.js";
+import { isUniqueViolation } from "./pgErrors.js";
 import { requestOriginColumns } from "./requestContext.js";
 import { connected } from "./scoreComments.js";
 import type { DbClient } from "./sql.js";
@@ -78,6 +79,7 @@ export interface ScorePost {
   /** The surface this post came from; NULL for an older client. Latest post wins. */
   entrySource: GameScoreEntrySource | null;
   note: ScoreNoteChange;
+  shareNote?: boolean | undefined;
   inviteeIds?: string[] | undefined;
 }
 
@@ -157,7 +159,7 @@ export async function persistScore(
           inArray(users.id, inviteeIds),
           sql`${users.id} <> ${userId}::uuid`,
           connected(sql`${userId}::uuid`, sql`${users.id}`),
-          sql`NOT EXISTS (SELECT 1 FROM game_scores s
+          sql`NOT EXISTS (SELECT 1 FROM game_score_players s
         WHERE s.game_id=${gameId}::uuid AND s.period_key=${periodKey} AND s.user_id=${users.id})`,
         ),
       );
@@ -165,7 +167,7 @@ export async function persistScore(
     // Preserve the sender's post and skip just those invitations.
     const playGroup = recipients.length ? randomUUID() : null;
     const row = await writeRow(post, tx, guard, playGroup);
-    if (playGroup)
+    if (playGroup && row.playGroup === playGroup)
       await tx.insert(scoreInvites).values(
         recipients.map(({ id }) => ({
           gameId,
@@ -191,6 +193,9 @@ async function writeRow(
   // two writes within one tick or a Lambda clock behind the previous writer.
   const changes = {
     ...columns,
+    // Invitations can only originate on a new post. Edits retire pending
+    // invites and keep the players already attached to the score.
+    playGroup: null,
     updatedAt: sql`greatest(${columns.updatedAt.toISOString()}::timestamptz,
       date_trunc('milliseconds', ${gameScores.updatedAt}) + interval '1 millisecond')`,
   };
@@ -208,14 +213,25 @@ async function writeRow(
     if (!updated) throw new ScoreConflictError(null);
     return updated;
   }
-  const insert = db
-    .insert(gameScores)
-    .values({ gameId: post.gameId, userId: post.userId, periodKey: post.periodKey, ...columns });
+  const insert = db.insert(gameScores).values({
+    gameId: post.gameId,
+    userId: post.userId,
+    periodKey: post.periodKey,
+    ...columns,
+    // Older clients promised to show the note only to direct friends.
+    noteFriendsOnly: !!playGroup && !post.shareNote,
+  });
   const target = [gameScores.gameId, gameScores.userId, gameScores.periodKey];
   const [row] = await (guard
     ? insert.onConflictDoNothing({ target })
     : insert.onConflictDoUpdate({ target, set: changes })
-  ).returning();
+  )
+    .returning()
+    .catch((error: unknown) => {
+      // The owner trigger lost a race with an accepted invitation.
+      if (isUniqueViolation(error, "game_score_players_pk")) throw new ScoreConflictError(null);
+      throw error;
+    });
   if (!row && guard) throw new ScoreConflictError(null);
   if (!row) throw new Error("score upsert returned no row");
   return row;
@@ -296,7 +312,7 @@ export async function writeScoreIfCurrent<T>(
  * `membership.created` is true only for the post that put the game in My Games.
  */
 export async function afterScorePosted(input: {
-  row: DbGameScore;
+  row: Pick<DbGameScore, "userId" | "gameId" | "updatedAt">;
   entrySource: GameScoreEntrySource | "crosspost" | null;
 }): Promise<{ membership: Awaited<ReturnType<typeof addToMyGames>> }> {
   const { row, entrySource } = input;
