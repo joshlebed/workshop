@@ -586,8 +586,15 @@
     {
       "idx": 83,
       "version": "7",
-      "when": 1798339649538,
-      "tag": "0083_score_invites",
+      "when": 1798378375600,
+      "tag": "0083_highscore_device_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798387299036,
+      "tag": "0084_score_invites",
       "breakpoints": true
     }
   ]

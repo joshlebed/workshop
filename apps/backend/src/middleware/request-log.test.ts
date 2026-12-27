@@ -101,8 +101,10 @@ describe("requestLog middleware", () => {
       return c.json({ ok: true });
     });
     await app.request("/ping");
+    expect(lastInfoEntry(logSpy)).not.toHaveProperty("impersonated");
     await app.request("/as-someone");
     expect(recordUserActivity).not.toHaveBeenCalled();
+    expect(lastInfoEntry(logSpy)).toMatchObject({ user_id: "target", impersonated: true });
   });
 
   it("reads the explicit X-Workshop-Platform and version headers", async () => {

@@ -1028,6 +1028,32 @@ export const requestRollups = pgTable(
 );
 
 /**
+ * Which hardware each signed-in HighScore account used on each UTC day, from
+ * the CloudWatch request log (`jobs/deviceRollups.ts`). `modelId` is Apple's
+ * shared code (`iPhone17,3`), never a device identifier; both model columns are
+ * empty for the web and for iOS builds that don't report a model. Rows older
+ * than a year are pruned, like the log they came from. Read only by the admin
+ * hardware chart, which returns counts.
+ */
+export const highscoreDeviceDays = pgTable(
+  "highscore_device_days",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    platform: text("platform").notNull(),
+    modelId: text("model_id").notNull().default(""),
+    model: text("model").notNull().default(""),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.userId, t.day, t.platform, t.modelId] }),
+    dayIdx: index("highscore_device_days_day_idx").on(t.day),
+  }),
+);
+
+/**
  * Per-user server-side flags — small durable key/value state that must survive
  * reinstalls and follow the account across devices (announcement dismissals,
  * feature-adoption markers). Keyed like `user_activity_reads`: composite PK,

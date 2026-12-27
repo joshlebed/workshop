@@ -65,6 +65,10 @@ new pair of files for the next release that freezes its own JS.
 
 Correct for Lambda — each container has its own client. Don't raise it.
 
+postgres-js's type lookup is off (`fetch_types: false`), because it cost 8.6 KB and a round trip
+on every connection. `ARRAY_TYPES` in `db/client.ts` names the array types we read instead. Raw SQL
+that returns another one (`integer[]`) needs it added there, or it arrives as a string.
+
 ## Database connects: wrap the first DB touch in `withDbRetry`
 
 A connection attempt can fail or time out, and postgres-js then rejects with
@@ -750,7 +754,8 @@ text names; examples = the 20 most recent distinct usable scores, any player's).
   Candidates are two probes: `user_games` by user, and `games` by exact `normalized_url` for the
   URLs the text links (`gameUrlKeysIn`) plus the registry games it names. Examples are one
   `LIMIT`ed backward scan per game on the existing `game_scores (game_id, period_key)` index
-  ("recent" = latest puzzle day, which is why no `created_at` index was added). Never filter
+  ("recent" = latest puzzle day, which is why no `created_at` index was added). It reads 60 scores a
+  game and downloads at most 25 distinct texts, which still leaves `selectExamples` its 20. Never filter
   `games` by an expression on title/url or window over a game's whole score history: at 20k games
   / 1.2M scores those cost 5 ms and 840 ms per post.
 - **Everything runs inside a time budget** (`SHADOW_BUDGET_MS` = 400 on a score post, 2.5 s on the
@@ -1147,12 +1152,15 @@ AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 720h --filter '?"new signup"
 1, 7 or 30 UTC days for DAU, WAU and MAU. The one-year view already groups activity
 by week, so only daily views add a separate rolling WAU chart. See `actionRows` in
 `lib/adminAnalytics.ts` for each app's qualifying actions. The version-adoption
-chart alone uses `user_activity_days` (any request). The CloudWatch log
+chart alone uses `user_activity_days` (any request). The hardware chart
+(`lib/adminHardware.ts`) reads `highscore_device_days`, which `jobs/deviceRollups.ts`
+fills from the log beside the request rollups: successful signed-in requests, without
+`impersonated` ones. Never query the log from a dashboard request. The CloudWatch log
 below remains the source for request-level questions (latency, paths, errors).
 
 Every Lambda request emits one structured JSON line (`kind: "request"`) with
 `request_id`, `method`, `path`, `route`, `status`, `duration_ms`, `db_bytes` (what it read
-from Postgres, see `db/egress.ts`), `user_id`, `client`,
+from Postgres, see `db/egress.ts`), `user_id`, `impersonated` (only when an admin is acting as `user_id`), `client`,
 `platform`, `app_version`, `ip`, `origin`, `referer`, `user_agent`. HighScore iOS can also report
 `device_model`, `device_model_id` (a shared hardware model code) and `os_version`.
 For per-model app versions, check the latest request for each model code. Older

@@ -56,6 +56,7 @@ import {
   loadPushFunnel,
   pushGrantedByDay,
 } from "./adminActivation.js";
+import { loadHardware } from "./adminHardware.js";
 import { utcDay } from "./userActivity.js";
 
 const WAU_WINDOW = 7;
@@ -719,6 +720,7 @@ export async function buildAdminAnalytics(
 
   let activation: AdminAnalyticsResponse["activation"];
   let pushFunnel: AdminAnalyticsResponse["pushFunnel"];
+  let hardware: AdminAnalyticsResponse["hardware"];
   if (client === "highscore") {
     const hs = await highscoreSeries(db, buckets);
     const inputs = await loadActivationInputs(db, now);
@@ -730,6 +732,7 @@ export async function buildAdminAnalytics(
     );
     const rangeStart = new Date(`${days[0] ?? today}T00:00:00Z`);
     pushFunnel = await loadPushFunnel(db, rangeStart);
+    hardware = await loadHardware(db, days[0] ?? today);
     const granted = usersByDayOf(await pushGrantedByDay(db, rangeStart));
     stats.push({
       key: "scores_7d",
@@ -836,5 +839,6 @@ export async function buildAdminAnalytics(
     requestsThrough: req.through,
     ...(activation ? { activation } : {}),
     ...(pushFunnel ? { pushFunnel } : {}),
+    ...(hardware !== undefined ? { hardware } : {}),
   };
 }
