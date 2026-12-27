@@ -63,7 +63,7 @@ import {
   homeActionBarListInset,
 } from "../components/HomeActionBar";
 import { PokesNotice } from "../components/PokesNotice";
-import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
+import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreInviteBanner, useScoreInvites } from "../components/ScoreInvites";
 import { ShareAnnouncementCard } from "../components/ShareAnnouncementCard";
 import { StandingsCard, type StandingsRow } from "../components/StandingsCard";
@@ -204,7 +204,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
   const replyGame =
     thread?.day === viewDate ? myGames.find((g) => g.gameId === thread.gameId)?.game : undefined;
   const replyEntry = replyGame
-    ? viewStandings.get(replyGame.id)?.entries.find((entry) => entry.userId === thread?.ownerId)
+    ? findThreadOwner(viewStandings.get(replyGame.id)?.entries, thread?.ownerId)
     : undefined;
 
   // Coming back from (or making) a post: its game's card scrolls into view.
@@ -309,6 +309,8 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               : userAvatarImageUrl(entry.userId, entry.avatarVersion),
           rank: entry.rank,
           playedWith: entry.playedWith,
+          gate,
+          onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),
           ...(viewingToday &&
             entry.canInviteTeammates &&
             entry.updatedAt &&
@@ -334,7 +336,6 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
               }
             : {}),
           commentCount: entry.commentCount,
-          onReplies: () => setThread({ gameId: mg.gameId, ownerId: entry.userId, day: viewDate }),
           ...(hands && entry.userId !== user?.id
             ? {
                 poke: {

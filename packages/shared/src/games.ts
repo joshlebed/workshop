@@ -164,8 +164,13 @@ export interface ScoreReactionSummary {
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
   /** Set only on the viewer's own original post by servers supporting invitations. */
   canInviteTeammates?: boolean;
-  /** Absent on solo scores. Empty when no teammate names are visible to this viewer. */
-  playedWith?: { userId: string; displayName: string | null }[];
+  /** One row per shared play. Credit crosses friend circles, private threads do not. */
+  playedWith?: {
+    userId: string;
+    displayName: string | null;
+    /** Present only for teammates who are also friends of the viewer. */
+    thread?: Pick<GameStandingsEntry, "avatarVersion" | "note" | "noteSpoiler" | "commentCount">;
+  }[];
   userId: string;
   displayName: string | null;
   /**

@@ -66,7 +66,7 @@ async function setup() {
   }
   return { maya, alex, sam, send, answer, invite, url, game };
 }
-it("copies a reading once, gives each person a play, limits credit to mutual friends and leaves notes separate", async () => {
+it("copies a reading once, gives each person a play, credits every teammate and leaves notes separate", async () => {
   const { maya, alex, sam, answer, invite, url, game } = await setup();
   const id = await invite();
   expect((await home(alex)).games).toEqual([]);
@@ -78,23 +78,15 @@ it("copies a reading once, gives each person a play, limits credit to mutual fri
   const list = await home(alex);
   expect(list.scoreInvite).toBeUndefined();
   expect(list.games[0]?.standings).toMatchObject({ viewerHasPlayed: true, viewerStreak: 1 });
-  expect(list.games[0]?.standings.entries).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        userId: alex,
-        rank: 1,
-        scoreValue: 42,
-        note: null,
-        playedWith: [{ userId: maya, displayName: "Maya" }],
-      }),
-      expect.objectContaining({
-        userId: maya,
-        rank: 1,
-        note: "Just mine",
-        playedWith: [{ userId: alex, displayName: "Alex" }],
-      }),
-    ]),
-  );
+  expect(list.games[0]?.standings.entries).toMatchObject([
+    {
+      userId: alex,
+      rank: 1,
+      scoreValue: 42,
+      note: null,
+      playedWith: [{ userId: maya, displayName: "Maya", thread: { note: "Just mine" } }],
+    },
+  ]);
   expect(
     await db.rows(
       "SELECT entry_source,pick_adjusted,pick_is_example FROM game_scores WHERE user_id=$1",
@@ -102,9 +94,14 @@ it("copies a reading once, gives each person a play, limits credit to mutual fri
     ),
   ).toEqual([{ entry_source: "crosspost", pick_adjusted: true, pick_is_example: false }]);
   const outsider = await request(sam, `/${game.id}/leaderboard?period=${periodKey}`);
-  expect(await outsider.text()).toContain('"playedWith":[]');
+  expect(await outsider.json()).toMatchObject({
+    entries: [{ userId: maya, playedWith: [{ userId: alex, displayName: "Alex" }] }],
+  });
   expect((await answer(await invite(sam), true, sam)).status).toBe(200);
-  expect(JSON.stringify(await home(alex))).not.toContain(sam);
+  expect((await home(alex)).games[0]?.standings.entries[0]?.playedWith).toContainEqual({
+    userId: sam,
+    displayName: "Sam",
+  });
   expect((await request(maya, `${url}/${periodKey}`, undefined, "DELETE")).status).toBe(200);
   expect((await home(alex)).games[0]?.standings.entries[0]?.scoreValue).toBe(42);
 });
@@ -163,4 +160,57 @@ it("withdraws an unanswered invitation when the friendship ends", async () => {
   await db.rows("DELETE FROM friendships WHERE user_low=$1 AND user_high=$2", [maya, alex].sort());
   expect((await home(alex)).scoreInvite).toBeUndefined();
   expect((await answer(id)).status).toBe(404);
+});
+
+it("shows one rank to mutuals and both names to either side without sharing private notes", async () => {
+  const { maya, alex, sam, game, answer, invite, url } = await setup();
+  const id = await invite();
+  expect((await answer(id)).status).toBe(200);
+  expect(
+    (await request(alex, `${url}/${periodKey}/note`, { note: "Alex only" }, "PUT")).status,
+  ).toBe(200);
+  const lee = randomUUID();
+  await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [lee]);
+  await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [lee, alex].sort());
+  const board = async (user: string) => {
+    const r = await request(user, `/${game.id}/leaderboard?period=${periodKey}`);
+    expect(r.status).toBe(200);
+    return await r.json();
+  };
+  const fromMaya = await board(sam);
+  expect(fromMaya).toMatchObject({
+    entries: [
+      { userId: maya, note: "Just mine", playedWith: [{ userId: alex, displayName: "Alex" }] },
+    ],
+  });
+  expect(JSON.stringify(fromMaya)).not.toContain("Alex only");
+  const fromAlex = await board(lee);
+  expect(fromAlex).toMatchObject({
+    entries: [
+      { userId: alex, note: "Alex only", playedWith: [{ userId: maya, displayName: "Maya" }] },
+    ],
+  });
+  expect(JSON.stringify(fromAlex)).not.toContain("Just mine");
+
+  await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [sam, alex].sort());
+  await db.rows("UPDATE games SET score_direction='asc' WHERE id=$1", [game.id]);
+  await db.rows(
+    "INSERT INTO game_scores(user_id,game_id,period_key,score_value,score_raw) VALUES ($1,$2,$3,50,'50')",
+    [sam, game.id, periodKey],
+  );
+  expect(await board(sam)).toMatchObject({
+    entries: [
+      { rank: 1, userId: maya, playedWith: [{ userId: alex, thread: { note: "Alex only" } }] },
+      { rank: 2, userId: sam },
+    ],
+  });
+  // Either direction must remove the blocked author from both the byline and thread list.
+  for (const [a, b] of [
+    [sam, alex],
+    [maya, lee],
+  ]) {
+    await db.rows("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ($1,$2)", [a, b]);
+  }
+  expect(JSON.stringify(await board(sam))).not.toContain(alex);
+  expect(JSON.stringify(await board(lee))).not.toContain(maya);
 });

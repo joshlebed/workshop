@@ -100,9 +100,11 @@ export function useGameDetailExtras({
   const viewerPosted = entries.some(
     (e) => e.userId === viewerId && e.scoreRaw != null && e.scoreRaw.length > 0,
   );
-  const challengerOnBoard = challenge
-    ? entries.some((e) => e.userId === challenge.challenger.userId)
-    : false;
+  const boardIds = useMemo(
+    () => new Set(entries.flatMap((e) => [e.userId, ...(e.playedWith ?? []).map((p) => p.userId)])),
+    [entries],
+  );
+  const challengerOnBoard = challenge ? boardIds.has(challenge.challenger.userId) : false;
 
   const banner = challengeBannerText({ challenge, date, today, viewerPosted });
   const pinnedState: PinnedAddState | null = challenge ? pinnedAddState(challenge, joined) : null;
@@ -111,7 +113,6 @@ export function useGameDetailExtras({
       ? null
       : pinnedChallengeScore({ challenge, date, today, challengerOnBoard });
 
-  const boardIds = useMemo(() => new Set(entries.map((e) => e.userId)), [entries]);
   const alsoPlay =
     !inMyGames && !added && detail ? alsoPlayLine(detail.friendsWithGame, boardIds) : null;
 

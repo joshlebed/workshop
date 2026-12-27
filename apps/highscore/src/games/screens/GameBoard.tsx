@@ -49,9 +49,14 @@ import { GameIcon } from "../components/GameIcon";
 import { NoteBubble } from "../components/NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "../components/ReplyIndicator";
 import { useScoreActionsClearance } from "../components/ScoreActions";
-import { ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
+import { findThreadOwner, ScoreCommentsSheet } from "../components/ScoreCommentsSheet";
 import { ScoreComposer } from "../components/ScoreComposer";
-import { PlayedWith, ScoreInviteBanner, useScoreInvites } from "../components/ScoreInvites";
+import {
+  CrossPostNames,
+  CrossPostThreads,
+  ScoreInviteBanner,
+  useScoreInvites,
+} from "../components/ScoreInvites";
 import { HiddenSpoiler } from "../components/Spoilers";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { usePendingNudges } from "../hooks/usePendingNudges";
@@ -378,8 +383,7 @@ export default function GameBoard() {
   const nudgeState = boardQuery.data?.nudges ?? null;
   const friendsOnBoard = entries.filter((e) => e.userId !== user?.id).length;
   const nudgeLabel = pokeAllowanceLabel(nudgeState, friendsOnBoard);
-  const thread =
-    replyTo?.day === date ? entries.find((e) => e.userId === replyTo.ownerId) : undefined;
+  const thread = replyTo?.day === date ? findThreadOwner(entries, replyTo.ownerId) : undefined;
   const myEntry = entries.find((e) => e.userId === user?.id);
   const myScore = myEntry?.scoreRaw && myEntry.scoreRaw.length > 0 ? myEntry.scoreRaw : null;
   // The composer posts a first result OR edits an existing one — on any day
@@ -387,6 +391,18 @@ export default function GameBoard() {
   // midnight still lands on the day it belongs to.
   const composerMode: "new" | "edit" = myScore ? "edit" : "new";
   const gate = spoilers(game, !!myScore);
+  const threadActions = {
+    gate,
+    onThread: (ownerId: string) => setReplyTo({ ownerId, day: date }),
+    reportAuthor: (person: Pick<GameStandingsEntry, "userId" | "displayName">) =>
+      setReportTarget({
+        kind: "score" as const,
+        userId: person.userId,
+        name: person.displayName,
+        gameId,
+        periodKey: date,
+      }),
+  };
   const dateLabel = formatGameDateLabel(date, today);
   const streak = myGame?.standings.viewerStreak ?? 0;
   const playedToday = myGame?.standings.viewerHasPlayed ?? false;
@@ -757,13 +773,9 @@ export default function GameBoard() {
                     return (
                       <EntryRow
                         key={entry.userId}
+                        {...threadActions}
                         rowRef={landing.myRow}
                         entry={entry}
-                        onReplies={
-                          entry.commentCount == null
-                            ? undefined
-                            : () => setReplyTo({ ownerId: entry.userId, day: date })
-                        }
                         game={game}
                         teachAvailable={teachAvailable}
                         isMe
@@ -789,12 +801,8 @@ export default function GameBoard() {
                   return (
                     <EntryRow
                       key={entry.userId}
+                      {...threadActions}
                       entry={entry}
-                      onReplies={
-                        entry.commentCount == null
-                          ? undefined
-                          : () => setReplyTo({ ownerId: entry.userId, day: date })
-                      }
                       game={game}
                       teachAvailable={teachAvailable}
                       hiddenNote={entry.noteSpoiler ? gate : undefined}
@@ -814,15 +822,6 @@ export default function GameBoard() {
                           },
                           nudgeState,
                         )
-                      }
-                      onReport={() =>
-                        setReportTarget({
-                          userId: entry.userId,
-                          name: entry.displayName ?? null,
-                          kind: "score",
-                          gameId,
-                          periodKey: date,
-                        })
                       }
                     />
                   );
@@ -949,6 +948,9 @@ export default function GameBoard() {
 
 interface EntryRowProps {
   rowRef?: Ref<ViewInstance>;
+  gate?: SpoilerGate;
+  onThread: (id: string) => void;
+  reportAuthor: (person: Pick<GameStandingsEntry, "userId" | "displayName">) => void;
   entry: GameStandingsEntry;
   game: Pick<Game, "title" | "url" | "summarySpec" | "hasFormatter" | "scoreUnit">;
   /** Teach v2 is on for the viewer: every read row states its score. */
@@ -961,9 +963,6 @@ interface EntryRowProps {
   onInvite?: () => void;
   /** My row only: tapping my note opens the editor with the note focused. */
   onEditNote?: () => void;
-  /** Long-press a friend's score → report it (Guideline 1.2). */
-  onReport?: () => void;
-  onReplies?: () => void;
   /** Tap the avatar or name → that player's profile. */
   onPressPlayer?: (userId: string) => void;
   /** A friend's row: whether (and how) the poke hand shows. */
@@ -977,6 +976,9 @@ interface EntryRowProps {
 
 function EntryRow({
   rowRef,
+  gate,
+  onThread,
+  reportAuthor,
   entry,
   game,
   teachAvailable,
@@ -986,8 +988,6 @@ function EntryRow({
   onEdit,
   onInvite,
   onEditNote,
-  onReport,
-  onReplies,
   onPressPlayer,
   nudge = "hidden",
   onNudge,
@@ -1005,6 +1005,8 @@ function EntryRow({
   const scoreValue =
     entry.scoreValue != null && Number.isFinite(entry.scoreValue) ? entry.scoreValue : null;
   const openPlayer = onPressPlayer ? () => onPressPlayer(entry.userId) : undefined;
+  const onReplies = entry.commentCount == null ? undefined : () => onThread(entry.userId);
+  const onReport = isMe ? undefined : () => reportAuthor(entry);
   const count = entry.commentCount ?? 0;
   const replyLabel = replyActionLabel(name, isMe, count);
   const indicator =
@@ -1099,18 +1101,22 @@ function EntryRow({
                 />
               </Pressable>
               <View style={styles.entryHeadName}>
-                <Pressable
-                  onPress={openPlayer}
-                  disabled={!openPlayer}
-                  style={({ pressed }) => [
-                    styles.entryNamePress,
-                    pressed && styles.entryIdentityPressed,
-                  ]}
-                >
-                  <Text variant="label" style={styles.entryName} numberOfLines={1}>
-                    {name}
-                  </Text>
-                </Pressable>
+                {entry.playedWith ? (
+                  <CrossPostNames owner={entry} people={entry.playedWith} />
+                ) : (
+                  <Pressable
+                    onPress={openPlayer}
+                    disabled={!openPlayer}
+                    style={({ pressed }) => [
+                      styles.entryNamePress,
+                      pressed && styles.entryIdentityPressed,
+                    ]}
+                  >
+                    <Text variant="label" style={styles.entryName} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  </Pressable>
+                )}
                 {entry.updatedAt ? (
                   <Text variant="caption" tone="muted" numberOfLines={1} style={styles.entryAgo}>
                     · {formatRelative(entry.updatedAt)}
@@ -1199,13 +1205,21 @@ function EntryRow({
         </View>
         {entry.playedWith && (
           <View style={styles.entryBody}>
-            <PlayedWith people={entry.playedWith} />
+            <CrossPostThreads
+              owner={entry}
+              people={entry.playedWith}
+              gate={gate}
+              isMe={isMe}
+              onReplies={onThread}
+              onReport={reportAuthor}
+              onEditNote={onEditNote}
+            />
           </View>
         )}
         {/* Below the whole row, so the score box stays level with the share text. */}
         {/* The player's note: context, never part of the score. Mine opens
             the editor, where the note field is. */}
-        {entry.note || indicator ? (
+        {!entry.playedWith && (entry.note || indicator) ? (
           <View style={styles.noteSlot}>
             {hiddenNote ? (
               <HiddenSpoiler gate={hiddenNote} />

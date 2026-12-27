@@ -42,7 +42,7 @@ import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
 import { ReplyIndicator, replyActionLabel, showReplyIndicator } from "./ReplyIndicator";
-import { PlayedWith } from "./ScoreInvites";
+import { CrossPostNames, CrossPostThreads } from "./ScoreInvites";
 import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
@@ -73,11 +73,12 @@ export interface StandingsRow {
   hiddenNote?: SpoilerGate;
   noteSpoiler?: boolean;
   commentCount?: number;
-  onReplies?: () => void;
   /** "Fix score" — set only on the viewer's own row that nothing could read. */
   onFix?: () => void;
   onInvite?: () => void;
   playedWith?: GameStandingsEntry["playedWith"];
+  gate?: SpoilerGate;
+  onReplies?: (id: string) => void;
   /**
    * Pokes v2: the poke hand, just left of the score box. Set only on a
    * friend's row, once the viewer has posted that game today.
@@ -402,12 +403,22 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
         ) : null}
       </View>
       {row.playedWith && (
-        <View style={styles.noteSlot}>
-          <PlayedWith people={row.playedWith} compact />
+        <View style={styles.crossPost}>
+          <CrossPostNames owner={row} people={row.playedWith} />
+          {row.onReplies && (
+            <CrossPostThreads
+              compact
+              owner={row}
+              people={row.playedWith}
+              gate={row.gate}
+              isMe={isMe}
+              onReplies={row.onReplies}
+            />
+          )}
         </View>
       )}
       {/* Under the share text, one line; the board shows it whole. */}
-      {row.note || replies ? (
+      {!row.playedWith && (row.note || replies) ? (
         <View style={styles.noteSlot}>
           {row.hiddenNote ? (
             <HiddenSpoiler gate={row.hiddenNote} />
@@ -425,7 +436,7 @@ function PlayerRow({ row, isMe, roomy, onLongPressBody }: PlayerRowProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={replyActionLabel(name, isMe, row.commentCount ?? 0)}
-              onPress={replies}
+              onPress={() => replies(row.userId)}
               onLongPress={onLongPressBody}
               delayLongPress={REORDER_ACTIVATION.longPressMs}
               hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
@@ -616,6 +627,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
+  crossPost: { paddingLeft: SCORE_INDENT, marginTop: tokens.space.xs },
   noteSlot: {
     paddingLeft: SCORE_INDENT,
     paddingRight: tokens.space.xs,

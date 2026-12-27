@@ -8,12 +8,16 @@ export function connected(a: SQL, b: SQL) {
     EXISTS (
       SELECT 1 FROM friendships f
       WHERE f.user_low = least(${a}, ${b}) AND f.user_high = greatest(${a}, ${b})
-    ) AND NOT EXISTS (
-      SELECT 1 FROM user_blocks b
-      WHERE (b.blocker_id = ${a} AND b.blocked_id = ${b})
-         OR (b.blocker_id = ${b} AND b.blocked_id = ${a})
-    )
+    ) AND ${unblocked(a, b)}
   ))`;
+}
+
+export function unblocked(a: SQL, b: SQL) {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM user_blocks b
+    WHERE (b.blocker_id = ${a} AND b.blocked_id = ${b})
+       OR (b.blocker_id = ${b} AND b.blocked_id = ${a})
+  )`;
 }
 
 export function visibleComment(viewerId: string | SQL) {

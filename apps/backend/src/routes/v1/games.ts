@@ -1042,7 +1042,13 @@ gameRoutes.get("/:id/leaderboard", async (c) => {
       userId,
       game.id,
       periodKey,
-      entries.map((e) => e.userId).filter((id) => id !== userId),
+      // Count both friends on shared rows, never a name-only credit.
+      entries
+        .flatMap((e) => [
+          e.userId,
+          ...(e.playedWith ?? []).filter((p) => p.thread).map((p) => p.userId),
+        ])
+        .filter((id) => id !== userId),
     );
   }
   return ok(c, response);

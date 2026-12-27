@@ -19,6 +19,8 @@ interface NoteBubbleProps {
   compact?: boolean;
   /** The viewer's own note: tap to edit the score (and its note). */
   onPress?: () => void;
+  onLongPress?: () => void;
+  accessibilityHint?: string;
   accessibilityLabel?: string;
   testID?: string;
 }
@@ -28,6 +30,8 @@ export function NoteBubble({
   tagged,
   compact = false,
   onPress,
+  onLongPress,
+  accessibilityHint,
   accessibilityLabel,
   testID,
 }: NoteBubbleProps) {
@@ -72,7 +76,8 @@ export function NoteBubble({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint="Edit your score and note"
+      accessibilityHint={accessibilityHint ?? "Edit your score and note"}
+      onLongPress={onLongPress}
       onPress={onPress}
       hitSlop={6}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [

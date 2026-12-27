@@ -15,42 +15,108 @@ import { answerScoreInvite, inviteTeammate } from "../api/games";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { challengeMenuSearchRows, challengeMenuSearchShown, friendName } from "../lib/nudges";
 import { useGamesRuntime } from "../runtime";
+import type { SpoilerGate } from "../state/spoilers";
 import { FriendAction, FriendRow } from "./FriendRow";
+import { NoteBubble } from "./NoteBubble";
+import { ReplyIndicator, replyActionLabel } from "./ReplyIndicator";
 import { SearchField } from "./SearchField";
+import { HiddenSpoiler } from "./Spoilers";
 
-export function PlayedWith({
-  people,
-  compact = false,
-}: {
-  people: NonNullable<GameStandingsEntry["playedWith"]>;
-  compact?: boolean;
-}) {
+type Authors = NonNullable<GameStandingsEntry["playedWith"]>;
+type Owner = Pick<GameStandingsEntry, "userId" | "displayName">;
+
+export function CrossPostNames({ owner, people }: { owner: Owner; people: Authors }) {
   const openProfile = useOpenProfile();
   return (
-    <View style={styles.credit}>
-      <PixelIcon name="users" size={16} color={tokens.text.secondary} />
-      <Text
-        variant="caption"
-        tone="secondary"
-        style={styles.shrink}
-        numberOfLines={compact ? 1 : undefined}
-      >
-        {people.length ? "Played with " : "Played together"}
-        {people.map(({ userId, displayName }, index) => (
-          <Text key={userId} variant="caption" tone="secondary">
-            {index ? ", " : ""}
+    <Text variant="label" style={styles.shrink} testID="crosspost-names">
+      {[owner, ...people].map(({ userId, displayName }, index) => (
+        <Text key={userId} variant="label" tone="secondary">
+          {index === 0 ? "" : index === people.length ? " & " : ", "}
+          <Text variant="label" accessibilityRole="link" onPress={() => openProfile(userId)}>
+            {friendName(displayName)}
+          </Text>
+        </Text>
+      ))}
+      {people.length === 0 ? " · Played together" : ""}
+    </Text>
+  );
+}
+
+// The score is shared, but a note, report or reply belongs to a specific author.
+export function CrossPostThreads({
+  owner,
+  people,
+  compact = false,
+  gate,
+  onReplies,
+  onReport,
+  onEditNote,
+  isMe,
+}: {
+  owner: Owner & Pick<GameStandingsEntry, "note" | "noteSpoiler" | "commentCount">;
+  people: Authors;
+  compact?: boolean;
+  isMe: boolean;
+  gate?: SpoilerGate;
+  onReplies: (id: string) => void;
+  onReport?: (person: Owner) => void;
+  onEditNote?: () => void;
+}) {
+  const openProfile = useOpenProfile();
+  const authors = [owner, ...people.flatMap((p) => (p.thread ? [{ ...p, ...p.thread }] : []))];
+  return (
+    <>
+      {authors.map((person) => {
+        const { userId, displayName, note, commentCount, noteSpoiler } = person;
+        if (!note && !commentCount) return null;
+        const mine = isMe && userId === owner.userId;
+        const name = friendName(displayName);
+        const prefix = compact ? "game-card" : "game-board";
+        const report = onReport && !mine ? () => onReport(person) : undefined;
+        return (
+          <View key={userId} style={styles.thread}>
             <Text
               variant="caption"
-              style={styles.link}
+              tone="secondary"
+              numberOfLines={1}
               accessibilityRole="link"
               onPress={() => openProfile(userId)}
+              style={styles.author}
             >
-              {friendName(displayName)}
+              {name}
             </Text>
-          </Text>
-        ))}
-      </Text>
-    </View>
+            {note && noteSpoiler && gate ? (
+              <HiddenSpoiler gate={gate} />
+            ) : note ? (
+              <View style={styles.shrink}>
+                <NoteBubble
+                  compact={compact}
+                  note={note}
+                  tagged={mine && noteSpoiler}
+                  onPress={mine ? onEditNote : () => onReplies(userId)}
+                  onLongPress={report}
+                  accessibilityHint={mine ? undefined : "Open replies"}
+                  accessibilityLabel={mine ? `Your note: ${note}` : `Note by ${name}: ${note}`}
+                  testID={`${prefix}-note-${userId}`}
+                />
+              </View>
+            ) : null}
+            {commentCount != null && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={replyActionLabel(name, mine, commentCount)}
+                hitSlop={8}
+                style={styles.reply}
+                onPress={() => onReplies(userId)}
+                onLongPress={report}
+              >
+                <ReplyIndicator count={commentCount} testID={`${prefix}-replies-${userId}`} />
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+    </>
   );
 }
 
@@ -124,8 +190,8 @@ function InviteSheet({
           Played together?
         </Text>
         <Text tone="secondary">
-          Invite friends to post your {title} result today. Once they accept, mutual friends will
-          see who played together. Your note stays on your post.
+          Invite friends to share today’s {title} result. Everyone’s friends will see one score with
+          all your names. Your note stays with your friends.
         </Text>
         {challengeMenuSearchShown(withGame.length + withoutGame.length) && (
           <SearchField
@@ -257,8 +323,7 @@ export function ScoreInviteBanner({
             Post together?
           </Text>
           <Text tone="secondary">
-            Post today’s result to your friends and add {title} to My Games. Mutual friends will see
-            you played with{" "}
+            Post today’s {title} result with{" "}
             <Text
               style={styles.link}
               accessibilityRole="link"
@@ -269,7 +334,8 @@ export function ScoreInviteBanner({
             >
               {friendName(displayName)}
             </Text>
-            .
+            . Everyone’s friends will see one score with all your names. This adds {title} to My
+            Games.
           </Text>
           <View style={styles.result}>
             <View style={styles.line}>
@@ -334,10 +400,12 @@ const styles = StyleSheet.create({
   flex: { flexGrow: 1, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   link: { color: tokens.neon.pinkTint },
-  credit: {
+  author: { maxWidth: "28%" },
+  reply: { minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" },
+  thread: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.space.xs,
+    gap: tokens.space.sm,
     marginTop: tokens.space.xs,
   },
   banner: {

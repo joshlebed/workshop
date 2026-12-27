@@ -636,9 +636,8 @@ describe("board and home state", () => {
       gameRoutes.request(`/${gameA}/leaderboard?period=${TODAY}`, { headers: authHeaders(alice) }),
     );
     expect(board.nudges.limit).toBe(POKES_V2_DAILY_LIMIT);
-    // Ivy has no device and is still reachable. (Gus is listed because this
-    // fixture keeps the friendship a real block drops; a send to him 404s.)
-    expect([...board.nudges.reachableUserIds].sort()).toEqual([bob, gus, hank, ivy, leo].sort());
+    // Ivy needs no device. A block excludes Gus even with the stale friendship in this fixture.
+    expect([...board.nudges.reachableUserIds].sort()).toEqual([bob, hank, ivy, leo].sort());
     expect(board.nudges.nudgedUserIds).toEqual(expect.arrayContaining([bob, leo]));
     // Bob and Leo were poked (they had posted): no challenge among the lit hands.
     expect(board.nudges.challengedUserIds).toEqual([]);
