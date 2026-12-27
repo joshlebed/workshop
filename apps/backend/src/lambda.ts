@@ -3,6 +3,7 @@ import { buildApp } from "./app.js";
 import { runBackupCheckJob } from "./jobs/backupCheck.js";
 import { runDailyDigestJob } from "./jobs/dailyDigest.js";
 import { runDbEgressJob } from "./jobs/dbEgress.js";
+import { runDeviceRollupJob } from "./jobs/deviceRollups.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";
 import { runDiscordMergedJob } from "./jobs/discordMerged.js";
 import { runNeonQuotaJob } from "./jobs/neonQuota.js";
@@ -48,15 +49,20 @@ export async function handler(
     case "play-reminders":
       return runJob("play-reminders", () => runScheduledPlayReminders());
     case "request-rollups":
-      return runJob("request-rollups", async () => {
-        // Housekeeping rides along with this job; it must not stop it.
-        await pruneExpiredRateLimits()
-          .then((removed) => {
-            if (removed > 0) logger.info("pruned expired rate limits", { removed });
-          })
-          .catch((error) => logger.warn("rate limit prune failed", { error }));
-        return runRequestRollupJob();
-      });
+      // Both wait on Logs Insights, so they run together to fit the Lambda
+      // timeout. Each reports its own failure and neither stops the other.
+      return Promise.all([
+        runJob("request-rollups", async () => {
+          // Housekeeping rides along with this job; it must not stop it.
+          await pruneExpiredRateLimits()
+            .then((removed) => {
+              if (removed > 0) logger.info("pruned expired rate limits", { removed });
+            })
+            .catch((error) => logger.warn("rate limit prune failed", { error }));
+          return runRequestRollupJob();
+        }),
+        runJob("device-rollups", () => runDeviceRollupJob()),
+      ]);
     case "discord-health":
       return runJob("discord-health", () => runDiscordHealthJob());
     case "discord-merged":

@@ -105,6 +105,9 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       duration_ms: Date.now() - start,
       db_bytes: takeDbBytes(),
       user_id: c.get("userId") ?? null,
+      // Present only when an admin is acting as `user_id`, so per-account
+      // numbers built from this log can leave those requests out.
+      impersonated: c.get("impersonatorUserId") ? true : undefined,
       client: clientContext.client,
       platform: platformHeader ?? detectPlatform(userAgent),
       app_version: truncate(appVersion, MAX_VERSION),

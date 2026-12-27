@@ -1147,12 +1147,15 @@ AWS_PROFILE=workshop-prod ./scripts/logs.sh --since 720h --filter '?"new signup"
 1, 7 or 30 UTC days for DAU, WAU and MAU. The one-year view already groups activity
 by week, so only daily views add a separate rolling WAU chart. See `actionRows` in
 `lib/adminAnalytics.ts` for each app's qualifying actions. The version-adoption
-chart alone uses `user_activity_days` (any request). The CloudWatch log
+chart alone uses `user_activity_days` (any request). The hardware chart
+(`lib/adminHardware.ts`) reads `highscore_device_days`, which `jobs/deviceRollups.ts`
+fills from the log beside the request rollups: successful signed-in requests, without
+`impersonated` ones. Never query the log from a dashboard request. The CloudWatch log
 below remains the source for request-level questions (latency, paths, errors).
 
 Every Lambda request emits one structured JSON line (`kind: "request"`) with
 `request_id`, `method`, `path`, `route`, `status`, `duration_ms`, `db_bytes` (what it read
-from Postgres, see `db/egress.ts`), `user_id`, `client`,
+from Postgres, see `db/egress.ts`), `user_id`, `impersonated` (only when an admin is acting as `user_id`), `client`,
 `platform`, `app_version`, `ip`, `origin`, `referer`, `user_agent`. HighScore iOS can also report
 `device_model`, `device_model_id` (a shared hardware model code) and `os_version`.
 For per-model app versions, check the latest request for each model code. Older

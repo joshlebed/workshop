@@ -219,6 +219,35 @@ export interface AdminAnalyticsVersionAdoption {
   segments: AdminAnalyticsVersionSegment[];
 }
 
+/** Distinct accounts seen on one hardware model during the range. */
+export interface AdminAnalyticsHardwareModel {
+  label: string;
+  /** Accounts that used this model at all; one account can count on several. */
+  accounts: number;
+  /** Accounts whose most recent model is this one; sums to `reported`. */
+  latestAccounts: number;
+}
+
+/** Hardware behind signed-in HighScore requests, from the request log. Counts only. */
+export interface AdminAnalyticsHardware {
+  label: string;
+  description: string;
+  /** First UTC day counted: the range's start, or when collection began if later. */
+  since: string;
+  /** ISO time of the newest request counted. */
+  through: string;
+  /** Distinct accounts in the range: `reported` plus every `unreported` row. */
+  accounts: number;
+  /** Accounts that reported at least one model. */
+  reported: number;
+  /** Accounts counted on more than one model. */
+  multiModel: number;
+  /** Every model reported, most accounts first. */
+  models: AdminAnalyticsHardwareModel[];
+  /** Accounts with no model in the range, each in exactly one group. */
+  unreported: { platform: AdminAnalyticsPlatform; accounts: number }[];
+}
+
 /** A ranked list (top routes, …) rendered as horizontal bars. */
 export interface AdminAnalyticsBreakdownRow {
   label: string;
@@ -358,6 +387,8 @@ export interface AdminAnalyticsResponse {
   activation?: AdminActivationCohorts;
   /** HighScore only; optional like `activation`. */
   pushFunnel?: AdminPushFunnel;
+  /** HighScore only; optional like `activation`. Null = nothing collected in the range yet. */
+  hardware?: AdminAnalyticsHardware | null;
 }
 
 /**
