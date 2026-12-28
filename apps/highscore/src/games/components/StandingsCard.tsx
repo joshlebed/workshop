@@ -1,4 +1,6 @@
+import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { hasScoreCredit } from "@workshop/shared/games";
+import { type ScoreIdentity, scoreByline } from "../lib/scoreByline";
 // Presentational leaderboard section — one per game, shared between the
 // Lists surface (leaderboard lists render it via `GameLeaderboardCard`) and
 // the Games tab home (one section per game in My Games).
@@ -54,9 +56,7 @@ const COVER = 36;
 const SCORE_INDENT = RANK_SLOT + tokens.space.sm + AVATAR_SM + tokens.space.sm;
 
 /** One scored player. `body` is the distilled score block; null → "Played". */
-export interface StandingsRow {
-  userId: string;
-  displayName: string | null;
+export interface StandingsRow extends ScoreIdentity {
   avatarUrl?: string | null;
   /** Standard competition rank (1, 2, 2, 4); null when no numeric score. */
   rank: number | null;
@@ -78,7 +78,6 @@ export interface StandingsRow {
   onFix?: () => void;
   invitation?: ReactNode;
   pendingInvites?: GameStandingsEntry["pendingInvites"];
-  playedWith?: GameStandingsEntry["playedWith"];
   onReplies?: (id: string) => void;
   /**
    * Pokes v2: the poke hand, just left of the score box. Set only on a
@@ -336,7 +335,9 @@ interface PlayerRowProps {
 }
 
 function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowProps) {
-  const name = row.displayName ?? "Someone";
+  const players = scoreByline(row);
+  const primary = players[0];
+  const name = primary.displayName ?? "Someone";
   const replies =
     row.onReplies && showReplyIndicator(row.commentCount, row.note, isMe)
       ? row.onReplies
@@ -356,8 +357,8 @@ function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowPro
         <View style={styles.playerLine}>
           <RankMark rank={row.rank} />
           <Avatar
-            name={row.displayName}
-            imageUrl={row.avatarUrl}
+            name={primary.displayName}
+            imageUrl={row.avatarUrl ?? userAvatarImageUrl(primary.userId, primary.avatarVersion)}
             size="sm"
             testID={`game-card-avatar-${row.userId}`}
           />
@@ -410,7 +411,7 @@ function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowPro
       )}
       {row.playedWith && (
         <View style={styles.crossPost}>
-          <CrossPostNames owner={row} people={row.playedWith} />
+          <CrossPostNames players={players} />
         </View>
       )}
       {/* Under the share text, one line; the board shows it whole. */}

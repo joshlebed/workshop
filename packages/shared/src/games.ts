@@ -170,14 +170,14 @@ export function hasScoreCredit(
  * friends (G2a); the entry shape is the same either way.
  */
 export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
-  /** True for a shared result reached solely through a teammate. */
+  /** When true, the first visible teammate leads the byline. Ownership stays with userId. */
   viaTeammate?: boolean;
   /** Only this viewer can answer this invitation on the original score. */
   inviteId?: string;
   /** Only the original poster can see unanswered invitations. */
   pendingInvites?: { userId: string; displayName: string | null; invitedAt?: string }[];
-  /** Accepted players on the original poster's score and conversation. */
-  playedWith?: { userId: string; displayName: string | null }[];
+  /** Accepted players, with the viewer's connections first. Older responses omit avatarVersion. */
+  playedWith?: { userId: string; displayName: string | null; avatarVersion?: string | null }[];
   /** The owner alone may change or delete this score. */
   userId: string;
   displayName: string | null;

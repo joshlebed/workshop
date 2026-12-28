@@ -80,6 +80,7 @@ import {
 } from "../lib/nudges";
 import { withPendingNudgesOnBoard } from "../lib/pendingNudges";
 import { withPendingScoresOnBoard, withPendingScoresOnGames } from "../lib/pendingScores";
+import { scoreByline } from "../lib/scoreByline";
 import { scoreLineLabel } from "../lib/scoreCheck";
 import {
   composerScoreWrite,
@@ -1031,7 +1032,9 @@ function EntryRow({
   nudgeChallenged = false,
   handSlot = false,
 }: EntryRowProps) {
-  const name = entry.displayName ?? "Someone";
+  const players = scoreByline(entry);
+  const primary = players[0];
+  const name = primary.displayName ?? "Someone";
   // Same distillation as the home card (and the Lists clipboard recap): a
   // URL-only share formats to nothing → show "Played" rather than the link.
   const body = summarizeGameScoreBody(game, entry);
@@ -1041,7 +1044,7 @@ function EntryRow({
   const picked = scoreLineLabel(entry, game, teachAvailable);
   const scoreValue =
     entry.scoreValue != null && Number.isFinite(entry.scoreValue) ? entry.scoreValue : null;
-  const openPlayer = onPressPlayer ? () => onPressPlayer(entry.userId) : undefined;
+  const openPlayer = onPressPlayer ? () => onPressPlayer(primary.userId) : undefined;
   const onReplies = entry.commentCount == null ? undefined : () => onThread(entry.userId);
   const onReport = isMe ? undefined : () => reportAuthor(entry);
   const count = entry.commentCount ?? 0;
@@ -1129,17 +1132,19 @@ function EntryRow({
                   styles.entryAvatar,
                   pressed && styles.entryIdentityPressed,
                 ]}
-                testID={`game-board-player-${entry.userId}`}
+                testID={`game-board-player-${primary.userId}`}
               >
                 <Avatar
-                  name={entry.displayName}
-                  imageUrl={myAvatarUrl ?? userAvatarImageUrl(entry.userId, entry.avatarVersion)}
+                  name={primary.displayName}
+                  imageUrl={
+                    myAvatarUrl ?? userAvatarImageUrl(primary.userId, primary.avatarVersion)
+                  }
                   size="sm"
                 />
               </Pressable>
               <View style={styles.entryHeadName}>
                 {entry.playedWith ? (
-                  <CrossPostNames owner={entry} people={entry.playedWith} />
+                  <CrossPostNames players={players} />
                 ) : (
                   <Pressable
                     onPress={openPlayer}

@@ -161,9 +161,11 @@ export async function loadStandingsByGame(
             AND NOT EXISTS (SELECT 1 FROM game_score_players own WHERE own.game_id=i.game_id
               AND own.period_key=i.period_key AND own.user_id=i.recipient_id)
         ) END`,
+      // When the poster is a stranger the first teammate is the face of
+      // this score. Keep acceptance order within each group of players.
       teammates: sql<GameStandingsEntry["playedWith"] | null>`(
         SELECT json_agg(json_build_object('userId',mate.user_id,'displayName',author.display_name)
-          ORDER BY mate.created_at,mate.user_id)
+          ORDER BY ${connected(viewer, sql`mate.user_id`)} DESC, mate.created_at, mate.user_id)
         FROM game_score_players mate JOIN users author ON author.id = mate.user_id
         WHERE mate.game_id = ${gameScores.gameId}
           AND mate.period_key = ${gameScores.periodKey}
@@ -187,9 +189,16 @@ export async function loadStandingsByGame(
       ),
     );
 
-  const avatarVersions = await avatarVersionsFor([...new Set(rows.map((r) => r.userId))]);
+  // Include only the extra avatars that will appear in place of the poster.
+  const avatarIds = new Set(rows.map((r) => r.userId));
+  for (const row of rows) {
+    if (!row.direct && row.teammates?.[0]) avatarIds.add(row.teammates[0].userId);
+  }
+  const avatarVersions = await avatarVersionsFor([...avatarIds]);
   for (const r of rows) {
     const entries = byGame.get(r.gameId) ?? [];
+    const lead = !r.direct && r.teammates?.[0];
+    if (lead) lead.avatarVersion = avatarVersions.get(lead.userId) ?? null;
     entries.push({
       userId: r.userId,
       displayName: r.displayName,

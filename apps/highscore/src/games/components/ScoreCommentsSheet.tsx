@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReportTarget } from "../../moderation/ReportSheet";
 import { Avatar, bodyType, Checkbox, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
 import { commentApi } from "../api/scoreComments";
+import { type ScoreIdentity, scoreByline } from "../lib/scoreByline";
 import type { SpoilerGate } from "../state/spoilers";
 import { NoteBubble } from "./NoteBubble";
 import { HiddenSpoiler, SpoilerTag } from "./Spoilers";
@@ -139,9 +140,11 @@ function Thread({
   const owner = entry.userId;
   const draftKey = `${game.id}:${owner}`;
   const mine = viewerId === owner;
-  const name = entry.displayName || "Someone";
+  const players = scoreByline(entry);
+  const primary = players[0];
+  const name = primary.displayName || "Someone";
   const team = entry.playedWith?.length
-    ? [name, ...entry.playedWith.map((p) => p.displayName || "Someone")].join(" & ")
+    ? players.map((p) => p.displayName || "Someone").join(" & ")
     : null;
   const { height } = useWindowDimensions();
   const client = useQueryClient();
@@ -225,8 +228,8 @@ function Thread({
     <>
       <View style={styles.header}>
         <Avatar
-          name={entry.displayName}
-          imageUrl={userAvatarImageUrl(owner, entry.avatarVersion)}
+          name={primary.displayName}
+          imageUrl={userAvatarImageUrl(primary.userId, primary.avatarVersion)}
           size="md"
         />
         <View style={styles.grow}>
@@ -575,17 +578,8 @@ const styles = StyleSheet.create({
 });
 
 // Older notifications may still refer to a teammate. Always open the owner’s conversation.
-type ThreadOwner = Pick<
-  GameStandingsEntry,
-  | "userId"
-  | "playedWith"
-  | "displayName"
-  | "avatarVersion"
-  | "note"
-  | "noteSpoiler"
-  | "commentCount"
-  | "scoreValue"
->;
+type ThreadOwner = ScoreIdentity &
+  Pick<GameStandingsEntry, "note" | "noteSpoiler" | "commentCount" | "scoreValue">;
 export function findThreadOwner(
   entries: GameStandingsEntry[] | undefined,
   id: string | undefined,
