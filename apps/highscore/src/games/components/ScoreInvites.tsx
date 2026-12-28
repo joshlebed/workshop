@@ -30,19 +30,19 @@ import { SearchField } from "./SearchField";
 type Authors = NonNullable<GameStandingsEntry["playedWith"]>;
 type Owner = Pick<GameStandingsEntry, "userId" | "displayName">;
 
-export function CrossPostNames({ owner, people }: { owner: Owner; people: Authors }) {
+export function CrossPostNames({ players }: { players: Authors }) {
   const openProfile = useOpenProfile();
   return (
     <Text variant="label" style={styles.shrink} testID="crosspost-names">
-      {[owner, ...people].map(({ userId, displayName }, index) => (
+      {players.map(({ userId, displayName }, index) => (
         <Text key={userId} variant="label" tone="secondary">
-          {index === 0 ? "" : index === people.length ? " & " : ", "}
+          {index === 0 ? "" : index === players.length - 1 ? " & " : ", "}
           <Text variant="label" accessibilityRole="link" onPress={() => openProfile(userId)}>
             {friendName(displayName)}
           </Text>
         </Text>
       ))}
-      {people.length === 0 ? " · Played together" : ""}
+      {players.length === 1 ? " · Played together" : ""}
     </Text>
   );
 }

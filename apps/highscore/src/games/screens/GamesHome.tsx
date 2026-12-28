@@ -30,7 +30,6 @@ import { hasScoreCredit } from "@workshop/shared/games";
 
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { useLivePollingInterval } from "@workshop/api-client/useLivePollingInterval";
 import type { Game, GameStandingsEntry, HomeGame } from "@workshop/shared/games";
@@ -330,10 +329,9 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
         return {
           userId: entry.userId,
           displayName: entry.displayName,
-          avatarUrl:
-            entry.userId === user?.id
-              ? user.avatarUrl
-              : userAvatarImageUrl(entry.userId, entry.avatarVersion),
+          avatarUrl: entry.userId === user?.id ? user.avatarUrl : null,
+          avatarVersion: entry.avatarVersion,
+          viaTeammate: entry.viaTeammate,
           rank: entry.rank,
           playedWith: entry.playedWith,
           onReplies: (ownerId: string) => setThread({ gameId: mg.gameId, ownerId, day: viewDate }),

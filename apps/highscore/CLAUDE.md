@@ -792,6 +792,9 @@ or unchanged editor. The initial post is solo. Later invitations use the display
 revision and never re-post the score. Keep the picker actions outside the scrolling list.
 Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
 on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
+Use `scoreByline` for the names, avatar and profile link on Home, the board and the thread.
+When the viewer only knows a teammate, the server puts a friend first in `playedWith` and
+sets `viaTeammate`. Keep the owner ID for the conversation, reports and score operations.
 Use `hasScoreCredit` for highlighting and played state. Only the owner can edit or clear.
 The detail board lets teammates leave and the owner remove them. Shared replies must show
 their wider audience before sending. Cover both friend circles in `highscore-play-together.spec.ts`.

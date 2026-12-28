@@ -394,6 +394,42 @@ it("withdraws an unanswered invitation when the friendship ends", async () => {
   expect((await answer(id)).status).toBe(404);
 });
 
+it("leads with the viewer's friend even when another teammate accepted first", async () => {
+  const { maya, alex, sam, game, invite, answer } = await setup(true);
+  const lee = randomUUID();
+  await db.rows("INSERT INTO users(id,display_name) VALUES ($1,'Lee')", [lee]);
+  await db.rows("INSERT INTO friendships(user_low,user_high) VALUES ($1,$2)", [lee, sam].sort());
+  const [photo] = await db.rows<{ version: string }>(
+    "UPDATE users SET avatar_key='sam.png' WHERE id=$1 RETURNING left(md5(avatar_key),8) AS version",
+    [sam],
+  );
+  expect((await answer(await invite())).status).toBe(200);
+  expect((await answer(await invite(sam), true, sam)).status).toBe(200);
+  const board = async () => {
+    const r = await request(lee, `/${game.id}/leaderboard?period=${periodKey}`);
+    expect(r.status).toBe(200);
+    return r.json();
+  };
+  expect(await board()).toMatchObject({
+    entries: [
+      {
+        userId: maya,
+        displayName: "Maya",
+        viaTeammate: true,
+        avatarVersion: null,
+        rank: 1,
+        playedWith: [
+          { userId: sam, displayName: "Sam", avatarVersion: photo?.version },
+          { userId: alex },
+        ],
+      },
+    ],
+  });
+  // Blocking the only connected player hides the post instead of promoting a stranger.
+  await db.rows("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ($1,$2)", [sam, lee]);
+  expect(await board()).toMatchObject({ entries: [] });
+});
+
 it("shares one rank and one conversation across both audiences, preserving private replies and blocks", async () => {
   const { maya, alex, sam, game, answer, invite, url } = await setup();
   const id = await invite();

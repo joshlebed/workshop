@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { api, expect, mintScratchUser, newLanedContext, seedSession, test, toast } from "./helpers";
 
 const highscore = process.env.HIGHSCORE_E2E_URL;
@@ -82,20 +83,39 @@ test("a friend can accept on the score in one tap from an empty home", async ({
     await friend.getByRole("button", { name: "Open shared score" }).click();
     await expect(friend.getByTestId("shared-score-actions")).toBeVisible();
 
-    // Quinn only knows Alex. The post and conversation belong to both audiences.
+    // Quinn only knows Alex. The byline and photo follow their friendship,
+    // while the original score still opens Maya's conversation.
+    const avatarUrl = `data:image/png;base64,${readFileSync("apps/highscore/assets/icon.png", "base64")}`;
+    await api(alex, "PATCH", "/v1/users/me", { avatarUrl });
     await seedSession(audience, viewer.token);
     const observer = await audience.newPage();
+    const picture = observer.waitForResponse(
+      (response) => response.url().includes(`/users/${alex.user.id}/avatar?v=`) && response.ok(),
+    );
     await observer.goto(`${highscore}/`);
-    await expect(observer.getByTestId("crosspost-names")).toHaveText("Maya & Alex");
+    await expect(observer.getByTestId("crosspost-names")).toHaveText("Alex & Maya");
+    await picture;
+    await expect(observer.getByTestId(`game-card-avatar-${maya.user.id}`)).toHaveAttribute(
+      "aria-label",
+      "Alex's profile picture",
+    );
     await expect(observer.getByText("Teamwork!")).toBeVisible();
     await observer.getByTestId(`game-card-replies-${maya.user.id}`).click();
+    await expect(observer.getByRole("heading", { name: "Alex & Maya" })).toBeVisible();
     await expect(observer.getByText("That was close!")).toBeVisible();
+    await observer.getByRole("button", { name: "Close replies" }).click();
+    await observer.getByRole("button", { name: "Open Wordle board" }).click();
+    await expect(observer.getByTestId("crosspost-names")).toHaveText("Alex & Maya");
+    await expect(observer.getByTestId("game-board-edit-score")).toHaveCount(0);
+    await observer.getByRole("button", { name: "View Alex's profile" }).click();
+    await expect(observer).toHaveURL(`${highscore}/friends/${alex.user.id}`);
 
     // Now Quinn knows both players. The single result and note must both survive.
     await api(viewer, "POST", "/v1/friends/requests", { userId: maya.user.id });
     await api(maya, "POST", "/v1/friends/requests", { userId: viewer.user.id });
-    await observer.reload();
+    await observer.goto(`${highscore}/`);
     await expect(observer.getByTestId("crosspost-names")).toHaveText("Maya & Alex");
+    await expect(observer.getByTestId(`game-card-avatar-${maya.user.id}`)).toHaveText("M");
     await expect(observer.locator('[data-testid^="game-card-row-"]')).toHaveCount(1);
     await observer.getByRole("button", { name: "Open Wordle board" }).click();
     await expect(observer.getByTestId(`game-board-note-${maya.user.id}`)).toContainText(
