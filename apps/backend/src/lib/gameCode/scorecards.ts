@@ -1352,4 +1352,46 @@ export const SCORECARDS = [
       "612/700",
     ],
   ),
+  card(
+    "rockillion.io",
+    "Rockillion",
+    // Rocket League trivia after Krillion: seven prompts, up to 800 m each for a
+    // rare answer, so at most 5,600 m and higher wins. The standing line is
+    // missing when the site could not load it, and a link line is optional. The
+    // last line (the arena reached) only restates the distance. Free Play runs
+    // stay unread.
+    String.raw`
+  const n = get(/^Rockillion #\d+ · (\d{1,3}(?:,\d{3})*) m[ \t]*$/im);
+  if (!n) return;
+  const value = Number(n.replace(/,/g, ""));
+  if (value > 5600) return;
+  const standing = get(/^(Better than \d+%|Top score|Tied for the top score)(?: |$)/im);
+  return result(value, [n + " m", standing].filter(Boolean).join(" · "), lines(/^[⬛🟫⬜🟨🟩🟦🟪🟥💎]{7}$/u));`,
+    [
+      example(
+        "Rockillion #10 · 2,830 m\n⬜🟨🟫🟦🟦💎🟫\nBetter than 70% of today’s players\nFarmstead",
+        2830,
+        "2,830 m · Better than 70%\n⬜🟨🟫🟦🟦💎🟫",
+      ),
+      // Built from the site's share code: the other endings it can write.
+      example(
+        "Rockillion #9 · 4,410 m\n🟥💎🟪🟦🟥💎🟨\nTop score that day\nEstadio Vida\nhttps://rockillion.io/",
+        4410,
+        "4,410 m · Top score\n🟥💎🟪🟦🟥💎🟨",
+      ),
+      example(
+        "Rockillion #10 · 840 m\n⬛🟨⬛🟦⬛⬛⬛\nFirst to finish today\nUtopia Coliseum",
+        840,
+        "840 m\n⬛🟨⬛🟦⬛⬛⬛",
+      ),
+      example("Rockillion #10 · 0 m\n⬛⬛⬛⬛⬛⬛⬛\nMannfield", 0, "0 m\n⬛⬛⬛⬛⬛⬛⬛"),
+    ],
+    [
+      "Rockillion Free Play · 2,830 m\n⬜🟨🟫🟦🟦💎🟫\nBetter than 70% of your Free Play runs\nFarmstead",
+      "Rockillion #10",
+      "Rockillion #10 · 9,999 m",
+      "2,830 m",
+      "Krillion #81 🦐\n415\n\n🦑🏮🫧🦑🫧🏮",
+    ],
+  ),
 ];

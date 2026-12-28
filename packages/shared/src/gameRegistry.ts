@@ -751,6 +751,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "lnkd.in/queens", title: "Queens", category: "puzzles" },
   { normalizedUrl: "redactle.net", title: "Redactle", category: "words" },
   { normalizedUrl: "redactle.net/fr", title: "Redactle (French)", category: "words" },
+  { normalizedUrl: "rockillion.io", title: "Rockillion", category: "trivia" },
   { normalizedUrl: "playseldom.com", title: "Seldom", category: "trivia" },
   { normalizedUrl: "semantle.com", title: "Semantle", category: "words" },
   { normalizedUrl: "magnitudle.com/size-it-up", title: "Size It Up", category: "puzzles" },
