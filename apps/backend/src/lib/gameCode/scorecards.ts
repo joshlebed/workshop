@@ -652,14 +652,26 @@ export const SCORECARDS = [
   card(
     "bandle.app",
     "Bandle",
+    // The score is the instrument you got it on, out of six. The site writes a
+    // loss as `x/6`. Some players type the result instead of pasting it, so a
+    // whole post of "4", "4/6", "got it on 4" or "didn't get it" is read too.
     String.raw`
+  if (/^didn['’]?t get it[.!]?$/i.test(s)) return result(null,"X/6");
+  const typed = get(/^(?:got it (?:on|in) )?([1-6])(?:\/6)?[.!]?$/i) || get(/^(x)\/6$/i);
+  if (typed) return result(+typed || null,typed.toUpperCase()+"/6");
   const n = get(/^Bandle #[\d,]+ ([1-6X])\/6\b/i);
   if (n) return result(+n || null,lines(/^[🟩⬛⬜🟨🟥]{6}$/u));`,
     [
       example("Bandle #1559 2/6\n⬛🟩⬜⬜⬜⬜\nFound: 1/1 (100%)", 2, "⬛🟩⬜⬜⬜⬜"),
       example("Bandle #12 X/6\n⬛⬛⬛⬛⬛⬛", null, "⬛⬛⬛⬛⬛⬛"),
+      // Built from the site's share code.
+      example("Bandle #1594 x/6\n🟥🟥🟨⬛🟥🟥\nFound: 1/2 (50%)", null, "🟥🟥🟨⬛🟥🟥"),
+      example("got it on 4", 4, "4/6"),
+      example("didn’t get it", null, "X/6"),
+      example("4", 4, "4/6"),
+      example("x/6", null, "X/6"),
     ],
-    ["Bandle #14", "Wordle 22 2/6"],
+    ["Bandle #14", "Wordle 22 2/6", "got it", "got it on 7", "got it on 4 last week", "7", "x"],
   ),
   card(
     "flagle.io",
