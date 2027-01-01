@@ -102,7 +102,7 @@ jobs:
             state=$(gh pr view "$PR_URL" --json state --jq .state)
             case "$state" in
               MERGED)
-                for wf in deploy-backend.yml deploy-mobile-highscore.yml; do
+                for wf in deploy-backend.yml deploy-mobile-highscore.yml android-bundle.yml; do
                   gh workflow run "$wf" --repo "$REPO" --ref main
                   echo "Dispatched $wf"
                 done
