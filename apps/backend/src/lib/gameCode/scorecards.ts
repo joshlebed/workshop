@@ -652,14 +652,26 @@ export const SCORECARDS = [
   card(
     "bandle.app",
     "Bandle",
+    // The score is the instrument you got it on, out of six. The site writes a
+    // loss as `x/6`. Some players type the result instead of pasting it, so a
+    // whole post of "4", "4/6", "got it on 4" or "didn't get it" is read too.
     String.raw`
+  if (/^didn['’]?t get it[.!]?$/i.test(s)) return result(null,"X/6");
+  const typed = get(/^(?:got it (?:on|in) )?([1-6])(?:\/6)?[.!]?$/i) || get(/^(x)\/6$/i);
+  if (typed) return result(+typed || null,typed.toUpperCase()+"/6");
   const n = get(/^Bandle #[\d,]+ ([1-6X])\/6\b/i);
   if (n) return result(+n || null,lines(/^[🟩⬛⬜🟨🟥]{6}$/u));`,
     [
       example("Bandle #1559 2/6\n⬛🟩⬜⬜⬜⬜\nFound: 1/1 (100%)", 2, "⬛🟩⬜⬜⬜⬜"),
       example("Bandle #12 X/6\n⬛⬛⬛⬛⬛⬛", null, "⬛⬛⬛⬛⬛⬛"),
+      // Built from the site's share code.
+      example("Bandle #1594 x/6\n🟥🟥🟨⬛🟥🟥\nFound: 1/2 (50%)", null, "🟥🟥🟨⬛🟥🟥"),
+      example("got it on 4", 4, "4/6"),
+      example("didn’t get it", null, "X/6"),
+      example("4", 4, "4/6"),
+      example("x/6", null, "X/6"),
     ],
-    ["Bandle #14", "Wordle 22 2/6"],
+    ["Bandle #14", "Wordle 22 2/6", "got it", "got it on 7", "got it on 4 last week", "7", "x"],
   ),
   card(
     "flagle.io",
@@ -814,9 +826,11 @@ export const SCORECARDS = [
   card(
     "geozee.earth/usa",
     "Geozee USA",
+    // Same endings as Geozee Cities below. A bare "705/812" with neither the
+    // title nor a rank could be anything, so it is not read.
     String.raw`
-  const m = s.match(/^(?:Geozee USA #\d+ [—–-] )?((\d+(?:,\d{3})*)\/[\d,]+ · top \d+%)/i);
-  if (m) return result(Number(m[2].replace(/,/g,"")),m[1],lines(/^[🟩🟨🟥]{3}$/u));`,
+  const m = s.match(/^(Geozee USA #\d+ [—–-] )?((\d+(?:,\d{3})*)\/[\d,]+( · (?:top \d+%|worst possible 🥄))?)/i);
+  if (m && (m[1] || m[4])) return result(Number(m[3].replace(/,/g,"")),m[2],lines(/^[🟩🟨🟥]{3}$/u));`,
     [
       example("705/812 · top 31% 🇺🇸\n🟩🟩🟩", 705, "705/812 · top 31%\n🟩🟩🟩"),
       example(
@@ -824,8 +838,14 @@ export const SCORECARDS = [
         639,
         "639/712 · top 20%\n🟩🟩🟨",
       ),
+      example(
+        "Geozee USA #48 — 58/712 · worst possible 🥄 🇺🇸\nNC LA CT\n🟥🟥🟥",
+        58,
+        "58/712 · worst possible 🥄\n🟥🟥🟥",
+      ),
+      example("Geozee USA #48 — 639/712 🇺🇸\nNC LA CT\n🟩🟩🟨", 639, "639/712\n🟩🟩🟨"),
     ],
-    ["Geozee #48 — 639/712 · top 20%", "top 31%"],
+    ["Geozee #48 — 639/712 · top 20%", "top 31%", "639/712"],
   ),
   card(
     "geozee.earth/cities",
@@ -1342,6 +1362,48 @@ export const SCORECARDS = [
       "Percentle #048 · PRACTICE (UNRANKED)\n612/700\n🟦🟩🟨🟦🟩🟧🟦\nhttps://www.percentle.gg/play/2026-12-22",
       "Percentle #048",
       "612/700",
+    ],
+  ),
+  card(
+    "rockillion.io",
+    "Rockillion",
+    // Rocket League trivia after Krillion: seven prompts, up to 800 m each for a
+    // rare answer, so at most 5,600 m and higher wins. The standing line is
+    // missing when the site could not load it, and a link line is optional. The
+    // last line (the arena reached) only restates the distance. Free Play runs
+    // stay unread.
+    String.raw`
+  const n = get(/^Rockillion #\d+ · (\d{1,3}(?:,\d{3})*) m[ \t]*$/im);
+  if (!n) return;
+  const value = Number(n.replace(/,/g, ""));
+  if (value > 5600) return;
+  const standing = get(/^(Better than \d+%|Top score|Tied for the top score)(?: |$)/im);
+  return result(value, [n + " m", standing].filter(Boolean).join(" · "), lines(/^[⬛🟫⬜🟨🟩🟦🟪🟥💎]{7}$/u));`,
+    [
+      example(
+        "Rockillion #10 · 2,830 m\n⬜🟨🟫🟦🟦💎🟫\nBetter than 70% of today’s players\nFarmstead",
+        2830,
+        "2,830 m · Better than 70%\n⬜🟨🟫🟦🟦💎🟫",
+      ),
+      // Built from the site's share code: the other endings it can write.
+      example(
+        "Rockillion #9 · 4,410 m\n🟥💎🟪🟦🟥💎🟨\nTop score that day\nEstadio Vida\nhttps://rockillion.io/",
+        4410,
+        "4,410 m · Top score\n🟥💎🟪🟦🟥💎🟨",
+      ),
+      example(
+        "Rockillion #10 · 840 m\n⬛🟨⬛🟦⬛⬛⬛\nFirst to finish today\nUtopia Coliseum",
+        840,
+        "840 m\n⬛🟨⬛🟦⬛⬛⬛",
+      ),
+      example("Rockillion #10 · 0 m\n⬛⬛⬛⬛⬛⬛⬛\nMannfield", 0, "0 m\n⬛⬛⬛⬛⬛⬛⬛"),
+    ],
+    [
+      "Rockillion Free Play · 2,830 m\n⬜🟨🟫🟦🟦💎🟫\nBetter than 70% of your Free Play runs\nFarmstead",
+      "Rockillion #10",
+      "Rockillion #10 · 9,999 m",
+      "2,830 m",
+      "Krillion #81 🦐\n415\n\n🦑🏮🫧🦑🫧🏮",
     ],
   ),
 ];
