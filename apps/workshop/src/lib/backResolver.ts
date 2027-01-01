@@ -1,4 +1,4 @@
-// Pure half of `goBack` (UX pass 3.8): no expo-router import, so it is
+// Pure half of `goBack`: no expo-router import, so it is
 // unit-tested directly (backResolver.test.ts).
 
 interface NavRoute {

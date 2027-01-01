@@ -12,7 +12,7 @@ import {
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 /**
- * The starters on an empty home (4.2), most common first. Each makes a
+ * The starters on an empty home, most common first. Each makes a
  * ready list in one tap; "Blank list" is the blank template.
  */
 const HOME_STARTER_IDS = ["movie_watchlist", "date_ideas", "shared_todo"] as const;
@@ -92,8 +92,8 @@ export function HomeEmpty({
   return (
     <View style={styles.root} testID="home-empty">
       <SectionHeader title="Create a list" />
-      {/* The same names as the template picker (5, critique: home said
-          "Movies to watch", the picker "Movie watchlist"). */}
+      {/* The same names as the template picker, so one list type
+          never goes by two names. */}
       {starters().map((t) => row(t, t.displayName, `home-starter-${t.id}`))}
       {blank ? row(blank, blank.displayName, "home-starter-blank_list") : null}
       <View style={styles.more}>

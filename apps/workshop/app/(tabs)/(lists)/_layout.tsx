@@ -19,7 +19,7 @@ export const unstable_settings = {
 // when the Lists/Games tab shell landed (G0). Group segments don't appear in
 // URLs, so `/`, `/list/:id/...`, and `/create-list/...` resolve exactly as before.
 // On desktop web the stack renders in the right pane of `TwoPaneShell`, with
-// the lists in a sidebar beside it (5.7c); on phones and native the shell is
+// the lists in a sidebar beside it; on phones and native the shell is
 // a pass-through.
 export default function ListsLayout() {
   return (
@@ -32,7 +32,7 @@ export default function ListsLayout() {
           fullScreenGestureEnabled: true,
         }}
       >
-        {/* 3.8: destinations push (settings, profile, list settings, item);
+        {/* Destinations push (settings, profile, list settings, item);
           flows that create something are modals (add, add-bulk). */}
         <Stack.Screen name="index" />
         <Stack.Screen name="settings/index" />

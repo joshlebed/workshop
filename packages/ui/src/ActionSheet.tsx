@@ -40,7 +40,7 @@ export interface ActionSheetProps {
  * A bottom sheet of actions. The chosen action runs from the Sheet's
  * `onClosed`, after its Modal has finished dismissing, so a confirm, an
  * alert, another sheet or a navigation never presents over a sheet that is
- * still animating out (iOS drops those, 0.13).
+ * still animating out (iOS drops those).
  */
 export function ActionSheet({
   visible,

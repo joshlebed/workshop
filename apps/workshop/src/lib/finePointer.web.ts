@@ -5,7 +5,7 @@ const QUERY = "(pointer: fine)";
 /**
  * True on a device whose primary pointer is a mouse or trackpad: the proxy for
  * "has a hardware keyboard" that decides whether keyboard-shortcut hints
- * (`/`, "press n") are worth showing (2.14). A phone browser reports coarse.
+ * (`/`, "press n") are worth showing. A phone browser reports coarse.
  */
 export function useFinePointer(): boolean {
   const [fine, setFine] = useState(

@@ -10,7 +10,7 @@ import {
 // `/share` is the share-extension entry point (`_layout.tsx` forwards the
 // native payload here as `?url=` / `?text=`). Every share goes to the list
 // picker. Signed out, the payload is stashed first and resumed on the picker
-// after sign-in (4.4), so nothing shared is dropped.
+// after sign-in, so nothing shared is dropped.
 export default function ShareHome() {
   const params = useLocalSearchParams<{ url?: string; text?: string }>();
   const { status } = useAuth();

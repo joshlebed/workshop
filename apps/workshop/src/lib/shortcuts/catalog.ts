@@ -1,4 +1,4 @@
-// The keyboard shortcuts Workshop has on web (UX pass 5.7b), in one place so
+// The keyboard shortcuts Workshop has on web, in one place so
 // the shortcuts sheet lists exactly what the handlers do. Each entry is
 // matched by `matchShortcut` (pure, unit-tested) from a keydown.
 

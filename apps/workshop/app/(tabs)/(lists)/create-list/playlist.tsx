@@ -126,7 +126,7 @@ export default function CreateListPlaylist() {
   const sourceKind: SourceKind = template.requiresSource?.kind ?? "spotify_playlist";
   const copy = SOURCE_COPY[sourceKind];
 
-  // Straight from the picker (4.3) there is no name yet: the playlist's own
+  // Straight from the picker there is no name yet: the playlist's own
   // name is used once the preview arrives, else the template's.
   const givenName = pickString(params.name);
   const emoji = pickString(params.emoji) || template.defaults.emoji;
@@ -199,7 +199,7 @@ export default function CreateListPlaylist() {
     onMutate: () => haptics.success(),
     onSuccess: async (res) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
-      // Home directly beneath the new list, so back goes home (3.8).
+      // Home directly beneath the new list, so back goes home.
       openListOverHome(res.list.id);
     },
     onError: (e) => {

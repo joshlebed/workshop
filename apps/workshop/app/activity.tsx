@@ -93,7 +93,7 @@ export default function Activity() {
     [feedQuery.data],
   );
 
-  // The "New" divider (3.6). Snapshot which events were unread when the screen
+  // The "New" divider. Snapshot which events were unread when the screen
   // opened: per list, the server's `unreadCount` names how many of its latest
   // events by other people are past the read marker. Taken once, so neither a
   // poll nor marking read moves the divider while the screen is up. Events by
@@ -241,7 +241,7 @@ export default function Activity() {
   const isInitialLoading = feedQuery.isPending;
   const feedRevealed = useRevealAfterLoading(isInitialLoading);
   // Only an empty cache gets the error state; a failed background refetch
-  // keeps the feed already on screen (0.9).
+  // keeps the feed already on screen.
   const isError = feedQuery.isError && !feedQuery.data;
   const showChips =
     events.length > 0 && (filterChips.people.length > 1 || filterChips.lists.length > 1);

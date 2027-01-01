@@ -73,7 +73,7 @@ interface ToastContextValue {
    */
   registerBottomInset: (px: number) => () => void;
   /**
-   * The navigation rule (UX pass 5, review carry-over 3): a toast belongs to
+   * The navigation rule: a toast belongs to
    * the screen that raised it, so opening another screen on top dismisses
    * it. Call when a new screen is opened (not on back, which returns to the
    * toast's own screen). Toasts raised in the last `NAVIGATION_GRACE_MS`

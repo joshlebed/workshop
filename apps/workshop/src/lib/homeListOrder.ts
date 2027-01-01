@@ -1,6 +1,6 @@
 /**
  * The order lists appear in on home, shared with the share-sheet list picker
- * so both read the same (UX pass 0.17): hidden ("archived" per viewer) lists
+ * so both read the same: hidden ("archived" per viewer) lists
  * are left out; pinned lists come first, most recently pinned on top; the
  * rest follow by their latest activity, falling back to `updatedAt`.
  */

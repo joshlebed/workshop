@@ -33,7 +33,7 @@ import {
 } from "react-native";
 import { tokens } from "./theme";
 
-// One curve and the motion tokens, like every other animation (5.2).
+// One curve and the motion tokens, like every other animation.
 const EASE_OUT = Easing.bezier(...tokens.motion.easeOut);
 
 const PULL_THRESHOLD = 70;

@@ -10,8 +10,8 @@ import {
   toast,
 } from "./helpers";
 
-// UX pass phase 3 journeys (docs/ux-pass-plan.md §5): "share a list" in two
-// taps and hide a list with Undo, plus the 3.8 back fallback for a cold-opened
+// Navigation journeys: "share a list" in two
+// taps and hide a list with Undo, plus the back fallback for a cold-opened
 // modal and the branded not-found page. A scratch user owns a
 // `zz-ux-scratch-e2e-*` list made through the API; cleanup deletes it.
 

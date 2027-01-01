@@ -14,7 +14,7 @@ export type SignInContext =
   | null;
 
 /**
- * Why the visitor is on the sign-in screen (4.1, 4.4): the list they came
+ * Why the visitor is on the sign-in screen: the list they came
  * from (a share link's stashed return path, or a legacy invite token) or a
  * share waiting to be saved. Read-only: AuthGate consumes the stashes after
  * sign-in. A preview that fails to load just leaves the plain sign-in.

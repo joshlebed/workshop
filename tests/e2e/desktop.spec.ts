@@ -11,7 +11,7 @@ import {
   toast,
 } from "./helpers";
 
-// UX pass 5.7 (desktop web): the two-pane layout (lists sidebar beside the
+// Desktop web: the two-pane layout (lists sidebar beside the
 // open list) at ≥900px, keyboard shortcuts, and the toast navigation rule
 // (a toast belongs to the screen that raised it). Viewport 1440×900, except
 // the checks that the phone layout has no sidebar.

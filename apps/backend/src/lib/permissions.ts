@@ -1,6 +1,16 @@
-// Centralized permissions helper (§5.2 of docs/list-data-model-redesign.md).
-// One file owns the capability matrix; handlers ask for the capability they
-// exercise and get a `403 Forbidden` with a stable shape on denial.
+// List permissions. One file owns the capability matrix; handlers ask for the
+// capability they exercise.
+//
+//   - The owner is responsible for the list's shape: details, features, item
+//     kind, sources, invites, members, ownership and deletion (`OWNER_ONLY`).
+//   - A member works inside that shape: view, add, edit, reorder and complete
+//     items, sync a source, duplicate the list.
+//   - A non-member never gets here: `requireListMember` answers 404 first, so
+//     the list's existence isn't revealed.
+//
+// Denial is 403 `permission_denied` with `{ capability, role }`. It is separate
+// from a feature being off, which is 409 `module_disabled` (`moduleGate.ts`).
+// For a new operation, add a capability and decide whether it is owner-only.
 
 import type { MemberRole } from "@workshop/shared";
 import type { Context } from "hono";

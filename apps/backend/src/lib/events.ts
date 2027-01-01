@@ -6,7 +6,7 @@ import type { SqlExecutor } from "./sql.js";
 
 /**
  * Synchronous insert into `activity_events`. Mutating handlers call this
- * inline (no queue) per spec §4.7 — v1 traffic doesn't justify SQS
+ * inline (no queue) — v1 traffic doesn't justify SQS
  * complexity and the fingerprinted lambda env stays simpler. If event
  * recording becomes a dominant latency contributor it's a single-file swap
  * to a queue producer.

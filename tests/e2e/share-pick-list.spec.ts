@@ -11,7 +11,7 @@ import {
   toast,
 } from "./helpers";
 
-// UX pass 4.4: the share extension's picker. `_layout.tsx` turns the native
+// The share extension's picker. `_layout.tsx` turns the native
 // payload into `/share?url=&text=`, which these tests drive directly. One
 // scratch user per file; every list it ends up owning is deleted afterwards.
 

@@ -1,5 +1,5 @@
 // Row ⋯ menu for list-detail rows (both platforms). Vocabulary follows the
-// glossary (ux-pass-plan §6): "Move up" / "Move down" / "Move to top" (the
+// glossary in the root DESIGN.md: "Move up" / "Move down" / "Move to top" (the
 // keyboard and screen-reader path for reordering), "Add to list" for a row in
 // the sync inbox, the list's own completion word, and Delete in
 // `status.danger`.
@@ -26,7 +26,7 @@ interface ItemRowMenuProps {
 }
 
 // The chosen action runs from the sheet's `onClosed` (ActionSheet handles it),
-// after its Modal has finished dismissing (0.13).
+// after its Modal has finished dismissing.
 export function ItemRowMenu({ item, actions, onClose }: ItemRowMenuProps) {
   const visible = item !== null && actions !== null;
   // Keep the last row's title and actions through the exit animation, so the

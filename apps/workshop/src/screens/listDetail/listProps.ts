@@ -17,7 +17,7 @@ export interface ItemListProps {
   /**
    * Rendered at the top of the scroll content, above the rows: the list's
    * title block, search and filters, so they scroll away with the list and
-   * only a compact bar stays pinned (UX pass 5 review).
+   * only a compact bar stays pinned.
    */
   header?: ReactNode;
   /**

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * The desktop two-pane layout (UX pass 5.7c) is web-only. On native the
+ * The desktop two-pane layout is web-only. On native the
  * shell is a pass-through and no screen is ever in a pane.
  */
 export function TwoPaneShell({ children }: { children: ReactNode }) {

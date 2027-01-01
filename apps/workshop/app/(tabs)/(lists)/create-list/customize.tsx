@@ -89,7 +89,7 @@ export default function CreateListCustomize() {
       ? `${Array.isArray(params.type) ? params.type[0] : params.type}_watchlist`
       : undefined);
   const template = lookupTemplate(templateParam);
-  // A share carried through "New list" (4.4) rides on to the add surface.
+  // A share carried through "New list" rides on to the add surface.
   const carried: Record<string, string> = {};
   for (const key of ["prefillUrl", "prefillText", "from"] as const) {
     const v = pick(params[key]);
@@ -97,7 +97,7 @@ export default function CreateListCustomize() {
   }
   const { create, pendingTemplateId } = useCreateFromTemplate();
 
-  // Prefilled, so Create is live at once (4.3).
+  // Prefilled, so Create is live at once.
   const [name, setName] = useState(() => templateListName(template));
   const [emoji, setEmoji] = useState(template.defaults.emoji);
   const [color, setColor] = useState<ListColor>(template.defaults.color);
@@ -142,7 +142,7 @@ export default function CreateListCustomize() {
   };
 
   const totalSteps = requiresSource ? 3 : 2;
-  // Web: Escape steps back, ⌘Enter creates (5.7b).
+  // Web: Escape steps back, ⌘Enter creates.
   const isFocused = useIsFocused();
   useEscapeToClose(() => goBack("/create-list/type"), isFocused);
   useSubmitShortcut(onSubmit, isFocused);

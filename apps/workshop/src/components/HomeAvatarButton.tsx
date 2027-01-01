@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useAuth } from "../hooks/useAuth";
 
-/** Home header avatar: opens Settings (3.5). 44pt target around a 36pt disc. */
+/** Home header avatar: opens Settings. 44pt target around a 36pt disc. */
 export function HomeAvatarButton() {
   const { user } = useAuth();
   const router = useRouter();

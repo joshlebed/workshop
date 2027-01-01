@@ -84,14 +84,14 @@ export interface GoogleSignInButtonProps {
   loading: boolean;
   disabled: boolean;
   /**
-   * Draw the edge in `border.control` (3:1, Workshop's control boundary since
-   * UX pass 5.5). Off by default: HighScore renders this button too and its
+   * Draw the edge in `border.control` (3:1, Workshop's control
+   * boundary). Off by default: HighScore renders this button too and its
    * look must not move with Workshop's tokens.
    */
   controlBorder?: boolean;
 }
 
-// The secondary button's edge before 5.5, kept for HighScore.
+// The secondary button's original edge, kept for HighScore.
 const LEGACY_EDGE = { borderColor: tokens.border.default };
 
 export function GoogleSignInButton({

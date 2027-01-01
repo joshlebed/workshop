@@ -26,7 +26,7 @@ export interface HomeListRowProps {
 }
 
 /**
- * One list on home (UX pass 3.1): badge, name, the one-rule second line,
+ * One list on home: badge, name, the one-rule second line,
  * members as a small avatar stack, unread as a count badge. Actions: long-press
  * (touch), right-click and a trailing "more" button on hover/focus (web).
  */

@@ -19,7 +19,7 @@ export function acceptInvite(
 }
 
 /**
- * Public preview for a legacy invite token (4.6): the same list card the
+ * Public preview for a legacy invite token: the same list card the
  * `/l/:slug` landing shows, so `/invite/:token` can ask before joining.
  */
 export function fetchInvitePreview(inviteToken: string): Promise<{ preview: ListPreview }> {

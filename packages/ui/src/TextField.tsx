@@ -112,7 +112,7 @@ export function TextField({
         {search ? <Icon name="search" size={16} tone="muted" /> : null}
         <TextInput
           ref={ref}
-          // The app is dark only (UX pass 0.15), so the iOS keyboard is too.
+          // The app is dark only, so the iOS keyboard is too.
           keyboardAppearance="dark"
           {...rest}
           testID={testID}

@@ -1,4 +1,4 @@
-// Inbound webhook surface for push-driven sources (§3.6 of the redesign).
+// Inbound webhook surface for push-driven sources.
 // The slug in the path is keyed to `list_sources.webhook_slug`; the verifier
 // is registered in `lib/sources/webhookSignature.ts`. No source kind ships
 // with a webhook today — this route is the scaffolding so the first one

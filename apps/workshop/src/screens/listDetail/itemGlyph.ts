@@ -3,7 +3,7 @@ import { listKind } from "@workshop/shared/listKinds";
 
 /**
  * The one placeholder glyph per item kind, shared by the list row's cover tile
- * and item detail's hero so the same item never wears two icons (2.12). The
+ * and item detail's hero so the same item never wears two icons. The
  * glyphs live in the list-kind registry.
  */
 export function itemPlaceholderGlyph(kind: ItemKind | null | undefined): string {

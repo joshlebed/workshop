@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 /**
- * Web (UX pass 5.5): after a navigation, move focus to the new screen's
+ * Web: after a navigation, move focus to the new screen's
  * level-1 heading, so a screen-reader or keyboard user starts at the top of
  * the page they opened instead of on a control of the page they left (or on
  * `<body>`). Not on the first page load, where the browser's own start is

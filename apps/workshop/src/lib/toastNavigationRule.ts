@@ -1,4 +1,4 @@
-// Pure half of the toast navigation rule (UX pass 5, review carry-over 3):
+// Pure half of the toast navigation rule:
 // a toast belongs to the screen that raised it. Opening a screen that was not
 // already in the navigation state (a push, a modal, a replace) dismisses the
 // toasts raised before it; going back to a screen that was there keeps them.

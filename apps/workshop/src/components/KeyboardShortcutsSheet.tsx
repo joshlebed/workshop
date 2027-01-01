@@ -23,7 +23,7 @@ export interface KeyboardShortcutsSheetProps {
 }
 
 /**
- * Every web keyboard shortcut in one quiet place (5.7b), opened with `?`
+ * Every web keyboard shortcut in one quiet place, opened with `?`
  * anywhere or from Settings. Keys never fire while typing or while a sheet
  * like this one is open.
  */

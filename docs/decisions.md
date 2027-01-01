@@ -109,6 +109,26 @@ UX (SMS codes, bank OTPs).
 **Superseded**: The 2026 redesign replaced email/SES with Sign in with Apple + Google OAuth.
 The section remains as decision history, not current implementation guidance.
 
+## 2026-08 — HighScore is its own app on Workshop's backend and accounts
+
+**Context**: Daily games outgrew the Workshop app and needed their own name, App Store listing and
+look.
+
+**Decision**: Two Expo apps in one monorepo, sharing one API, one database and one `users` row.
+HighScore owns games and friends. Workshop owns lists and sharing. Neither app shows the other's
+branding.
+
+**Accounts match because Apple's `sub` is per developer team, not per app.** Both apps belong to
+the same Apple team, so signing in with one Apple ID resolves to one account with no migration.
+Moving either app to another Apple team would change every `sub` and orphan those accounts. The
+backend accepts a list of audiences per provider, one entry per client app.
+
+**Old links redirect forever.** Game and friend links minted before the split still sit in message
+threads on `workshop-a2v.pages.dev`. `/g/*` answers with a 301 to `highscore.live`, and
+`/friends/accept/*` serves a page that hands off there. Neither may ever 404. The matching screens
+in the Workshop app stay too, because its associated domains make an installed app open those links
+itself.
+
 ## 2026-08 — Managed device sessions
 
 **Context**: The single HMAC bearer token had a hard 14-day expiry and no refresh path. Production
@@ -168,6 +188,20 @@ lifecycle to maintain and a second thing to get wrong.
 
 **Tradeoff**: Deleting from HighScore destroys Workshop data. Accepted, stated in the
 confirmation, and covered by tests.
+
+## 2026-05 — A list is an item kind plus features
+
+**Context**: Lists had one `type` enum, so every new combination of behaviours needed a new type.
+
+**Decision**: A list has an `item_kind` (what its rows hold, or null for anything) and a set of
+`modules` (optional features). Kinds, features and sources are declared in code registries in
+`packages/shared`, not in the database. See [list types](list-types.md).
+
+**Rules that follow**:
+
+- An item belongs to one list. Reusing a list is a deep copy, and lists never feed other lists.
+- Turning a feature off hides its data and never deletes it, so turning it back on restores it.
+- Templates only prefill the create request. The list doesn't record which one it came from.
 
 ## 2026-04 — No TMDB integration for MVP
 

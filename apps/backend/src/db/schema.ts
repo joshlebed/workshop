@@ -341,7 +341,7 @@ export const items = pgTable(
      */
     position: integer("position"),
     /**
-     * Retired (the old second order for unranked rows, UX pass 2.7). No
+     * Retired (the old second order for unranked rows). No
      * longer read or written; migration 0058 mirrored `position` into it so a
      * code rollback reads the same order. Droppable once that is moot.
      */
@@ -532,7 +532,7 @@ export const listSources = pgTable(
      * at the application layer before insert. NULL for sources using
      * app-level credentials (today's spotify_playlist + the
      * letterboxd_list public RSS feed). See `lib/sources/secrets.ts` for
-     * the seal/open envelope. §3.5 of the redesign.
+     * the seal/open envelope.
      */
     secrets: jsonb("secrets"),
     /** Inbound webhook path slug — set for push-driven sources, NULL for pull. */

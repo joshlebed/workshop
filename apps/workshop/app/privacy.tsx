@@ -7,7 +7,7 @@ import {
 } from "../src/lib/legal";
 import { LegalScreen } from "../src/screens/legal/LegalScreen";
 
-/** `/privacy`: public, renders signed out (4.5). */
+/** `/privacy`: public, renders signed out. */
 export default function Privacy() {
   return (
     <LegalScreen

@@ -2,6 +2,8 @@
 // spotify_album, plain) and a `content` jsonb whose shape is determined by
 // that kind. Zod schemas are the single source of truth — strict-on-write
 // rejects unknown keys so stale clients can't smuggle typos into jsonb.
+// Reads return the stored jsonb without validating it again, so add fields as
+// optional and keep the ones already written.
 //
 // Backend imports `validateContent` + `assertItemFitsList`; client code
 // imports types only (`import type { ItemKind, ContentFor } from
@@ -111,7 +113,7 @@ export const ITEM_KIND_NAMES = ["movie", "tv", "book", "link", "spotify_album", 
 export type ItemKind = (typeof ITEM_KIND_NAMES)[number];
 
 /**
- * Per-kind dedup field (§9.3). When set, the `(list_id, content->>'<field>')`
+ * Per-kind dedup field. When set, the `(list_id, content->>'<field>')`
  * partial unique index gives "same source row syncs at most once per list"
  * semantics. Sources can then INSERT ... ON CONFLICT DO NOTHING and let the
  * DB enforce uniqueness instead of pre-checking. The migration ships the

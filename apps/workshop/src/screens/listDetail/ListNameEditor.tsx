@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, type TextStyle, View } from "react-native";
 
 /**
- * The list's name in its header, editable in place (UX pass 4.3): a list
+ * The list's name in its header, editable in place: a list
  * made from a template in one tap starts with the template's name, and this
  * is where it gets its own. Tap the name, type, Return (or leave the field)
  * saves; an empty name puts the old one back. Owners only; everyone else

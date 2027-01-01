@@ -1,5 +1,5 @@
 // Per-source secrets — encrypt-at-application-layer envelope for the
-// `list_sources.secrets` jsonb column (§3.5 of the redesign). The v1
+// `list_sources.secrets` jsonb column. The v1
 // envelope uses Node's built-in AES-256-GCM with a key derived from
 // `SESSION_SECRET` via HKDF-SHA-256; rotating SESSION_SECRET requires
 // re-encrypting source rows.

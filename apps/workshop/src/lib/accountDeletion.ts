@@ -1,5 +1,5 @@
 /**
- * Account deletion rules for Workshop (UX pass 4.5, App Review 5.1.1(v)).
+ * Account deletion rules for Workshop (App Review 5.1.1(v)).
  * Mirrors HighScore's approach (`apps/highscore/src/lib/accountDeletion.ts`)
  * with Workshop's own copy; nothing is shared between the apps' UIs.
  *

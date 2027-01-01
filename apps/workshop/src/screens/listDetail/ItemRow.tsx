@@ -3,7 +3,7 @@
 // web + @dnd-kit/sortable) compose the row inside their own gesture-aware
 // wrappers and hand it the pieces below.
 //
-// Anatomy (plan §2 "One row"): [check] [cover] title / one quiet line [⋯].
+// Anatomy: [check] [cover] title / one quiet line [⋯].
 // The whole row except the checkbox and the ⋯ opens the item.
 
 import type { Item } from "@workshop/shared";
@@ -221,7 +221,7 @@ export function ItemRow({
 }
 
 /**
- * The new-row highlight (2.6): on at once while the row is new, then fades
+ * The new-row highlight: on at once while the row is new, then fades
  * out at `slow` when the highlight ends instead of blinking off. Opacity only,
  * so it plays under reduced motion too.
  */
@@ -294,7 +294,7 @@ interface ItemView {
 
 /**
  * The one quiet line under the title. What people wrote wins over what was
- * fetched (2.9): a note replaces a movie's overview or a link's site name.
+ * fetched: a note replaces a movie's overview or a link's site name.
  */
 function describeItem(item: Item): ItemView {
   const c = item.content as Record<string, unknown>;

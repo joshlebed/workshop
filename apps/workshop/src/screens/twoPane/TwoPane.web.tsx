@@ -17,7 +17,7 @@ export function useTwoPane(): boolean {
 }
 
 /**
- * Desktop web two-pane layout (UX pass 5.7c). At `TWO_PANE_MIN_WIDTH` and
+ * Desktop web two-pane layout. At `TWO_PANE_MIN_WIDTH` and
  * up, the lists sit in a sidebar on the left and the `(lists)` stack (home,
  * a list, its items, add, settings) renders in the pane on the right. URLs,
  * history, deep links and reload are the stack's own: the sidebar is chrome

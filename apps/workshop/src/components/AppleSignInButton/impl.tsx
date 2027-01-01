@@ -1,4 +1,4 @@
-// Native Sign in with Apple button (UX pass 4.5c). App Review requires
+// Native Sign in with Apple button. App Review requires
 // Apple's own artwork (Guideline 4); `AppleAuthenticationButton` is drawn by
 // the system (`ASAuthorizationAppleIDButton`). HighScore was rejected for a
 // hand-drawn button and fixed it in `apps/highscore/src/components/

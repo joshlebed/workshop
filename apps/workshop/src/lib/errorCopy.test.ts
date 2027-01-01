@@ -14,7 +14,7 @@ const network = new TypeError("Failed to fetch");
 const notFound = new ApiError("NOT_FOUND", "invite not found", 404);
 const server = new ApiError("INTERNAL", "http 500", 500);
 
-// No developer strings reach the screen (4.1, 4.6).
+// No developer strings reach the screen.
 const DEV_STRINGS = /invite not found|http \d|Failed to fetch|token|slug|list id|_/;
 
 describe("error copy", () => {

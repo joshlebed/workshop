@@ -532,7 +532,7 @@ describe("list-scoped item routes auth + uuid gating", () => {
   });
 });
 
-// --- Module gate 409 contract (§5.1) ---
+// --- Module gate 409 contract ---
 //
 // `requireModule` is the route-layer helper every gated endpoint calls. The
 // contract: a 409 Response whose JSON body carries a stable `<module>.disabled`
@@ -623,7 +623,7 @@ describe("module-gate 409 contract (requireModule)", () => {
 
 describe("stripModuleGatedItemFields", () => {
   // Items in the wire response drop fields whose gating module is off so
-  // clients never accidentally render preserved-but-hidden data (§5.1).
+  // clients never accidentally render preserved-but-hidden data.
   const base = {
     id: "i",
     title: "x",
@@ -660,7 +660,7 @@ describe("stripModuleGatedItemFields", () => {
   });
 });
 
-// --- Item-kind content validation (§3.1) ---
+// --- Item-kind content validation ---
 //
 // Items carry a `kind` and a `content` jsonb validated by the registry in
 // `@workshop/shared/itemKinds`. Strict-on-write means a stale client can't

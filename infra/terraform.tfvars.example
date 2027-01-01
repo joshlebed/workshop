@@ -16,7 +16,7 @@ apple_services_id    = ""
 google_ios_client_id = ""
 google_web_client_id = ""
 
-# Enrichment API keys (Phase 2). Leave empty until obtained.
+# Enrichment API keys. Leave empty until obtained.
 tmdb_api_key         = ""
 google_books_api_key = ""
 

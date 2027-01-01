@@ -12,7 +12,7 @@ import { goBack } from "../../lib/goBack";
 import type { LegalSection } from "../../lib/legal";
 
 /**
- * Shell for Workshop's public pages, `/privacy` and `/terms` (4.5). They
+ * Shell for Workshop's public pages, `/privacy` and `/terms`. They
  * render signed out (App Review, anyone following a link), so nothing here
  * can fail: no auth, no queries.
  */

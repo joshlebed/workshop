@@ -1,4 +1,4 @@
-// The home row's one quiet second line (UX pass 3.1). Every row follows the
+// The home row's one quiet second line. Every row follows the
 // same rule:
 //
 //   <count in the list's own noun> · <who did what last> · <age>

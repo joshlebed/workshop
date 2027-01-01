@@ -26,7 +26,7 @@ import {
 import { goBack } from "../../../../src/lib/goBack";
 
 /**
- * Delete account (UX pass 4.5). States what goes, including the HighScore
+ * Delete account. States what goes, including the HighScore
  * half of the shared account, asks for a typed word, then calls
  * `DELETE /v1/users/me`. Success signs out; the sign-in screen then reports
  * what happened to Apple's sign-in access. A failure leaves everything as it

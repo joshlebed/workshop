@@ -24,11 +24,11 @@ import { shareSignInPrompt } from "../src/lib/sharePayload";
 
 const DEV_AUTH_ENABLED = process.env.EXPO_PUBLIC_DEV_AUTH === "1";
 
-/** What Workshop is, in the product's voice (4.1). */
+/** What Workshop is, in the product's voice. */
 const SIGN_IN_TAGLINE = "Lists you keep together, for later.";
 
 /**
- * Sign-in (UX pass 4.1, 4.5). Says what Workshop is under the wordmark, or,
+ * Sign-in. Says what Workshop is under the wordmark, or,
  * when the visitor came from a share link, shows that list instead ("Sign in
  * to join Date ideas"). Errors are plain sentences. Terms and Privacy sit
  * under the buttons; on iOS the Apple button is the system one.
@@ -38,7 +38,7 @@ export default function SignIn() {
   const apple = useAppleSignIn();
   const router = useRouter();
   const context = useSignInContext();
-  // A delete that just finished leaves its outcome for this screen (4.5).
+  // A delete that just finished leaves its outcome for this screen.
   const [deletion] = useState(() => takeDeletionNotice());
   const [busy, setBusy] = useState<SignInProvider | null>(null);
   const [error, setError] = useState<string | null>(null);

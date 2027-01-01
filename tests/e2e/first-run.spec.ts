@@ -7,7 +7,7 @@ import {
   test,
 } from "./helpers";
 
-// UX pass 4.1–4.3, journey "first list from a cold install" (plan §5): a
+// Journey "first list from a cold install": a
 // brand-new account goes sign-in → display name → empty home → one-tap starter
 // → first item. Target: 4 taps + 1 text entry or better.
 //

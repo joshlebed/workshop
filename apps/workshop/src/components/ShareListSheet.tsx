@@ -29,7 +29,7 @@ export type ShareableList = Pick<
 const VISIBILITY_ORDER: readonly ShareVisibility[] = ["join", "view", "off"];
 
 /**
- * The one share sheet (UX pass 3.3), opened from the list header's share
+ * The one share sheet, opened from the list header's share
  * button, the home row menu and list settings. Owners pick who the link lets
  * in (saves on tap, optimistic) and can reset it; everyone can send the link
  * while it is on. "Share link" opens the system share sheet on native and in

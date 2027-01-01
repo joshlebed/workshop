@@ -1,6 +1,6 @@
 /**
- * Plain sentences for the errors a person meets at the edges of the app
- * (UX pass 4.1, 4.6): signing in, opening a share link, joining a list.
+ * Plain sentences for the errors a person meets at the edges of the app:
+ * signing in, opening a share link, joining a list.
  * Never a raw `e.message`, a server code or a developer string; each message
  * says what happened and, where there is one, the way forward.
  *
@@ -112,7 +112,7 @@ export function createListErrorMessage(error: unknown): string {
 export const FAILURE_TOAST_KEY = "failure";
 
 /**
- * The message for a failed write's toast (UX pass 5, critique): `fallback`
+ * The message for a failed write's toast: `fallback`
  * says what didn't happen ("Couldn't move that item."). A server message is
  * used only when it is already a plain sentence written for people; raw
  * fetch errors ("Failed to fetch"), codes and lowercase validator text never

@@ -8,8 +8,8 @@ import { useAuth } from "../../hooks/useAuth";
 import { FAILURE_TOAST_KEY, failureMessage } from "../../lib/errorCopy";
 
 /**
- * Admin impersonation, moved from the old profile sheet into Settings → Admin
- * (3.5). While impersonating it shows "Stop impersonating" for everyone (the
+ * Admin impersonation, moved from the old profile sheet into Settings → Admin.
+ * While impersonating it shows "Stop impersonating" for everyone (the
  * impersonated session is not an admin), exactly as the sheet did.
  */
 export function AdminImpersonationRow({ onSessionChanged }: { onSessionChanged: () => void }) {

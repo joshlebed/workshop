@@ -25,7 +25,7 @@ Press `i` for the iOS simulator or scan the QR with the Expo Go app on a real ph
 - `src/lib/`, `src/hooks/` — app-specific helpers
 - `public/index.html` — web HTML shell (theme color, viewport, default OG tags)
 
-Shared with future sibling apps (see `docs/highscore-migration-plan.md`):
+Shared with HighScore:
 
 - `@workshop/ui` (`packages/ui/`) — primitives (`Text`, `Button`, `Sheet`, `Screen`, theme
   tokens)

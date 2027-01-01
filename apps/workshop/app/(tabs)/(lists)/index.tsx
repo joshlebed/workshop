@@ -21,7 +21,7 @@ export default function Home() {
     }
   }, [params.id, params.itemId, navigation]);
 
-  // Desktop two-pane (5.7c): the lists are in the sidebar, so the right pane
+  // Desktop two-pane: the lists are in the sidebar, so the right pane
   // shows what to do next instead of a second copy of them.
   const twoPane = useTwoPane();
   return twoPane ? <HomePanePlaceholder /> : <HomeLists variant="page" />;

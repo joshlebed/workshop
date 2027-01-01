@@ -314,7 +314,7 @@ const GLYPHS: Record<IconName, Glyph> = {
       </>
     );
   },
-  // A gear (UX pass 3.4 asked for one; sliders read as "filter"): an outlined
+  // A gear (sliders read as "filter"): an outlined
   // ring with eight short teeth and a hub, on the same stroke as every icon.
   // No fills, so it reads on any surface.
   settings: (size, s, c) => {

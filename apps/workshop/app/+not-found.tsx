@@ -2,7 +2,7 @@ import { Button, layout, Screen, Text, tokens } from "@workshop/ui";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-/** Unknown routes (`/friends`, a mistyped link): one sentence and a way home (3.8). */
+/** Unknown routes (`/friends`, a mistyped link): one sentence and a way home. */
 export default function NotFound() {
   const router = useRouter();
   return (

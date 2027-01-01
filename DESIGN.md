@@ -18,7 +18,7 @@ low chroma, so canvas, surface, and elevated belong to one family and step up in
 lightness rather than shifting hue. Canvas is always the darkest layer. (A prior
 navy `#081325` canvas under neutral surfaces read as the "dark-glow AI app"
 look the brand explicitly avoids; the warm ramp replaced it.) Values derived in
-OKLCH and checked for WCAG AA (UX pass 5.5): `text.muted` clears 4.5:1 on
+OKLCH and checked for WCAG AA: `text.muted` clears 4.5:1 on
 canvas, surface and elevated; `border.control` clears 3:1 on all three. The
 other borders are dividers and quiet card edges, decorative and exempt; anything
 you operate (TextField box, Chip outline, secondary Button, checkbox and radio
@@ -241,6 +241,32 @@ request). Web is a no-op.
 
 `medium` is HighScore's; Workshop doesn't use it. Navigation, opening a sheet, copying and
 sharing get none.
+
+## Interaction rules
+
+- **Act, then offer Undo.** Confirm first only when there is no way back (delete or leave a list,
+  remove a member, hand over ownership, delete an account), and name the list or person.
+- **Every write is optimistic.** The screen changes on the tap; a failure puts it back and says so
+  in a toast.
+- **Content on screen stays there.** A failed or slow refetch never replaces it with a spinner or
+  an error.
+- **Edits autosave. Creating something takes a button.**
+
+## Glossary
+
+One word per concept, in the UI, the activity feed, errors and toasts.
+
+| Concept                       | Use                                                                            | Don't use                                         |
+| ----------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| A list's order                | Move up / Move down / Move to top; activity says "moved"                       | rank, ranked, ranking, ordered, unordered, pinned |
+| Synced rows nobody has placed | New from Spotify / New from Letterboxd; Add to list                            | detected, ranked, unranked                        |
+| Completion                    | The list's own word everywhere (Done, Watched, Read…), from the kinds registry | Mark complete, Mark incomplete, uncrossed         |
+| Removing an item or a list    | Delete, always in `status.danger`                                              | Remove this item, archive                         |
+| Hiding a list for yourself    | Hide / Hidden lists                                                            | Archive                                           |
+| Letting someone in            | Share link; the recipient joins                                                | invite                                            |
+| People on a list              | Members                                                                        | collaborators                                     |
+| Optional list behaviours      | Features                                                                       | modules                                           |
+| Silencing unread dots         | Mute activity                                                                  | Mute notifications                                |
 
 ## List types
 

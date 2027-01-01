@@ -7,7 +7,7 @@ import { DISPLAY_NAME_MAX } from "../../src/lib/displayNameSuggestion";
 import { isNetworkError } from "../../src/lib/errorCopy";
 
 /**
- * The one question a new account answers (4.1). Shown only when the
+ * The one question a new account answers. Shown only when the
  * provider shared no name (the server saves it when there is one); the field
  * starts with whatever name the client did see. Return submits. "Use a
  * different account" signs out, for the person who picked the wrong Apple ID.

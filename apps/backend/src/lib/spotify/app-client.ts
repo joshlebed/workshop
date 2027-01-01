@@ -1,6 +1,8 @@
 // Spotify Web API client using the Client Credentials grant. App-level token,
 // no per-user OAuth — enough for reading public playlists, which is the
-// only access pattern Album Shelf needs. See docs/album-shelf.md §6.
+// only access pattern Album Shelf needs. Don't build on per-user OAuth: as of
+// 2026-04 Spotify limits a development-mode app to a short allowlist of named
+// testers, and lifting that takes a registered business with 250k monthly users.
 //
 // Token is cached in module scope so each warm Lambda container amortizes
 // the ~50ms token fetch across hundreds of API calls. On a 401 we

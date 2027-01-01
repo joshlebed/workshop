@@ -1,4 +1,4 @@
-// Scheduled source sync (§3.7 of the redesign). Picks the next batch of
+// Scheduled source sync. Picks the next batch of
 // pull-driven sources whose `sync_schedule` has elapsed since their last
 // successful sync, runs each sync with the source's last actor, and updates
 // `last_synced_at`. Designed to be called from a cron tick — the Lambda's

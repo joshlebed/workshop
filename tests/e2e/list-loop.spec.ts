@@ -11,7 +11,7 @@ import {
   toast,
 } from "./helpers";
 
-// UX pass phase 2 journeys (docs/ux-pass-plan.md §5): "add five plain items"
+// The everyday list journeys: "add five plain items"
 // in two taps + five Returns, "complete an item" with one tap, and "undo a
 // mistake" (complete + undo, delete + undo), plus reorder from the row menu.
 // A scratch user owns a `zz-ux-scratch-e2e-*` list made through the API;

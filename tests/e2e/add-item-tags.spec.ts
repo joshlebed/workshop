@@ -46,7 +46,7 @@ test("tag an item while adding it → chip bar counts it → suggested on the ne
   // has no tags yet, so there's nothing to suggest.
   await page.getByTestId("list-detail-empty-add").click();
   await page.getByTestId("add-item-title").fill("Burger crawl downtown");
-  // Tags live behind "Details" in quick add (2.4).
+  // Tags live behind "Details" in quick add.
   await page.getByTestId("add-item-details-toggle").click();
   await expect(page.getByTestId("add-item-tag-input")).toBeVisible();
   await page.getByTestId("add-item-tag-input").fill("Burgers");

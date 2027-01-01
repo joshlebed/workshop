@@ -40,7 +40,7 @@ interface Props {
 
 /**
  * The public landing for a share link (`/l/:slug`, `/list/:id`, and the
- * legacy `/invite/:token`). One preview, one explicit action (4.6):
+ * legacy `/invite/:token`). One preview, one explicit action:
  *
  *  - **join**: signed out, "Sign in to join"; signed in, "Join list".
  *  - **view**: the items, read-only, with no sign-in wall in front of them.

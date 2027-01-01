@@ -16,7 +16,7 @@ type ColorScheme = {
    * (decorative, no contrast floor). `control` is the edge of anything you
    * operate (TextField box, Chip outline, secondary Button, checkbox and
    * radio rings, the off Switch track): ≥3:1 on canvas, surface and elevated
-   * (WCAG 1.4.11), UX pass 5.5.
+   * (WCAG 1.4.11).
    */
   border: { subtle: string; default: string; strong: string; control: string };
 };

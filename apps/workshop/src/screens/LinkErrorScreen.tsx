@@ -11,7 +11,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { goBack } from "../lib/goBack";
 
 /**
- * A share or invite link that couldn't open its list (4.6). One plain
+ * A share or invite link that couldn't open its list. One plain
  * sentence and one way forward: Retry when it might work next time (network,
  * server), Go to your lists when it won't (not found, malformed link).
  */

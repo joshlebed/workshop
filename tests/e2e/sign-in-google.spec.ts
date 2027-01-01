@@ -30,7 +30,7 @@ test("google sign-in (GIS stub) → display name → home", async ({ page }) => 
 
   await page.goto("/");
 
-  // Google renders only when the bundle has a web client id (UX pass 4.5);
+  // Google renders only when the bundle has a web client id;
   // the sandbox's dev server is started without one.
   await expect(page.getByTestId("sign-in-dev")).toBeVisible();
   test.skip(

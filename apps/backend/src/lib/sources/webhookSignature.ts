@@ -1,4 +1,4 @@
-// Signature verification for push-driven sources (§3.6 of the redesign).
+// Signature verification for push-driven sources.
 // Each source kind that publishes webhooks declares its signature scheme in
 // `WEBHOOK_VERIFIERS`. The generic inbound route looks up the source row by
 // `webhook_slug`, dispatches to the right verifier, and calls the source's

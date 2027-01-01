@@ -27,7 +27,7 @@ function authHeaders(): { Authorization: string; "Content-Type": string } {
 //   - `copySources`: when true, clone the parent's `list_sources` rows with
 //     `last_synced_at` reset. The duplicate is created in an un-synced
 //     state — the user triggers a refresh themselves if they want a fresh
-//     pull (spec §5 "Duplicate").
+//     pull.
 //
 // Schema tests lock the wire shape for the full 2x2 matrix and the
 // auxiliary metadata overrides. DB-driven copy correctness is verified by

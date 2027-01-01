@@ -80,7 +80,7 @@ test("movie list → search → add via search result", async ({ page }) => {
   await expect(matrixRow).toContainText("1999");
 
   // Add the first result; the surface stays open, clears the search and
-  // confirms the add inline (2.4).
+  // confirms the add inline.
   await page.getByTestId("search-result-603-add").click();
   await expect(page.getByTestId("add-item-added")).toContainText("The Matrix");
   await page.getByTestId("add-item-cancel").click();

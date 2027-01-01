@@ -10,7 +10,7 @@ and one user account:
   sharing.
 - **HighScore** (`apps/highscore`, `highscore.live`) — daily games. Its app owns the Games
   home, standings, catalog, friends, play links, and score-share flow. See
-  [`docs/highscore-migration-plan.md`](docs/highscore-migration-plan.md).
+  [`docs/decisions.md`](docs/decisions.md).
 
 Both build iOS + web from one component tree. Sign in with the same Apple ID on either and
 you get the same account.

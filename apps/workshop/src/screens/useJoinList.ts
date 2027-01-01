@@ -7,8 +7,8 @@ import { joinListBySlug } from "../api/share";
 import { joinErrorMessage } from "../lib/errorCopy";
 
 /**
- * Join action for `ListPublicLanding`, shared by `/l/:slug` and `/list/:id`
- * (UX pass 0.4, 0.5). Returns `null` when the viewer can't join from here
+ * Join action for `ListPublicLanding`, shared by `/l/:slug` and `/list/:id`.
+ * Returns `null` when the viewer can't join from here
  * (signed out, or the link isn't in `join` visibility), which the landing
  * renders as the sign-in or "ask to join" state.
  *

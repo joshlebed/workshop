@@ -1,4 +1,4 @@
-// Web keeps Workshop's existing Apple button (UX pass 4.5c): the system
+// Web keeps Workshop's existing Apple button: the system
 // button has no web implementation and App Review only inspects the binary.
 import { Button } from "@workshop/ui";
 

@@ -9,7 +9,7 @@ export interface HeaderActivityButtonProps {
   testID?: string;
 }
 
-/** Home header bell (3.6): opens Activity; the badge is the server-authored unread sum. */
+/** Home header bell: opens Activity; the badge is the server-authored unread sum. */
 export function HeaderActivityButton({
   unreadCount,
   error = false,

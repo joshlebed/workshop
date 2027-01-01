@@ -9,7 +9,7 @@ import {
   test,
 } from "./helpers";
 
-// UX pass 5 review: on a phone, list detail pins only a compact bar (back,
+// On a phone, list detail pins only a compact bar (back,
 // the list name once the big title has scrolled away, share, settings). The
 // title block, search field and tag bar scroll with the rows; while they're
 // out of view the bar offers search (and shows an active filter), and `/`
