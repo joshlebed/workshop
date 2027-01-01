@@ -5,7 +5,6 @@ import {
   dismissedFlagValue,
   isSharePractice,
   onboardedFlagValue,
-  runtimeHasShareSetup,
   SHARE_PRACTICE_TEXT,
   SHARE_WALKTHROUGH_STEPS,
   shouldAutoOpenShareSetup,
@@ -120,26 +119,6 @@ describe("shouldAutoOpenShareSetup", () => {
         hasGames: true,
       }),
     ).toBe(false);
-  });
-});
-
-describe("runtimeHasShareSetup", () => {
-  it("is on for iOS 1.2.0 and later", () => {
-    expect(runtimeHasShareSetup("ios", "1.2.0")).toBe(true);
-    expect(runtimeHasShareSetup("ios", "1.10.0")).toBe(true);
-    expect(runtimeHasShareSetup("ios", "2.0.0")).toBe(true);
-  });
-
-  it("holds back the 1.0.1 and 1.1.0 Store binaries, which still get every OTA", () => {
-    expect(runtimeHasShareSetup("ios", "1.0.1")).toBe(false);
-    expect(runtimeHasShareSetup("ios", "1.1.0")).toBe(false);
-  });
-
-  it("is off on web, Android, and an unknown version", () => {
-    expect(runtimeHasShareSetup("web", "1.2.0")).toBe(false);
-    expect(runtimeHasShareSetup("android", "1.2.0")).toBe(false);
-    expect(runtimeHasShareSetup("ios", null)).toBe(false);
-    expect(runtimeHasShareSetup("ios", "not-a-version")).toBe(false);
   });
 });
 

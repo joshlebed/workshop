@@ -9,9 +9,6 @@ export const FEEDBACK_MAX_LENGTH = 2000;
 /** Feedback one account can send per UTC day. */
 export const FEEDBACK_DAILY_LIMIT = 10;
 
-/** Longest private admin note on one feedback row. */
-export const FEEDBACK_NOTE_MAX_LENGTH = 2000;
-
 /** Triage states, in the order the admin view lists them. */
 export const FEEDBACK_STATUSES = ["new", "planned", "done", "wont_do"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
@@ -22,14 +19,6 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   done: "Done",
   wont_do: "Won't do",
 };
-
-/** Activity includes replies. Newest and oldest use the original submission. */
-export const FEEDBACK_SORTS = ["activity", "newest", "oldest", "status", "user"] as const;
-export type FeedbackSort = (typeof FEEDBACK_SORTS)[number];
-export type FeedbackFilter = FeedbackStatus | "needs_reply" | null;
-
-/** Rows per page of the admin list. */
-export const FEEDBACK_PAGE_SIZE = 50;
 
 /** `POST /v1/feedback` */
 export interface CreateFeedbackRequest {
@@ -53,7 +42,7 @@ export interface CreateFeedbackResponse {
   feedbackId: string;
 }
 
-/** One row of the admin list. */
+/** One feedback row as the admin sees it. */
 export interface AdminFeedbackItem {
   id: string;
   body: string;
@@ -84,26 +73,6 @@ export interface AdminFeedbackItem {
   images?: string[];
   /** The thread with the sender, oldest first. Absent from a pre-messages backend. */
   messages?: PlayerMessage[];
-}
-
-/** `GET /v1/admin/feedback?status=&sort=&offset=` */
-export interface AdminFeedbackListResponse {
-  /** Whether "send to build" is configured on this backend. Absent = no. */
-  buildAvailable?: boolean;
-  items: AdminFeedbackItem[];
-  /** Rows per status across the whole table, whatever the filter. */
-  counts: Record<FeedbackStatus, number>;
-  /** New unanswered submissions plus threads where the player replied last. */
-  needsReplyCount?: number;
-  /** Offset to pass for the next page, or null at the end. */
-  nextOffset: number | null;
-}
-
-/** `PATCH /v1/admin/feedback/:id` — send only what changes. */
-export interface UpdateFeedbackRequest {
-  status?: FeedbackStatus;
-  /** Empty or null clears the note. */
-  adminNote?: string | null;
 }
 
 // --- Send to build ------------------------------------------------------------
@@ -166,7 +135,7 @@ export interface AdminFeedbackBuildRef {
   dispatchStatus?: FeedbackBuildDispatchStatus;
 }
 
-/** Common fields for task creation and the legacy preview endpoint. */
+/** What a task is created from. */
 export interface FeedbackBuildRequest {
   intent?: "fix" | "investigate";
   feedbackIds: string[];
@@ -188,15 +157,6 @@ export interface FeedbackBuildPreviewItem {
   warnings: string[];
   /** URLs of the row's images, which the task is given too. */
   images?: string[];
-}
-
-/** `POST /v1/admin/feedback/builds/preview` — nothing is sent or stored. */
-export interface FeedbackBuildPreviewResponse {
-  /** False when the Niteshift webhook is not configured on this backend. */
-  configured: boolean;
-  items: FeedbackBuildPreviewItem[];
-  /** The exact payload the task receives, as text. */
-  payload: string;
 }
 
 /** `POST /v1/admin/feedback/builds` */

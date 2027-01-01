@@ -180,7 +180,7 @@ function buildShareIntentTelemetry(
 }
 
 /**
- * Daily-play reminders (no-ops on web and pre-1.2.0 binaries — see
+ * Daily-play reminders (no-ops on web — see
  * `src/lib/pushNotifications.ts`): re-post an already-granted push token once
  * per launch, and route a tapped notification (`data.url`, `highscore:///`) —
  * including the one that cold-started the app. Waits for `signed-in` so the

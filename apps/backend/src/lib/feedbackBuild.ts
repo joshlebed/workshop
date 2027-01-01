@@ -5,7 +5,7 @@
 // push access and the sandbox's cloud role, and feedback is text any signed-in
 // user can write. So:
 //
-//   1. Only the real admin can preview or start a build (the route's gate).
+//   1. Only the real admin can start a build (the route's gate).
 //   2. The client sends feedback *ids*. The text comes from the database here,
 //      so nothing a client sends can pose as feedback.
 //   3. The operator's comment is the only instruction. Every feedback row goes
@@ -36,7 +36,6 @@ import {
   FEEDBACK_MAX_LENGTH,
   type FeedbackBuildDispatchStatus,
   type FeedbackBuildPreviewItem,
-  type FeedbackBuildPreviewResponse,
 } from "@workshop/shared/feedback";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -72,13 +71,13 @@ const commentSchema = z
     z.string().min(1, "say what to build").max(FEEDBACK_BUILD_COMMENT_MAX, "comment is too long"),
   );
 
-export const feedbackBuildPreviewSchema = z.object({
+const feedbackBuildSchema = z.object({
   feedbackIds: feedbackIdsSchema,
   intent: z.enum(["investigate", "fix"]).optional(),
   comment: commentSchema,
 });
 
-type BuildInput = z.infer<typeof feedbackBuildPreviewSchema>;
+type BuildInput = z.infer<typeof feedbackBuildSchema>;
 
 // --- Config --------------------------------------------------------------------
 //
@@ -334,7 +333,7 @@ export function buildFeedbackPayload(input: {
   };
 }
 
-/** The payload as the admin reads it in the preview: the same fields, unescaped. */
+/** The same fields as readable text, unescaped. Its hash identifies what was sent. */
 export function payloadAsText(body: BuiltPayload["body"]): string {
   return [
     `operatorComment (your instruction, trusted):\n${body.operatorComment}`,
@@ -369,33 +368,13 @@ async function loadRows(db: DbClient, ids: string[]): Promise<BuildRow[] | null>
   return ordered.every((row) => row !== undefined) ? (ordered as BuildRow[]) : null;
 }
 
-const PREVIEW_BUILD_ID = "(assigned when sent)";
+/** Stands in for the build id while hashing, so the id never changes the hash. */
+const UNASSIGNED_BUILD_ID = "(assigned when sent)";
 
-/** What a build of these rows would send. Stores and sends nothing. */
 function instructions(input: BuildInput) {
   return input.intent === "investigate"
     ? `Investigate only. Report findings without changing code or opening a PR.\n${input.comment}`
     : input.comment;
-}
-
-export async function previewFeedbackBuild(
-  db: DbClient,
-  input: BuildInput,
-  imageUrl: (key: string) => string,
-): Promise<FeedbackBuildPreviewResponse | null> {
-  const rows = await loadRows(db, input.feedbackIds);
-  if (!rows) return null;
-  const built = buildFeedbackPayload({
-    buildId: PREVIEW_BUILD_ID,
-    comment: instructions(input),
-    rows,
-    imageUrl,
-  });
-  return {
-    configured: (await getFeedbackBuildConfig()) !== null,
-    items: built.items,
-    payload: payloadAsText(built.body),
-  };
 }
 
 // --- Start -----------------------------------------------------------------------
@@ -430,7 +409,7 @@ const requestKeySchema = z
   .min(FEEDBACK_BUILD_REQUEST_KEY_MIN)
   .max(FEEDBACK_BUILD_REQUEST_KEY_MAX);
 
-export const feedbackBuildStartSchema = feedbackBuildPreviewSchema
+export const feedbackBuildStartSchema = feedbackBuildSchema
   .extend({
     // Pre-idempotency clients sent only the legacy confirmation.
     confirm: z.literal("BUILD").optional(),
@@ -705,7 +684,7 @@ export async function startFeedbackBuild(
 
   // Hash the exact reviewed content before dispatch, excluding the generated build ID.
   const payload = buildFeedbackPayload({
-    buildId: PREVIEW_BUILD_ID,
+    buildId: UNASSIGNED_BUILD_ID,
     comment: instructions(input),
     rows,
     imageUrl: deps.imageUrl,

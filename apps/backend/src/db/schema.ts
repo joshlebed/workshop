@@ -396,11 +396,11 @@ export const items = pgTable(
     ),
     listPositionIdx: index("items_list_position_idx").on(t.listId, t.position),
     listOrderKeyIdx: index("items_list_order_key_idx").on(t.listId, t.orderKey),
-    // Per-kind dedup partial unique indexes. Each item kind that wants
-    // sync-time uniqueness declares its dedup field in
-    // `@workshop/shared/itemKinds`'s `ITEM_KIND_DEDUP_FIELD`; the matching
-    // index lives here. Adding a new dedupping kind is one entry there +
-    // one index addition + a follow-up Drizzle migration.
+    // Per-kind dedup partial unique indexes: one source row syncs at most
+    // once per list, so a source can INSERT ... ON CONFLICT DO NOTHING. They
+    // are keyed by item kind, not source kind, so every source that produces
+    // movies shares `tmdbId`. A new dedupping kind is one more index here and
+    // a migration.
     listKindDedupSpotifyIdx: uniqueIndex("items_list_spotify_album_content_idx")
       .on(t.listId, sql`(${t.content}->>'spotifyAlbumId')`)
       .where(sql`kind = 'spotify_album' AND content ? 'spotifyAlbumId'`),
@@ -528,16 +528,12 @@ export const listSources = pgTable(
     kind: text("kind").notNull(),
     config: jsonb("config").notNull(),
     /**
-     * Per-source secrets (OAuth refresh tokens, per-user API keys) — sealed
-     * at the application layer before insert. NULL for sources using
-     * app-level credentials (today's spotify_playlist + the
-     * letterboxd_list public RSS feed). See `lib/sources/secrets.ts` for
-     * the seal/open envelope. §3.5 of the redesign.
+     * Unused: always NULL, as are `webhookSlug` and `syncSchedule`. They were
+     * added for push and scheduled sources (§3.5 to 3.7 of the redesign) that
+     * never shipped; their code is gone.
      */
     secrets: jsonb("secrets"),
-    /** Inbound webhook path slug — set for push-driven sources, NULL for pull. */
     webhookSlug: text("webhook_slug"),
-    /** Cron interval expressed in seconds. NULL = manual sync only. */
     syncSchedule: text("sync_schedule"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     lastSyncedBy: uuid("last_synced_by").references(() => users.id, { onDelete: "set null" }),

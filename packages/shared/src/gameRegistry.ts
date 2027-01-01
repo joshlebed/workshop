@@ -636,14 +636,6 @@ export function gameDefinitionForKey(key: string | null | undefined): GameDefini
   return BY_KEY.get(key) ?? null;
 }
 
-/**
- * The catalog section for a `games.game_key` value. Unknown / user-added
- * games (null key, or a key the registry dropped) fall into `other`.
- */
-export function gameCategoryForKey(key: string | null | undefined): GameCategory {
-  return gameDefinitionForKey(key)?.category ?? "other";
-}
-
 // ---------------------------------------------------------------------------
 // Official catalog
 // ---------------------------------------------------------------------------

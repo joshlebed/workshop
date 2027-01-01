@@ -9,10 +9,10 @@ Hono app. Runs both as a Lambda handler (`src/lambda.ts`) and a local Node serve
 2. Mount in `src/app.ts` (`app.route("/area", areaRoutes)`).
 3. If auth is required, put `app.use("*", requireAuth)` at the top of the sub-router
    (see `routes/v1/inbox.ts`) — **only if the router is mounted under its own prefix**.
-   A router mounted at bare `/v1` (`moderationRoutes`, `publicListRoutes`, `webhookRoutes`,
+   A router mounted at bare `/v1` (`moderationRoutes`, `publicListRoutes`,
    `inviteRoutes`) shares that prefix with every router registered after it, so a blanket
    `use("*", requireAuth)` there 401s the anonymous crawler routes too (share-link previews,
-   `/v1/game-share/:token`, webhooks). Attach `requireAuth` per route on `/v1` routers;
+   `/v1/game-share/:token`). Attach `requireAuth` per route on `/v1` routers;
    `app.test.ts` ("anonymous /v1 routes") pins this.
 4. If request/response types are shared with the client, add them to
    `packages/shared/src/types.ts`.
@@ -1077,7 +1077,7 @@ Lambda env refresh — not a code or Terraform change.
 `#workshop-admin` is for things a human may need to act on. **Instant pings:** `content_report`,
 `user_blocked`, `vendor-alarm`, `refresh_replay_revoked`, `account_deleted`, `impersonation`,
 `sessions_revoked`, `ownership_transferred`, `signup`, `parser_taught`, `score_spec_taught`,
-`direction_changed`, `source_webhook`, `discord_bot_health`, `feedback_build` (the admin sent
+`direction_changed`, `discord_bot_health`, `feedback_build` (the admin sent
 feedback to a Niteshift task), `feedback` (in-app feedback: the
 text is quoted with `quoteUserText`, which breaks `@` so user text cannot mention the channel;
 use it for any new ping that quotes what a user typed). **Everything routine is counted once
@@ -1142,7 +1142,7 @@ appends `describeRequestClient()` (`src/lib/requestContext.ts`), which reads
 `X-Workshop-Client` / `X-Workshop-Platform` / `X-Workshop-App-Version` off an
 `AsyncLocalStorage` store that the `requestLog` middleware enters for the lifetime of each
 request — so `notify*` wrappers deep in `opsNotifications.ts` need no `c` threaded through.
-A request with none of the three headers (inbound source webhooks, curl, crawlers) gets no
+A request with none of the three headers (curl, crawlers) gets no
 suffix; a pre-header client shows `unknown app`. Pass `withClient: false` for a message with
 no human client behind it. If you spawn work outside the request's async chain
 (`setTimeout`, a detached promise), the store is gone — resolve the label first.

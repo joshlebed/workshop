@@ -8,13 +8,13 @@ import { PGlite } from "@electric-sql/pglite";
 import type {
   AdminConversationResponse,
   AdminConversationsResponse,
-  AdminFeedbackListResponse,
   AdminFeedbackReplyResponse,
   AdminMessageUsersResponse,
   AdminSendMessageResponse,
   MyFeedbackResponse,
   PlayerReplyResponse,
 } from "@workshop/shared/feedback";
+import type { DeskThread } from "@workshop/shared/feedbackDesk";
 import type { InboxResponse } from "@workshop/shared/games";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -164,10 +164,9 @@ describe("admin reply to feedback", () => {
       messages: [{ fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" }],
     });
 
-    // The admin list carries the thread too.
-    const listRes = await call("GET", "/v1/admin/feedback", admin());
-    const list = (await listRes.json()) as AdminFeedbackListResponse;
-    expect(list.items[0]?.messages).toHaveLength(1);
+    // The admin's view of the row carries the thread too.
+    const deskRes = await call("GET", `/v1/admin/feedback-desk/thread/${feedbackId}`, admin());
+    expect(((await deskRes.json()) as DeskThread).item.messages).toHaveLength(1);
   });
 
   it.each(["closed", "open"])(

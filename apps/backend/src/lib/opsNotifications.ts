@@ -117,18 +117,6 @@ export function buildOwnershipTransferredNotification(
   };
 }
 
-/** Tier 3: a verified inbound source webhook fired (unauthenticated surface). */
-export function buildSourceWebhookNotification(
-  slug: string,
-  kind: string,
-  addedCount: number,
-): Notification {
-  return {
-    content: `📡 source webhook — "${kind}" fired (slug ${slug}, +${addedCount} items)`,
-    kind: "source_webhook",
-  };
-}
-
 /**
  * Tier 3 (safety): a user reported someone's content. Apple's 1.2 guideline
  * requires the developer to act within 24h, so this ping is the SLA clock —
@@ -439,14 +427,6 @@ export async function notifyOwnershipTransferred(
       await loadUserLabel(toUserId),
     ),
   );
-}
-
-export async function notifySourceWebhook(
-  slug: string,
-  kind: string,
-  addedCount: number,
-): Promise<void> {
-  await safeNotify(async () => buildSourceWebhookNotification(slug, kind, addedCount));
 }
 
 export async function notifyContentReport(

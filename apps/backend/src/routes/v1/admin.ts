@@ -36,19 +36,8 @@ import {
   containsObjectionableContent,
   OBJECTIONABLE_CONTENT_MESSAGE,
 } from "../../lib/contentFilter.js";
-import {
-  adminFeedbackQuerySchema,
-  listAdminFeedback,
-  loadAdminFeedbackItem,
-  updateAdminFeedback,
-  updateFeedbackSchema,
-} from "../../lib/feedback.js";
-import {
-  feedbackBuildPreviewSchema,
-  feedbackBuildStartSchema,
-  previewFeedbackBuild,
-  startFeedbackBuild,
-} from "../../lib/feedbackBuild.js";
+import { loadAdminFeedbackItem } from "../../lib/feedback.js";
+import { feedbackBuildStartSchema, startFeedbackBuild } from "../../lib/feedbackBuild.js";
 import {
   DeskConflict,
   deskQuery,
@@ -354,39 +343,6 @@ adminRoutes.post("/push/send", async (c) => {
 });
 
 /**
- * In-app feedback for triage: one page of rows (optionally one status), in the
- * asked order, plus the count per status. Real-admin only.
- */
-adminRoutes.get("/feedback", async (c) => {
-  const denied = await requireRealAdmin(c);
-  if (denied) return denied;
-  const parsed = adminFeedbackQuerySchema.safeParse(c.req.query());
-  if (!parsed.success) return err(c, "VALIDATION", "invalid query", parsed.error.flatten());
-  c.header("Cache-Control", "no-store");
-  return ok(c, await listAdminFeedback(getDb(), parsed.data, imageUrlMaker(c)));
-});
-
-/** Triage one feedback row: set its status and / or the private note. */
-adminRoutes.patch("/feedback/:id", async (c) => {
-  const { denied, adminUserId } = await realAdmin(c);
-  if (denied) return denied;
-  const id = c.req.param("id");
-  if (!z.string().uuid().safeParse(id).success) return err(c, "NOT_FOUND", "feedback not found");
-  const parsed = await parseJsonBody(c, updateFeedbackSchema);
-  if (!parsed.ok) return parsed.response;
-  const updated = await updateAdminFeedback(getDb(), id, parsed.data, imageUrlMaker(c));
-  if (!updated) return err(c, "NOT_FOUND", "feedback not found");
-  logger.info("feedback triaged", {
-    feedbackId: id,
-    status: updated.status,
-    noteChanged: parsed.data.adminNote !== undefined,
-    adminUserId,
-  });
-  c.header("Cache-Control", "no-store");
-  return ok(c, updated);
-});
-
-/**
  * Answer a feedback row in the app, as the team. Real-admin only; the text
  * goes through the content filter like an operator push. The reply lands in
  * the sender's inbox and thread and is pushed to their devices
@@ -534,22 +490,6 @@ adminRoutes.post(
     return ok(c, { conversation, delivery }, 201);
   },
 );
-
-/**
- * What a "send to build" of these feedback rows would hand the Niteshift task:
- * the cleaned text of each row, anything about a row worth a second look, and
- * the exact payload. Sends and stores nothing. Real-admin only.
- */
-adminRoutes.post("/feedback/builds/preview", async (c) => {
-  const denied = await requireRealAdmin(c);
-  if (denied) return denied;
-  const parsed = await parseJsonBody(c, feedbackBuildPreviewSchema);
-  if (!parsed.ok) return parsed.response;
-  const preview = await previewFeedbackBuild(getDb(), parsed.data, imageUrlMaker(c));
-  if (!preview) return err(c, "VALIDATION", "some of that feedback no longer exists");
-  c.header("Cache-Control", "no-store");
-  return ok(c, preview);
-});
 
 /**
  * Start a Niteshift task from selected feedback plus the operator's

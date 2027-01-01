@@ -1027,13 +1027,6 @@ export function normalizeGameUrl(input: string): string | null {
   return GAME_URL_ALIASES.find((alias) => alias.variant.test(key))?.key ?? key;
 }
 
-/**
- * The quick-reaction bar shown first in the picker (G2c). The full OS emoji
- * keyboard is reachable behind a "more" affordance, so this is just the
- * fast-path set, not an allowlist — `isReactionEmoji` is the real gate.
- */
-export const REACTION_QUICK_EMOJIS = ["👍", "🔥", "😂", "😮", "👏", "🎉"] as const;
-
 // A reaction must be a short emoji string. We allow ZWJ sequences (👨‍👩‍👧),
 // skin-tone modifiers (👍🏽), regional-indicator flags (🇺🇸), keycaps (5️⃣)
 // and variation selectors, but require at least one pictographic / flag / keycap
