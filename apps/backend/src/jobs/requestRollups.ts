@@ -1,8 +1,8 @@
 // Materializes hourly request-traffic rollups from the CloudWatch request log
 // into `request_rollups`, for the admin analytics dashboards. Invoked by the
 // EventBridge Scheduler with `{ "job": "request-rollups" }` every six hours
-// (each run wakes the database, which Neon bills for; the dashboards it feeds
-// are admin-only and can be a few hours behind).
+// (each run scans hours of the log, which CloudWatch bills for; the dashboards
+// it feeds are admin-only and can be a few hours behind).
 //
 // Each run re-computes the last LOOKBACK_HOURS complete hours (delete +
 // insert in one transaction), so a missed or slow run self-heals on the next

@@ -86,25 +86,6 @@ there is no "recovered" message.
 Jobs run through `runJob`, which logs `job failed` and does not rethrow, so Lambda does not re-run
 a failed job. It runs again on its own schedule.
 
-## Neon usage alert
-
-`{ "job": "neon-quota" }` runs daily at 12:03 UTC and reads this month's usage from the Neon
-API, which does not wake the database. It pings once per metric per billing period at each of:
-on pace to pass the limit (from day 5, at 30% or more), 70%, and 90%. The limits are 5 GB of
-network transfer and 100 compute-hours; Neon suspends the database past either. To see what a
-route costs, measure bytes between the local backend and local Postgres with a counting TCP proxy.
-Prefer SQL aggregation and `gameShapeColumns` to fetching parser source on hot reads.
-
-The job is inert until its key exists:
-
-```bash
-aws ssm put-parameter --name /workshop-prod/neon/api_key --type SecureString --value '<neon api key>'
-aws lambda invoke --function-name workshop-prod-api --payload '{"job":"neon-quota"}' --cli-binary-format raw-in-base64-out /dev/stdout
-```
-
-`{"status":"ok","alerts":0}` means it works. `{"failed":true}` plus a `job failed` log line means
-the key or `neon_project_id` in `infra/neon_quota.tf` is wrong.
-
 ## Untrusted text (prompt injection)
 
 Tasks run with repo push access and the sandbox's AWS admin role, and `#workshop-admin` is full

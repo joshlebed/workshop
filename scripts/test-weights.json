@@ -7,7 +7,6 @@
   "apps/backend/src/jobs/digestLogCounts.test.ts": 3,
   "apps/backend/src/jobs/discordHealth.test.ts": 17,
   "apps/backend/src/jobs/discordMerged.test.ts": 14,
-  "apps/backend/src/jobs/neonQuota.test.ts": 3119,
   "apps/backend/src/jobs/playReminders.test.ts": 3030,
   "apps/backend/src/jobs/requestRollups.test.ts": 2751,
   "apps/backend/src/jobs/runJob.test.ts": 12,

@@ -10,7 +10,7 @@
 //     [--cache=<dir>] [--no-jev] [--sample=60] [--verbose]
 //
 // Data source, in order: `--snapshot` (a file a previous run saved), else
-// `EVAL_DATABASE_URL` (opened READ ONLY — point it at prod or a Neon branch),
+// `EVAL_DATABASE_URL` (opened READ ONLY — point it at prod),
 // else the local `DATABASE_URL` (the dev seed: enough to smoke-test the
 // harness, far too small to pick thresholds from). The snapshot holds real
 // users' score text: keep it out of the repo.

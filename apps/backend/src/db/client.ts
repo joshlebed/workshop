@@ -40,9 +40,8 @@ export function connect(databaseUrl: string) {
     max: 1,
     idle_timeout: 20,
     // Per-attempt connect cap. Kept low so `withDbRetry` (db/retry.ts) can fit
-    // a second connect attempt within the 15s Lambda timeout when Neon's
-    // serverless compute is mid-wake after scaling to zero. If you change this,
-    // update `attemptCostMs` in db/retry.ts to match.
+    // a second connect attempt within the 15s Lambda timeout when the first
+    // one hangs. If you change this, update `attemptCostMs` in db/retry.ts to match.
     connect_timeout: 5,
     // Supabase's transaction-mode pooler can return mismatched rows for
     // pipelined queries and keeps no prepared statements between transactions.

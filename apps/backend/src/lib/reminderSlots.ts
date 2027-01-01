@@ -9,15 +9,14 @@ import { type DbClient, executeRows } from "./sql.js";
  * Lets the hourly play-reminder job skip the database in hours when nobody
  * has a reminder set.
  *
- * Neon bills by the hour the database is awake and keeps it awake ~5 minutes
- * after any query, so a job that queries every hour cost ~2 awake hours a day
- * on its own. Most hours have nothing to send: reminders are set by a handful
- * of users at a few local hours.
+ * Most hours have nothing to send: reminders are set by a handful of users at
+ * a few local hours. Skipping those hours saves a connection and a query, and
+ * keeps an hour with nothing to send from failing when the database is down.
  *
  * The "slots" are the distinct (timezone, local hour) pairs with a reminder
  * enabled. They are kept as a small JSON object in object storage (the same
  * bucket as uploaded images, under `state/`), which the job can read without
- * waking the database.
+ * the database.
  *
  * The rule that keeps this safe: **the job only skips when it is sure.** A
  * missing, unreadable, malformed or day-old slots object means "ask the

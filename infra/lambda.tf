@@ -83,8 +83,6 @@ resource "aws_lambda_function" "api" {
       DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL = aws_ssm_parameter.discord_highscore_alerts_webhook_url.value
       DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL  = aws_ssm_parameter.discord_highscore_usage_webhook_url.value
       DISCORD_BOT_CONFIG_PARAM             = aws_ssm_parameter.discord_bot_config.name
-      NEON_API_KEY_PARAM                   = local.neon_api_key_param
-      NEON_PROJECT_ID                      = local.neon_project_id
       IMAGE_BUCKET                         = aws_s3_bucket.images.bucket
       LOG_LEVEL                            = "info"
     })

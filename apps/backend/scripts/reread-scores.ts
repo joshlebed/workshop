@@ -6,7 +6,7 @@
  * `parse_status`) is run through its game's stored code. DRY RUN BY DEFAULT:
  * it prints what would change and writes nothing.
  *
- *   # dry run against a read-only connection (prod, or a Neon branch)
+ *   # dry run against a read-only connection to prod
  *   EVAL_DATABASE_URL=<url> pnpm --filter @workshop/backend run admin:reread-scores
  *
  *   # dry run from / to an export (real users' score text — keep it out of the repo)

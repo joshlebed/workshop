@@ -8,7 +8,7 @@ The existing `watchlist` feature (dark UI, category-tabs, count-on-duplicate-add
 home screen) is being replaced end-to-end — UI, data model, API, and feature surface.
 
 The codebase/infra foundation stays: pnpm monorepo, Expo (RN) + expo-router on iOS and web,
-Hono on Lambda, Neon Postgres, Drizzle, Terraform, EAS. See `docs/decisions.md` for the
+Hono on Lambda, Postgres, Drizzle, Terraform, EAS. See `docs/decisions.md` for the
 reasoning behind those and `CLAUDE.md` for the operational conventions. This document does
 not re-litigate those.
 
@@ -392,7 +392,7 @@ interview. Owned primitives + `react-native-reanimated` + `expo-haptics` cover i
 ### 6.2 Backend stack
 
 - **Framework**: Hono on AWS Lambda behind API Gateway HTTP API. Unchanged.
-- **Database**: Neon Postgres (serverless). Unchanged. Drizzle ORM with
+- **Database**: Postgres. Unchanged. Drizzle ORM with
   `postgres-js` driver. `max: 1` connection per Lambda container.
 - **Validation**: Zod at every route boundary, both request and response. Shared
   types live in `@workshop/shared`; Zod schemas derived from or compatible with

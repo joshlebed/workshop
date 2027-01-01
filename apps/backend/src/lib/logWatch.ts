@@ -76,8 +76,6 @@ export const DIGEST_LOG_MESSAGES: ReadonlySet<string> = new Set([
   "link-preview fetch failed",
   "metadata cache write failed",
   "milestone write failed",
-  "neon quota: mark not saved, may repeat tomorrow",
-  "neon quota: marks unreadable, alerting without dedupe",
   "openai call failed",
   "openai output failed validation",
   "ops notification failed",

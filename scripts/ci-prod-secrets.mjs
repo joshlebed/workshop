@@ -24,7 +24,7 @@
 // `ssm:GetParameters`. Not `GetParametersByPath`: the CI plan role is granted
 // `parameter/workshop-prod/*`, which doesn't cover the path itself, so a
 // by-path read is refused. A parameter made by hand and never named in infra/
-// isn't masked; name it there (as neon_quota.tf does) if a job could print it.
+// isn't masked; name it there if a job could print it.
 //
 // Needs AWS credentials that can read those parameters with decryption (both
 // CI roles can). Never prints a value; fails the step if it reads none, so a

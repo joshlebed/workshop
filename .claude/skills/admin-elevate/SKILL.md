@@ -1,5 +1,5 @@
 ---
-description: Source the workshop repo's `.admin.env` into the current session so this agent can use admin tokens (CLOUDFLARE_API_TOKEN, EXPO_TOKEN, NEON_API_KEY), then run a health-check sweep that verifies every credential is alive. TRIGGER when the user asks to "elevate", "go admin", "use admin access", run `terraform apply`, deploy via wrangler, rotate a secret, or take any action that needs more than read-only access. SKIP for everyday read-only debugging — `./scripts/logs.sh`, `psql` via the AWS SSO profile, and `terraform plan` already work without elevation. GitHub is intentionally absent — Niteshift auto-injects it in sandbox; on laptop, `gh auth login` (web) is canonical.
+description: Source the workshop repo's `.admin.env` into the current session so this agent can use admin tokens (CLOUDFLARE_API_TOKEN, EXPO_TOKEN), then run a health-check sweep that verifies every credential is alive. TRIGGER when the user asks to "elevate", "go admin", "use admin access", run `terraform apply`, deploy via wrangler, rotate a secret, or take any action that needs more than read-only access. SKIP for everyday read-only debugging — `./scripts/logs.sh`, `psql` via the AWS SSO profile, and `terraform plan` already work without elevation. GitHub is intentionally absent — Niteshift auto-injects it in sandbox; on laptop, `gh auth login` (web) is canonical.
 ---
 
 # /admin-elevate
@@ -12,9 +12,9 @@ in the same shell pick up the env vars.
 
 1. Sources `<repo>/.admin.env` (gitignored, mode 600) so
    `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `EXPO_TOKEN`,
-   `NEON_API_KEY`, and the Apple bits are available to subsequent
-   commands. GitHub is intentionally absent — `gh auth login` handles
-   it on the laptop, and Niteshift auto-injects it in sandbox.
+   and the Apple bits are available to subsequent commands. GitHub is
+   intentionally absent — `gh auth login` handles it on the laptop,
+   and Niteshift auto-injects it in sandbox.
 2. Runs a one-shot health sweep — `aws sts get-caller-identity`,
    `gh auth status`, `wrangler whoami`, `curl <api>/health` — and reports which credentials are live vs missing
    vs expired.
@@ -90,11 +90,11 @@ This is in `docs/admin-runbook.md` ("Authorization tiers")
 but worth re-reading before taking destructive action. The short version:
 
 - **Auto-allowed:** `terraform plan`, log reads, SSM `get-parameter`,
-  Neon branch create, Cloudflare Pages preview deploys, small (<5 resource)
-  terraform applies touching only cors/lambda-env/SSM.
+  Cloudflare Pages preview deploys, small (<5
+  resource) terraform applies touching only cors/lambda-env/SSM.
 - **Always confirm:** large terraform applies, IAM changes, DNS changes,
-  GH branch-protection changes, production Pages deploys, Neon branch
-  delete on `main`/`prod*`, Apple capability toggles, OIDC rotation.
+  GH branch-protection changes, production Pages deploys,
+  Apple capability toggles, OIDC rotation.
 
 When in doubt, ask. The cost of one extra confirmation prompt is much
 lower than the cost of an unintended rotation.
