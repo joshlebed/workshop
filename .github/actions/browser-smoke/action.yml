@@ -3,7 +3,7 @@ description: |
   Run `pnpm smoke all` against a throwaway Postgres, with Metro's web
   transforms cached. PRs run it as a check. seed-metro.yml runs it on main so
   that a new PR starts from a warm cache (servers ready in ~9s, not ~32s).
-  Nothing here is worth keeping secret: the data is synthetic.
+  No credentials or production data reach it.
 runs:
   using: composite
   steps:

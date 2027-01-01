@@ -1,10 +1,11 @@
 name: CI
 
 # Each PR job detects changes after checkout so no serial setup job delays the others.
-#   - Six test jobs share one planner. Lint checks that Vitest resolves every
-#     project/file pair exactly once across the matrix. Six, not ten: GitHub
-#     runs 20 jobs at once for this account and ten shards made one PR push
-#     use all 20, so overlapping pushes queued. Six still finish before smoke.
+#   - Ten test jobs share one planner. Lint checks that Vitest resolves every
+#     project/file pair exactly once across the matrix. GitHub runs 20 jobs at
+#     once for this account and one PR push uses all 20, so overlapping pushes
+#     queue. Replaying a week of runs with 4 to 8 shards moved Quality's p90 by
+#     2s at best (#838), so the count stayed at ten.
 #   - `quality` is a zero-work gate that waits for lint + typecheck + the
 #     shards + browser smoke and carries the name branch protection requires, so the
 #     required-check list doesn't change. It passes when its needs succeeded
@@ -207,7 +208,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout (tarball) # see the comment on the lint job
         env:
