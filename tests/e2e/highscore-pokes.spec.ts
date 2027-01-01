@@ -136,12 +136,17 @@ test("the inbox offers notifications once, quietly, and a dismissal sticks", asy
 
     await page.getByTestId("poke-alerts-invite-dismiss").click();
     await expect(card).toHaveCount(0);
-    const { flags } = await api<{ flags: Record<string, { choice?: string }> }>(
-      viewer,
-      "GET",
-      "/v1/users/me/flags",
-    );
-    expect(flags["push.poke-alerts-invite"]?.choice).toBe("dismissed");
+    // The card hides before its save reaches the server.
+    await expect
+      .poll(async () => {
+        const { flags } = await api<{ flags: Record<string, { choice?: string }> }>(
+          viewer,
+          "GET",
+          "/v1/users/me/flags",
+        );
+        return flags["push.poke-alerts-invite"]?.choice;
+      })
+      .toBe("dismissed");
 
     // Another new one, a fresh load: it stays gone, and sending still works.
     const third = await api<{ game: { id: string } }>(viewer, "POST", "/v1/games", {
