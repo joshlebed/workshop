@@ -32,6 +32,7 @@ const API = process.env.WORKSHOP_E2E_API_URL ?? "http://localhost:8787";
 
 const AUTO_DEV_OPT_OUT_KEYS = ["workshop.disable-auto-dev", "highscore.disable-auto-dev"];
 const SESSION_TOKEN_KEY = "workshop.session.v1";
+
 /** A loopback address of its own: one rate-limit bucket for a test or scratch user. */
 function newAuthLane(): string {
   const part = () => 1 + Math.floor(Math.random() * 254);
@@ -50,7 +51,7 @@ interface LaneResponse {
   body: string;
 }
 
-/** HTTP request to the backend from the lane's address. */
+/** HTTP request to the backend, always on this machine, from the lane's address. */
 function laneFetch(
   url: string,
   lane: string | undefined,
