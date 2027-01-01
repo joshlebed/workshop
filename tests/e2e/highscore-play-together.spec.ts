@@ -179,8 +179,15 @@ test("preselecting friends is reversible and both invitations travel with one sc
     const input = page.getByTestId("share-game-score-input");
     await expect(input).toBeVisible();
     await expect(choose).toHaveCount(0);
+    // The first open and a quick reopen should both use the preloaded list.
+    let candidateReads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/score-invite-candidates?")) candidateReads++;
+    });
+    const preload = page.waitForResponse("**/score-invite-candidates?*");
     await input.fill(wordleResult);
     await expect(choose).toBeInViewport();
+    expect((await preload).ok()).toBe(true);
     await choose.click();
     await page.getByRole("button", { name: "Add Alex" }).click();
     await page.getByRole("button", { name: "Remove Alex" }).click();
@@ -191,6 +198,7 @@ test("preselecting friends is reversible and both invitations travel with one sc
     await page.getByRole("button", { name: "Add Alex" }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(choose).toContainText("Sam, Alex");
+    expect(candidateReads).toBe(1);
     expect(posts).toBe(0);
     for (const person of [alex, sam])
       expect(await api(person, "GET", "/v1/games")).not.toHaveProperty("invitedGames");
@@ -291,8 +299,10 @@ test("an owner can invite from a saved solo score with a long list and no second
         });
       await route.fulfill({ response, json: result });
     });
+    const preload = page.waitForResponse("**/score-invite-candidates?*");
     await page.goto(`${highscore}/games/${game.id}`);
     const choose = page.getByTestId("invite-on-score");
+    expect((await preload).ok()).toBe(true);
     await expect(choose).toContainText("Played together?");
     await choose.click();
     const confirm = page.getByTestId("invite-confirm");
