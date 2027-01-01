@@ -36,8 +36,9 @@ test("profile recovers from an unreadable image and saves a large photo", async 
     await expect(page.getByTestId("you-identity")).toBeVisible();
     await page.reload();
     const photo = page.getByTestId("you-avatar").locator("img");
-    await expect(photo).toHaveJSProperty("naturalWidth", 512);
-    await expect(photo).toHaveJSProperty("naturalHeight", 512);
+    // The API sends pictures at the largest size an app draws (AVATAR_EDGE).
+    await expect(photo).toHaveJSProperty("naturalWidth", 264);
+    await expect(photo).toHaveJSProperty("naturalHeight", 264);
   } finally {
     await api(viewer, "DELETE", "/v1/users/me");
   }

@@ -11,8 +11,8 @@ test("a friend can accept on the score in one tap from an empty home", async ({
   const maya = await mintScratchUser("Sender", { client: "highscore", displayName: "Maya" });
   const alex = await mintScratchUser("Recipient", { client: "highscore", displayName: "Alex" });
   const viewer = await mintScratchUser("Viewer", { client: "highscore", displayName: "Quinn" });
-  const audience = await newLanedContext(browser, "audience");
-  const second = await newLanedContext(browser, "recipient");
+  const audience = await newLanedContext(browser);
+  const second = await newLanedContext(browser);
   try {
     await api(maya, "POST", "/v1/friends/requests", { userId: alex.user.id });
     await api(alex, "POST", "/v1/friends/requests", { userId: maya.user.id });

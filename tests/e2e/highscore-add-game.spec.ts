@@ -106,15 +106,15 @@ test("a Listdle page is not added as a game; the game's own link still is", asyn
   await page.goto(`${highscore}/games/add`);
   await expect(rows(page).first()).toBeVisible();
   const search = page.getByTestId("add-game-search");
-  await search.fill("https://listdle.com/games/krillion");
+  await search.fill("https://listdle.com/games/tradle");
   await expect(page.getByText("That’s a Listdle page")).toBeVisible();
   await expect(page.getByTestId("add-game-link-row")).toHaveCount(0);
   await expect(listdle(page)).toHaveCount(0);
   await search.press("Enter");
 
   // The next step it gives: the game by name.
-  await search.fill("krillion");
-  await expect(page.getByRole("button", { name: "Add Krillion", exact: true })).toBeVisible();
+  await search.fill("tradle");
+  await expect(page.getByRole("button", { name: "Add Tradle", exact: true })).toBeVisible();
 
   // The box is the only place for a link: there is no "By link" button.
   await expect(page.getByText("By link")).toHaveCount(0);

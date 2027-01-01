@@ -1,4 +1,12 @@
-import { api, expect, mintScratchUser, type ScratchUser, seedSession, test } from "./helpers";
+import {
+  api,
+  expect,
+  mintScratchUser,
+  newLanedContext,
+  type ScratchUser,
+  seedSession,
+  test,
+} from "./helpers";
 
 // Sending a poke or challenge never needs the sender's notifications, and the
 // one place that offers them is a dismissible card in the inbox
@@ -174,7 +182,7 @@ test("an answer to the inbox card outlives a late or stale seen write", async ({
         )
       ).flags[FLAG];
     const open = async () => {
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const context = await newLanedContext(browser, { viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
       await seedSession(page, viewer.token);
@@ -306,7 +314,7 @@ test("the daily-reminder sheet never follows the inbox card", async ({ browser }
     });
     const board = `${highscore}/games/${game.id}?date=${today()}&fakePushSupported=1`;
     const open = async (user: ScratchUser) => {
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const context = await newLanedContext(browser, { viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
       await seedSession(page, user.token);
@@ -370,7 +378,7 @@ test("the home notice is never on the website or for a new account, and a close 
     });
     const mapTapShare = `www.maptap.gg ${day}\n100🎯 95🏆 94🏅 52😔 77😂\nFinal score: 770`;
     const open = async (inAudience: boolean) => {
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const context = await newLanedContext(browser, { viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await page.addInitScript(() => localStorage.setItem("highscore.disable-auto-dev", "1"));
       await seedSession(page, viewer.token);
@@ -381,6 +389,17 @@ test("the home notice is never on the website or for a new account, and a close 
       if (inAudience) {
         await page.route("**/v1/me/pokes-notice", (route) =>
           route.fulfill({ json: { show: true } }),
+        );
+        // The update nudge is the operator's setting, so supply one here too.
+        await page.route("**/v1/client/release?*", (route) =>
+          route.fulfill({
+            json: {
+              latestVersion: "1.3.0",
+              minimumVersion: null,
+              storeUrl: "https://apps.apple.com/app/id1",
+              message: null,
+            },
+          }),
         );
       }
       const visit = async (path: string) => {
