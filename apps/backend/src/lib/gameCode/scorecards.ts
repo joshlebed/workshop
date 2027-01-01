@@ -1406,4 +1406,152 @@ export const SCORECARDS = [
       "Krillion #81 🦐\n415\n\n🦑🏮🫧🦑🫧🏮",
     ],
   ),
+  card(
+    "geographido.com/popuhunt",
+    "Popuhunt",
+    // Name the cities inside the day's circle in 90 seconds: the score is the
+    // people living in them, higher wins. The site translates its share into
+    // eight languages and groups the number in the player's locale. Only the
+    // "today's" wording is read: archive days, member-only unlimited games and
+    // Free Play (another page) say something else.
+    String.raw`
+  if (!/(?:today['’]s|dzisiejszej grze|im heutigen|au défi du jour de|en el reto de hoy de|nella sfida di oggi di|no desafio de hoje de|我在今天的) (?:Popuhunt(?!: Free)|人口猎人：火焰圈)/i.test(s)) return;
+  const N = "(\\d{1,3}(?:[,. \\u00a0\\u202f]\\d{3})+|\\d+)";
+  const n = get(new RegExp(N + " (?:people|Personen|personnes|personas|persone|pessoas|人)(?![a-z])", "i")) || get(new RegExp("Liczba osób: " + N, "i"));
+  if (!n) return;
+  const digits = n.replace(/\D/g, "");
+  if (digits.length > 10) return;
+  return result(Number(digits), digits.replace(/\B(?=(?:\d{3})+$)/g, ",") + " people");`,
+    [
+      example(
+        "I got 43,636,909 people in today’s Popuhunt: Ring of Flames!\nhttps://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "I got 81,985,301 people in today’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        81985301,
+        "81,985,301 people",
+      ),
+      // Produced by the site's own share code in its other languages.
+      example(
+        "Mój wynik w dzisiejszej grze Popuhunt: Ring of Flames to Liczba osób: 43\u00a0636\u00a0909! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "Ich habe 43.636.909 Personen im heutigen Popuhunt: Ring of Flames geschafft! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "J’ai fait 43\u202f636\u202f909 personnes au défi du jour de Popuhunt: Ring of Flames ! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "¡He conseguido 1234 personas en el reto de hoy de Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        1234,
+        "1,234 people",
+      ),
+      example(
+        "Ho fatto 43.636.909 persone nella sfida di oggi di Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "Fiz 1.234 pessoas no desafio de hoje de Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        1234,
+        "1,234 people",
+      ),
+      example(
+        "我在今天的 人口猎人：火焰圈 中得了 43,636,909 人！ https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "I got 0 people in today’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        0,
+        "0 people",
+      ),
+    ],
+    [
+      "I got 5,120,000 people in an unlimited game of Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+      "I got 5,120,000 people in December 30’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+      "I got 5,120,000 people in Popuhunt: Free Play! https://geographido.com/population-hunt",
+      "Play Popuhunt: Ring of Flames with me! https://geographido.com/popuhunt",
+      "I got 25 / 300 pts in today’s Yearth 2.0! \nRound scores (/100): 3 6 16\nhttps://geographido.com/yearth",
+      "43,636,909 people",
+    ],
+  ),
+  card(
+    "geographido.com/yearth",
+    "Yearth 2.0",
+    // Date three globes from their borders, up to 100 points each, so at most
+    // 300 and higher wins. Same share code, languages and "today's" rule as
+    // Popuhunt above. Antique Yearth (out of 400) is another game on the site.
+    String.raw`
+  if (!/(?:today['’]s|dzisiejszej grze|im heutigen|au défi du jour de|en el reto de hoy de|nella sfida di oggi di|no desafio de hoje de|我在今天的) (?:Yearth|地球年代) 2\.0/i.test(s)) return;
+  const n = get(/(?:^|[^\d.,])(\d{1,3}) \/ 300 (?:pts|pkt|Pkt|ptos|pt|分)/i);
+  if (!n || +n > 300) return;
+  const rounds = get(/^[^\d\n]+[(（]\/100[)）]: ((?:\d{1,3}|—)(?: (?:\d{1,3}|—)){2})[ \t]*$/mu);
+  return result(+n, n + "/300", rounds && rounds.split(" ").join(" · "));`,
+    [
+      example(
+        "I got 25 / 300 pts in today’s Yearth 2.0! \nRound scores (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      // Produced by the site's own share code in its other languages.
+      example(
+        "Mój wynik w dzisiejszej grze Yearth 2.0 to 25 / 300 pkt! \nWyniki rundy (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Ich habe 25 / 300 Pkt. im heutigen Yearth 2.0 geschafft! \nRundenergebnisse (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "J’ai fait 25 / 300 pts au défi du jour de Yearth 2.0 ! \nScores de la manche (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "¡He conseguido 25 / 300 ptos. en el reto de hoy de Yearth 2.0! \nPuntuaciones de la ronda (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Ho fatto 25 / 300 pt nella sfida di oggi di Yearth 2.0! \nPunteggi del turno (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Fiz 25 / 300 pts no desafio de hoje de Yearth 2.0! \nPontuações da rodada (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "我在今天的 地球年代 2.0 中得了 25 / 300 分！ \n本轮得分（/100）: 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      // No round line when the site has no record of the rounds.
+      example(
+        "I got 300 / 300 pts in today’s Yearth 2.0! https://geographido.com/yearth",
+        300,
+        "300/300",
+      ),
+    ],
+    [
+      "I got 210 / 300 pts in an unlimited game of Yearth 2.0! https://geographido.com/yearth",
+      "I got 210 / 300 pts in December 30’s Yearth 2.0! https://geographido.com/yearth",
+      "I got 210 / 400 pts in today’s Antique Yearth! https://geographido.com/antique-yearth",
+      "Play Yearth 2.0 with me! https://geographido.com/yearth",
+      "I got 301 / 300 pts in today’s Yearth 2.0!",
+      "25 / 300",
+    ],
+  ),
 ];
