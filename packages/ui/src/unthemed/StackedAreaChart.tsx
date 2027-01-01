@@ -1,20 +1,18 @@
 // Stacked area chart for the admin analytics dashboards: one band per series
 // over daily (or weekly) points, e.g. users per app version. No chart
 // library: the bands are drawn by `StackedAreaBands` (SVG on web, plain
-// Views on native, so iOS needs no native module).
+// Views on native, so neither iOS nor Android needs a native module).
 //
 // Follows the dataviz mark spec: a hairline surface gap between bands,
 // recessive gridlines, a legend (always, since there are several series)
 // plus a direct label on each band still present at the right edge when the
 // chart is wide enough, a crosshair + tooltip on hover/press, and text in
-// text tokens only. Colors are the validated dark categorical palette,
-// assigned in stack order.
+// text tokens only. `look.colors.bands` are assigned in stack order.
 
 import { useMemo, useState } from "react";
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
+import type { ChartLook } from "./chartLook";
 import { type StackedAreaBand, StackedAreaBands } from "./StackedAreaBands";
-import { Text } from "./Text";
-import { tokens as theme } from "./tokens";
 
 interface StackedAreaSegment {
   key: string;
@@ -24,7 +22,7 @@ interface StackedAreaSegment {
 }
 
 export interface StackedAreaChartProps {
-  /** Bands in stack order, bottom first. Twelve colors before they repeat. */
+  /** Bands in stack order, bottom first. */
   segments: StackedAreaSegment[];
   /** What one point covers; a weekly point is labelled by the week it starts. */
   bucket?: "day" | "week";
@@ -34,28 +32,6 @@ export interface StackedAreaChartProps {
   height?: number;
   testID?: string;
 }
-
-// Dark-surface categorical palette (dataviz reference instance), validated
-// against this app's card surface: adjacent bands stay ≥8 ΔE apart under CVD.
-// The last four are lighter tints of blue / yellow / violet / green for a
-// chart with more than eight bands, ordered so neighbours stay ≥17 ΔE apart;
-// they repeat a hue, so the legend, direct labels and tooltip carry identity.
-const SERIES_COLORS = [
-  "#3987e5",
-  "#d95926",
-  "#199e70",
-  "#c98500",
-  "#d55181",
-  "#008300",
-  "#9085e9",
-  "#e66767",
-  "#88b7ef",
-  "#dfb666",
-  "#bcb6f2",
-  "#66b566",
-];
-// HighScore cards are transparent, so the surface behind a band is the canvas.
-const SURFACE = theme.bg.canvas;
 
 const PLOT_HEIGHT = 180;
 /** Left gutter holding the y-axis values. */
@@ -67,8 +43,6 @@ const LABELS_FROM = 620;
 const LABEL_MIN_BAND = 15;
 const TOOLTIP_WIDTH = 200;
 const TICK_WIDTH = 56;
-// Drawn over the bands, so it has to read on both a fill and the surface.
-const GRIDLINE = "rgba(255,255,255,0.22)";
 
 function niceCeiling(max: number): number {
   if (max <= 0) return 1;
@@ -89,12 +63,15 @@ function shortDay(day: string): string {
 }
 
 export function StackedAreaChart({
+  look,
   segments,
   bucket = "day",
   mode = "count",
   height = PLOT_HEIGHT,
   testID,
-}: StackedAreaChartProps) {
+}: StackedAreaChartProps & { look: ChartLook }) {
+  const { Text, colors, radius } = look;
+  const swatch = { borderRadius: radius.swatch };
   const [rootWidth, setRootWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const days = useMemo(() => segments[0]?.points.map((p) => p.day) ?? [], [segments]);
@@ -135,12 +112,12 @@ export function StackedAreaChart({
       const span = (edge: number[]) => (edge.length === 1 ? [...edge, ...edge] : edge);
       return {
         key: s.key,
-        color: SERIES_COLORS[index % SERIES_COLORS.length] ?? theme.text.secondary,
+        color: colors.bands[index % colors.bands.length] ?? colors.bar,
         lower: span(lower),
         upper: span(upper),
       };
     });
-  }, [segments, days, fractions]);
+  }, [segments, days, fractions, colors]);
 
   const showLabels = rootWidth >= LABELS_FROM;
   const width = Math.max(0, rootWidth - AXIS - (showLabels ? LABELS : 0));
@@ -156,7 +133,7 @@ export function StackedAreaChart({
 
   const labelFor = (day: string) =>
     bucket === "week" ? `Week of ${shortDay(day)}` : shortDay(day);
-  const colorOf = (index: number) => bands[index]?.color ?? theme.text.secondary;
+  const colorOf = (index: number) => bands[index]?.color ?? colors.bar;
   // Evenly spaced date ticks, always including the first and last point.
   const tickCount = Math.min(n, width >= 480 ? 6 : 3);
   const ticks = [
@@ -188,7 +165,7 @@ export function StackedAreaChart({
       <View style={styles.legend}>
         {segments.map((s, i) => (
           <View key={s.key} style={styles.legendItem}>
-            <View style={[styles.swatch, { backgroundColor: colorOf(i) }]} />
+            <View style={[styles.swatch, swatch, { backgroundColor: colorOf(i) }]} />
             <Text variant="caption" tone="secondary">
               {s.label}
             </Text>
@@ -197,9 +174,12 @@ export function StackedAreaChart({
       </View>
       <View style={[styles.plot, { height }]}>
         <View style={[styles.area, { width }]}>
-          <StackedAreaBands width={width} height={height} bands={bands} surface={SURFACE} />
+          <StackedAreaBands width={width} height={height} bands={bands} surface={colors.surface} />
           {active !== null ? (
-            <View pointerEvents="none" style={[styles.crosshair, { left: xOf(active) }]} />
+            <View
+              pointerEvents="none"
+              style={[styles.crosshair, { left: xOf(active), backgroundColor: colors.crosshair }]}
+            />
           ) : null}
           {/* One hit slot per point, centred on it: the end slots are half-width. */}
           <View style={styles.slots}>
@@ -207,7 +187,7 @@ export function StackedAreaChart({
               <Pressable
                 key={day}
                 role="img"
-                focusable={false}
+                tabIndex={-1}
                 accessibilityLabel={`${labelFor(day)}: ${totals[i] ?? 0}`}
                 onHoverIn={() => setActive(i)}
                 onHoverOut={() => setActive((cur) => (cur === i ? null : cur))}
@@ -234,7 +214,7 @@ export function StackedAreaChart({
                   styles.gridline,
                   {
                     width,
-                    borderTopColor: fraction === 0 ? theme.border.default : GRIDLINE,
+                    borderTopColor: fraction === 0 ? colors.border : colors.bandGridline,
                   },
                 ]}
               />
@@ -247,7 +227,7 @@ export function StackedAreaChart({
             pointerEvents="none"
             style={[styles.endLabel, { left: AXIS + width + 8, top: e.y - 8 }]}
           >
-            <View style={[styles.swatch, { backgroundColor: colorOf(e.index) }]} />
+            <View style={[styles.swatch, swatch, { backgroundColor: colorOf(e.index) }]} />
             <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.endLabelText}>
               {e.label}
             </Text>
@@ -259,6 +239,9 @@ export function StackedAreaChart({
             style={[
               styles.tooltip,
               {
+                backgroundColor: colors.raised,
+                borderColor: colors.border,
+                borderRadius: radius.tooltip,
                 left: AXIS + xOf(active),
                 transform: [{ translateX: active > n / 2 ? -(TOOLTIP_WIDTH + 8) : 8 }],
               },
@@ -275,7 +258,7 @@ export function StackedAreaChart({
               .reverse()
               .map((e) => (
                 <View key={e.s.key} style={styles.tooltipRow}>
-                  <View style={[styles.swatch, { backgroundColor: colorOf(e.i) }]} />
+                  <View style={[styles.swatch, swatch, { backgroundColor: colorOf(e.i) }]} />
                   <Text variant="caption" tone="secondary">
                     {e.s.label}: {e.value.toLocaleString()} (
                     {Math.round((e.value / activeTotal) * 100)}%)
@@ -313,7 +296,7 @@ const styles = StyleSheet.create({
   root: { width: "100%" },
   legend: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 4, marginBottom: 4 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  swatch: { width: 10, height: 10, borderRadius: theme.radius.sm },
+  swatch: { width: 10, height: 10 },
   plot: { position: "relative", width: "100%", marginTop: 20 },
   area: { position: "absolute", left: AXIS, top: 0, bottom: 0, overflow: "hidden" },
   crosshair: {
@@ -322,7 +305,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 1,
     marginLeft: -0.5,
-    backgroundColor: theme.text.primary,
   },
   slots: {
     position: "absolute",
@@ -348,11 +330,8 @@ const styles = StyleSheet.create({
     top: 0,
     width: TOOLTIP_WIDTH,
     padding: 6,
-    borderRadius: theme.radius.sm,
     borderWidth: 1,
     gap: 2,
-    backgroundColor: theme.bg.elevated,
-    borderColor: theme.border.default,
   },
   tooltipRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   axis: { position: "relative", height: 16, marginTop: 6 },

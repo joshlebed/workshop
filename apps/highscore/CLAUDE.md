@@ -2,7 +2,9 @@
 
 HighScore owns its complete frontend under `app/` and `src/games/`. Style, layout, branding, and
 client behavior should be implemented locally so they cannot change Workshop users. Do not move
-presentation code back into a shared package.
+presentation code back into a shared package, with one exception the owner approved: the admin
+charts and pull-to-refresh (see "Theme" below). `Button`, `Sheet`, `Toast`, `EmptyState` and the
+link-preview images stay separate.
 
 Shared boundaries are contracts and primitives only: `@workshop/api-client`, `@workshop/shared`
 (`games`, `gameRegistry`, `gameRecognition`, `gameCodeSandbox`, `scoreParsing`, `summarySpec`), and
@@ -23,7 +25,17 @@ HighScore is dark-only and app-themed per `DESIGN.md`. Every visual import — `
 `@workshop/ui` (only its behaviour helpers may be imported: `haptics`, `confirm`,
 `openExternalUrl`, `formatRelative`, `goBack`, the reorder constants, `GoogleSignInButton`, and
 the `/clipboard` `/navigation` `/reorder` `/share` subpaths). `grep -rn "@workshop/ui" apps/highscore`
-should list only those. Gotchas:
+should list only those, plus the two theme files below.
+
+**The charts (`BarChart`, `StackedAreaChart`, `HorizontalBars`) and `PullToRefresh` run code shared
+with Workshop** from `@workshop/ui/charts` and `@workshop/ui/pull-to-refresh`
+(`packages/ui/src/unthemed`). That code has no color, corner, typeface or spinner timing of its own:
+`src/theme/charts.tsx` and `src/theme/PullToRefresh.tsx` pass HighScore's in as a `look`. Only those
+files may import the subpaths; screens import from `src/theme`. To restyle a chart here, edit the
+look. A change inside `unthemed` changes both apps on iOS, Android and web, so check both.
+`scripts/check-architecture.mjs` enforces the list and keeps `unthemed` from importing a theme.
+
+Gotchas:
 
 - **Never put `fontWeight` on a HighScore `Text`.** Each Space Grotesk weight is its own
   registered family (`SpaceGrotesk_700Bold` etc. with `fontWeight: "400"`), so a `fontWeight`

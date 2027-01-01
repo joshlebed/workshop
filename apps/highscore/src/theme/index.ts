@@ -2,14 +2,15 @@
 // and themed primitives. See apps/highscore/DESIGN.md. Behaviour helpers
 // (`@workshop/ui/clipboard`, `/navigation`, `/reorder`, `/share`, `haptics`,
 // `confirm`, `openExternalUrl`, `formatRelative`) still come from `@workshop/ui`.
+// The charts and pull-to-refresh run shared code; `./charts` and
+// `./PullToRefresh` give it HighScore's look.
 export { Avatar } from "./Avatar";
-export { BarChart } from "./BarChart";
 export { Button } from "./Button";
 export { Card } from "./Card";
 export { Checkbox } from "./Checkbox";
 export { Chip } from "./Chip";
+export { BarChart, HorizontalBars, StackedAreaChart } from "./charts";
 export { EmptyState } from "./EmptyState";
-export { HorizontalBars } from "./HorizontalBars";
 export { IconButton } from "./IconButton";
 export {
   Columns,
@@ -23,7 +24,6 @@ export {
 export { PixelIcon } from "./PixelIcon";
 export { PullToRefresh } from "./PullToRefresh";
 export { Sheet } from "./Sheet";
-export { StackedAreaChart } from "./StackedAreaChart";
 export { Text } from "./Text";
 export { ToastProvider, useToast } from "./Toast";
 export { glow, SECONDARY_FONT, textGlow, tokens } from "./tokens";
