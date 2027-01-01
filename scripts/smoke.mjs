@@ -232,8 +232,22 @@ function withDatabase(url, name) {
 
 async function createDatabase(adminUrl, name) {
   const db = postgresClient(withDatabase(adminUrl, "postgres"));
+  // CI starts Postgres in the background, so it may still be booting.
+  const deadline = Date.now() + 90_000;
   try {
-    await db.unsafe(`create database "${name}"`);
+    for (;;) {
+      try {
+        await db.unsafe(`create database "${name}"`);
+        return;
+      } catch (error) {
+        // 57P03: accepting connections, still starting up.
+        const booting = ["ECONNREFUSED", "ECONNRESET", "CONNECTION_CLOSED", "57P03"];
+        if (!booting.includes(error.code)) throw error;
+        if (Date.now() > deadline)
+          throw new SmokeError(`no Postgres server answered in 90s (${error.code})`);
+        await sleep(500);
+      }
+    }
   } finally {
     await db.end({ timeout: 5 });
   }
@@ -377,60 +391,61 @@ async function main() {
       });
     }
 
-    const backend = plan[0];
-    if (backend.reuse) {
-      log("reusing backend on :8787");
-      waits.push(() => waitReady("backend", probeBackend));
-      if (!databaseUrl)
-        throw new SmokeError("set SMOKE_DATABASE_URL to the running backend's database");
-      requireLocalDatabase(databaseUrl);
-    } else {
-      adminUrl =
-        process.env.SMOKE_ADMIN_DATABASE_URL ?? dotenv.DATABASE_URL ?? process.env.DATABASE_URL;
-      if (!adminUrl)
-        throw new SmokeError(
-          "set SMOKE_ADMIN_DATABASE_URL (a Postgres server to create the smoke database on)",
+    const startBackend = async () => {
+      if (plan[0].reuse) {
+        log("reusing backend on :8787");
+        if (!databaseUrl)
+          throw new SmokeError("set SMOKE_DATABASE_URL to the running backend's database");
+        requireLocalDatabase(databaseUrl);
+        await waitReady("backend", probeBackend);
+      } else {
+        adminUrl =
+          process.env.SMOKE_ADMIN_DATABASE_URL ?? dotenv.DATABASE_URL ?? process.env.DATABASE_URL;
+        if (!adminUrl)
+          throw new SmokeError(
+            "set SMOKE_ADMIN_DATABASE_URL (a Postgres server to create the smoke database on)",
+          );
+        requireLocalDatabase(adminUrl);
+        const name = `workshop_smoke_${stamp}_${randomBytes(4).toString("hex")}`;
+        databaseUrl = withDatabase(adminUrl, name);
+        await createDatabase(adminUrl, name);
+        freshDb = name;
+        log(`created database ${freshDb}`);
+        const backendEnv = {
+          ...process.env,
+          STAGE: "local",
+          PORT: String(BACKEND_PORT),
+          DATABASE_URL: databaseUrl,
+          DEV_AUTH_ENABLED: "1",
+          SESSION_SECRET: randomBytes(32).toString("hex"),
+          // Deterministic: no model calls. Posts use the seeded catalog parsers.
+          DISCORD_NOTIFY_WEBHOOK_URL: "",
+          DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL: "",
+          DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL: "",
+          EXPO_PUSH_URL: "http://127.0.0.1:9911/push",
+          OPENAI_API_KEY: "",
+          TYPESAFE_API_KEY: "",
+          LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
+        };
+        const migrate = spawnSync("pnpm", ["--filter", "@workshop/backend", "run", "db:migrate"], {
+          cwd: ROOT,
+          env: backendEnv,
+          encoding: "utf8",
+        });
+        if (migrate.status !== 0)
+          throw new SmokeError(`migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);
+        log("migrated");
+        const child = start(
+          "backend",
+          ["--filter", "@workshop/backend", "exec", "tsx", "src/server.ts"],
+          backendEnv,
+          join(artifacts, "backend.log"),
         );
-      requireLocalDatabase(adminUrl);
-      const name = `workshop_smoke_${stamp}_${randomBytes(4).toString("hex")}`;
-      databaseUrl = withDatabase(adminUrl, name);
-      await createDatabase(adminUrl, name);
-      freshDb = name;
-      log(`created database ${freshDb}`);
-      const backendEnv = {
-        ...process.env,
-        STAGE: "local",
-        PORT: String(BACKEND_PORT),
-        DATABASE_URL: databaseUrl,
-        DEV_AUTH_ENABLED: "1",
-        SESSION_SECRET: randomBytes(32).toString("hex"),
-        // Deterministic: no model calls. Posts use the seeded catalog parsers.
-        DISCORD_NOTIFY_WEBHOOK_URL: "",
-        DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL: "",
-        DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL: "",
-        EXPO_PUSH_URL: "http://127.0.0.1:9911/push",
-        OPENAI_API_KEY: "",
-        TYPESAFE_API_KEY: "",
-        LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
-      };
-      const migrate = spawnSync("pnpm", ["--filter", "@workshop/backend", "run", "db:migrate"], {
-        cwd: ROOT,
-        env: backendEnv,
-        encoding: "utf8",
-      });
-      if (migrate.status !== 0)
-        throw new SmokeError(`migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);
-      log("migrated");
-      const child = start(
-        "backend",
-        ["--filter", "@workshop/backend", "exec", "tsx", "src/server.ts"],
-        backendEnv,
-        join(artifacts, "backend.log"),
-      );
-      waits.push(() => waitReady("backend", probeBackend, child));
-    }
+        await waitReady("backend", probeBackend, child);
+      }
+    };
 
-    await Promise.all(waits.map((wait) => wait()));
+    await Promise.all([startBackend(), ...waits.map((wait) => wait())]);
 
     const report = join(artifacts, "results.json");
     const run = spawnSync(

@@ -17,8 +17,8 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
-  // Files run side by side on a database this run created: each test mints its
-  // own users. A reused backend keeps its real sign-in rate limit, so go one by one.
+  // Every test mints its own users, so two can run side by side on a database
+  // this run created. A reused backend keeps its sign-in rate limit: go one by one.
   workers: process.env.SMOKE_FRESH === "1" ? 2 : 1,
   forbidOnly: true,
   retries: 0,
