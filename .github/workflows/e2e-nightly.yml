@@ -9,6 +9,8 @@ on:
   schedule:
     - cron: "41 9 * * *"
   workflow_dispatch:
+  push: # TEMPORARY: prove the workflow on this branch
+    branches: [joshlebed/nightly-browser-suite]
 
 permissions:
   contents: read
