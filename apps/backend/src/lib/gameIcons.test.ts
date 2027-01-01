@@ -3,15 +3,13 @@
 // internet is fake.
 
 import { crc32, deflateSync } from "node:zlib";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { Hono } from "hono";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import { gameIconRoutes } from "../routes/v1/gameIcons.js";
 import {
@@ -215,7 +213,7 @@ async function addGame(iconUrl: string | null) {
   nextGame += 1;
   const id = `00000000-0000-4000-8000-${String(nextGame).padStart(12, "0")}`;
   const host = `game${nextGame}.example`;
-  const client = (testDb as unknown as { $client: PGlite }).$client;
+  const client = testDb.client;
   await client.query(
     "INSERT INTO games (id, normalized_url, url, title, icon_url) VALUES ($1, $2, $3, 'Game', $4)",
     [id, host, `https://${host}/play`, iconUrl],
@@ -247,9 +245,10 @@ describe("game icon cache", () => {
     process.env.STAGE = "local";
     process.env.DATABASE_URL = "postgres://test";
     process.env.SESSION_SECRET = "x".repeat(32);
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
   });
+
+  afterAll(() => testDb?.close());
 
   it("takes the manifest's 512px icon over the blurry Google copy we had stored", async () => {
     const game = await addGame("https://www.google.com/s2/favicons?domain=x.example&sz=128");

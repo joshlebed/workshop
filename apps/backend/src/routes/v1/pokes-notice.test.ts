@@ -2,19 +2,17 @@
 // with the actual migrations, because the audience is a rule over three
 // tables (activity days, push devices, the dismissal flag).
 
-import { PGlite } from "@electric-sql/pglite";
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { POKES_NOTICE_CUTOFF_DAY } from "../../lib/pokesNotice.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the DB mock so auth and route queries use PGlite.
@@ -24,12 +22,6 @@ import { userRoutes } from "./users.js";
 const id = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`;
 const admin = id(99);
 let nextUser = 0;
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const result = await client.query<T>(query, params);
-  return result.rows;
-}
 
 interface Day {
   day: string;
@@ -42,12 +34,12 @@ interface Day {
 async function account(days: Day[]): Promise<string> {
   nextUser += 1;
   const userId = id(nextUser);
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Player')`, [
+  await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Player')`, [
     userId,
     `notice-${nextUser}@example.com`,
   ]);
   for (const d of days) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO user_activity_days (user_id, client, platform, app_version, day)
        VALUES ($1, $2, $3, $4, $5)`,
       [userId, d.client ?? "highscore", d.platform ?? "ios", d.appVersion ?? "1.4.1", d.day],
@@ -74,7 +66,7 @@ async function shown(userId: string, impersonatorUserId?: string): Promise<boole
 }
 
 async function registerDevice(userId: string, name: string): Promise<void> {
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
      VALUES ($1, $2, 'ios', 'America/Los_Angeles')`,
     [userId, `sandbox:${name}`],
@@ -98,14 +90,14 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES ($1, 'admin@example.com', 'Admin')`,
     [admin],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("GET /v1/me/pokes-notice", () => {
   it("needs a session", async () => {
@@ -156,7 +148,7 @@ describe("GET /v1/me/pokes-notice", () => {
     // Another account's device says nothing about this one.
     const other = await account([{ day: BEFORE }]);
     expect(await shown(other)).toBe(true);
-    await rows(`DELETE FROM push_tokens WHERE user_id = $1`, [userId]);
+    await testDb.rows(`DELETE FROM push_tokens WHERE user_id = $1`, [userId]);
     expect(await shown(userId)).toBe(true);
   });
 
@@ -169,9 +161,10 @@ describe("GET /v1/me/pokes-notice", () => {
     expect(await shown(userId)).toBe(false);
     expect(await shown(other)).toBe(true);
     // The dismissal is one ordinary flag; the others are untouched.
-    const flags = await rows<{ key: string }>(`SELECT key FROM user_flags WHERE user_id = $1`, [
-      userId,
-    ]);
+    const flags = await testDb.rows<{ key: string }>(
+      `SELECT key FROM user_flags WHERE user_id = $1`,
+      [userId],
+    );
     expect(flags.map((f) => f.key)).toEqual([USER_FLAG_KEYS.pokesNotice]);
   });
 
@@ -183,7 +176,7 @@ describe("GET /v1/me/pokes-notice", () => {
 
   it("answers from one statement", async () => {
     const userId = await account([{ day: BEFORE }]);
-    const execute = vi.spyOn(testDb, "execute");
+    const execute = vi.spyOn(testDb.db, "execute");
     expect(await shown(userId)).toBe(true);
     expect(execute).toHaveBeenCalledTimes(1);
     execute.mockRestore();

@@ -1,14 +1,12 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../lib/config.js";
 import { logger } from "../lib/logger.js";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the DB mock so the scheduled job uses PGlite.
@@ -22,12 +20,6 @@ const chunkFailureUserId = "00000000-0000-4000-8000-000000000205";
 const dstUserId = "00000000-0000-4000-8000-000000000206";
 const prunedToken = "ExpoPushToken[a-prune-device]";
 const keptToken = "ExpoPushToken[z-keep-device]";
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const result = await client.query<T>(query, params);
-  return result.rows;
-}
 
 function parsePushMessages(body: unknown): unknown[] {
   const parsed = JSON.parse(String(body));
@@ -43,10 +35,8 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email) VALUES
        ($1, 'candidate@example.com'),
        ($2, 'played@example.com'),
@@ -54,7 +44,7 @@ beforeAll(async () => {
        ($4, 'no-token@example.com')`,
     [candidateUserId, playedUserId, wrongHourUserId, noTokenUserId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO notification_prefs (user_id, play_reminder_enabled, play_reminder_hour) VALUES
        ($1, true, 11),
        ($2, true, 11),
@@ -62,7 +52,7 @@ beforeAll(async () => {
        ($4, true, 11)`,
     [candidateUserId, playedUserId, wrongHourUserId, noTokenUserId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens
        (user_id, expo_push_token, platform, timezone, created_at, last_seen_at) VALUES
        ($1, $2, 'ios', 'America/New_York', '2026-08-25T14:00:00Z', '2026-08-25T14:00:00Z'),
@@ -71,14 +61,16 @@ beforeAll(async () => {
        ($5, 'ExpoPushToken[wrong-hour-device]', 'ios', 'America/New_York', '2026-08-25T14:00:00Z', '2026-08-25T14:00:00Z')`,
     [candidateUserId, prunedToken, keptToken, playedUserId, wrongHourUserId],
   );
-  const [game] = await rows<{ id: string }>(`SELECT id FROM games ORDER BY id LIMIT 1`);
-  await rows(
+  const [game] = await testDb.rows<{ id: string }>(`SELECT id FROM games ORDER BY id LIMIT 1`);
+  await testDb.rows(
     `INSERT INTO game_scores
        (game_id, user_id, period_key, score_raw, created_at, updated_at)
      VALUES ($1, $2, '2026-08-25', 'played', '2026-08-25T14:30:00Z', '2026-08-25T14:30:00Z')`,
     [game?.id, playedUserId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("play reminder job", () => {
   it("matches local hours, skips users who played today, and prunes invalid tickets", async () => {
@@ -117,10 +109,10 @@ describe("play reminder job", () => {
     expect(result).toEqual({ candidates: 2, skippedPlayed: 1, sent: 2, pruned: 1 });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(
-      await rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [prunedToken]),
+      await testDb.rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [prunedToken]),
     ).toHaveLength(0);
     expect(
-      await rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [keptToken]),
+      await testDb.rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [keptToken]),
     ).toHaveLength(1);
   });
 
@@ -135,10 +127,10 @@ describe("play reminder job", () => {
   });
 
   it("isolates a failed Expo chunk and still prunes tickets from successful chunks", async () => {
-    await rows(`INSERT INTO users (id, email) VALUES ($1, 'chunk-failure@example.com')`, [
+    await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, 'chunk-failure@example.com')`, [
       chunkFailureUserId,
     ]);
-    await rows(
+    await testDb.rows(
       `INSERT INTO notification_prefs (user_id, play_reminder_enabled, play_reminder_hour)
        VALUES ($1, true, 10)`,
       [chunkFailureUserId],
@@ -148,7 +140,7 @@ describe("play reminder job", () => {
       (_, index) => `ExpoPushToken[chunk-${String(index).padStart(3, "0")}]`,
     );
     for (const token of chunkTokens) {
-      await rows(
+      await testDb.rows(
         `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
          VALUES ($1, $2, 'ios', 'America/New_York')`,
         [chunkFailureUserId, token],
@@ -183,10 +175,10 @@ describe("play reminder job", () => {
       expect.objectContaining({ error: expect.any(Error), chunk_index: 1, token_count: 1 }),
     );
     expect(
-      await rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [chunkTokens[0]]),
+      await testDb.rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = $1`, [chunkTokens[0]]),
     ).toHaveLength(0);
     expect(
-      await rows<{ last_reminded_at: Date }>(
+      await testDb.rows<{ last_reminded_at: Date }>(
         `SELECT last_reminded_at FROM notification_prefs WHERE user_id = $1`,
         [chunkFailureUserId],
       ),
@@ -195,13 +187,13 @@ describe("play reminder job", () => {
   });
 
   it("deduplicates the repeated local hour on a fall-back day", async () => {
-    await rows(`INSERT INTO users (id, email) VALUES ($1, 'dst@example.com')`, [dstUserId]);
-    await rows(
+    await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, 'dst@example.com')`, [dstUserId]);
+    await testDb.rows(
       `INSERT INTO notification_prefs (user_id, play_reminder_enabled, play_reminder_hour)
        VALUES ($1, true, 1)`,
       [dstUserId],
     );
-    await rows(
+    await testDb.rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
        VALUES ($1, 'ExpoPushToken[dst-device]', 'ios', 'America/New_York')`,
       [dstUserId],
@@ -225,7 +217,7 @@ describe("play reminder job", () => {
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(
-      await rows<{ last_reminded_at: Date }>(
+      await testDb.rows<{ last_reminded_at: Date }>(
         `SELECT last_reminded_at FROM notification_prefs WHERE user_id = $1`,
         [dstUserId],
       ),

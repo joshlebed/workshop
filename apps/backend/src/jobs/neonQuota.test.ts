@@ -1,9 +1,7 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../lib/config.js";
 import type { DbClient } from "../lib/sql.js";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import {
   buildQuotaMessage,
   evaluateQuota,
@@ -84,7 +82,7 @@ describe("buildQuotaMessage", () => {
 });
 
 describe("neon quota job", () => {
-  let client: PGlite;
+  let testDb: TestDb;
   let db: DbClient;
   const notify = vi.fn(async (_content: string) => true);
 
@@ -119,15 +117,15 @@ describe("neon quota job", () => {
     process.env.SESSION_SECRET = "x".repeat(32);
     process.env.LOG_LEVEL = "error";
     resetConfigForTesting();
-    client = new PGlite();
-    const testDb = drizzle(client);
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
-    db = testDb as unknown as DbClient;
+    testDb = await createTestDb();
+    db = testDb.db as unknown as DbClient;
   }, 60_000);
+
+  afterAll(() => testDb?.close());
 
   beforeEach(async () => {
     notify.mockClear();
-    await client.query("DELETE FROM ops_alert_marks");
+    await testDb.client.query("DELETE FROM ops_alert_marks");
   });
 
   it("degrades cleanly with no key", async () => {

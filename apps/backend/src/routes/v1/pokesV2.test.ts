@@ -4,18 +4,16 @@
 // candidates, the inbox, the game read and the poke-push pref. The shared
 // basics (periods, blocks, repeats, admins) are in `nudges.test.ts`.
 
-import { PGlite } from "@electric-sql/pglite";
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import { shiftPeriodKey } from "@workshop/shared/games";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // The launch time the inbox badge counts from for an account that never opened
@@ -56,45 +54,35 @@ let n = 0;
 const nextId = () => `00000000-0000-4000-8000-0000000002${String(n++).padStart(2, "0")}`;
 const TODAY = new Date().toISOString().slice(0, 10);
 
-function authHeaders(asUser: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
-
 async function makeUser(
   name: string,
   opts: { device?: boolean; pokesEnabled?: boolean } = {},
 ): Promise<string> {
   const id = nextId();
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
+  await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
     id,
     `${name.toLowerCase()}@example.test`,
     name,
   ]);
   if (opts.device !== false) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
        VALUES ($1, $2, 'ios', 'UTC')`,
       [id, `ExponentPushToken[${id.slice(-4)}]`],
     );
   }
   if (opts.pokesEnabled === false) {
-    await rows(`INSERT INTO notification_prefs (user_id, pokes_enabled) VALUES ($1, false)`, [id]);
+    await testDb.rows(
+      `INSERT INTO notification_prefs (user_id, pokes_enabled) VALUES ($1, false)`,
+      [id],
+    );
   }
   return id;
 }
 
 async function befriend(a: string, b: string, extra: { requestedBy?: string; at?: string } = {}) {
   const [low, high] = a < b ? [a, b] : [b, a];
-  await rows(
+  await testDb.rows(
     `INSERT INTO friendships (user_low, user_high, requested_by, source, created_at)
      VALUES ($1, $2, $3, $4, coalesce($5::timestamptz, now()))`,
     [low, high, extra.requestedBy ?? null, extra.requestedBy ? "request" : null, extra.at ?? null],
@@ -102,7 +90,7 @@ async function befriend(a: string, b: string, extra: { requestedBy?: string; at?
 }
 
 async function createGame(title: string, unit: string | null = null): Promise<string> {
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (title, url, normalized_url, score_unit)
      VALUES ($1, $2, $3, $4) RETURNING id`,
     [title, `https://${title.toLowerCase()}.example`, `${title.toLowerCase()}.example`, unit],
@@ -111,14 +99,14 @@ async function createGame(title: string, unit: string | null = null): Promise<st
 }
 
 async function own(userId: string, gameId: string) {
-  await rows(`INSERT INTO user_games (user_id, game_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-    userId,
-    gameId,
-  ]);
+  await testDb.rows(
+    `INSERT INTO user_games (user_id, game_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [userId, gameId],
+  );
 }
 
 async function score(userId: string, gameId: string, periodKey = TODAY, value: number | null = 3) {
-  await rows(
+  await testDb.rows(
     `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (game_id, user_id, period_key) DO UPDATE SET score_value = EXCLUDED.score_value`,
@@ -181,9 +169,7 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.LOG_LEVEL = "error";
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
   alice = await makeUser("Alice");
   bob = await makeUser("Bob");
@@ -195,7 +181,10 @@ beforeAll(async () => {
   leo = await makeUser("Leo");
   hank = await makeUser("Hank", { device: false });
   for (const f of [bob, carol, dave, erin, ivy, gus, leo, hank]) await befriend(alice, f);
-  await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [gus, alice]);
+  await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+    gus,
+    alice,
+  ]);
 
   gameA = await createGame("Alpha");
   timeGame = await createGame("Clocky", "seconds");
@@ -204,6 +193,8 @@ beforeAll(async () => {
   await own(alice, timeGame);
   await score(alice, timeGame, TODAY, 125);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("sending", () => {
   it("pokes a friend who played, with the poke copy and data", async () => {
@@ -227,7 +218,7 @@ describe("sending", () => {
       }),
     ]);
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
         [alice, bob],
       ),
@@ -269,7 +260,7 @@ describe("sending", () => {
     expect(body).not.toHaveProperty("pushed");
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
         [alice, dave],
       ),
@@ -301,7 +292,7 @@ describe("sending", () => {
     }
     // Only Tia's push went out; the rows say so for the operator alone.
     expect(
-      await rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [sol]),
+      await testDb.rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [sol]),
     ).toEqual(
       expect.arrayContaining([
         { recipient_id: tia, pushed: true },
@@ -338,7 +329,7 @@ describe("sending", () => {
     expect(body).not.toHaveProperty("pushed");
     expect(body.nudges.remaining).toBe(before - 1);
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2 AND game_id = $3`,
         [alice, leo, gameA],
       ),
@@ -361,7 +352,7 @@ describe("sending", () => {
       body: "Play it today and compare scores",
       data: { kind: "challenge", userId: uma, gameId: fresh, periodKey: TODAY },
     });
-    const [row] = await rows<{ kind: string }>(
+    const [row] = await testDb.rows<{ kind: string }>(
       `SELECT kind FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
       [uma, wes],
     );
@@ -394,7 +385,7 @@ describe("sending", () => {
     const poke = await nudge(uli, pol, g);
     expect(poke.status).toBe(409);
     expect(await reason(poke)).toBe("not_played");
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [uli])).toEqual([]);
+    expect(await testDb.rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [uli])).toEqual([]);
   });
 
   it("still refuses: unposted poke, repeats, blocks, strangers", async () => {
@@ -423,9 +414,9 @@ describe("sending", () => {
 // whether a push goes out, and every other rule still applies.
 describe("a sender without a device", () => {
   const devicesOf = (userId: string) =>
-    rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [userId]);
+    testDb.rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [userId]);
   const prefsOf = (userId: string) =>
-    rows(`SELECT 1 FROM notification_prefs WHERE user_id = $1`, [userId]);
+    testDb.rows(`SELECT 1 FROM notification_prefs WHERE user_id = $1`, [userId]);
 
   let holly: string;
   let wren: string;
@@ -455,7 +446,7 @@ describe("a sender without a device", () => {
       }),
     ]);
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
         [holly, wren],
       ),
@@ -507,7 +498,7 @@ describe("a sender without a device", () => {
       title: "Nadia challenged you to Reach",
     });
     expect(
-      await rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [nia]),
+      await testDb.rows(`SELECT recipient_id, pushed FROM game_nudges WHERE sender_id = $1`, [nia]),
     ).toEqual(
       expect.arrayContaining([
         { recipient_id: quiet, pushed: false },
@@ -526,7 +517,7 @@ describe("a sender without a device", () => {
     }
     // The recipients' settings are untouched; the sender still has none.
     expect(
-      await rows(`SELECT pokes_enabled FROM notification_prefs WHERE user_id = $1`, [quiet]),
+      await testDb.rows(`SELECT pokes_enabled FROM notification_prefs WHERE user_id = $1`, [quiet]),
     ).toEqual([{ pokes_enabled: false }]);
     expect(await prefsOf(bare)).toEqual([]);
     expect(await prefsOf(nia)).toEqual([]);
@@ -539,7 +530,10 @@ describe("a sender without a device", () => {
     const blocker = await makeUser("Blockade");
     const stranger = await makeUser("Outlander");
     for (const f of [pat, blocker]) await befriend(ned, f);
-    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [blocker, ned]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      blocker,
+      ned,
+    ]);
     const g = await createGame("Rules");
     await score(pat, g);
 
@@ -557,9 +551,9 @@ describe("a sender without a device", () => {
     expect((await nudge(ned, stranger, g)).status).toBe(404);
     expect((await nudge(ned, ned, g)).status).toBe(400);
     expect((await nudge(ned, pat, g, "2020-01-01")).status).toBe(400);
-    expect(await rows(`SELECT recipient_id FROM game_nudges WHERE sender_id = $1`, [ned])).toEqual([
-      { recipient_id: pat },
-    ]);
+    expect(
+      await testDb.rows(`SELECT recipient_id FROM game_nudges WHERE sender_id = $1`, [ned]),
+    ).toEqual([{ recipient_id: pat }]);
   });
 
   it(`stops at ${POKES_V2_DAILY_LIMIT} a day like anyone else`, async () => {
@@ -577,7 +571,7 @@ describe("a sender without a device", () => {
     const over = await nudge(max, friends[POKES_V2_DAILY_LIMIT] as string, g);
     expect(over.status).toBe(429);
     expect(await reason(over)).toBe("daily_limit");
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [max])).toHaveLength(
+    expect(await testDb.rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [max])).toHaveLength(
       POKES_V2_DAILY_LIMIT,
     );
   });
@@ -604,7 +598,7 @@ describe("allowance", () => {
       nudge(sender, targets[POKES_V2_DAILY_LIMIT] as string, game),
     ]);
     for (const res of raced) expect([201, 429]).toContain(res.status);
-    const stored = await rows(`SELECT kind FROM game_nudges WHERE sender_id = $1`, [sender]);
+    const stored = await testDb.rows(`SELECT kind FROM game_nudges WHERE sender_id = $1`, [sender]);
     expect(stored.length).toBeLessThanOrEqual(POKES_V2_DAILY_LIMIT);
     expect(new Set(stored.map((r) => r.kind))).toEqual(new Set(["poke", "challenge"]));
 
@@ -617,9 +611,9 @@ describe("allowance", () => {
       expect(over.status).toBe(429);
       expect(await reason(over)).toBe("daily_limit");
     }
-    expect(await rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [sender])).toHaveLength(
-      POKES_V2_DAILY_LIMIT,
-    );
+    expect(
+      await testDb.rows(`SELECT 1 FROM game_nudges WHERE sender_id = $1`, [sender]),
+    ).toHaveLength(POKES_V2_DAILY_LIMIT);
   });
 });
 
@@ -663,7 +657,7 @@ describe("board and home state", () => {
       inboxUnread?: number;
       games: { gameId: string; nudgedUserIds?: string[]; challengedUserIds?: string[] }[];
     }>(gameRoutes.request(`/?period=${TODAY}`, { headers: authHeaders(alice) }));
-    const sentToday = await rows(
+    const sentToday = await testDb.rows(
       `SELECT 1 FROM game_nudges WHERE sender_id = $1 AND period_key = $2`,
       [alice, TODAY],
     );
@@ -724,7 +718,10 @@ describe("challenge candidates", () => {
     const blocker = await makeUser("Blocker"); // blocked Vic
     const old = await makeUser("Old"); // played 40 days ago only
     for (const f of [zed, yan, xia, bea, abe, ada, done, blocker, old]) await befriend(vic, f);
-    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [blocker, vic]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      blocker,
+      vic,
+    ]);
     for (const u of [zed, yan, xia, done, blocker]) await own(u, game);
     await score(zed, game, day(1));
     for (const k of [1, 2, 3]) await score(yan, game, day(k));
@@ -873,7 +870,10 @@ describe("inbox", () => {
         ?.map((m) => m.recipientId)
         .sort(),
     ).toEqual([first, second, outsider].sort());
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [first, second]);
+    await testDb.rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+      first,
+      second,
+    ]);
     expect(await badge(first)).toBe(1);
     await json(post(second, "comment7"), 201);
     expect(lastPush()?.map((m) => m.recipientId)).toEqual([owner]);
@@ -923,14 +923,14 @@ describe("inbox", () => {
     const oldFriend = await makeUser("Olden");
     await befriend(carol, oldFriend, { requestedBy: carol, at: "2020-01-01T00:00:00Z" });
     // Lee joined through Carol's link and is a friend; Moe joined then unfriended.
-    const [link] = await rows<{ id: string }>(
+    const [link] = await testDb.rows<{ id: string }>(
       `INSERT INTO challenge_links (token, challenger_id, game_id, period_key)
        VALUES ('tok-inbox', $1, $2, $3) RETURNING id`,
       [carol, gameA, TODAY],
     );
     await befriend(carol, lee);
     for (const u of [lee, moe]) {
-      await rows(
+      await testDb.rows(
         `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES ($1, $2, true)`,
         [link?.id, u],
       );
@@ -947,8 +947,14 @@ describe("inbox", () => {
 
     // Unfriending Alice and a block on Kim drop their rows.
     const [low, high] = alice < carol ? [alice, carol] : [carol, alice];
-    await rows(`DELETE FROM friendships WHERE user_low = $1 AND user_high = $2`, [low, high]);
-    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [carol, kim]);
+    await testDb.rows(`DELETE FROM friendships WHERE user_low = $1 AND user_high = $2`, [
+      low,
+      high,
+    ]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      carol,
+      kim,
+    ]);
     const pruned = await json<InboxBody>(inboxRoutes.request("/", { headers: authHeaders(carol) }));
     expect(pruned.items.map((i) => i.kind)).toEqual(["link_joined"]);
   });
@@ -992,7 +998,10 @@ describe("game read", () => {
     const stranger = await makeUser("Strange");
     for (const f of [has, alsoHas, blocker]) await befriend(zoe, f);
     for (const u of [has, alsoHas, blocker, stranger]) await own(u, game);
-    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [zoe, blocker]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      zoe,
+      blocker,
+    ]);
 
     const res = await json<{
       game: { id: string; title: string };
@@ -1086,13 +1095,15 @@ describe("pre-ship: the inbox badge at the switch", () => {
     await own(fresh, g);
     await score(sender, g);
     // A poke from before the switch, which was pushed but never badged.
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, created_at)
        VALUES ($1, $2, $3, $4, 'poke', now() - interval '2 days')`,
       [sender, fresh, g, TODAY],
     );
     const flag = () =>
-      rows(`SELECT value FROM user_flags WHERE user_id = $1 AND key = 'inbox.opened'`, [fresh]);
+      testDb.rows(`SELECT value FROM user_flags WHERE user_id = $1 AND key = 'inbox.opened'`, [
+        fresh,
+      ]);
     const unread = async () =>
       (
         await json<{ inboxUnread: number }>(
@@ -1137,12 +1148,12 @@ describe("pre-ship: the inbox badge at the switch", () => {
     const g = await createGame("Bjoingame");
     await befriend(challenger, joiner);
     // Stamp the flag a week ago so the whole window counts.
-    await rows(`INSERT INTO user_flags (user_id, key, value) VALUES ($1, 'inbox.opened', $2)`, [
-      challenger,
-      JSON.stringify({ at: new Date(Date.now() - 8 * 86_400_000).toISOString() }),
-    ]);
+    await testDb.rows(
+      `INSERT INTO user_flags (user_id, key, value) VALUES ($1, 'inbox.opened', $2)`,
+      [challenger, JSON.stringify({ at: new Date(Date.now() - 8 * 86_400_000).toISOString() })],
+    );
     const link = async (age: string) => {
-      const [row] = await rows<{ id: string }>(
+      const [row] = await testDb.rows<{ id: string }>(
         `INSERT INTO challenge_links (token, challenger_id, game_id, period_key, created_at)
          VALUES (substr(md5(random()::text), 1, 10), $1, $2, $3, now() - $4::interval) RETURNING id`,
         [challenger, g, `2026-0${age.length}-01`, age],
@@ -1151,7 +1162,7 @@ describe("pre-ship: the inbox badge at the switch", () => {
     };
     const young = await link("2 days");
     const ancient = await link("40 days");
-    await rows(
+    await testDb.rows(
       `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
        VALUES ($1, $2, true, now() - interval '1 day')`,
       [young, joiner],
@@ -1159,7 +1170,7 @@ describe("pre-ship: the inbox badge at the switch", () => {
     // Not a state an instant join can make (link 40 days old); it must not be read.
     const other = await makeUser("Bother");
     await befriend(challenger, other);
-    await rows(
+    await testDb.rows(
       `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at)
        VALUES ($1, $2, true, now() - interval '1 day')`,
       [ancient, other],

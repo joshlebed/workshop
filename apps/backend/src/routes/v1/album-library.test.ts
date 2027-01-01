@@ -1,15 +1,13 @@
-import { PGlite } from "@electric-sql/pglite";
 import type { AlbumLibraryAlbum, AlbumLibraryResponse } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { albumLibraryImportSchema, importAlbumLibrary } from "../../lib/albumLibrary.js";
@@ -57,15 +55,16 @@ describe("GET /v1/admin/album-library", () => {
     process.env.SESSION_SECRET = "x".repeat(32);
     resetConfigForTesting();
 
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
-    const client = (testDb as unknown as { $client: PGlite }).$client;
+    testDb = await createTestDb();
+    const client = testDb.client;
     await client.query(
       `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'), ($2, 'other@example.com', 'Other')`,
       [adminId, otherId],
     );
   });
+
+  afterAll(() => testDb?.close());
 
   it("refuses a non-admin", async () => {
     expect((await fetchLibrary(otherId)).status).toBe(403);
@@ -90,7 +89,7 @@ describe("GET /v1/admin/album-library", () => {
     const { body } = await fetchLibrary(adminId);
     expect(body.albums.map((a) => a.name)).toEqual(["Renamed"]);
     // The other user is not an admin, so read their rows straight from the tables.
-    const client = (testDb as unknown as { $client: PGlite }).$client;
+    const client = testDb.client;
     const rows = await client.query(
       "SELECT spotify_album_id FROM spotify_library_albums WHERE user_id = $1 ORDER BY 1",
       [otherId],
@@ -116,7 +115,7 @@ describe("GET /v1/admin/album-library", () => {
     expect(res.status).toBe(201);
     const { listId, added } = (await res.json()) as { listId: string; added: number };
     expect(added).toBe(2);
-    const client = (testDb as unknown as { $client: PGlite }).$client;
+    const client = testDb.client;
     const list = await client.query("SELECT name, item_kind, owner_id FROM lists WHERE id = $1", [
       listId,
     ]);

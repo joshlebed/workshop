@@ -2,7 +2,6 @@
 // in-memory PGlite, the real QuickJS sandbox, and the two LLM steps mocked at
 // the `fetch` boundary (so the OpenAI client and its zod validation run too).
 
-import { PGlite } from "@electric-sql/pglite";
 import type {
   ApplyScorePickResponse,
   GamesResponse,
@@ -15,9 +14,8 @@ import type {
 } from "@workshop/shared/games";
 import { shiftPeriodKey } from "@workshop/shared/games";
 import type { ScorePick } from "@workshop/shared/scoreCandidates";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 // Must run before the route module is imported (the budget is read at import).
 vi.hoisted(() => {
@@ -27,8 +25,8 @@ vi.hoisted(() => {
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
 }));
@@ -152,11 +150,6 @@ function headers(asUser: string): Record<string, string> {
   return { Authorization: `Bearer ${signSession(asUser)}`, "Content-Type": "application/json" };
 }
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 async function call<T>(asUser: string, method: string, path: string, body?: unknown) {
   const res = await gameRoutes.request(path, {
     method,
@@ -171,7 +164,7 @@ let gameCounter = 0;
 async function newGame(): Promise<string> {
   gameCounter += 1;
   const name = `krillion${gameCounter}`;
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (normalized_url, url, title) VALUES ($1, $2, $3) RETURNING id`,
     [`${name}.io`, `https://${name}.io`, "Krillion"],
   );
@@ -194,7 +187,7 @@ const preview = (asUser: string, gameId: string, scoreRaw: string, periodKey = t
   });
 
 async function gameRow(gameId: string) {
-  const [row] = await rows<{
+  const [row] = await testDb.rows<{
     parse_code: string | null;
     code_version: number;
     score_direction: string;
@@ -207,7 +200,7 @@ async function gameRow(gameId: string) {
 }
 
 async function scoreRow(gameId: string, userId: string, periodKey: string) {
-  const [row] = await rows<{
+  const [row] = await testDb.rows<{
     score_value: string | null;
     parse_status: string | null;
     score_source: string | null;
@@ -273,16 +266,16 @@ beforeAll(async () => {
   resetConfigForTesting();
   vi.stubGlobal("fetch", fetchMock);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'), ($2, 'dag@example.com', 'Dag'),
        ($3, 'paloma@example.com', 'Paloma'), ($4, 'outsider@example.com', 'Outsider')`,
     [josh, dag, paloma, outsider],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -291,7 +284,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   // The teach endpoints are rate-limited per user; each test starts fresh.
-  await rows("DELETE FROM rate_limits");
+  await testDb.rows("DELETE FROM rate_limits");
   resetLlm();
   fetchMock.mockClear();
   discord.mockClear();
@@ -355,7 +348,9 @@ describe("the edge-input gate", () => {
         expect(res.body.details).toEqual({ code: "SCORE_INPUT_REJECTED", reason });
       }
     }
-    expect(await rows(`SELECT 1 FROM game_scores WHERE game_id = $1`, [gameId])).toHaveLength(0);
+    expect(
+      await testDb.rows(`SELECT 1 FROM game_scores WHERE game_id = $1`, [gameId]),
+    ).toHaveLength(0);
   });
 
   it("allows junk: it posts unread, without a rank", async () => {
@@ -389,7 +384,9 @@ describe("preview — a dry run", () => {
       expect.arrayContaining(["81", "415", "2 × 🦑", "2 × 🏮", "2 × 🫧"]),
     );
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(await rows(`SELECT 1 FROM game_scores WHERE game_id = $1`, [gameId])).toHaveLength(0);
+    expect(
+      await testDb.rows(`SELECT 1 FROM game_scores WHERE game_id = $1`, [gameId]),
+    ).toHaveLength(0);
   });
 
   it("reads the score once the game is taught", async () => {
@@ -498,7 +495,7 @@ describe("candidates — step 1 labels", () => {
     }
     expect(llm.calls).toHaveLength(0);
     expect(
-      await rows("SELECT 1 FROM rate_limits WHERE bucket_key = 'teach.llm.global'"),
+      await testDb.rows("SELECT 1 FROM rate_limits WHERE bucket_key = 'teach.llm.global'"),
     ).toHaveLength(0);
   });
 
@@ -735,14 +732,14 @@ describe("posting with a pick", () => {
 describe("the entry surface — share-panel observability", () => {
   const entrySource = async (gameId: string, periodKey: string) =>
     (
-      await rows<{ entry_source: string | null }>(
+      await testDb.rows<{ entry_source: string | null }>(
         `SELECT entry_source FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
         [gameId, josh, periodKey],
       )
     )[0]?.entry_source;
   const firstShare = async () =>
     (
-      await rows<{ value: { firstAt?: string } }>(
+      await testDb.rows<{ value: { firstAt?: string } }>(
         `SELECT value FROM user_flags WHERE user_id = $1 AND key = 'games.share-extension-score'`,
         [josh],
       )
@@ -767,7 +764,7 @@ describe("the entry surface — share-panel observability", () => {
     // Both first-score milestones are written once and never move.
     const milestones = async () =>
       (
-        await rows<{ key: string; reached_at: Date }>(
+        await testDb.rows<{ key: string; reached_at: Date }>(
           `SELECT key, reached_at FROM user_milestones
            WHERE user_id = $1 AND key IN ('first_score', 'first_share_extension_score')
            ORDER BY key`,
@@ -830,7 +827,7 @@ describe("teaching the parser from a pick", () => {
       score_unit: null,
       direction_set_by: josh,
     });
-    const [revision] = await rows<{
+    const [revision] = await testDb.rows<{
       version: number;
       source: string;
       authored_by: string;
@@ -949,9 +946,9 @@ describe("teaching the parser from a pick", () => {
       score_value: "415",
       score_source: "picked",
     });
-    expect(await rows(`SELECT 1 FROM game_code_revisions WHERE game_id = $1`, [gameId])).toEqual(
-      [],
-    );
+    expect(
+      await testDb.rows(`SELECT 1 FROM game_code_revisions WHERE game_id = $1`, [gameId]),
+    ).toEqual([]);
     expect(teachPings()).toHaveLength(0);
   });
 
@@ -986,7 +983,7 @@ describe("teaching the parser from a pick", () => {
     raw: string,
     value: number,
   ) =>
-    rows(
+    testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value) VALUES ($1, $2, $3, $4, $5)`,
       [gameId, userId, periodKey, raw, value],
     );
@@ -1051,7 +1048,7 @@ describe("teaching the parser from a pick", () => {
     ],
   ])("leaves legacy rows alone on a game that had %s", async (_name, giveSpec) => {
     const gameId = await newGame();
-    await rows(giveSpec, [gameId]);
+    await testDb.rows(giveSpec, [gameId]);
     // What that spec stored: a real reading, even though no code exists yet.
     await legacyRow(gameId, outsider, day(1), krillion(83, 265), 83);
     await legacyRow(gameId, paloma, day(2), krillion(82, 310), 82);
@@ -1085,13 +1082,13 @@ describe("a re-read row is shown like any other read row", () => {
   // What prod held after the first real teach: rows written before code
   // parsing (no status, no summary) that the teach gave a value to.
   const legacyRow = (gameId: string, userId: string, periodKey: string, raw: string) =>
-    rows(
+    testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value) VALUES ($1, $2, $3, $4, 80)`,
       [gameId, userId, periodKey, raw],
     );
   const summaryOf = async (gameId: string, userId: string, periodKey: string) =>
     (
-      await rows<{ score_summary: string | null }>(
+      await testDb.rows<{ score_summary: string | null }>(
         `SELECT score_summary FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
         [gameId, userId, periodKey],
       )
@@ -1117,7 +1114,7 @@ describe("a re-read row is shown like any other read row", () => {
 
   it("uses the game's formatter for that text when it has one", async () => {
     const gameId = await newGame();
-    await rows(`UPDATE games SET format_code = $2 WHERE id = $1`, [
+    await testDb.rows(`UPDATE games SET format_code = $2 WHERE id = $1`, [
       gameId,
       'function format(raw) { var m = raw.match(/^\\s*(\\d+)\\s*$/m); return m ? "🦐 " + m[1] : null; }',
     ]);
@@ -1145,12 +1142,12 @@ describe("a re-read row is shown like any other read row", () => {
 
   it("serves the cleaned text for a row already re-read without a summary", async () => {
     const gameId = await taughtGame();
-    await rows(
+    await testDb.rows(
       `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [josh, dag].sort(),
     );
     // Exactly the rows the first prod teach left behind.
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status, score_source, code_version)
        VALUES ($1, $2, $3, $4, 390, 'score', 'parsed', 1)`,
       [gameId, dag, day(2), `${krillion(80, 390)}\nhttps://krillion.io/share`],
@@ -1168,7 +1165,7 @@ describe("a re-read row is shown like any other read row", () => {
   it("tells the client whether a game has a formatter", async () => {
     const plain = await taughtGame();
     const formatted = await taughtGame();
-    await rows(
+    await testDb.rows(
       `UPDATE games SET format_code = 'function format(raw) { return null; }' WHERE id = $1`,
       [formatted],
     );
@@ -1227,7 +1224,7 @@ describe("one user's teach cannot move another user's read score", () => {
 
 describe("the global daily model budget", () => {
   const spendBudget = () =>
-    rows(
+    testDb.rows(
       `INSERT INTO rate_limits (bucket_key, window_start, count)
        VALUES ('teach.llm.global', date_trunc('day', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc', 500)`,
     );
@@ -1262,7 +1259,7 @@ describe("the global daily model budget", () => {
     await post(josh, gameId, today, krillion(81, 415), { pick: scorePick });
     llm.code = [CONSTANT, READS_SCORE];
     await teach(josh, gameId, today, { scoreDirection: "desc" });
-    const [bucket] = await rows<{ count: number }>(
+    const [bucket] = await testDb.rows<{ count: number }>(
       `SELECT count FROM rate_limits WHERE bucket_key = 'teach.llm.global'`,
     );
     expect(bucket?.count).toBe(3);
@@ -1273,11 +1270,11 @@ describe("two matching corrections against a parser nobody confirmed", () => {
   /** A game whose code was seeded (not taught): it reads the puzzle number. */
   async function seededGame(): Promise<string> {
     const gameId = await newGame();
-    await rows(`UPDATE games SET parse_code = $2, code_version = 1 WHERE id = $1`, [
+    await testDb.rows(`UPDATE games SET parse_code = $2, code_version = 1 WHERE id = $1`, [
       gameId,
       READS_PUZZLE_NUMBER,
     ]);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_code_revisions (game_id, version, parse_code, source, note)
        VALUES ($1, 1, $2, 'seed', 'seeded for the test')`,
       [gameId, READS_PUZZLE_NUMBER],
@@ -1291,7 +1288,7 @@ describe("two matching corrections against a parser nobody confirmed", () => {
     const read = await post(josh, gameId, day(3), krillion(82, 401));
     expect(read.body.score).toMatchObject({ scoreValue: 82, scoreSource: "parsed" });
     // And one of his older rows was read by an earlier version of the code.
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status, score_source, code_version)
        VALUES ($1, $2, $3, $4, 77, 'score', 'parsed', 0)`,
       [gameId, josh, day(6), krillion(77, 350)],
@@ -1318,7 +1315,7 @@ describe("two matching corrections against a parser nobody confirmed", () => {
     expect(res.body.outcome).toBe("switched");
 
     expect(await gameRow(gameId)).toMatchObject({ parse_code: READS_SCORE, code_version: 2 });
-    const [revision] = await rows<{ source: string; authored_by: string; note: string }>(
+    const [revision] = await testDb.rows<{ source: string; authored_by: string; note: string }>(
       `SELECT source, authored_by, note FROM game_code_revisions WHERE game_id = $1 AND version = 2`,
       [gameId],
     );
@@ -1473,7 +1470,7 @@ describe("fix score — a pick on an existing row", () => {
 describe("standings", () => {
   it("orders scores by direction, then no-result in last place, then unread with no rank", async () => {
     const gameId = await taughtGame();
-    await rows(
+    await testDb.rows(
       `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($3, $4), ($5, $6)
        ON CONFLICT DO NOTHING`,
       [...[josh, dag].sort(), ...[josh, paloma].sort(), ...[dag, paloma].sort()],
@@ -1535,7 +1532,10 @@ describe("rollback", () => {
     await post(josh, gameId, today, krillion(81, 415), { pick: puzzlePick });
     llm.code = [READS_PUZZLE_NUMBER];
     // Josh overturning his own pick: version 2.
-    await rows(`DELETE FROM game_scores WHERE game_id = $1 AND period_key = $2`, [gameId, day(5)]);
+    await testDb.rows(`DELETE FROM game_scores WHERE game_id = $1 AND period_key = $2`, [
+      gameId,
+      day(5),
+    ]);
     expect((await teach(josh, gameId, today)).body.outcome).toBe("accepted");
     expect((await gameRow(gameId)).code_version).toBe(2);
 
@@ -1545,7 +1545,7 @@ describe("rollback", () => {
     const res = await call(josh, "POST", `/${gameId}/parser/rollback`, { version: 1 });
     expect(res.status).toBe(200);
     expect(await gameRow(gameId)).toMatchObject({ parse_code: READS_SCORE, code_version: 3 });
-    const revisions = await rows<{ version: number; source: string; note: string }>(
+    const revisions = await testDb.rows<{ version: number; source: string; note: string }>(
       `SELECT version, source, note FROM game_code_revisions WHERE game_id = $1 ORDER BY version`,
       [gameId],
     );

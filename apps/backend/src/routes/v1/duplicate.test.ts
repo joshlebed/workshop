@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { __test, listRoutes } from "./lists.js";
 
 beforeAll(() => {
@@ -9,13 +9,6 @@ beforeAll(() => {
 });
 
 const validUuid = "00000000-0000-4000-8000-000000000001";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 // `POST /v1/lists/:id/duplicate` is the only endpoint that lets a member
 // fork a list into a brand-new one they own. Two booleans drive the deep-
@@ -229,7 +222,7 @@ describe("POST /v1/lists/:id/duplicate auth gating", () => {
   it("404s when list id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/duplicate", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(404);

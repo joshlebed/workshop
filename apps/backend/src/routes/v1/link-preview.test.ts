@@ -1,12 +1,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 
 vi.mock("../../middleware/rate-limit.js", () => ({
   rateLimit: () => async (_c: unknown, next: () => Promise<unknown>) => next(),
 }));
 
 const { __internal, __testing, linkPreviewRoutes } = await import("./link-preview.js");
+
+const callerId = "00000000-0000-0000-0000-000000000001";
 
 beforeAll(() => {
   process.env.STAGE = "local";
@@ -18,10 +20,6 @@ afterEach(() => {
   resetConfigForTesting();
   __testing.reset();
 });
-
-function authHeaders(): { Authorization: string } {
-  return { Authorization: `Bearer ${signSession("00000000-0000-0000-0000-000000000001")}` };
-}
 
 const okProbe = async () => ({ ok: true });
 const failProbe = async () => ({ ok: false });
@@ -612,13 +610,17 @@ describe("GET /v1/link-preview auth + validation", () => {
   });
 
   it("rejects empty url", async () => {
-    const res = await linkPreviewRoutes.request("/?url=", { headers: authHeaders() });
+    const res = await linkPreviewRoutes.request("/?url=", {
+      headers: authHeaders(callerId, { json: false }),
+    });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
   });
 
   it("rejects unparseable url", async () => {
-    const res = await linkPreviewRoutes.request("/?url=not-a-url", { headers: authHeaders() });
+    const res = await linkPreviewRoutes.request("/?url=not-a-url", {
+      headers: authHeaders(callerId, { json: false }),
+    });
     expect(res.status).toBe(400);
   });
 
@@ -626,7 +628,7 @@ describe("GET /v1/link-preview auth + validation", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("file:///etc/passwd")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(400);
@@ -645,7 +647,7 @@ describe("GET /v1/link-preview SSRF blocks", () => {
     });
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("http://169.254.169.254/latest/meta-data/")}`,
-      { headers: authHeaders() },
+      { headers: authHeaders(callerId, { json: false }) },
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
@@ -662,7 +664,7 @@ describe("GET /v1/link-preview SSRF blocks", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("http://127.0.0.1/")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(400);
@@ -672,7 +674,7 @@ describe("GET /v1/link-preview SSRF blocks", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("http://10.0.0.1/admin")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(400);
@@ -681,7 +683,7 @@ describe("GET /v1/link-preview SSRF blocks", () => {
   it("blocks userinfo URLs", async () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("http://user:pw@example.com/")}`,
-      { headers: authHeaders() },
+      { headers: authHeaders(callerId, { json: false }) },
     );
     expect(res.status).toBe(400);
   });
@@ -709,7 +711,7 @@ describe("GET /v1/link-preview happy paths", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://example.com/p")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(200);
@@ -743,7 +745,7 @@ describe("GET /v1/link-preview happy paths", () => {
     });
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://x.com/jack/status/1")}`,
-      { headers: authHeaders() },
+      { headers: authHeaders(callerId, { json: false }) },
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { preview: Record<string, unknown> };
@@ -771,7 +773,7 @@ describe("GET /v1/link-preview happy paths", () => {
     });
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://www.youtube.com/watch?v=abc")}`,
-      { headers: authHeaders() },
+      { headers: authHeaders(callerId, { json: false }) },
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { preview: Record<string, unknown> };
@@ -811,7 +813,7 @@ describe("GET /v1/link-preview happy paths", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://example.com/x")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(200);
@@ -830,7 +832,7 @@ describe("GET /v1/link-preview happy paths", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://example.com/y")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(500);
@@ -847,7 +849,7 @@ describe("GET /v1/link-preview happy paths", () => {
     });
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://attacker.example/")}`,
-      { headers: authHeaders() },
+      { headers: authHeaders(callerId, { json: false }) },
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
@@ -872,7 +874,7 @@ describe("GET /v1/link-preview happy paths", () => {
     const res = await linkPreviewRoutes.request(
       `/?url=${encodeURIComponent("https://example.com/z")}`,
       {
-        headers: authHeaders(),
+        headers: authHeaders(callerId, { json: false }),
       },
     );
     expect(res.status).toBe(200);

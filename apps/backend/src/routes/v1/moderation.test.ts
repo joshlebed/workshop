@@ -4,16 +4,14 @@
 // from each other's leaderboards, refuses every friend-forming path in both
 // directions, and a report lands a row with a content snapshot.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { friendRoutes } from "./friends.js";
@@ -26,22 +24,9 @@ const troll = "00000000-0000-4000-8000-000000000032";
 const mutual = "00000000-0000-4000-8000-000000000033";
 const PERIOD = "2026-09-10";
 
-function authHeaders(asUser: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
-
 async function addEdge(a: string, b: string) {
   const [lo, hi] = [a, b].sort() as [string, string];
-  await rows(
+  await testDb.rows(
     `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
     [lo, hi],
   );
@@ -54,11 +39,9 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'me@example.com', 'Me'),
        ($2, 'troll@example.com', 'Troll'),
@@ -88,6 +71,8 @@ beforeAll(async () => {
     expect(score.status).toBe(200);
   }
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 async function boardUserIds(asUser: string): Promise<string[]> {
   const res = await gameRoutes.request(`/${gameId}/leaderboard?period=${PERIOD}`, {
@@ -128,7 +113,7 @@ describe("POST /v1/reports", () => {
       body: JSON.stringify({ targetUserId: troll, contentKind: "profile", reason: "offensive" }),
     });
     expect(res.status).toBe(201);
-    const saved = await rows<{ content_snapshot: string; content_kind: string }>(
+    const saved = await testDb.rows<{ content_snapshot: string; content_kind: string }>(
       `SELECT content_snapshot, content_kind FROM content_reports WHERE target_user_id = $1`,
       [troll],
     );
@@ -149,7 +134,7 @@ describe("POST /v1/reports", () => {
       }),
     });
     expect(res.status).toBe(201);
-    const saved = await rows<{ content_snapshot: string; details: string }>(
+    const saved = await testDb.rows<{ content_snapshot: string; details: string }>(
       `SELECT content_snapshot, details FROM content_reports WHERE content_kind = 'score'`,
     );
     expect(saved[0]?.content_snapshot).toContain("Avg. Guesses");
@@ -185,7 +170,7 @@ describe("POST /v1/users/:id/block", () => {
     expect(await boardUserIds(me)).toEqual([me]);
     expect(await boardUserIds(troll)).toEqual([troll]);
 
-    const edges = await rows<{ n: number }>(
+    const edges = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM friendships WHERE user_low = $1 OR user_high = $1`,
       [troll],
     );
@@ -253,7 +238,7 @@ describe("POST /v1/users/:id/block", () => {
       method: "POST",
       headers: authHeaders(me),
     });
-    const pending = await rows<{ n: number }>(
+    const pending = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM friend_requests WHERE invitee_id IS NOT NULL AND status = 'pending'`,
     );
     expect(pending[0]?.n).toBe(0);

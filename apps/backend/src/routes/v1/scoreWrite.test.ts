@@ -4,19 +4,17 @@
 // global flags, so the same row is re-posted by each path in turn. Real
 // migrations on in-memory PGlite and the real QuickJS sandbox.
 
-import { PGlite } from "@electric-sql/pglite";
 import type { UpsertGameScoreResponse } from "@workshop/shared/games";
 import { shiftPeriodKey } from "@workshop/shared/games";
 import type { ScorePick } from "@workshop/shared/scoreCandidates";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { persistScore, ScoreConflictError } from "../../lib/scoreWrite.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
 }));
@@ -37,7 +35,7 @@ let userCounter = 0;
 async function newPlayer(): Promise<string> {
   userCounter += 1;
   const id = `00000000-0000-4000-8000-${String(userCounter).padStart(12, "0")}`;
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
+  await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
     id,
     `player${userCounter}@example.com`,
     `Player ${userCounter}`,
@@ -58,11 +56,6 @@ const SCORE_AT = "Krillion #81 🦐\n".length;
 const scorePick: ScorePick = { kind: "feature", featureId: `number@${SCORE_AT}` };
 const WORDLE = "Wordle 1,573 4/6\n\n⬛🟨⬛⬛⬛\n🟩⬛⬛🟨⬛\n🟩🟩🟩⬛⬛\n🟩🟩🟩🟩🟩";
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 async function post(userId: string, gameId: string, body: Record<string, unknown>) {
   const res = await gameRoutes.request(`/${gameId}/scores`, {
     method: "PUT",
@@ -80,7 +73,7 @@ let gameCounter = 0;
 async function newGame(): Promise<string> {
   gameCounter += 1;
   const name = `krillionw${gameCounter}`;
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (normalized_url, url, title) VALUES ($1, $2, 'Krillion') RETURNING id`,
     [`${name}.io`, `https://${name}.io`],
   );
@@ -107,7 +100,7 @@ interface ScoreRow {
 }
 
 async function scoreRow(gameId: string, userId: string, periodKey: string) {
-  const [row] = await rows<ScoreRow>(
+  const [row] = await testDb.rows<ScoreRow>(
     `SELECT * FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
     [gameId, userId, periodKey],
   );
@@ -119,7 +112,9 @@ async function scoreRow(gameId: string, userId: string, periodKey: string) {
 const reading = ({ created_at: _c, updated_at: _u, ...rest }: ScoreRow) => rest;
 
 const count = async (query: string, params: unknown[]) =>
-  Number((await rows<{ n: number }>(`SELECT count(*)::int AS n FROM ${query}`, params))[0]?.n);
+  Number(
+    (await testDb.rows<{ n: number }>(`SELECT count(*)::int AS n FROM ${query}`, params))[0]?.n,
+  );
 
 const milestonePings = () => discord.mock.calls.filter(([, opts]) => opts?.kind === "milestone");
 
@@ -132,12 +127,15 @@ beforeAll(async () => {
   delete process.env.OPENAI_API_KEY;
   delete process.env.TYPESAFE_API_KEY;
   setMode("legacy");
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  const [wordle] = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+  testDb = await createTestDb();
+  const [wordle] = await testDb.rows<{ id: string }>(
+    `SELECT id FROM games WHERE game_key = 'wordle'`,
+  );
   if (!wordle) throw new Error("no seeded Wordle");
   wordleId = wordle.id;
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 afterAll(() => {
   delete process.env.GAME_CODE_PARSING;
@@ -146,7 +144,7 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
-  await rows("DELETE FROM rate_limits");
+  await testDb.rows("DELETE FROM rate_limits");
   discord.mockClear();
   setMode("legacy");
 });
@@ -291,14 +289,14 @@ describe("the entry surface and the post's side effects", () => {
     const periodKey = day(5);
     const firstShare = async () =>
       (
-        await rows<{ value: { firstAt?: string } }>(
+        await testDb.rows<{ value: { firstAt?: string } }>(
           `SELECT value FROM user_flags WHERE user_id = $1 AND key = 'games.share-extension-score'`,
           [player],
         )
       )[0]?.value.firstAt;
     const milestones = async () =>
       (
-        await rows<{ key: string; reached_at: Date }>(
+        await testDb.rows<{ key: string; reached_at: Date }>(
           `SELECT key, reached_at FROM user_milestones WHERE user_id = $1 ORDER BY key`,
           [player],
         )
@@ -563,7 +561,7 @@ describe("optimistic concurrency (expectedUpdatedAt)", () => {
     const periodKey = day(17);
     await post(player, gameId, { periodKey, scoreRaw: krillion(81, 770) });
     // A job that writes with now() stores microseconds; the API shows milliseconds.
-    await rows(
+    await testDb.rows(
       `UPDATE game_scores SET updated_at = '2026-12-01T10:00:00.123987Z' WHERE user_id = $1`,
       [player],
     );
@@ -620,7 +618,7 @@ describe("optimistic concurrency (expectedUpdatedAt)", () => {
     expect(second.scoreRaw).toBe("b");
     expect((await scoreRow(gameId, player, periodKey)).score_raw).toBe("b");
     // The user cleared the row while the parser was running.
-    await rows("DELETE FROM game_scores WHERE user_id = $1", [player]);
+    await testDb.rows("DELETE FROM game_scores WHERE user_id = $1", [player]);
     await expect(
       persistScore(write("c"), undefined, {
         updatedAt: second.updatedAt.toISOString(),
@@ -639,7 +637,9 @@ describe("optimistic concurrency (expectedUpdatedAt)", () => {
       expectedUpdatedAt: null,
     };
     // Inject the failure after score and first-score milestones are durable.
-    await rows("ALTER TABLE user_games ADD CONSTRAINT simulate_failure CHECK (false) NOT VALID");
+    await testDb.rows(
+      "ALTER TABLE user_games ADD CONSTRAINT simulate_failure CHECK (false) NOT VALID",
+    );
     try {
       const response = await gameRoutes.request(`/${gameId}/scores`, {
         method: "PUT",
@@ -651,7 +651,7 @@ describe("optimistic concurrency (expectedUpdatedAt)", () => {
       });
       expect(response.status).toBe(500);
     } finally {
-      await rows("ALTER TABLE user_games DROP CONSTRAINT simulate_failure");
+      await testDb.rows("ALTER TABLE user_games DROP CONSTRAINT simulate_failure");
     }
     const stored = await scoreRow(gameId, player, body.periodKey);
     expect(await sideEffects(player)).toMatchObject({ games: 0, flags: 1 });

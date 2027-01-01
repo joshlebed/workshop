@@ -2,13 +2,11 @@
 // share texts with unread / picked ones first, and the public version of a
 // share that may go into the repo.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import { anonymizeShareText, findResearchGames, researchGame } from "./catalogResearch.js";
 
@@ -17,8 +15,7 @@ const u2 = "00000000-0000-4000-8000-0000000000a2";
 const u3 = "00000000-0000-4000-8000-0000000000a3";
 
 async function exec(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<Record<string, string>>(query, params)).rows;
+  return testDb.rows<Record<string, string>>(query, params);
 }
 
 describe("anonymizeShareText", () => {
@@ -44,8 +41,7 @@ describe("researchGame", () => {
     process.env.STAGE = "local";
     process.env.DATABASE_URL = "postgres://test";
     process.env.SESSION_SECRET = "x".repeat(32);
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
     await exec(
       `INSERT INTO users (id, email, display_name) VALUES ($1,'a@x.com','A'), ($2,'b@x.com','B'), ($3,'c@x.com','C')`,
       [u1, u2, u3],
@@ -78,6 +74,8 @@ describe("researchGame", () => {
     await score(u3, "2026-12-10", "Dimes No. 4 ★★ 97.0 https://qb.example/r/XY12", "failed");
     await score(u1, "2026-12-09", "Dimes No. 3 88.1", "score", "picked");
   });
+
+  afterAll(() => testDb?.close());
 
   it("counts reads, and lists distinct texts with unread and picked first", async () => {
     const { found, missing } = await findResearchGames(["dimes.example", "nope.example"]);

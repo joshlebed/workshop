@@ -1,16 +1,15 @@
-import { PGlite } from "@electric-sql/pglite";
 import type { AuthResponse, Me } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { notifyDiscord } from "../../lib/discord.js";
-import { signSession, verifySession } from "../../lib/session.js";
+import { verifySession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 vi.mock("../../lib/discord.js", () => ({
@@ -23,29 +22,15 @@ const adminId = "00000000-0000-4000-8000-000000000301";
 const targetId = "00000000-0000-4000-8000-000000000302";
 const otherId = "00000000-0000-4000-8000-000000000303";
 
-function authHeaders(asUser: string, token = signSession(asUser)): Record<string, string> {
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  await client.query(query, params);
-}
-
 beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'target@example.com', 'Target User'),
@@ -53,6 +38,8 @@ beforeAll(async () => {
     [adminId, targetId, otherId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(() => {
   vi.mocked(notifyDiscord).mockClear();
@@ -121,7 +108,9 @@ describe("admin impersonation routes", () => {
       kind: "impersonation",
     });
 
-    const meRes = await authRoutes.request("/me", { headers: authHeaders(targetId, body.token) });
+    const meRes = await authRoutes.request("/me", {
+      headers: authHeaders(targetId, { token: body.token }),
+    });
     expect(meRes.status).toBe(200);
     const meBody = (await meRes.json()) as Me;
     expect(meBody.user.id).toBe(targetId);
@@ -139,7 +128,7 @@ describe("admin impersonation routes", () => {
 
     const stopRes = await authRoutes.request("/impersonation/stop", {
       method: "POST",
-      headers: authHeaders(targetId, started.token),
+      headers: authHeaders(targetId, { token: started.token }),
     });
 
     expect(stopRes.status).toBe(200);
@@ -172,7 +161,7 @@ describe("managed auth routes", () => {
     const replacementAttempt = await authRoutes.request("/session", {
       method: "POST",
       headers: {
-        ...authHeaders(otherId, upgraded.token),
+        ...authHeaders(otherId, { token: upgraded.token }),
         "X-Workshop-Session-Version": "2",
         "X-Workshop-Platform": "ios",
       },
@@ -194,7 +183,7 @@ describe("managed auth routes", () => {
 
     const signoutRes = await authRoutes.request("/signout", {
       method: "POST",
-      headers: authHeaders(otherId, refreshed.token),
+      headers: authHeaders(otherId, { token: refreshed.token }),
     });
     expect(signoutRes.status).toBe(200);
 
@@ -233,7 +222,7 @@ describe("managed auth routes", () => {
 
       // Simulate a lost response: the client still holds the pre-rotation
       // token and nothing has used v2. Must succeed with the same credential.
-      await rows(
+      await testDb.rows(
         "UPDATE auth_sessions SET rotated_at = rotated_at - interval '1 hour' WHERE id = $1",
         [sessionId],
       );
@@ -249,7 +238,7 @@ describe("managed auth routes", () => {
 
       // Now v2's access token gets used (the middleware records this in prod;
       // here the revocation helper is globally mocked, so set it directly).
-      await rows("UPDATE auth_sessions SET last_used_refresh_version = 2 WHERE id = $1", [
+      await testDb.rows("UPDATE auth_sessions SET last_used_refresh_version = 2 WHERE id = $1", [
         sessionId,
       ]);
       const replayRes = await authRoutes.request("/refresh", {
@@ -321,7 +310,7 @@ describe("managed auth routes", () => {
 
     const startRes = await authRoutes.request("/impersonate", {
       method: "POST",
-      headers: authHeaders(adminId, upgraded.token),
+      headers: authHeaders(adminId, { token: upgraded.token }),
       body: JSON.stringify({ target: targetId }),
     });
     expect(startRes.status).toBe(200);

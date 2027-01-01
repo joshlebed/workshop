@@ -3,14 +3,12 @@
 // its own lists is never touched, and the configured dev sign-in lands on the
 // seeded, non-admin synthetic identity.
 
-import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import { buildApp } from "../app.js";
 import { lists, users } from "../db/schema.js";
@@ -19,10 +17,10 @@ import { SeedInterrupted, seedDevData } from "./devSeed.js";
 
 const IDENTITY = { email: "preview@workshop.local", displayName: "Jordan" };
 type SeedDb = Parameters<typeof seedDevData>[0];
-const db = () => testDb as unknown as SeedDb;
+const db = () => testDb.db as unknown as SeedDb;
 
 async function counts() {
-  const rows = await testDb.execute(sql`
+  const rows = await testDb.db.execute(sql`
     SELECT
       (SELECT count(*) FROM lists)::int AS lists,
       (SELECT count(*) FROM items)::int AS items,
@@ -35,7 +33,7 @@ async function counts() {
 }
 
 async function listNames(email: string) {
-  const rows = await testDb
+  const rows = await testDb.db
     .select({ name: lists.name })
     .from(lists)
     .innerJoin(users, eq(users.id, lists.ownerId))
@@ -51,9 +49,10 @@ beforeAll(async () => {
   process.env.DEV_AUTH_EMAIL = IDENTITY.email;
   process.env.DEV_AUTH_DISPLAY_NAME = IDENTITY.displayName;
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 });
+
+afterAll(() => testDb?.close());
 
 afterAll(() => {
   delete process.env.DEV_AUTH_ENABLED;
@@ -85,11 +84,11 @@ describe("dev seed", () => {
   });
 
   it("never writes to an account that owns lists of its own", async () => {
-    const [owner] = await testDb
+    const [owner] = await testDb.db
       .insert(users)
       .values({ email: "owner@real.test", displayName: "Owner" })
       .returning();
-    await testDb.insert(lists).values({
+    await testDb.db.insert(lists).values({
       name: "Real list",
       emoji: "📝",
       color: "sand",

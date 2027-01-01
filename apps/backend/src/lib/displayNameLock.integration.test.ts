@@ -4,16 +4,14 @@
 // request after it sets a name. An admin impersonating a nameless account is
 // locked the same way and can still stop.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
 // test-setup mocks the session check for route tests; this one needs the real one.
 vi.unmock("./sessionRevocation.js");
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import { buildApp } from "../app.js";
 import { resetConfigForTesting } from "./config.js";
@@ -48,9 +46,10 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.DEV_AUTH_ENABLED = "1";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 });
+
+afterAll(() => testDb?.close());
 
 afterAll(() => {
   delete process.env.DEV_AUTH_ENABLED;

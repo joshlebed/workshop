@@ -4,16 +4,14 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { Hono } from "hono";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("../../lib/discord.js", () => ({ notifyDiscord: vi.fn() }));
 
 import { imageRoutes } from "./images.js";
@@ -30,11 +28,6 @@ const userId = "00000000-0000-4000-8000-000000000041";
 const PNG = "data:image/png;base64,AQID";
 const JPEG = "data:image/jpeg;base64,BAUG";
 const API = "http://api.test";
-
-async function rows<T>(query: string, params: unknown[] = []): Promise<T[]> {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
 
 async function call<T>(method: string, path: string, body?: unknown, headers = {}) {
   const res = await app.request(`${API}${path}`, {
@@ -66,12 +59,14 @@ beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, 'i@example.com', 'Imogen')`, [
-    userId,
-  ]);
+  testDb = await createTestDb();
+  await testDb.rows(
+    `INSERT INTO users (id, email, display_name) VALUES ($1, 'i@example.com', 'Imogen')`,
+    [userId],
+  );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 type UserBody = { user: { avatarUrl: string | null } };
 type ListBody = { list: { id: string; coverPhotoUrl: string | null } };
@@ -93,7 +88,7 @@ describe("profile pictures", () => {
     for (const avatarUrl of [PNG, JPEG, `data:image/png;base64,${huge.toString("base64")}`]) {
       expect((await call("PATCH", "/v1/users/me", { avatarUrl })).status).toBe(400);
     }
-    expect(await rows("SELECT avatar_key FROM users WHERE id = $1", [userId])).toEqual([
+    expect(await testDb.rows("SELECT avatar_key FROM users WHERE id = $1", [userId])).toEqual([
       { avatar_key: keyOf(before.body.user.avatarUrl) },
     ]);
   });
@@ -105,7 +100,7 @@ describe("profile pictures", () => {
     expect(status).toBe(200);
     const url = body.user.avatarUrl;
     expect(url).toMatch(new RegExp(`^${API}/v1/images/avatars/${userId}/[0-9a-f]{16}\\.png$`));
-    expect(await rows(`SELECT avatar_key FROM users WHERE id = $1`, [userId])).toEqual([
+    expect(await testDb.rows(`SELECT avatar_key FROM users WHERE id = $1`, [userId])).toEqual([
       { avatar_key: keyOf(url) },
     ]);
     expect(await fetchImage(url)).toEqual({
@@ -170,7 +165,7 @@ describe("list cover photos", () => {
     expect(created.status).toBe(201);
     const { id, coverPhotoUrl: first } = created.body.list;
     expect(first).toMatch(new RegExp(`^${API}/v1/images/list-covers/${id}/[0-9a-f]{16}\\.png$`));
-    expect(await rows(`SELECT cover_photo_key FROM lists WHERE id = $1`, [id])).toEqual([
+    expect(await testDb.rows(`SELECT cover_photo_key FROM lists WHERE id = $1`, [id])).toEqual([
       { cover_photo_key: keyOf(first) },
     ]);
     expect((await fetchImage(first)).bytes).toEqual([1, 2, 3]);

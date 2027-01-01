@@ -1,16 +1,14 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 let dbUsed = 0;
 vi.mock("../db/client.js", () => ({
   getDb: () => {
     dbUsed++;
-    return testDb;
+    return testDb.db;
   },
 }));
 
@@ -29,10 +27,6 @@ const writeSlots = (value: unknown) => {
   writeFileSync(slotsFile(), typeof value === "string" ? value : JSON.stringify(value));
 };
 
-async function rows(query: string, params: unknown[] = []) {
-  await (testDb as unknown as { $client: PGlite }).$client.query(query, params);
-}
-
 const NY = "00000000-0000-4000-8000-000000000051";
 const TOKYO = "00000000-0000-4000-8000-000000000052";
 const OFF = "00000000-0000-4000-8000-000000000053";
@@ -44,14 +38,13 @@ beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'ny@example.com', 'NY'), ($2, 'tokyo@example.com', 'Tokyo'), ($3, 'off@example.com', 'Off')`,
     [NY, TOKYO, OFF],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone, created_at, last_seen_at) VALUES
        ($1, 'ExponentPushToken[ny-old]', 'ios', 'America/Los_Angeles', now() - interval '9 days', now() - interval '9 days'),
        ($1, 'ExponentPushToken[ny]', 'ios', 'America/New_York', now(), now()),
@@ -59,12 +52,14 @@ beforeAll(async () => {
        ($3, 'ExponentPushToken[off]', 'ios', 'Europe/London', now(), now())`,
     [NY, TOKYO, OFF],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO notification_prefs (user_id, play_reminder_enabled, play_reminder_hour) VALUES
        ($1, true, 11), ($2, true, 20), ($3, false, 9)`,
     [NY, TOKYO, OFF],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(() => {
   rmSync(slotsFile(), { force: true });

@@ -2,24 +2,22 @@
 // against a stubbed Niteshift webhook, and what is stored. Real SQL against
 // PGlite with the actual drizzle/ migrations.
 
-import { PGlite } from "@electric-sql/pglite";
 import type {
   AdminFeedbackListResponse,
   FeedbackBuildPreviewResponse,
   StartFeedbackBuildResponse,
 } from "@workshop/shared/feedback";
 import { FEEDBACK_BUILD_MAX_ITEMS } from "@workshop/shared/feedback";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { resetFeedbackBuildConfigForTesting } from "../../lib/feedbackBuild.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { buildApp } from "../../app.js";
@@ -38,11 +36,6 @@ function headers(token: string | null): Record<string, string> {
   };
 }
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 function post(path: string, body: unknown, token: string | null = signSession(adminId)) {
   return app.request(`/v1/admin/feedback/builds${path}`, {
     method: "POST",
@@ -52,7 +45,7 @@ function post(path: string, body: unknown, token: string | null = signSession(ad
 }
 
 async function seed(body: string, status = "new") {
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO feedback (user_id, body, status, screen, platform, app_version)
      VALUES ($1, $2, $3, '/friends', 'ios', '1.3.0') RETURNING id`,
     [playerId, body, status],
@@ -88,9 +81,8 @@ beforeAll(async () => {
   process.env.LOG_LEVEL = "error";
   delete process.env.DISCORD_BOT_CONFIG_PARAM;
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'player@example.com', 'Sneaky Player')`,
@@ -98,10 +90,12 @@ beforeAll(async () => {
   );
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 beforeEach(async () => {
-  await rows(`DELETE FROM feedback_builds`);
-  await rows(`DELETE FROM feedback`);
-  await rows(`DELETE FROM rate_limits`);
+  await testDb.rows(`DELETE FROM feedback_builds`);
+  await testDb.rows(`DELETE FROM feedback`);
+  await testDb.rows(`DELETE FROM rate_limits`);
   calls = [];
   respond = () => Response.json({ ok: true, taskIds: ["task_int_abc123"] });
   vi.stubGlobal(
@@ -139,7 +133,7 @@ describe("send to build: who may", () => {
     expect((await post("", { feedbackIds: [id], comment: "Do it" })).status).toBe(400);
 
     expect(calls).toHaveLength(0);
-    expect(await rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
   });
 
   it("refuses an empty selection, too many rows, an empty comment and unknown ids", async () => {
@@ -162,7 +156,7 @@ describe("send to build: who may", () => {
       expect((await post("", body)).status).toBe(400);
     }
     expect(calls).toHaveLength(0);
-    expect(await rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
   });
 });
 
@@ -188,7 +182,7 @@ describe("send to build: preview", () => {
     expect(preview.payload).toContain("Add a recap.");
     expect(preview.payload).toContain("Love the boards.");
     expect(calls).toHaveLength(0);
-    expect(await rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
   });
 
   it("says when the webhook is not configured", async () => {
@@ -252,7 +246,7 @@ describe("send to build: start", () => {
     });
     expect(res.status).toBe(201);
     expect(calls[0]?.body.operatorComment).toBe("Add dark mode");
-    expect(await rows(`SELECT comment FROM feedback_builds`)).toEqual([
+    expect(await testDb.rows(`SELECT comment FROM feedback_builds`)).toEqual([
       { comment: "Add dark mode" },
     ]);
   });
@@ -260,7 +254,7 @@ describe("send to build: start", () => {
   it("tells the task where a row's images are, and the admin to look at them", async () => {
     const key = `feedback/${playerId}/0123456789abcdef.png`;
     const id = await seed("see screenshot");
-    await rows(`UPDATE feedback SET image_keys = $2 WHERE id = $1`, [id, [key]]);
+    await testDb.rows(`UPDATE feedback SET image_keys = $2 WHERE id = $1`, [id, [key]]);
     const plain = await seed("no picture");
 
     const preview = (await (
@@ -286,7 +280,7 @@ describe("send to build: start", () => {
     const { buildId } = (await res.json()) as StartFeedbackBuildResponse;
 
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT id, created_by, comment, task_id, task_ids, dispatch_status, request_key FROM feedback_builds`,
       ),
     ).toEqual([
@@ -300,10 +294,10 @@ describe("send to build: start", () => {
         request_key: null,
       },
     ]);
-    expect(await rows(`SELECT feedback_id FROM feedback_build_items ORDER BY feedback_id`)).toEqual(
-      [fresh, done].sort().map((id) => ({ feedback_id: id })),
-    );
-    expect(await rows(`SELECT body, status FROM feedback ORDER BY body`)).toEqual([
+    expect(
+      await testDb.rows(`SELECT feedback_id FROM feedback_build_items ORDER BY feedback_id`),
+    ).toEqual([fresh, done].sort().map((id) => ({ feedback_id: id })));
+    expect(await testDb.rows(`SELECT body, status FROM feedback ORDER BY body`)).toEqual([
       { body: "already done", status: "done" },
       { body: "new one", status: "planned" },
     ]);
@@ -329,7 +323,9 @@ describe("send to build: start", () => {
     expect(
       (await post("", { feedbackIds: [id], comment: "Go", confirm: "BUILD" }, token)).status,
     ).toBe(201);
-    expect(await rows(`SELECT created_by FROM feedback_builds`)).toEqual([{ created_by: adminId }]);
+    expect(await testDb.rows(`SELECT created_by FROM feedback_builds`)).toEqual([
+      { created_by: adminId },
+    ]);
   });
 
   it("keeps a refused build as rejected, and changes no feedback", async () => {
@@ -351,11 +347,11 @@ describe("send to build: start", () => {
     expect((await post("", body)).status).toBe(502);
 
     expect(calls).toHaveLength(2);
-    expect(await rows(`SELECT dispatch_status, task_id FROM feedback_builds`)).toEqual([
+    expect(await testDb.rows(`SELECT dispatch_status, task_id FROM feedback_builds`)).toEqual([
       { dispatch_status: "rejected", task_id: null },
       { dispatch_status: "rejected", task_id: null },
     ]);
-    expect(await rows(`SELECT status FROM feedback`)).toEqual([{ status: "new" }]);
+    expect(await testDb.rows(`SELECT status FROM feedback`)).toEqual([{ status: "new" }]);
     // A build that started nothing is not listed against the row.
     const list = (await (
       await app.request("/v1/admin/feedback", { headers: headers(signSession(adminId)) })
@@ -371,7 +367,7 @@ describe("send to build: start", () => {
     expect(((await none.json()) as { details: { code: string } }).details.code).toBe(
       "NITESHIFT_OUTCOME_UNKNOWN",
     );
-    expect(await rows(`SELECT status FROM feedback WHERE id = $1`, [a])).toEqual([
+    expect(await testDb.rows(`SELECT status FROM feedback WHERE id = $1`, [a])).toEqual([
       { status: "new" },
     ]);
 
@@ -383,9 +379,9 @@ describe("send to build: start", () => {
     expect(odd.taskUrl).toBeNull();
     expect(odd.taskUrls).toEqual([]);
     // Stored as given, so an operator can still find it.
-    expect(await rows(`SELECT task_ids FROM feedback_builds WHERE id = $1`, [odd.buildId])).toEqual(
-      [{ task_ids: ["../../x?<script>"] }],
-    );
+    expect(
+      await testDb.rows(`SELECT task_ids FROM feedback_builds WHERE id = $1`, [odd.buildId]),
+    ).toEqual([{ task_ids: ["../../x?<script>"] }]);
   });
 
   it("is off (409, nothing sent) when the webhook is not configured", async () => {
@@ -394,7 +390,7 @@ describe("send to build: start", () => {
     const res = await post("", { feedbackIds: [id], comment: "Go", confirm: "BUILD" });
     expect(res.status).toBe(409);
     expect(calls).toHaveLength(0);
-    expect(await rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(0);
     const list = (await (
       await app.request("/v1/admin/feedback", { headers: headers(signSession(adminId)) })
     ).json()) as AdminFeedbackListResponse;
@@ -420,9 +416,9 @@ describe("send to build: start", () => {
   it("keeps the build record when the feedback or the admin is later deleted", async () => {
     const id = await seed("x");
     await post("", { feedbackIds: [id], comment: "Go", confirm: "BUILD" });
-    await rows(`DELETE FROM feedback WHERE id = $1`, [id]);
-    expect(await rows(`SELECT 1 FROM feedback_build_items`)).toHaveLength(0);
-    expect(await rows(`SELECT comment FROM feedback_builds`)).toEqual([{ comment: "Go" }]);
+    await testDb.rows(`DELETE FROM feedback WHERE id = $1`, [id]);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_build_items`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT comment FROM feedback_builds`)).toEqual([{ comment: "Go" }]);
   });
 });
 
@@ -460,19 +456,24 @@ describe("send to build: at most once", () => {
     const again = await post("", body);
     expect(again.status).toBe(200);
     expect(
-      await rows("select task_id from feedback_tasks where feedback_id=$1 order by task_id", [id]),
+      await testDb.rows(
+        "select task_id from feedback_tasks where feedback_id=$1 order by task_id",
+        [id],
+      ),
     ).toEqual([{ task_id: "task_int_abc123" }, { task_id: "task_int_def456" }]);
     expect((await post("", { ...body, intent: "fix" })).status).toBe(409);
     expect(await again.json()).toEqual({ ...started, replayed: true });
 
     expect(calls).toHaveLength(1);
-    expect(await rows(`SELECT request_key, task_id, task_ids FROM feedback_builds`)).toEqual([
-      {
-        request_key: KEY,
-        task_id: "task_int_abc123",
-        task_ids: ["task_int_abc123", "task_int_def456"],
-      },
-    ]);
+    expect(await testDb.rows(`SELECT request_key, task_id, task_ids FROM feedback_builds`)).toEqual(
+      [
+        {
+          request_key: KEY,
+          task_id: "task_int_abc123",
+          task_ids: ["task_int_abc123", "task_int_def456"],
+        },
+      ],
+    );
   });
 
   it("refuses a key reused for other rows or another instruction", async () => {
@@ -491,7 +492,7 @@ describe("send to build: at most once", () => {
       expect(code(await res.json())).toBe("REQUEST_KEY_MISMATCH");
     }
     // Another admin's key: the row's creator is compared too.
-    await rows(`UPDATE feedback_builds SET created_by = NULL`);
+    await testDb.rows(`UPDATE feedback_builds SET created_by = NULL`);
     const res = await post("", {
       feedbackIds: [a],
       comment: "Go",
@@ -501,7 +502,7 @@ describe("send to build: at most once", () => {
     expect(code(await res.json())).toBe("REQUEST_KEY_MISMATCH");
 
     expect(calls).toHaveLength(1);
-    expect(await rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(1);
+    expect(await testDb.rows(`SELECT 1 FROM feedback_builds`)).toHaveLength(1);
   });
 
   it("refuses a malformed key", async () => {
@@ -533,8 +534,8 @@ describe("send to build: at most once", () => {
       () => new Response("bad gateway", { status: 502 }),
       () => Response.json({ ok: true, taskIds: [] }),
     ]) {
-      await rows(`DELETE FROM feedback_builds`);
-      await rows(`DELETE FROM rate_limits`);
+      await testDb.rows(`DELETE FROM feedback_builds`);
+      await testDb.rows(`DELETE FROM rate_limits`);
       calls = [];
       respond = answer;
       const res = await post("", {
@@ -547,10 +548,10 @@ describe("send to build: at most once", () => {
       const json = (await res.json()) as { details: { code: string; buildId: string } };
       expect(json.details.code).toBe("NITESHIFT_OUTCOME_UNKNOWN");
       expect(calls).toHaveLength(1);
-      expect(await rows(`SELECT id, dispatch_status FROM feedback_builds`)).toEqual([
+      expect(await testDb.rows(`SELECT id, dispatch_status FROM feedback_builds`)).toEqual([
         { id: json.details.buildId, dispatch_status: "unknown" },
       ]);
-      expect(await rows(`SELECT status FROM feedback WHERE id = $1`, [id])).toEqual([
+      expect(await testDb.rows(`SELECT status FROM feedback WHERE id = $1`, [id])).toEqual([
         { status: "new" },
       ]);
 
@@ -628,10 +629,10 @@ describe("send to build: at most once", () => {
     expect(started.buildId).toBe(details.buildId);
     expect(calls).toHaveLength(2);
     expect(calls[1]?.body.buildId).toBe(details.buildId);
-    expect(await rows(`SELECT dispatch_status FROM feedback_builds`)).toEqual([
+    expect(await testDb.rows(`SELECT dispatch_status FROM feedback_builds`)).toEqual([
       { dispatch_status: "accepted" },
     ]);
-    expect(await rows(`SELECT status FROM feedback`)).toEqual([{ status: "planned" }]);
+    expect(await testDb.rows(`SELECT status FROM feedback`)).toEqual([{ status: "planned" }]);
   });
 
   it("lets a fresh send through after a rejection, and lists only builds that may have started", async () => {
@@ -660,15 +661,15 @@ describe("send to build: at most once", () => {
 
   it("reads builds stored before dispatch tracking as accepted, with their one task", async () => {
     const id = await seed("x");
-    const [build] = await rows<{ id: string }>(
+    const [build] = await testDb.rows<{ id: string }>(
       `INSERT INTO feedback_builds (created_by, comment, task_id) VALUES ($1, 'old', 'task_int_old001') RETURNING id`,
       [adminId],
     );
-    await rows(`INSERT INTO feedback_build_items (build_id, feedback_id) VALUES ($1, $2)`, [
+    await testDb.rows(`INSERT INTO feedback_build_items (build_id, feedback_id) VALUES ($1, $2)`, [
       build?.id,
       id,
     ]);
-    expect(await rows(`SELECT dispatch_status, task_ids FROM feedback_builds`)).toEqual([
+    expect(await testDb.rows(`SELECT dispatch_status, task_ids FROM feedback_builds`)).toEqual([
       { dispatch_status: "accepted", task_ids: [] },
     ]);
     const list = (await (

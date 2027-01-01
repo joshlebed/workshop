@@ -3,17 +3,15 @@
 // migrations applied, like games.test.ts: the claims are DB behaviours (a
 // re-post keeps the note, clearing the score drops it, friends see it).
 
-import { PGlite } from "@electric-sql/pglite";
 import type { GameLeaderboardResponse, GamesResponse } from "@workshop/shared/games";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
@@ -30,11 +28,6 @@ const DAY = "2026-12-07";
 
 function headers(asUser: string): Record<string, string> {
   return { Authorization: `Bearer ${signSession(asUser)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
 }
 
 let gameId: string;
@@ -66,7 +59,7 @@ async function board(asUser: string, periodKey = DAY) {
 }
 
 async function storedNote(asUser = me, periodKey = DAY) {
-  const r = await rows<{ note: string | null }>(
+  const r = await testDb.rows<{ note: string | null }>(
     "SELECT note FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3",
     [gameId, asUser, periodKey],
   );
@@ -77,16 +70,15 @@ beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'notes-me@example.com', 'Me'),
        ($2, 'notes-friend@example.com', 'Friend'),
        ($3, 'notes-stranger@example.com', 'Stranger')`,
     [me, friend, stranger],
   );
-  await rows("INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)", [me, friend]);
+  await testDb.rows("INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)", [me, friend]);
   const res = await gameRoutes.request("/", {
     method: "POST",
     headers: headers(me),
@@ -95,6 +87,8 @@ beforeAll(async () => {
   expect(res.status).toBe(201);
   gameId = ((await res.json()) as { game: { id: string } }).game.id;
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("cleanScoreNote / validateScoreNote", () => {
   it("folds whitespace and line breaks to one line and trims", () => {
@@ -127,14 +121,14 @@ describe("PUT /v1/games/:id/scores/:periodKey/note", () => {
 
   it("sets a note on my score without touching the score or its posted time", async () => {
     const posted = await post("got it in 3");
-    const before = await rows<{ score_raw: string; updated_at: Date }>(
+    const before = await testDb.rows<{ score_raw: string; updated_at: Date }>(
       "SELECT score_raw, updated_at FROM game_scores WHERE game_id = $1 AND user_id = $2",
       [gameId, me],
     );
     const res = await setNote("  played\ntogether ");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ note: "played together" });
-    const after = await rows<{ score_raw: string; updated_at: Date }>(
+    const after = await testDb.rows<{ score_raw: string; updated_at: Date }>(
       "SELECT score_raw, updated_at FROM game_scores WHERE game_id = $1 AND user_id = $2",
       [gameId, me],
     );
@@ -279,7 +273,7 @@ describe.each([
     const res = await postWith({ scoreRaw: "got it in 5", note: "a".repeat(81) });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { details?: { code?: string } }).details?.code).toBe("TOO_LONG");
-    const stored = await rows<{ score_raw: string }>(
+    const stored = await testDb.rows<{ score_raw: string }>(
       "SELECT score_raw FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3",
       [gameId, me, day],
     );

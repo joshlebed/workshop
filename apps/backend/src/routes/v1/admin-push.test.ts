@@ -2,19 +2,17 @@
 // `POST /v1/admin/push/send`. Real SQL against PGlite with the actual drizzle/
 // migrations; Expo is a mocked global fetch — nothing leaves the process.
 
-import { PGlite } from "@electric-sql/pglite";
 import type { AdminPushRecipientsResponse, AdminPushSendResponse } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { logger } from "../../lib/logger.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { adminRoutes } from "./admin.js";
@@ -33,11 +31,6 @@ function headers(token: string): Record<string, string> {
 }
 const asAdmin = () => headers(signSession(adminId));
 const asPlayer = () => headers(signSession(aliceId));
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
 
 function parseMessages(body: unknown): Array<Record<string, unknown>> {
   const parsed = JSON.parse(String(body));
@@ -77,9 +70,8 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.EXPO_PUSH_URL = STUB_URL;
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'alice@example.com', 'Alice Anders'),
@@ -89,7 +81,7 @@ beforeAll(async () => {
        ($6, 'bulk@example.com', 'Bulk')`,
     [adminId, aliceId, bobId, carolId, noTokenId, bulkId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone, last_seen_at) VALUES
        ($1, 'ExpoPushToken[alice-1]', 'ios', 'UTC', '2026-11-01T10:00:00Z'),
        ($1, 'ExpoPushToken[alice-2]', 'ios', 'UTC', '2026-11-02T10:00:00Z'),
@@ -97,12 +89,14 @@ beforeAll(async () => {
        ($3, 'ExpoPushToken[carol-1]', 'android', 'UTC', '2026-10-01T10:00:00Z')`,
     [aliceId, bobId, carolId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO notification_prefs (user_id, play_reminder_enabled, play_reminder_hour)
      VALUES ($1, true, 9), ($2, false, NULL)`,
     [aliceId, bobId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -266,7 +260,9 @@ describe("POST /v1/admin/push/send", () => {
       },
     ]);
     expect(
-      await rows(`SELECT 1 FROM push_tokens WHERE expo_push_token = 'ExpoPushToken[alice-2]'`),
+      await testDb.rows(
+        `SELECT 1 FROM push_tokens WHERE expo_push_token = 'ExpoPushToken[alice-2]'`,
+      ),
     ).toHaveLength(0);
     expect(info).toHaveBeenCalledWith(
       "admin_push_sent",
@@ -298,7 +294,7 @@ describe("POST /v1/admin/push/send", () => {
 
   it("chunks at 100 and isolates a failed chunk as request_failed", async () => {
     for (let i = 0; i < 101; i++) {
-      await rows(
+      await testDb.rows(
         `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
          VALUES ($1, $2, 'ios', 'UTC')`,
         [bulkId, `ExpoPushToken[bulk-${String(i).padStart(3, "0")}]`],

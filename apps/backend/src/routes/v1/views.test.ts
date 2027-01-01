@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { __test, listViewRoutes } from "./views.js";
 
 beforeAll(() => {
@@ -10,13 +10,6 @@ beforeAll(() => {
 
 const validUuid = "00000000-0000-4000-8000-000000000001";
 const viewUuid = "00000000-0000-4000-8000-000000000002";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 // Like the items suite, these exercise the schema + auth/uuid-gating layer
 // directly. Driving a route past `requireListMember` to its handler needs a
@@ -184,7 +177,9 @@ describe("listViewRoutes auth gating", () => {
 
 describe("listViewRoutes input gating (bails before DB)", () => {
   it("GET /:id/views 404s when the list id isn't a uuid", async () => {
-    const res = await listViewRoutes.request("/not-a-uuid/views", { headers: authHeaders() });
+    const res = await listViewRoutes.request("/not-a-uuid/views", {
+      headers: authHeaders(validUuid),
+    });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
   });
@@ -192,7 +187,7 @@ describe("listViewRoutes input gating (bails before DB)", () => {
   it("POST /:id/views 404s when the list id isn't a uuid", async () => {
     const res = await listViewRoutes.request("/not-a-uuid/views", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ name: "x", config: { tags: [] } }),
     });
     expect(res.status).toBe(404);
@@ -201,7 +196,7 @@ describe("listViewRoutes input gating (bails before DB)", () => {
   it("PATCH /:id/views/:viewId 404s when the list id isn't a uuid", async () => {
     const res = await listViewRoutes.request(`/not-a-uuid/views/${viewUuid}`, {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ name: "x" }),
     });
     expect(res.status).toBe(404);
@@ -210,7 +205,7 @@ describe("listViewRoutes input gating (bails before DB)", () => {
   it("DELETE /:id/views/:viewId 404s when the list id isn't a uuid", async () => {
     const res = await listViewRoutes.request(`/not-a-uuid/views/${viewUuid}`, {
       method: "DELETE",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });

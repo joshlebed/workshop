@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { memberRoutes } from "./members.js";
+
+const callerId = "00000000-0000-0000-0000-000000000001";
 
 beforeAll(() => {
   process.env.STAGE = "local";
@@ -34,16 +36,13 @@ describe("memberRoutes auth gating", () => {
 });
 
 describe("memberRoutes input validation", () => {
-  function authHeaders(): { Authorization: string } {
-    return {
-      Authorization: `Bearer ${signSession("00000000-0000-0000-0000-000000000001")}`,
-    };
-  }
-
   it("DELETE /:id/members/:userId 404s when list id isn't a uuid (bails before DB)", async () => {
     const res = await memberRoutes.request(
       "/not-a-uuid/members/00000000-0000-0000-0000-000000000002",
-      { method: "DELETE", headers: authHeaders() },
+      {
+        method: "DELETE",
+        headers: authHeaders(callerId, { json: false }),
+      },
     );
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
@@ -60,7 +59,10 @@ describe("memberRoutes input validation", () => {
     // membership state via a member-level 404.
     const res = await memberRoutes.request(
       "/00000000-0000-0000-0000-000000000001/members/not-a-uuid",
-      { method: "DELETE", headers: authHeaders() },
+      {
+        method: "DELETE",
+        headers: authHeaders(callerId, { json: false }),
+      },
     );
     expect(res.status).toBe(404);
   });
