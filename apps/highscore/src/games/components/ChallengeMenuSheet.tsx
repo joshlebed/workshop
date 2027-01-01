@@ -32,9 +32,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture } from "react-native-gesture-handler";
 import { useAnimatedRef } from "react-native-reanimated";
-import { Button, PixelIcon, Sheet, Text, tokens } from "../../theme";
+import { Button, PixelIcon, Sheet, SheetListGesture, Text, tokens } from "../../theme";
 import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
 import { usePendingNudges } from "../hooks/usePendingNudges";
 import {
@@ -50,13 +50,6 @@ import { withPendingNudgesOnMenu } from "../lib/pendingNudges";
 import { challengeMenuQueryOptions } from "../lib/pokesQueries";
 import { FriendRow } from "./FriendRow";
 import { SearchField } from "./SearchField";
-
-// NativeViewGestureHandler forces touch-action: auto on web, which consumes
-// downward pulls at the top of a scrollable list. Let CSS own web scrolling.
-const ListGesture =
-  Platform.OS === "web"
-    ? ({ children }: { children: React.ReactNode }) => children
-    : GestureDetector;
 
 export interface ChallengeMenuTarget {
   gameId: string;
@@ -208,7 +201,7 @@ export function ChallengeMenuSheet({
               testID="challenge-menu-search"
             />
           ) : null}
-          <ListGesture gesture={listGesture}>
+          <SheetListGesture gesture={listGesture}>
             <ScrollView
               ref={listRef}
               bounces={false}
@@ -257,7 +250,7 @@ export function ChallengeMenuSheet({
                 </Pressable>
               ) : null}
             </ScrollView>
-          </ListGesture>
+          </SheetListGesture>
         </View>
       )}
 

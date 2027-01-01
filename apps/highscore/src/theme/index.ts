@@ -22,7 +22,7 @@ export {
 } from "./layout";
 export { PixelIcon } from "./PixelIcon";
 export { PullToRefresh } from "./PullToRefresh";
-export { Sheet } from "./Sheet";
+export { Sheet, SheetListGesture } from "./Sheet";
 export { StackedAreaChart } from "./StackedAreaChart";
 export { Text } from "./Text";
 export { ToastProvider, useToast } from "./Toast";

@@ -790,6 +790,9 @@ puts the download day in the address, and after a week shows the old icon while 
 Offer “Played together?” on today's draft and on the poster's saved result in the board
 or unchanged editor. The initial post is solo. Later invitations use the displayed
 revision and never re-post the score. Keep the picker actions outside the scrolling list.
+On a draft, each Add or Added tap is saved at once and survives every way of closing the
+picker. Nothing is sent until **Post & invite**. A posted score keeps its explicit Invite
+button, and closing its picker drops the selection.
 Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
 on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
 Use `scoreByline` for the names, avatar and profile link on Home, the board and the thread.
