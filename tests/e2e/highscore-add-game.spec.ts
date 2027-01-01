@@ -143,7 +143,8 @@ test("no Listdle while the games load or when they fail to", async ({ page }) =>
     });
   });
   await page.goto(`${highscore}/games/add`);
-  await expect(page.getByRole("progressbar")).toBeVisible();
+  // The list's own spinner; the app shows another while it starts.
+  await expect(page.getByTestId("catalog-games-list").getByRole("progressbar")).toBeVisible();
   await expect(listdle(page)).toHaveCount(0);
   release();
   await expect(page.getByText("Couldn't load games")).toBeVisible({ timeout: 30_000 });
