@@ -23,7 +23,7 @@ export {
 } from "./layout";
 export { PixelIcon } from "./PixelIcon";
 export { PullToRefresh } from "./PullToRefresh";
-export { Sheet } from "./Sheet";
+export { Sheet, SheetListGesture } from "./Sheet";
 export { Text } from "./Text";
 export { ToastProvider, useToast } from "./Toast";
 export { glow, SECONDARY_FONT, textGlow, tokens } from "./tokens";
