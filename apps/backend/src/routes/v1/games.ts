@@ -57,7 +57,10 @@ import {
 } from "../../db/schema.js";
 import { isAdminUser } from "../../lib/admin.js";
 import { blockedIdsFor } from "../../lib/blocks.js";
-import { loadChallengeCandidates } from "../../lib/challengeCandidates.js";
+import {
+  loadChallengeCandidates,
+  loadScoreInviteCandidates,
+} from "../../lib/challengeCandidates.js";
 import { callerIp } from "../../lib/clientIp.js";
 import { getConfig } from "../../lib/config.js";
 import {
@@ -1117,6 +1120,15 @@ gameRoutes.post("/:id/nudges", async (c) => {
     kind: result.kind,
   };
   return ok(c, response, 201);
+});
+
+const inviteCandidatesQuery = z.object({ gameId: uuidSchema.optional(), periodKey: dayKeySchema });
+
+gameRoutes.get("/score-invite-candidates", async (c) => {
+  const query = inviteCandidatesQuery.safeParse(c.req.query());
+  if (!query.success) return err(c, "VALIDATION", "invalid gameId or periodKey");
+  const { gameId, periodKey } = query.data;
+  return ok(c, await loadScoreInviteCandidates(c.get("userId"), gameId ?? null, periodKey));
 });
 
 /**

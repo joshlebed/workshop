@@ -280,15 +280,14 @@ test("an owner can invite from a saved solo score with a long list and no second
       if (req.method() === "PUT" && req.url().endsWith("/scores")) writes++;
     });
     // Pad the real friend list to force overflow without creating dozens of accounts.
-    await page.route("**/challenge-candidates?*", async (route) => {
+    await page.route("**/score-invite-candidates?*", async (route) => {
       const response = await route.fetch();
       const result = await response.json();
       for (let i = 0; i < 26; i++)
-        result.withoutGame.push({
+        result.push({
           id: crypto.randomUUID(),
           displayName: `Friend ${i}`,
           avatarVersion: null,
-          challenged: false,
         });
       await route.fulfill({ response, json: result });
     });
