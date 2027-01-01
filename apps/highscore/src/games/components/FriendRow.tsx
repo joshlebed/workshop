@@ -2,7 +2,7 @@ import { userAvatarImageUrl } from "@workshop/api-client/avatar";
 import type { FriendUser } from "@workshop/shared/friends";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Avatar, bodyType, Text, tokens } from "../../theme";
+import { Avatar, bodyType, PixelIcon, Text, tokens } from "../../theme";
 
 /** Shared people-row geometry; the identity and action are sibling targets. */
 export function FriendRow({
@@ -74,6 +74,7 @@ export function FriendAction({
   disabled = false,
   busy = false,
   quiet = false,
+  selected = false,
   accessibilityLabel,
   testID,
 }: {
@@ -82,6 +83,8 @@ export function FriendAction({
   disabled?: boolean;
   busy?: boolean;
   quiet?: boolean;
+  /** Chosen, and a second tap undoes it. Keeps a border so it still reads as a button. */
+  selected?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }) {
@@ -99,13 +102,19 @@ export function FriendAction({
       style={({ pressed, hovered }) => [
         styles.button,
         (quiet || disabled) && styles.quiet,
+        selected && styles.selected,
         !disabled && !busy && (pressed || hovered) && styles.hover,
       ]}
     >
       {busy ? (
         <ActivityIndicator size="small" color={tokens.neon.pink} />
       ) : (
-        <Text style={[styles.actionLabel, (quiet || disabled) && styles.secondary]}>{label}</Text>
+        <>
+          {selected && <PixelIcon name="check" size={16} color={tokens.text.secondary} />}
+          <Text style={[styles.actionLabel, (quiet || selected || disabled) && styles.secondary]}>
+            {label}
+          </Text>
+        </>
       )}
     </Pressable>
   );
@@ -152,6 +161,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.neon.pink,
   },
   quiet: { borderColor: "transparent" },
+  selected: { flexDirection: "row", gap: tokens.space.xs, borderColor: tokens.border.default },
   hover: { backgroundColor: tokens.bg.surface },
   actionLabel: {
     ...bodyType("semibold"),
