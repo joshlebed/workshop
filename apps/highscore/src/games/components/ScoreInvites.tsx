@@ -1,11 +1,10 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
-import { fetchFriends } from "@workshop/api-client/friends";
 import {
-  type ChallengeCandidate,
   type GameStandingsEntry,
   MAX_SCORE_INVITEES,
   normalizeGameUrl,
+  type PokesPerson,
 } from "@workshop/shared/games";
 import { useState } from "react";
 import {
@@ -19,8 +18,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PixelIcon, Sheet, Text, tokens, useToast } from "../../theme";
-import { challengeCandidatesKey, fetchChallengeCandidates } from "../api/challenges";
-import { answerScoreInvite, inviteScorePlayers, removeScorePlayer } from "../api/games";
+import {
+  answerScoreInvite,
+  fetchScoreInviteCandidates,
+  inviteScorePlayers,
+  removeScorePlayer,
+} from "../api/games";
 import { useOpenProfile } from "../hooks/useOpenProfile";
 import { challengeMenuSearchRows, challengeMenuSearchShown, friendName } from "../lib/nudges";
 import { useGamesRuntime } from "../runtime";
@@ -217,7 +220,7 @@ export function useDraftInvites(target: DraftTarget | null) {
   const key = target ? `${target.periodKey}:${scope ?? target.title}` : null;
   const [draft, setDraft] = useState<{
     key: string | null;
-    people: ChallengeCandidate[];
+    people: PokesPerson[];
     open: boolean;
   }>({ key, people: [], open: false });
   if (draft.key !== key) setDraft({ key, people: [], open: false });
@@ -261,12 +264,12 @@ export function useDraftInvites(target: DraftTarget | null) {
 
 type InviteSheetProps = {
   target: DraftTarget;
-  selected: ChallengeCandidate[];
+  selected: PokesPerson[];
   excluded?: Authors;
   sending?: boolean;
   problem?: string;
   onClose: () => void;
-  onDone: (people: ChallengeCandidate[]) => void;
+  onDone: (people: PokesPerson[]) => void;
 };
 
 /** Invite against the displayed revision, without parsing or reposting it. */
@@ -286,7 +289,7 @@ export function PostedScoreInvites({
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const send = useMutation({
-    mutationFn: ({ people, updatedAt }: { people: ChallengeCandidate[]; updatedAt: string }) =>
+    mutationFn: ({ people, updatedAt }: { people: PokesPerson[]; updatedAt: string }) =>
       inviteScorePlayers(
         gameId,
         periodKey,
@@ -357,38 +360,19 @@ function InviteSheet({
   const [chosen, setChosen] = useState(selected);
   const { gameId, periodKey } = target;
   const candidates = useQuery({
-    queryKey: gameId
-      ? challengeCandidatesKey(gameId, periodKey)
-      : ["draft-invite-friends", user?.id],
-    queryFn: async () => {
-      if (gameId) return fetchChallengeCandidates(gameId, periodKey, token);
-      // A catalog match by URL can precede creation of the game itself.
-      const { friends } = await fetchFriends(token);
-      return {
-        withGame: [],
-        withoutGame: friends.map(
-          (f): ChallengeCandidate => ({
-            id: f.userId,
-            displayName: f.displayName,
-            avatarVersion: f.avatarVersion ?? null,
-            challenged: false,
-          }),
-        ),
-      };
-    },
+    queryKey: ["games", "score-invite-candidates", user?.id, gameId, periodKey],
+    queryFn: () => fetchScoreInviteCandidates(gameId, periodKey, token),
     staleTime: 0,
   });
   const skip = new Set(excluded?.map((p) => p.userId));
-  const withGame = (candidates.data?.withGame ?? []).filter((p) => !skip.has(p.id));
-  const withoutGame = (candidates.data?.withoutGame ?? []).filter((p) => !skip.has(p.id));
+  const friends = (candidates.data ?? []).filter((p) => !skip.has(p.id));
   // Someone may have posted since they were chosen. Keep their Remove
   // button available when reopening the picker.
-  const eligible = new Set([...withGame, ...withoutGame].map((person) => person.id));
+  const eligible = new Set(friends.map((person) => person.id));
   const unavailable = chosen.filter((person) => !eligible.has(person.id));
-  const people = challengeMenuSearchRows([...unavailable, ...withGame], withoutGame, search) ?? [
+  const people = challengeMenuSearchRows(unavailable, friends, search) ?? [
     ...unavailable,
-    ...withGame,
-    ...withoutGame,
+    ...friends,
   ];
   return (
     <Sheet
@@ -432,7 +416,7 @@ function InviteSheet({
         {posted ? "" : "Your score posts right away. "}Once friends accept, everyone’s friends see
         the score, your note and shared replies. Only you can edit or delete it.
       </Text>
-      {challengeMenuSearchShown(withGame.length + withoutGame.length) && (
+      {challengeMenuSearchShown(friends.length) && (
         <SearchField
           value={search}
           onChange={setSearch}

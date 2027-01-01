@@ -79,6 +79,47 @@ async function setup(multiple = false) {
   }
   return { maya, alex, sam, post, answer, invite, url, game };
 }
+
+it("ranks invitees by shared results across games before game membership", async () => {
+  const { maya, alex, sam, game, answer, invite } = await setup(true);
+  const [other] = await db.rows<{ id: string }>("SELECT id FROM games WHERE id <> $1 LIMIT 1", [
+    game.id,
+  ]);
+  if (!other) throw Error("Missing second game");
+  await db.rows("INSERT INTO user_games (user_id, game_id) VALUES ($1,$2)", [alex, other.id]);
+  const candidates = async (gameId?: string) => {
+    const res = await request(
+      maya,
+      `/score-invite-candidates?periodKey=${periodKey}${gameId ? `&gameId=${gameId}` : ""}`,
+    );
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { id: string }[]).map((p) => p.id);
+  };
+  // Pending invitations don't count. Sam moves ahead despite not having the other game.
+  expect(await candidates(other.id)).toEqual([alex, sam]);
+  expect((await answer(await invite(sam), true, sam)).status).toBe(200);
+  expect(await candidates(other.id)).toEqual([sam, alex]);
+  expect(await candidates()).toEqual([sam, alex]);
+  expect(await candidates(game.id)).toEqual([alex]);
+  expect((await answer(await invite())).status).toBe(200);
+  expect(await candidates(other.id)).toEqual([alex, sam]);
+
+  // Sam posted an older shared result. Alex played separately that same day.
+  await db.rows(
+    `INSERT INTO game_scores (game_id,user_id,period_key,score_raw) VALUES
+     ($1,$2,'2020-01-01','Shared'), ($1,$3,'2020-01-01','Solo')`,
+    [game.id, sam, alex],
+  );
+  await db.rows(
+    `INSERT INTO game_score_players (game_id,user_id,owner_id,period_key)
+     VALUES ($1,$2,$3,'2020-01-01')`,
+    [game.id, maya, sam],
+  );
+  expect(await candidates(other.id)).toEqual([sam, alex]);
+  const menu = await request(maya, `/${other.id}/challenge-candidates?periodKey=${periodKey}`);
+  expect(await menu.json()).toMatchObject({ withGame: [{ id: alex }], withoutGame: [{ id: sam }] });
+});
+
 it("credits each teammate once, sharing a single result, note and rank", async () => {
   const { maya, alex, sam, answer, invite, url, game } = await setup(true);
   const id = await invite();

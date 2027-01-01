@@ -14,6 +14,7 @@ import type {
   GameShareLinkPreview,
   GameStandingsEntry,
   GamesResponse,
+  PokesPerson,
   SendGameNudgeResponse,
   SetGameOrderRequest,
   SetGameOrderResponse,
@@ -403,6 +404,27 @@ export function inviteScorePlayers(
     method: "POST",
     path: `/v1/games/${gameId}/scores/${encodeURIComponent(periodKey)}/invitations`,
     body: { recipientIds, expectedUpdatedAt, offsetMinutes: -new Date().getTimezoneOffset() },
+    token,
+  });
+}
+
+export function fetchScoreInviteCandidates(
+  gameId: string | null,
+  periodKey: string,
+  token: string | null,
+): Promise<PokesPerson[]> {
+  const query = new URLSearchParams({ periodKey });
+  if (gameId) query.set("gameId", gameId);
+  return apiRequestParsed({
+    schema: z.array(
+      z.object({
+        id: z.string(),
+        displayName: z.string().nullable(),
+        avatarVersion: z.string().nullable(),
+      }),
+    ),
+    method: "GET",
+    path: `/v1/games/score-invite-candidates?${query}`,
     token,
   });
 }

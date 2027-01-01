@@ -5,7 +5,7 @@
 // the last 30, then distinct days they posted any game in the last 30, then
 // name. Friends who have posted are on the board and are poked from their rows.
 
-import type { ChallengeCandidate } from "@workshop/shared/games";
+import type { ChallengeCandidate, PokesPerson } from "@workshop/shared/games";
 import { shiftPeriodKey } from "@workshop/shared/games";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
@@ -29,9 +29,37 @@ export async function loadChallengeCandidates(
   gameId: string,
   periodKey: string,
 ): Promise<{ withGame: ChallengeCandidate[]; withoutGame: ChallengeCandidate[] }> {
+  const withGame: ChallengeCandidate[] = [];
+  const withoutGame: ChallengeCandidate[] = [];
+  for (const r of await candidateRows(viewerId, gameId, periodKey, "challenge")) {
+    const candidate = { ...person(r), challenged: r.challenged };
+    (r.has_game ? withGame : withoutGame).push(candidate);
+  }
+  return { withGame, withoutGame };
+}
+
+function person(r: CandidateRow): PokesPerson {
+  return { id: r.id, displayName: r.display_name, avatarVersion: r.avatar_version };
+}
+
+/** A URL-only draft may not have a game ID yet. */
+export async function loadScoreInviteCandidates(
+  viewerId: string,
+  gameId: string | null,
+  periodKey: string,
+): Promise<PokesPerson[]> {
+  return (await candidateRows(viewerId, gameId, periodKey, "invite")).map(person);
+}
+
+async function candidateRows(
+  viewerId: string,
+  gameId: string | null,
+  periodKey: string,
+  purpose: "challenge" | "invite",
+): Promise<CandidateRow[]> {
   const [friendIds, blocked] = await Promise.all([friendsOf(viewerId), blockedIdsFor(viewerId)]);
   const ids = friendIds.filter((id) => !blocked.has(id));
-  if (ids.length === 0) return { withGame: [], withoutGame: [] };
+  if (ids.length === 0) return [];
 
   const since = shiftPeriodKey(periodKey, -(LOOKBACK_DAYS - 1));
   // A score for a day can't be created before that day (period keys are the
@@ -42,7 +70,21 @@ export async function loadChallengeCandidates(
     ids.map((id) => sql`${id}::uuid`),
     sql`, `,
   );
-  const rows = await executeRows<CandidateRow>(
+  // Count each accepted result once regardless of who posted it. Separate
+  // scores on the same day have different owners and never count together.
+  const teammates =
+    purpose === "invite"
+      ? sql`
+    LEFT JOIN (
+      SELECT teammate.user_id, count(*) AS shared_scores
+      FROM game_score_players mine
+      JOIN game_score_players teammate USING (game_id, owner_id, period_key)
+      WHERE mine.user_id = ${viewerId}::uuid AND teammate.user_id <> mine.user_id
+      GROUP BY teammate.user_id
+    ) history ON history.user_id = u.id`
+      : sql``;
+  const historyOrder = purpose === "invite" ? sql`history.shared_scores DESC NULLS LAST,` : sql``;
+  return executeRows<CandidateRow>(
     getDb(),
     sql`SELECT u.id, u.display_name, left(md5(u.avatar_key), 8) AS avatar_version,
         EXISTS (
@@ -60,25 +102,13 @@ export async function loadChallengeCandidates(
             AND n.game_id = ${gameId}::uuid AND n.recipient_id = u.id
         ) AS challenged
       FROM users u
+      ${teammates}
       WHERE u.id IN (${idList})
         AND NOT EXISTS (
           SELECT 1 FROM game_score_players s
           WHERE s.game_id = ${gameId}::uuid AND s.user_id = u.id AND s.period_key = ${periodKey}
         )
-      ORDER BY has_game DESC, game_days DESC, any_days DESC,
+      ORDER BY ${historyOrder} has_game DESC, game_days DESC, any_days DESC,
         lower(u.display_name) ASC NULLS LAST, u.id ASC`,
   );
-
-  const withGame: ChallengeCandidate[] = [];
-  const withoutGame: ChallengeCandidate[] = [];
-  for (const r of rows) {
-    const candidate: ChallengeCandidate = {
-      id: r.id,
-      displayName: r.display_name,
-      avatarVersion: r.avatar_version,
-      challenged: r.challenged,
-    };
-    (r.has_game ? withGame : withoutGame).push(candidate);
-  }
-  return { withGame, withoutGame };
 }
