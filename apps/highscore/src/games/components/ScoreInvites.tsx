@@ -1,4 +1,10 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  usePrefetchQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import {
   type GameStandingsEntry,
@@ -212,8 +218,8 @@ type DraftTarget = {
 };
 
 // Never carry a selection into a different game, day, or a fresh paste.
-// Changes inside the picker are tentative until Done. Nothing goes over
-// the wire until the score write succeeds.
+// Changes inside the picker are tentative until Done. Invitations are
+// only sent when the score write succeeds.
 export function useDraftInvites(target: DraftTarget | null) {
   // Recognition can fill in a catalog ID after the first URL match.
   const scope = target?.url ? normalizeGameUrl(target.url) : target?.gameId;
@@ -249,14 +255,13 @@ export function useDraftInvites(target: DraftTarget | null) {
             {label}
           </Text>
         </Pressable>
-        {draft.open && (
-          <InviteSheet
-            target={target}
-            selected={selected}
-            onClose={() => setDraft({ ...draft, open: false })}
-            onDone={(people) => setDraft({ key, people, open: false })}
-          />
-        )}
+        <InvitePicker
+          open={draft.open}
+          target={target}
+          selected={selected}
+          onClose={() => setDraft({ ...draft, open: false })}
+          onDone={(people) => setDraft({ key, people, open: false })}
+        />
       </>
     ),
   };
@@ -324,20 +329,34 @@ export function PostedScoreInvites({
           {excluded.length ? "Invite more friends" : "Played together?"}
         </Text>
       </Pressable>
-      {open && (
-        <InviteSheet
-          key={updatedAt}
-          target={{ gameId, periodKey, title }}
-          selected={[]}
-          onClose={() => setOpen(false)}
-          excluded={excluded}
-          sending={send.isPending}
-          problem={send.error ? errorMessage(send.error) : undefined}
-          onDone={(people) => send.mutate({ people, updatedAt })}
-        />
-      )}
+      <InvitePicker
+        open={open}
+        key={updatedAt}
+        target={{ gameId, periodKey, title }}
+        selected={[]}
+        onClose={() => setOpen(false)}
+        excluded={excluded}
+        sending={send.isPending}
+        problem={send.error ? errorMessage(send.error) : undefined}
+        onDone={(people) => send.mutate({ people, updatedAt })}
+      />
     </>
   );
+}
+
+function useCandidateOptions({ gameId, periodKey }: DraftTarget) {
+  const { token, user } = useGamesRuntime();
+  return {
+    queryKey: ["games", "score-invite-candidates", user?.id, gameId, periodKey],
+    queryFn: () => fetchScoreInviteCandidates(gameId, periodKey, token),
+  };
+}
+
+// Warm the list as soon as the invitation control appears. Mount the sheet
+// only while open so closing still discards search and tentative selections.
+function InvitePicker({ open, ...props }: InviteSheetProps & { open: boolean }) {
+  usePrefetchQuery(useCandidateOptions(props.target));
+  return open ? <InviteSheet {...props} /> : null;
 }
 
 function InviteSheet({
@@ -354,16 +373,10 @@ function InviteSheet({
   const posted = !!excluded;
   const limit = MAX_SCORE_INVITEES - (excluded?.length ?? 0);
 
-  const { token, user } = useGamesRuntime();
   const openProfile = useOpenProfile();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState(selected);
-  const { gameId, periodKey } = target;
-  const candidates = useQuery({
-    queryKey: ["games", "score-invite-candidates", user?.id, gameId, periodKey],
-    queryFn: () => fetchScoreInviteCandidates(gameId, periodKey, token),
-    staleTime: 0,
-  });
+  const candidates = useQuery(useCandidateOptions(target));
   const skip = new Set(excluded?.map((p) => p.userId));
   const friends = (candidates.data ?? []).filter((p) => !skip.has(p.id));
   // Someone may have posted since they were chosen. Keep their Remove
@@ -433,7 +446,7 @@ function InviteSheet({
       )}
       {candidates.isPending ? (
         <ActivityIndicator color={tokens.neon.pink} />
-      ) : candidates.isError ? (
+      ) : candidates.isLoadingError ? (
         <Button
           label="Retry loading friends"
           variant="secondary"
