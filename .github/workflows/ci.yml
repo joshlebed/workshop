@@ -4,7 +4,7 @@ name: CI
 #   - Ten test jobs share one planner. Lint checks that Vitest resolves every
 #     project/file pair exactly once across the matrix.
 #   - `quality` is a zero-work gate that waits for lint + typecheck + the
-#     shards and carries the name branch protection requires, so the
+#     shards + browser smoke and carries the name branch protection requires, so the
 #     required-check list doesn't change. It passes when its needs succeeded
 #     OR were skipped and fails on any failure/cancellation. It costs ~5s
 #     (pick-up + 3s); requiring the real jobs instead would remove it.
@@ -237,12 +237,12 @@ jobs:
           pnpm exec vitest run "${files[@]}"
 
   # Gate with the name branch protection requires. Does no work of its own;
-  # it reports the combined outcome of lint + typecheck + test. `always()` so
+  # it reports the combined outcome of the jobs it needs. `always()` so
   # it still runs when a need was skipped, but it stays skipped on drafts
   # like everything else, so a draft push costs nothing.
   quality:
     name: Quality (lint, typecheck, test, knip, format, terraform, actionlint)
-    needs: [lint, infra-lint, typecheck, test]
+    needs: [lint, infra-lint, typecheck, test, browser-smoke]
     if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
@@ -252,17 +252,19 @@ jobs:
           INFRA_LINT: ${{ needs.infra-lint.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           TEST: ${{ needs.test.result }}
+          SMOKE: ${{ needs.browser-smoke.result }}
         run: |
-          echo "lint=$LINT infra-lint=$INFRA_LINT typecheck=$TYPECHECK test=$TEST"
-          for r in "$LINT" "$INFRA_LINT" "$TYPECHECK" "$TEST"; do
+          echo "lint=$LINT infra-lint=$INFRA_LINT typecheck=$TYPECHECK test=$TEST browser-smoke=$SMOKE"
+          for r in "$LINT" "$INFRA_LINT" "$TYPECHECK" "$TEST" "$SMOKE"; do
             case "$r" in
               success|skipped) ;;
               *) echo "::error::a required job finished with '$r'"; exit 1 ;;
             esac
           done
 
-  # Independent of Quality during rollout. No snapshot, deploy credentials or
-  # persisted service data. Only capture traces from the throwaway database.
+  # Quality needs this job, so a failure blocks the merge. No snapshot, deploy
+  # credentials or persisted service data. Only capture traces from the
+  # throwaway database.
   browser-smoke:
     name: Browser smoke (synthetic database)
     timeout-minutes: 15
@@ -285,15 +287,15 @@ jobs:
       - uses: ./.github/actions/detect-changes
         id: changes
 
-      - uses: ./.github/actions/setup-pnpm
-        if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
-
-      - name: Start disposable Postgres and install Chromium
+      # Pulls and boots in the background while dependencies install.
+      - name: Start disposable Postgres
         if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
         run: |
-          docker run -d --rm --name smoke-db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 postgres:17
-          pnpm exec playwright install --with-deps --only-shell chromium
-          timeout 60 bash -c 'until docker exec smoke-db pg_isready -U postgres; do sleep 1; done'
+          nohup docker run -d --rm --name smoke-db -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -p 127.0.0.1:5432:5432 postgres:17 > "$RUNNER_TEMP/smoke-db.log" 2>&1 &
+
+      - uses: ./.github/actions/setup-pnpm
+        if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
 
       - name: Exercise Workshop and HighScore
         if: steps.changes.outputs.code == 'true' && steps.changes.outputs.smoke == 'true'
@@ -301,7 +303,15 @@ jobs:
           SMOKE_ADMIN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
           SMOKE_ARTIFACTS_DIR: ${{ runner.temp }}/smoke
           SMOKE_READY_TIMEOUT_S: 600
-        run: pnpm smoke all --fresh
+        # No `playwright install --with-deps`: the runner image already has every
+        # library Chromium needs. It only added fonts through apt, which took
+        # 15s on a good day and two minutes on a slow mirror.
+        run: |
+          set -euo pipefail
+          # Over TCP: the image's first-boot server only listens on its socket.
+          timeout 90 bash -c 'until docker exec smoke-db pg_isready -qh 127.0.0.1 -U postgres 2>/dev/null; do sleep 0.5; done' ||
+            { cat "$RUNNER_TEMP/smoke-db.log"; echo "::error::Postgres did not start"; exit 1; }
+          pnpm smoke all --fresh --install-browser
 
       - name: Retain synthetic failure traces
         if: failure()

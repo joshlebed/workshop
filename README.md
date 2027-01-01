@@ -103,10 +103,11 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod
 
 ### Browser smoke tests
 
-Install Chromium with `pnpm exec playwright install chromium`. Run `pnpm smoke all`
+Install Chromium with `pnpm exec playwright install chromium`, or add
+`--install-browser` to let the runner fetch it. Run `pnpm smoke all`
 or replace `all` with `workshop` or `highscore`. The runner checks the API and web
 bundles, reuses running services and starts missing ones. A missing or skipped
-test fails the run. Account checks include switching users in two Workshop tabs and
+test fails the run. In CI it is part of the required Quality check. Account checks include switching users in two Workshop tabs and
 stopping HighScore impersonation while a profile save is in flight. The impersonation
 responses are simulated with scratch users, so the tests need no admin privileges.
 

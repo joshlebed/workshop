@@ -4,6 +4,7 @@
 //   pnpm smoke highscore            reuse whatever is already up, start the rest
 //   pnpm smoke all --reuse          only use running services; fail if one isn't ready
 //   pnpm smoke workshop --fresh     start backend + app here; ports must be free
+//   pnpm smoke all --install-browser   fetch Chromium while the servers start (CI)
 //   pnpm smoke all -- --headed      anything after `--` goes to `playwright test`
 //
 // What it guarantees before Playwright runs:
@@ -50,7 +51,7 @@ class SmokeError extends Error {}
 function usage(message) {
   if (message) console.error(`smoke: ${message}`);
   console.error(
-    "usage: pnpm smoke <workshop|highscore|all> [--reuse | --fresh] [--keep-db] [-- <playwright args>]",
+    "usage: pnpm smoke <workshop|highscore|all> [--reuse | --fresh] [--keep-db] [--install-browser] [-- <playwright args>]",
   );
   process.exit(2);
 }
@@ -62,18 +63,20 @@ function parseArgs(argv) {
   let target = null;
   let mode = "auto";
   let keepDb = false;
+  let installBrowser = false;
   for (const arg of own) {
     if (arg === "--reuse" || arg === "--fresh") {
       if (mode !== "auto") usage("--reuse and --fresh are exclusive");
       mode = arg.slice(2);
     } else if (arg === "--keep-db") keepDb = true;
+    else if (arg === "--install-browser") installBrowser = true;
     else if (arg === "-h" || arg === "--help") usage();
     else if (!target && (arg === "all" || Object.hasOwn(APPS, arg))) target = arg;
     else usage(`unknown argument: ${arg}`);
   }
   if (!target) usage("name an app");
   const apps = target === "all" ? Object.keys(APPS) : [target];
-  return { apps, mode, keepDb, passthrough };
+  return { apps, mode, keepDb, installBrowser, passthrough };
 }
 
 function log(message) {
@@ -170,7 +173,7 @@ async function waitReady(label, probe, child) {
       console.log(`  waiting for ${label}: ${result.why}`);
       last = result.why;
     }
-    await sleep(2000);
+    await sleep(500);
   }
   throw new SmokeError(
     `${label} not ready after ${READY_TIMEOUT_MS / 1000}s (last: ${last})${child ? `\n${tail(child.logPath)}` : ""}`,
@@ -283,7 +286,7 @@ function verifyResults({ tests, errors }, apps, filtered) {
 // --- Main ---
 
 async function main() {
-  const { apps, mode, keepDb, passthrough } = parseArgs(process.argv.slice(2));
+  const { apps, mode, keepDb, installBrowser, passthrough } = parseArgs(process.argv.slice(2));
   const stamp = `${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}_${process.pid}`;
   const artifacts = resolve(
     process.env.SMOKE_ARTIFACTS_DIR ?? join(ROOT, "test-results/smoke", stamp),
@@ -327,10 +330,57 @@ async function main() {
       item.reuse = open;
     }
 
+    // Everything slow starts now and is waited for together: both Metro
+    // builds, the browser download and the backend with its database.
+    const waits = [];
+    for (const item of plan.slice(1)) {
+      if (item.reuse) log(`reusing ${item.name} on :${item.port}`);
+      const child = item.reuse
+        ? undefined
+        : start(
+            item.name,
+            [
+              "--filter",
+              APPS[item.name].filter,
+              "exec",
+              "expo",
+              "start",
+              "--web",
+              "--port",
+              String(item.port),
+            ],
+            {
+              ...process.env,
+              // Same env as the supervised services, so Metro's cache stays valid.
+              EXPO_PUBLIC_DEV_AUTH: "1",
+              DEV_API_PROXY_PORT: String(BACKEND_PORT),
+              EXPO_NO_TELEMETRY: "1",
+              CI: "1",
+            },
+            join(artifacts, `${item.name}.log`),
+          );
+      waits.push(() => waitReady(item.name, () => probeApp(item.name), child));
+    }
+    if (installBrowser) {
+      const child = start(
+        "browser install",
+        ["exec", "playwright", "install", "--only-shell", "chromium"],
+        process.env,
+        join(artifacts, "browser.log"),
+      );
+      const exited = new Promise((done) => child.once("close", done));
+      waits.push(async () => {
+        const code = await exited;
+        if (code !== 0)
+          throw new SmokeError(`browser install exited ${code}:\n${tail(child.logPath)}`);
+        log("browser ready");
+      });
+    }
+
     const backend = plan[0];
     if (backend.reuse) {
       log("reusing backend on :8787");
-      await waitReady("backend", probeBackend);
+      waits.push(() => waitReady("backend", probeBackend));
       if (!databaseUrl)
         throw new SmokeError("set SMOKE_DATABASE_URL to the running backend's database");
       requireLocalDatabase(databaseUrl);
@@ -377,39 +427,10 @@ async function main() {
         backendEnv,
         join(artifacts, "backend.log"),
       );
-      await waitReady("backend", probeBackend, child);
+      waits.push(() => waitReady("backend", probeBackend, child));
     }
 
-    for (const item of plan.slice(1)) {
-      if (item.reuse) {
-        log(`reusing ${item.name} on :${item.port}`);
-        await waitReady(item.name, () => probeApp(item.name));
-        continue;
-      }
-      const child = start(
-        item.name,
-        [
-          "--filter",
-          APPS[item.name].filter,
-          "exec",
-          "expo",
-          "start",
-          "--web",
-          "--port",
-          String(item.port),
-        ],
-        {
-          ...process.env,
-          // Same env as the supervised services, so Metro's cache stays valid.
-          EXPO_PUBLIC_DEV_AUTH: "1",
-          DEV_API_PROXY_PORT: String(BACKEND_PORT),
-          EXPO_NO_TELEMETRY: "1",
-          CI: "1",
-        },
-        join(artifacts, `${item.name}.log`),
-      );
-      await waitReady(item.name, () => probeApp(item.name), child);
-    }
+    await Promise.all(waits.map((wait) => wait()));
 
     const report = join(artifacts, "results.json");
     const run = spawnSync(
