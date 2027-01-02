@@ -40,7 +40,8 @@ mount signed out. `openHighScore` has no `canOpenURL` check on purpose: that nee
   keep them and show the retry state. Native keeps tokens in SecureStore. Web never stores a managed
   token: the refresh token is an HttpOnly cookie. Keep the legacy token upgrade.
 - On iOS the Google hook throws on mount without `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, so render the
-  button only when the id is set. The simulator target builds without OAuth ids on purpose.
+  button only when the id is set. The simulator target passes the public id, so keep that line in
+  `.niteshift/mobile.yaml`.
 - Google on iOS returns the `id_token` through the hook's `response` after `promptAsync()` resolves,
   never in its return value. Reading it directly silently returns the user to sign-in.
 - Keep Apple's system sign-in button on iOS.
@@ -96,8 +97,8 @@ Patches live in `/patches`. Before you bump one of these, check that upstream fi
   after the gesture ended and leave the screen unable to scroll. Drag start must check on the UI
   thread that the gesture is still live. The patch edits `src/` and both `lib/` builds; keep all
   three in step. It is plain JS, so it ships over the air.
-- **`expo-share-intent`**, text: iOS puts a web share's text in `attributedContentText`, and upstream
-  reads only attachments, so score grids vanished. Preferring text over the URL among the
+- **`expo-share-intent`**, text: iOS puts a web share's text in `attributedContentText`, and
+  upstream reads only attachments, so score grids vanished. Preferring text over the URL among the
   attachments does not help.
 - **`expo-share-intent`**, timing: the hand-off runs in `viewDidAppear`. In `viewDidLoad`, iOS can
   drop the dismissal and leave a clear sheet over the app that swallows taps (upstream #231).
@@ -109,9 +110,9 @@ Patches live in `/patches`. Before you bump one of these, check that upstream fi
 - **Declare a capability in `app.json` before enabling it in Apple's portal.** EAS reverts
   portal-only changes. The App Group must be in both `ios.entitlements` and the `expo-share-intent`
   plugin.
-- **A native change bumps `version` in the same PR**, or the update crashes installed binaries.
-  The `Runtime version guard` workflow checks this. See the
-  [iOS pipeline](../../docs/ios-deploy-pipeline.md#runtime-version-policy-appversion-not-fingerprint).
+- **A native change bumps `version` in the same PR**, or the update crashes installed binaries. The
+  `Runtime version guard` workflow checks this. See the [iOS
+  pipeline](../../docs/ios-deploy-pipeline.md#runtime-version-policy-appversion-not-fingerprint).
 - Setting `ios.infoPlist.CFBundleURLTypes` stops Expo from adding the `workshop` scheme, so list it
   there too. `npx expo config --type public` shows the result.
 - Universal links need the path in the

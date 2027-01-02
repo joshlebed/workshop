@@ -54,10 +54,14 @@ Visuals come from `src/theme`. Only behavior helpers come from `@workshop/ui`.
 it (`check-supported-runtimes.mjs`).
 
 - A new native module, plugin option, entitlement or Info.plist key needs a `version` bump, a build
-  and App Review. Add the new version to the list and keep the older ones.
+  and App Review. Add the new version to the list. Keep the older ones unless the next two rules
+  apply.
 - **The PR that first imports a native module drops every runtime without it from the list**, or
   the update crashes those binaries. The alternative is a runtime gate such as
   `requireOptionalNativeModule` in `src/clipboard/preferences.ts`.
+- **A PR that upgrades Expo, React Native or another native package also drops every older
+  runtime**, because its JavaScript expects the newer natives. That is why 1.3.0 and 1.3.1 are gone.
+  Never add them back.
 - **A `try/catch` around a lazy `require` is not a gate.** Metro reports the failed module as fatal
   before your `catch` runs, and a release build dies. Check before the `require`, and prove a first
   use on a simulator build, not on web.
@@ -72,15 +76,16 @@ it (`check-supported-runtimes.mjs`).
 ## Preloaded natives
 
 Some native modules ship in the binary before any code imports them, so a later feature can go out
-by OTA. `ignoreDependencies` in `knip.jsonc` is the list. Remove an entry in the PR that first
-imports it.
+by OTA. `ignoreDependencies` in `knip.jsonc` is the list, apart from `expo-clipboard` and
+`expo-haptics`, which `packages/ui` already uses. Remove an entry in the PR that first imports it.
 
 - **Never import `react-native-mmkv` or `react-native-nitro-modules`.** Nitro failed to install its
   bindings in the 1.3.0 release build and evaluating the package threw at launch. Use
   `src/lib/deviceCache` for small data that is cheap to lose, never for credentials.
   `deviceCache.test.ts` enforces this.
-- Pin Expo packages exactly, inside the SDK's `bundledNativeModules.json` range. After a bump,
-  check that `find node_modules -path '*/node_modules/expo-*/node_modules/expo-*'` prints nothing.
+- Pin preloaded Expo packages exactly, inside the SDK's `bundledNativeModules.json` range. After a
+  bump, check that `find node_modules -path '*/node_modules/expo-*/node_modules/expo-*'` prints
+  nothing.
 - Do not apply the `expo-sharing` plugin: its share extension collides with `expo-share-intent`.
 - Silent push, notification sounds, a custom notification icon and `expo-background-task` are left
   out on purpose. Background modes draw App Review questions.
@@ -101,8 +106,9 @@ prompt would describe profile pictures.
 Apple rejected a build for each of these.
 
 - **Sign in with Apple** uses the system `AppleAuthenticationButton`, never a styled `Button`.
-- **Consent before upload.** The sign-in legal line and the paste caption say scores are uploaded
-  and shown to friends. The privacy page agrees and says there is no global leaderboard.
+- **Consent before upload.** The sign-in line says scores are shared with friends, and the paste
+  caption also says they are uploaded. The privacy page agrees and says there is no global
+  leaderboard (`legal.test.ts`).
 - **User content.** Keep the `/terms` agreement, Report, Block and unblock. The server keeps its
   reaction endpoints for old binaries. Operator side:
   [moderation runbook](../../docs/moderation-runbook.md).
@@ -129,10 +135,11 @@ the app will open. Keep the exact token in each target. Only an iPhone can prove
 
 - **The friendship rules differ by link.** A friend invite or a challenge link forms a friendship at
   once within its limits (seven days, ten instant joins); past them it sends a request. A play link
-  (`/g/:token`) never does: it opens the sender's profile, where Add sends a request. Nothing mints
-  play links now, but old ones must work.
+  (`/g/:token`) never does: it opens the sender's profile, where Add sends a request. The current
+  app mints none, but old links must work and old binaries still use the endpoint.
 - Challenge links open for anyone, signed in or not. Landing rules are in `challengeLanding.ts`.
-  The link opened last wins; otherwise friend invite, then challenge, then play link.
+  Between a challenge link and another kind, the last one opened wins. If several remain, the order
+  is friend invite, challenge, play link.
 - There is no share chooser. A share goes to `PickGame`, which reads the live draft, not the frozen
   route params, so a share stripped to a bare link can still be completed.
 - Keep `via=share-extension` on the redirect. It alone separates a share-sheet post from a paste,
@@ -152,8 +159,9 @@ the app will open. Keep the exact token in each target. Only an iPhone can prove
 
 ## Leaving an account
 
-- Every way out runs `forgetAccountData`. **Register new per-account device state there**, and a new
-  pending-link stash in `PENDING_LINK_STASH_KEYS`.
+- Every way out runs `forgetAccountData`. **Register new per-account device state in
+  `ACCOUNT_DEVICE_STATE`** (`useAuth.tsx`), and a new pending-link stash in
+  `PENDING_LINK_STASH_KEYS`.
 - Only a focused link screen stashes its token again at sign-out. One lower in the stack would
   bring an old link back.
 - A response without `viewer` does not mean signed out. Read it again, then show an error.
@@ -169,12 +177,14 @@ the app will open. Keep the exact token in each target. Only an iPhone can prove
   vanishes with the last one.
 - Load the invite link before the tap. Safari only copies inside the gesture.
 - The inbox clears its badge only after a fresh read made for that visit, never from cache.
-- Announcements on home appear one at a time. A close button must not reveal another one under the
-  same finger.
+- The pokes notice on home shows alone, and the update banner and share card wait for it. A close
+  button must not reveal another one under the same finger.
 
 ## Posting a score never waits on a round trip
 
-- Post is enabled as soon as there is text. Checks are advice. Only `blocksPosting` may hold it.
+- Post is enabled as soon as there is text. **No pending server check may hold it**, and of its
+  verdicts only `blocksPosting` does. Local validation, such as note length or an unconfirmed pick,
+  still can.
 - Every score write goes through `useScoreWrite`: post, edit, move, undo, fix and notes. Close or
   navigate on the tap.
 - **Never put a guess in the query cache.** Pending writes are projected over server data
@@ -256,7 +266,8 @@ Home does not reorder or remove (operator decision). Rules are in `manageLibrary
 - Edits share one mutation scope and refetch once, after the last one. Send new edits through
   `settle` with `EDIT_KEY`, or a row jumps back.
 - Look up an Undo's neighbours at the tap, not when the request runs.
-- The client's `withOrder` and the server's `setUserGameOrder` follow one rule. Change them together.
+- The client's `withOrder` and the server's `setUserGameOrder` follow one rule. Change them
+  together.
 - Saving an order has no fallback to single moves, which could stop halfway.
 - Swipe rows use the gesture builder to run beside the reorder pan. `ReanimatedSwipeable` cannot.
   Check a left swipe on a simulator after a gesture change.
