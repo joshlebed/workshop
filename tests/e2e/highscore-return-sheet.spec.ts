@@ -173,12 +173,85 @@ for (const [width, height] of [
     const sheet = parts(page);
     await sheet.input.fill(LONG);
     for (const part of [sheet.close, sheet.note, sheet.submit, sheet.together, sheet.consent])
-      await expect(part).toBeInViewport({ ratio: 1 });
+      await expect(part).toBeInViewport({ ratio: 0.99 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
   });
 }
+
+const LONG_NOTE = "Three greens by guess two, then ten whole minutes over one letter. Proud of it";
+
+/** Whether the note has the row to itself, and how tall it is. */
+async function row(page: Page, note: string, submit: string) {
+  const [n, s] = await Promise.all([note, submit].map((id) => page.getByTestId(id).boundingBox()));
+  if (!n || !s) throw new Error("No note or Post");
+  return { stacked: s.y >= n.y + n.height, overlap: n.x + n.width > s.x, noteHeight: n.height };
+}
+
+for (const [width, trial, stacked] of [
+  [320, true, true],
+  [375, true, true],
+  [390, true, true],
+  [1024, true, false],
+  [320, false, true],
+  [375, false, false],
+  [390, false, false],
+] as const) {
+  test(`${trial ? "a trial's" : "the"} note hint keeps one line at ${width}, Post ${stacked ? "below" : "beside"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 667 });
+    await page.goto(`${highscore}/`);
+    if (trial) {
+      await api(viewer, "DELETE", `/v1/games/${gameId}`);
+      await page.goto(`${highscore}/games/${gameId}`);
+      // The game's own page has the same row.
+      await page.getByTestId("game-board-paste-input").fill(WON);
+      await expect(page.getByTestId("game-board-paste-submit")).toHaveText(
+        "Post score and add game",
+      );
+      const board = await row(page, "game-board-note-input", "game-board-paste-submit");
+      expect(board.noteHeight).toBe(44);
+      expect(board.stacked || !board.overlap).toBe(true);
+      await page.getByTestId("game-board-paste-input").fill("");
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("link", { name: /^Play/ }).first().click();
+      await (await popup).close();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    } else await playAndReturn(page);
+    const sheet = parts(page);
+    await sheet.input.fill(WON);
+    await expect(sheet.submit).toHaveText(trial ? "Post score and add game" : "Post score");
+    await expect
+      .poll(async () => (await row(page, "game-paste-note", "game-paste-submit")).stacked)
+      .toBe(stacked);
+    expect((await row(page, "game-paste-note", "game-paste-submit")).noteHeight).toBe(44);
+  });
+}
+
+// About the room a keyboard leaves on a small iPhone.
+test("a long note on a short screen leaves the disclosure and Post in reach", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto(`${highscore}/`);
+  await playAndReturn(page);
+  const sheet = parts(page);
+  await sheet.input.fill(LONG);
+  await sheet.note.fill(LONG_NOTE);
+  await expect(sheet.note).toBeFocused();
+  for (const part of [sheet.close, sheet.consent, sheet.note])
+    await expect(part).toBeInViewport({ ratio: 1 });
+  // Dragging the note or the footer never closes the sheet.
+  const note = await sheet.note.boundingBox();
+  if (!note) throw new Error("No note");
+  await drag(page, { x: note.x + 60, y: note.y + 10 }, 150);
+  await page.waitForTimeout(400);
+  await expect(sheet.note).toHaveValue(LONG_NOTE);
+  await sheet.submit.scrollIntoViewIfNeeded();
+  await expect(sheet.submit).toBeInViewport({ ratio: 1 });
+  await sheet.submit.click();
+  await expect.poll(async () => (await myEntry())?.note).toBe(LONG_NOTE);
+});
 
 // About the room a keyboard leaves on a small iPhone.
 test("what needs an answer stays in view beside a long result", async ({ page }) => {

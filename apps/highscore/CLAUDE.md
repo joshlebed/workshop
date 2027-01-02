@@ -146,10 +146,12 @@ route params, so a share the iOS sheet stripped to a bare referral URL (`isResul
 return-from-play `GameScorePasteSheet`):
 `ResultField`, `ScoreCheckPanel` and `ScoreActions`, with `ScoreReading` top right. The result stays in
 a sunken editable field. The unboxed note input sits beside a compact filled Post or Save button.
-Keep both above the keyboard. Allow the button to wrap on narrow screens or with a long label.
+Keep both above the keyboard. `ScoreActions` measures the row and gives the button its own when
+the note's hint would not fit on one line (iOS does not wrap the row by itself).
 Reserve speech bubbles for posted notes. The return-from-play sheet starts as the game, a close
 button and a one-line `compact` field. Note, Post, invite and the sharing disclosure arrive with a
-result and stay pinned under it while the result scrolls. Its swipe leaves the result alone
+result and stay pinned under it while the result scrolls. On a short screen the disclosure comes
+before Post and a long note scrolls the footer. Its swipe starts above the result
 (`listKeepsTouches`), so scrolling or selecting text never closes it. On Add score,
 tapping a game only says which game the text is from (so it still gets its score check); Post posts.
 

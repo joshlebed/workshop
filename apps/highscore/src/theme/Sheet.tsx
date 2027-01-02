@@ -42,8 +42,8 @@ export interface SheetProps {
     listRef: AnimatedRef<ScrollViewInstance>;
     listGesture: ReturnType<typeof Gesture.Native>;
     /**
-     * Never swipe from the list itself, even at its top. For a list holding a text
-     * field, whose own scrolling and text selection drag the same way.
+     * Never swipe from the list or anything below it, even at its top. For a sheet of
+     * text fields, whose own scrolling and text selection drag the same way.
      */
     listKeepsTouches?: boolean;
   };
@@ -215,9 +215,10 @@ function DraggableSheet({
         list &&
         touch &&
         touch.absoluteY >= list.pageY &&
-        touch.absoluteY < list.pageY + list.height &&
-        touch.absoluteX >= list.pageX &&
-        touch.absoluteX < list.pageX + list.width
+        (listKeepsTouches ||
+          (touch.absoluteY < list.pageY + list.height &&
+            touch.absoluteX >= list.pageX &&
+            touch.absoluteX < list.pageX + list.width))
       );
     })
     .onTouchesMove((_, manager) => {

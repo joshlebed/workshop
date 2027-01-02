@@ -138,6 +138,8 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
 const MAX_CANDIDATES = 6;
 /** Shorter than this (a phone on its side, very large text) the footer scrolls too. */
 const PINNED_FOOTER_MIN_HEIGHT = 480;
+/** Shorter than this (an iPhone SE), a long note can push the end of the footer out of sight. */
+const ROOMY_MIN_HEIGHT = 740;
 
 export function GameScorePasteSheet<T extends PasteTarget>({
   item,
@@ -348,7 +350,8 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   const choosing = check.pickerOpen || showTeach;
   const footerPinned = !choosing && height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
   // Guideline 5.1.2: say where the score goes before the upload. A footer that
-  // scrolls says it first, so it has been on screen by the time Post is.
+  // can scroll says it first, so it has been on screen by the time Post is.
+  const consentFirst = !footerPinned || height < ROOMY_MIN_HEIGHT * fontScale;
   const consent = (
     <Text variant="caption" tone="muted" testID="game-paste-consent">
       Posting uploads this result and shows it to your friends on HighScore.
@@ -356,7 +359,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   );
   const footer = ready ? (
     <View style={styles.footer}>
-      {footerPinned ? null : consent}
+      {consentFirst ? consent : null}
       <ScoreActions
         invites={invites}
         note={{
@@ -372,7 +375,7 @@ export function GameScorePasteSheet<T extends PasteTarget>({
         disabled={blocked}
         testID="game-paste-submit"
       />
-      {footerPinned ? consent : null}
+      {consentFirst ? null : consent}
     </View>
   ) : null;
 
@@ -515,7 +518,17 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               {footerPinned ? null : footer}
             </ScrollView>
           </SheetListGesture>
-          {footerPinned ? footer : null}
+          {footerPinned && footer ? (
+            <ScrollView
+              style={styles.footerScroll}
+              contentContainerStyle={styles.footerScrollContent}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+              testID="game-paste-footer"
+            >
+              {footer}
+            </ScrollView>
+          ) : null}
         </>
       ) : null}
     </Sheet>
@@ -561,10 +574,21 @@ const styles = StyleSheet.create({
   content: { gap: tokens.space.md, paddingHorizontal: tokens.space.lg },
   body: {
     flexGrow: 0,
-    flexShrink: 1,
+    // The result gives up its room first, down to its first line. Then the footer scrolls.
+    flexShrink: 1000,
+    minHeight: 40,
     // The sheet's swipe turns touch scrolling off on web.
     ...(Platform.OS === "web" ? { touchAction: "pan-y" } : {}),
   },
   bodyContent: { gap: tokens.space.md },
+  // Out to the sheet's edges, so scrolling does not clip the glow around Post.
+  footerScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+    marginHorizontal: -tokens.space.lg,
+    marginTop: -tokens.space.md,
+    ...(Platform.OS === "web" ? { touchAction: "pan-y" } : {}),
+  },
+  footerScrollContent: { paddingHorizontal: tokens.space.lg, paddingTop: tokens.space.md },
   footer: { gap: tokens.space.sm },
 });
