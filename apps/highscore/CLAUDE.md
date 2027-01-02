@@ -213,7 +213,7 @@ the real hand-off needs a device. 1.3.0+ also fixes the extension itself
 (`patches/expo-share-intent.patch`, see `apps/workshop/CLAUDE.md`).
 Dismiss/complete state is the server-side
 `games.share-sheet-announcement` user flag — never a local storage key, so reinstalls and second
-devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships ~60s after merge.
+devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships about 2 minutes after merge.
 
 ## Public pages (`/support`, `/privacy`, `/terms`)
 
