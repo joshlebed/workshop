@@ -41,6 +41,11 @@ export interface SheetProps {
   swipeToDismiss?: {
     listRef: AnimatedRef<ScrollViewInstance>;
     listGesture: ReturnType<typeof Gesture.Native>;
+    /**
+     * Never swipe from the list itself, even at its top. For a list holding a text
+     * field, whose own scrolling and text selection drag the same way.
+     */
+    listKeepsTouches?: boolean;
   };
   children: React.ReactNode;
   /** Disable when the sheet already owns a scrolling list. */
@@ -183,6 +188,7 @@ export function Sheet({
 function DraggableSheet({
   listRef,
   listGesture,
+  listKeepsTouches = false,
   progress,
   travel,
   visible,
@@ -203,7 +209,7 @@ function DraggableSheet({
     .onTouchesDown(({ allTouches }) => {
       // Decide once at touch-down. Scrolling back to the first row must never
       // turn into a dismissal midway through that same gesture.
-      const list = offset.value > 0 ? measure(listRef) : null;
+      const list = listKeepsTouches || offset.value > 0 ? measure(listRef) : null;
       const touch = allTouches[0];
       scrolling.value = !!(
         list &&

@@ -69,6 +69,9 @@ test("Play on a game you don't have asks for the result, and the home keeps it f
 
   await playAndReturn(page);
   await expect(page.getByText("Played Framed?")).toBeVisible();
+  // Nothing to post yet, so nothing about posting.
+  await expect(page.getByTestId("game-paste-submit")).toHaveCount(0);
+  await page.getByTestId("game-paste-input").fill("Framed #1021 🎥 🟥 🟩 ⬛ ⬛ ⬛ ⬛");
   await expect(page.getByTestId("game-paste-submit")).toHaveText("Post score and add game");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("game-paste-input")).toHaveCount(0);

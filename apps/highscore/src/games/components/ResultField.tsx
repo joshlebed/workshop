@@ -20,6 +20,8 @@ interface ResultFieldProps {
   onSubmit?: () => void;
   autoFocus?: boolean;
   onSpaceBelowCaret?: (height: number) => void;
+  /** One line until there is a result to show. */
+  compact?: boolean;
   testID?: string;
 }
 
@@ -27,7 +29,7 @@ const FONT_SIZE = tokens.font.size.md;
 const LINE_HEIGHT = Math.round(FONT_SIZE * 1.4);
 const CLEAR_SIZE = 36;
 const PADDING = tokens.space.md;
-/** Three lines when empty; nine, a six-guess grid with its title, before it scrolls. */
+/** Three lines when empty unless `compact`; nine, a six-guess grid with its title, before it scrolls. */
 const MIN_ROWS = 3;
 const MAX_ROWS = 9;
 const heightFor = (rows: number) => rows * LINE_HEIGHT + 2 * (PADDING + tokens.bezel);
@@ -38,8 +40,10 @@ export function ResultField({
   onSubmit,
   autoFocus = false,
   onSpaceBelowCaret,
+  compact = false,
   testID,
 }: ResultFieldProps) {
+  const minRows = compact ? 1 : MIN_ROWS;
   const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const empty = value.trim().length === 0;
@@ -51,7 +55,7 @@ export function ResultField({
     Platform.OS === "web"
       ? {
           // Where `field-sizing` is missing, the row count sizes the field.
-          rows: Math.max(MIN_ROWS, Math.min(MAX_ROWS, value.split("\n").length)),
+          rows: Math.max(minRows, Math.min(MAX_ROWS, value.split("\n").length)),
           ...(onSubmit ? { blurOnSubmit: true, onSubmitEditing: onSubmit } : {}),
         }
       : {};
@@ -75,7 +79,7 @@ export function ResultField({
                 if (!input.current?.isFocused()) return;
                 const rows = value.split("\n").length;
                 const cursorRow = value.slice(0, nativeEvent.selection.end).split("\n").length;
-                const visibleRows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, rows));
+                const visibleRows = Math.min(MAX_ROWS, Math.max(minRows, rows));
                 onSpaceBelowCaret(
                   nativeEvent.selection.end > value.length
                     ? 0
@@ -90,7 +94,14 @@ export function ResultField({
         multiline
         autoFocus={autoFocus}
         maxLength={2000}
-        style={[styles.input, empty ? null : styles.filled, focused ? styles.focused : null]}
+        style={[
+          styles.input,
+          { minHeight: heightFor(minRows) },
+          // iOS keeps the old height when the text is cleared from here.
+          compact && empty ? { maxHeight: heightFor(1) } : null,
+          empty ? null : styles.filled,
+          focused ? styles.focused : null,
+        ]}
         {...webProps}
       />
       {empty ? null : (
@@ -119,7 +130,6 @@ const styles = StyleSheet.create({
   input: {
     // ≥16px: iOS Safari zooms on smaller focused inputs (DESIGN.md).
     ...shareTextType(FONT_SIZE),
-    minHeight: heightFor(MIN_ROWS),
     maxHeight: heightFor(MAX_ROWS),
     padding: PADDING,
     borderWidth: tokens.bezel,

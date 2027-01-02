@@ -5,6 +5,10 @@
 // result" link. The same composer parts as the game board and Add score
 // (ResultField, ScoreReading, ScoreActions), as a bottom sheet so it can ride on top of the card list.
 //
+// Empty, it is the game and one field to paste into. Everything about posting
+// (note, Post, invite, where the score goes) arrives together with a result, in
+// a footer that stays put above the keyboard while the result scrolls.
+//
 // Holds a snapshot of the target item so the sheet keeps rendering its content
 // through the exit animation after the parent clears the target.
 //
@@ -48,8 +52,29 @@ import {
   synthesizeSummarySpec,
 } from "@workshop/shared/summarySpec";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Chip, Sheet, shareTextType, Text, tokens } from "../../theme";
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { Gesture } from "react-native-gesture-handler";
+import { useAnimatedRef } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  Chip,
+  IconButton,
+  PixelIcon,
+  Sheet,
+  SheetListGesture,
+  shareTextType,
+  Text,
+  tokens,
+} from "../../theme";
 import { GameIcon } from "../components/GameIcon";
 import { ResultField } from "../components/ResultField";
 import { ScoreActions } from "../components/ScoreActions";
@@ -111,6 +136,8 @@ interface GameScorePasteSheetProps<T extends PasteTarget> {
 }
 
 const MAX_CANDIDATES = 6;
+/** Shorter than this (a phone on its side, very large text) the footer scrolls too. */
+const PINNED_FOOTER_MIN_HEIGHT = 480;
 
 export function GameScorePasteSheet<T extends PasteTarget>({
   item,
@@ -123,6 +150,10 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   addsGame,
   onClose,
 }: GameScorePasteSheetProps<T>) {
+  const insets = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const bodyRef = useAnimatedRef<ScrollViewInstance>();
+  const [bodyGesture] = useState(() => Gesture.Native());
   const [snapshot, setSnapshot] = useState<T | null>(item);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
@@ -157,13 +188,13 @@ export function GameScorePasteSheet<T extends PasteTarget>({
   // for the account it owns everything under the input, and the legacy
   // preview / teach chips below stay off (and make no requests).
   const check = useScoreCheck({
-    gameId: visible ? snapshot?.id : null,
+    gameId: snapshot?.id,
     text: draft,
     periodKey,
     entry: "paste",
     today: periodKey,
   });
-  const server = useScorePreview(visible && !check.available ? snapshot?.id : null, draft);
+  const server = useScorePreview(!check.available ? snapshot?.id : null, draft);
   const serverPreview = server.state === "ready" ? server.preview : null;
   const serverUndecided = server.state === "pending";
   const serverReads = serverPreview !== null && serverPreview.parseStatus !== "failed";
@@ -260,11 +291,11 @@ export function GameScorePasteSheet<T extends PasteTarget>({
 
   const blocked = (check.available && !check.canPost) || !scoreNoteFits(note);
   // Only a link so far: ask for the result before anything else.
-  const noResult = check.view.kind === "no_result_text";
+  const ready = !empty && check.view.kind !== "no_result_text";
   const cleanNote = draftScoreNote(note);
   const invites = useDraftInvites(
-    item?.id && !empty && !noResult && check.view.kind !== "wrong_game"
-      ? { gameId: item.id, title: item.title, periodKey }
+    snapshot?.id && ready && check.view.kind !== "wrong_game"
+      ? { gameId: snapshot.id, title: snapshot.title, periodKey }
       : null,
   );
   const details = {
@@ -294,150 +325,185 @@ export function GameScorePasteSheet<T extends PasteTarget>({
       );
   };
 
+  const close = () => {
+    Keyboard.dismiss();
+    onClose();
+  };
+
+  const footer = ready ? (
+    <View style={styles.footer}>
+      <ScoreActions
+        invites={invites}
+        note={{
+          value: note,
+          onChange: setNote,
+          spoiler: noteSpoiler,
+          onSpoiler: setNoteSpoiler,
+          testID: "game-paste-note",
+        }}
+        wrongGame={check.view.kind === "wrong_game"}
+        addsGame={addsGame}
+        onSubmit={submit}
+        disabled={blocked}
+        testID="game-paste-submit"
+      />
+      {/* Guideline 5.1.2: say where the score goes before the upload. */}
+      <Text variant="caption" tone="muted" testID="game-paste-consent">
+        Posting uploads this result and shows it to your friends on HighScore.
+      </Text>
+    </View>
+  ) : null;
+  const footerPinned = height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
+
   return (
     <Sheet
       visible={visible}
-      onRequestClose={onClose}
+      onRequestClose={close}
       onClosed={() => setSnapshot(null)}
-      contentStyle={styles.content}
+      swipeToDismiss={{ listRef: bodyRef, listGesture: bodyGesture, listKeepsTouches: true }}
+      topInset={insets.top}
+      contentStyle={{ ...styles.content, paddingBottom: Math.max(insets.bottom, tokens.space.lg) }}
       testID="game-paste-sheet"
     >
       {snapshot ? (
         <>
           <View style={styles.header}>
             <GameIcon gameId={snapshot.id} style={styles.icon} fallback={null} />
-            <Text variant="heading" numberOfLines={2} style={styles.headerText}>
+            <Text
+              variant="heading"
+              accessibilityRole="header"
+              numberOfLines={2}
+              style={styles.headerText}
+            >
               Played {snapshot.title}?
             </Text>
             <ScoreReading check={check} testID="game-paste-check" />
+            <IconButton
+              accessibilityLabel="Close without posting"
+              onPress={close}
+              style={styles.close}
+              testID="game-paste-close"
+            >
+              <PixelIcon name="close" size={16} color={tokens.text.secondary} />
+            </IconButton>
           </View>
-          <ResultField
-            value={draft}
-            onChangeText={editDraft}
-            onSubmit={submit}
-            autoFocus
-            testID="game-paste-input"
-          />
-          {/* Before the preview and the teach chips: "this looks like another
-              game's score" has to be read before "tap your score to rank it". */}
-          {check.available ? (
-            <ScoreCheckPanel
-              check={check}
-              readingShown
-              postDisabled={blocked}
-              testID="game-paste-check"
-              {...(onPostToOther
-                ? {
-                    onPostToOther: (id: string, title: string) =>
-                      onPostToOther({ id, title }, draft.trim(), details),
-                  }
-                : {})}
-            />
-          ) : (
-            <WrongGameNotice text={draft} gameId={snapshot.id} gameTitle={snapshot.title} />
-          )}
-          {previewCaption ? (
-            <Text variant="caption" tone="muted" testID="game-paste-preview">
-              {previewCaption}
-            </Text>
-          ) : null}
-          {showTeach ? (
-            <View style={styles.teach} testID="game-paste-teach">
-              <Text variant="caption" tone="muted">
-                {chosen
-                  ? taught
-                    ? `Score: ${taught.expectedValue}. ${snapshot.title} results will be read this way from now on.`
-                    : "Couldn't read that. Your result posts without a score."
-                  : reteaching
-                    ? "Tap the score to re-teach this game:"
-                    : "Tap your score:"}
-              </Text>
-              <View style={styles.chips}>
-                {candidates.map((c) => (
-                  <Chip
-                    key={`${c.kind}-${c.start}-${c.text}`}
-                    label={c.label}
-                    selected={chosen?.start === c.start && chosen?.kind === c.kind}
-                    onPress={() => pickCandidate(c)}
-                    testID={`game-paste-candidate-${c.kind}-${c.start}`}
-                  />
-                ))}
-              </View>
-              {taught ? (
-                <View style={styles.chips}>
-                  {(["asc", "desc"] as const).map((dir) => (
-                    <Chip
-                      key={dir}
-                      label={dir === "asc" ? "Lower is better" : "Higher is better"}
-                      selected={direction === dir}
-                      onPress={() => setDirection(dir)}
-                      testID={`game-paste-direction-${dir}`}
-                    />
-                  ))}
-                </View>
+          <SheetListGesture gesture={bodyGesture}>
+            <ScrollView
+              ref={bodyRef}
+              style={styles.body}
+              contentContainerStyle={styles.bodyContent}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+            >
+              <ResultField
+                value={draft}
+                onChangeText={editDraft}
+                onSubmit={submit}
+                autoFocus
+                compact
+                testID="game-paste-input"
+              />
+              {/* Before the preview and the teach chips: "this looks like another
+                  game's score" has to be read before "tap your score to rank it". */}
+              {check.available ? (
+                <ScoreCheckPanel
+                  check={check}
+                  readingShown
+                  postDisabled={blocked}
+                  testID="game-paste-check"
+                  {...(onPostToOther
+                    ? {
+                        onPostToOther: (id: string, title: string) =>
+                          onPostToOther({ id, title }, draft.trim(), details),
+                      }
+                    : {})}
+                />
+              ) : (
+                <WrongGameNotice text={draft} gameId={snapshot.id} gameTitle={snapshot.title} />
+              )}
+              {previewCaption ? (
+                <Text variant="caption" tone="muted" testID="game-paste-preview">
+                  {previewCaption}
+                </Text>
               ) : null}
-              {taught && summaryEditable ? (
-                <View style={styles.summary} testID="game-paste-summary">
+              {showTeach ? (
+                <View style={styles.teach} testID="game-paste-teach">
                   <Text variant="caption" tone="muted">
-                    Tap a line to leave it out of recaps:
+                    {chosen
+                      ? taught
+                        ? `Score: ${taught.expectedValue}. ${snapshot.title} results will be read this way from now on.`
+                        : "Couldn't read that. Your result posts without a score."
+                      : reteaching
+                        ? "Tap the score to re-teach this game:"
+                        : "Tap your score:"}
                   </Text>
-                  <View style={styles.summaryBox}>
-                    {summaryLines.map((line) => {
-                      // Reflect what will actually render: with no learned
-                      // trim, the recap falls back to the full text.
-                      const included = summarySpec ? selectedLines.has(line.index) : true;
-                      return (
-                        <Pressable
-                          key={line.index}
-                          onPress={() => toggleLine(line.index)}
-                          hitSlop={4}
-                          testID={`game-paste-summary-line-${line.index}`}
-                        >
-                          <Text
-                            style={[styles.summaryLine, !included && styles.summaryLineExcluded]}
-                            numberOfLines={1}
-                          >
-                            {line.text}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                  <View style={styles.chips}>
+                    {candidates.map((c) => (
+                      <Chip
+                        key={`${c.kind}-${c.start}-${c.text}`}
+                        label={c.label}
+                        selected={chosen?.start === c.start && chosen?.kind === c.kind}
+                        onPress={() => pickCandidate(c)}
+                        testID={`game-paste-candidate-${c.kind}-${c.start}`}
+                      />
+                    ))}
                   </View>
-                  {summaryTrimFailed ? (
-                    <Text variant="caption" tone="muted" testID="game-paste-summary-fallback">
-                      Couldn't trim it that way. The full result will show.
-                    </Text>
+                  {taught ? (
+                    <View style={styles.chips}>
+                      {(["asc", "desc"] as const).map((dir) => (
+                        <Chip
+                          key={dir}
+                          label={dir === "asc" ? "Lower is better" : "Higher is better"}
+                          selected={direction === dir}
+                          onPress={() => setDirection(dir)}
+                          testID={`game-paste-direction-${dir}`}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  {taught && summaryEditable ? (
+                    <View style={styles.summary} testID="game-paste-summary">
+                      <Text variant="caption" tone="muted">
+                        Tap a line to leave it out of recaps:
+                      </Text>
+                      <View style={styles.summaryBox}>
+                        {summaryLines.map((line) => {
+                          // Reflect what will actually render: with no learned
+                          // trim, the recap falls back to the full text.
+                          const included = summarySpec ? selectedLines.has(line.index) : true;
+                          return (
+                            <Pressable
+                              key={line.index}
+                              onPress={() => toggleLine(line.index)}
+                              hitSlop={4}
+                              testID={`game-paste-summary-line-${line.index}`}
+                            >
+                              <Text
+                                style={[
+                                  styles.summaryLine,
+                                  !included && styles.summaryLineExcluded,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {line.text}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      {summaryTrimFailed ? (
+                        <Text variant="caption" tone="muted" testID="game-paste-summary-fallback">
+                          Couldn't trim it that way. The full result will show.
+                        </Text>
+                      ) : null}
+                    </View>
                   ) : null}
                 </View>
               ) : null}
-            </View>
-          ) : null}
-          <ScoreActions
-            invites={invites}
-            note={
-              empty || noResult
-                ? null
-                : {
-                    value: note,
-                    onChange: setNote,
-                    spoiler: noteSpoiler,
-                    onSpoiler: setNoteSpoiler,
-                    testID: "game-paste-note",
-                  }
-            }
-            wrongGame={check.view.kind === "wrong_game"}
-            addsGame={addsGame}
-            onSubmit={submit}
-            disabled={empty || blocked}
-            testID="game-paste-submit"
-          />
-          <View style={styles.footer}>
-            {/* Guideline 5.1.2: say where the score goes before the upload. */}
-            <Text variant="caption" tone="muted" style={styles.consent} testID="game-paste-consent">
-              Posting uploads this result and shows it to your friends on HighScore.
-            </Text>
-            <Button label="Cancel" variant="ghost" onPress={onClose} />
-          </View>
+              {footerPinned ? null : footer}
+            </ScrollView>
+          </SheetListGesture>
+          {footerPinned ? footer : null}
         </>
       ) : null}
     </Sheet>
@@ -449,9 +515,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.md,
-    minHeight: 44,
+    // As tall as the reading, which arrives later.
+    minHeight: 48,
   },
   headerText: { flex: 1, minWidth: 0 },
+  // 44pt to tap, with the glyph nearer the field's edge.
+  close: { width: 44, height: 44, marginRight: -tokens.space.md },
   icon: { width: 32, height: 32, borderRadius: tokens.radius.sm },
   teach: { gap: tokens.space.sm },
   chips: {
@@ -478,6 +547,12 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
   },
   content: { gap: tokens.space.md, paddingHorizontal: tokens.space.lg },
-  footer: { flexDirection: "row", alignItems: "center", gap: tokens.space.sm },
-  consent: { flex: 1 },
+  body: {
+    flexGrow: 0,
+    flexShrink: 1,
+    // The sheet's swipe turns touch scrolling off on web.
+    ...(Platform.OS === "web" ? { touchAction: "pan-y" } : {}),
+  },
+  bodyContent: { gap: tokens.space.md },
+  footer: { gap: tokens.space.sm },
 });
