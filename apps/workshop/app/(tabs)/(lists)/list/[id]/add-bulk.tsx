@@ -99,16 +99,18 @@ export default function AddBulk() {
         if (done.size > 0) {
           // Keep only what still needs adding.
           setPaste(parsed.filter((line) => !done.has(line)).join("\n"));
-          queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(id) });
-          queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+          // Not awaited: the failure toast shouldn't wait for the refetch.
+          void queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(id) });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
         }
         throw Object.assign(e instanceof Error ? e : new Error(String(e)), { added: done.size });
       }
       return { created: total };
     },
     onSuccess: ({ created }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+      // Not awaited: the list refetches behind the screen we return to.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
       showToast({
         message: `Added ${created} ${created === 1 ? "item" : "items"}`,
         tone: "success",

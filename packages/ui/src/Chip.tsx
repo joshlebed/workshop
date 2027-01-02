@@ -52,7 +52,9 @@ export function Chip({
       focusable={interactive}
       accessibilityRole={interactive ? "button" : undefined}
       accessibilityState={{ selected, disabled }}
-      aria-disabled={interactive ? disabled : undefined}
+      // Also stops a long press, and sets aria-disabled on web, where
+      // react-native-web drops that prop when it is passed directly.
+      disabled={interactive && disabled}
       {...webAria({ "aria-pressed": interactive ? selected : undefined })}
       style={[styles.target, style]}
     >

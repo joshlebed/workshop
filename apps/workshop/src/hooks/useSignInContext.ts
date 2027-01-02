@@ -23,7 +23,8 @@ export function useSignInContext(): SignInContext {
   const [context, setContext] = useState<SignInContext>(null);
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    // Cannot reject: the storage reads and the preview fetch each catch.
+    void (async () => {
       const target = parseReturnPath(await getItem(PENDING_RETURN_PATH_KEY).catch(() => null));
       const inviteToken = await getItem(PENDING_INVITE_TOKEN_KEY).catch(() => null);
       let preview: ListPreview | null = null;
