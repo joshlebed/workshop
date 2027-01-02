@@ -180,6 +180,33 @@ for (const [width, height] of [
   });
 }
 
+// About the room a keyboard leaves on a small iPhone.
+test("what needs an answer stays in view beside a long result", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 480 });
+  await page.goto(`${highscore}/`);
+  await playAndReturn(page);
+  const sheet = parts(page);
+  await sheet.input.fill(LOST);
+  await expect(page.getByTestId("game-paste-check-read")).toBeInViewport({ ratio: 1 });
+  await expect(sheet.submit).toBeInViewport({ ratio: 1 });
+
+  await sheet.input.fill(
+    "MapTap Jan 2\n95🏅 90👑 88🎓 70🎉 91👑\nFinal score: 868\n\n1\n2\n3\n4\n5\n6\n7",
+  );
+  await expect(page.getByTestId("game-paste-check-post-there")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("game-paste-check-post-here")).toBeInViewport({ ratio: 1 });
+
+  await sheet.input.fill(LONG);
+  await sheet.note.fill("Phew");
+  await page.getByTestId("game-paste-check-not-right").click();
+  await expect(page.locator('[data-testid^="game-paste-check-candidate-"]').first()).toBeInViewport(
+    { ratio: 1 },
+  );
+  await expect(sheet.note).toHaveValue("Phew");
+  await sheet.submit.click();
+  await expect.poll(async () => (await myEntry())?.note).toBe("Phew");
+});
+
 test("posts the note, the spoiler and the invitation with the result", async ({ page }) => {
   await page.goto(`${highscore}/`);
   await playAndReturn(page);

@@ -330,6 +330,20 @@ export function GameScorePasteSheet<T extends PasteTarget>({
     onClose();
   };
 
+  const checkPanel = (
+    <ScoreCheckPanel
+      check={check}
+      readingShown
+      postDisabled={blocked}
+      testID="game-paste-check"
+      {...(onPostToOther
+        ? {
+            onPostToOther: (id: string, title: string) =>
+              onPostToOther({ id, title }, draft.trim(), details),
+          }
+        : {})}
+    />
+  );
   const footer = ready ? (
     <View style={styles.footer}>
       <ScoreActions
@@ -353,7 +367,9 @@ export function GameScorePasteSheet<T extends PasteTarget>({
       </Text>
     </View>
   ) : null;
-  const footerPinned = height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
+  // Choosing a score needs the room between the result and the keyboard.
+  const choosing = check.pickerOpen || showTeach;
+  const footerPinned = !choosing && height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
 
   return (
     <Sheet
@@ -395,29 +411,11 @@ export function GameScorePasteSheet<T extends PasteTarget>({
               keyboardShouldPersistTaps="handled"
               bounces={false}
             >
-              <ResultField
-                value={draft}
-                onChangeText={editDraft}
-                onSubmit={submit}
-                autoFocus
-                compact
-                testID="game-paste-input"
-              />
-              {/* Before the preview and the teach chips: "this looks like another
-                  game's score" has to be read before "tap your score to rank it". */}
+              {/* Above the result, where a long one cannot push them out of sight. */}
               {check.available ? (
-                <ScoreCheckPanel
-                  check={check}
-                  readingShown
-                  postDisabled={blocked}
-                  testID="game-paste-check"
-                  {...(onPostToOther
-                    ? {
-                        onPostToOther: (id: string, title: string) =>
-                          onPostToOther({ id, title }, draft.trim(), details),
-                      }
-                    : {})}
-                />
+                check.pickerOpen ? null : (
+                  checkPanel
+                )
               ) : (
                 <WrongGameNotice text={draft} gameId={snapshot.id} gameTitle={snapshot.title} />
               )}
@@ -426,6 +424,15 @@ export function GameScorePasteSheet<T extends PasteTarget>({
                   {previewCaption}
                 </Text>
               ) : null}
+              <ResultField
+                value={draft}
+                onChangeText={editDraft}
+                onSubmit={submit}
+                autoFocus
+                compact
+                testID="game-paste-input"
+              />
+              {check.pickerOpen ? checkPanel : null}
               {showTeach ? (
                 <View style={styles.teach} testID="game-paste-teach">
                   <Text variant="caption" tone="muted">
