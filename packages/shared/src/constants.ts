@@ -88,7 +88,12 @@ export const CLIENT_CRASH_LIMITS = {
 // Client diagnostics (`POST /v1/client/diagnostics`, public, counters only).
 // `stale_request` = a bearer request discarded because the active session changed;
 // `invalid_response` = a 2xx body the client's schema rejected (the contract side).
-export const CLIENT_DIAGNOSTIC_KINDS = ["stale_request", "invalid_response"] as const;
+// `repaired_response` = a 2xx body it accepted after dropping or replacing a value.
+export const CLIENT_DIAGNOSTIC_KINDS = [
+  "stale_request",
+  "invalid_response",
+  "repaired_response",
+] as const;
 export type ClientDiagnosticKind = (typeof CLIENT_DIAGNOSTIC_KINDS)[number];
 /** Highest count one report may carry per kind; the client clamps to it. */
 export const CLIENT_DIAGNOSTIC_MAX_COUNT = 1000;

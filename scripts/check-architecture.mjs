@@ -70,14 +70,42 @@ const AUTH_TYPES = new Set(["AuthResponse", "Me", "User", "AuthImpersonation"]);
 const AUTH_FIX =
   "Use apiRequestParsed with authResponseSchema, meSchema or userResponseSchema from @workshop/shared/auth.";
 
-// Modules migrating to parsed responses may not gain concrete `apiRequest<T>`
-// claims (T other than unknown). Lower a ceiling when calls move to
-// apiRequestParsed; the checker prints a note when one can shrink. A module
-// at 0 stays listed so the claim cannot return.
+// Unchecked responses still to migrate: how many `apiRequest` calls each module
+// may make that claim a body type (`apiRequest<T>`, or no type argument, which
+// takes T from the caller). A module not listed may have none, so new code
+// starts with apiRequestParsed. When calls move over, lower the number (the
+// checker prints a note when one can shrink) and delete the line at 0.
 const claimCeilings = new Map([
+  ["apps/highscore/src/admin/feedbackQuery.ts", 6],
+  ["apps/highscore/src/api/admin.ts", 6],
+  ["apps/highscore/src/api/feedback.ts", 10],
+  ["apps/highscore/src/api/inbox.ts", 2],
+  ["apps/highscore/src/api/moderation.ts", 4],
+  ["apps/highscore/src/api/notifications.ts", 5],
+  ["apps/highscore/src/api/release.ts", 4],
+  ["apps/highscore/src/api/telemetry.ts", 2],
+  ["apps/highscore/src/api/users.ts", 2],
+  ["apps/highscore/src/games/api/challenges.ts", 2],
+  ["apps/highscore/src/games/api/gameDetail.ts", 2],
+  ["apps/highscore/src/games/api/games.ts", 14],
+  ["apps/highscore/src/games/api/teach.ts", 3],
+  ["apps/highscore/src/lib/crashReport/index.ts", 1],
+  ["apps/workshop/src/api/activity.ts", 2],
+  ["apps/workshop/src/api/admin.ts", 1],
+  ["apps/workshop/src/api/albumLibrary.ts", 2],
+  ["apps/workshop/src/api/invites.ts", 2],
+  ["apps/workshop/src/api/items.ts", 11],
+  ["apps/workshop/src/api/letterboxd.ts", 3],
+  ["apps/workshop/src/api/linkPreview.ts", 1],
+  ["apps/workshop/src/api/lists.ts", 16],
+  ["apps/workshop/src/api/members.ts", 1],
+  ["apps/workshop/src/api/search.ts", 2],
+  ["apps/workshop/src/api/share.ts", 6],
+  ["apps/workshop/src/api/sources.ts", 4],
+  ["apps/workshop/src/api/telemetry.ts", 1],
+  ["apps/workshop/src/api/users.ts", 2],
+  ["apps/workshop/src/api/views.ts", 3],
   ["packages/api-client/src/friends.ts", 2],
-  ["apps/highscore/src/games/api/challengeLinkLanding.ts", 0],
-  ["apps/highscore/src/games/api/gameDetail.ts", 3],
 ]);
 
 // Tests share one migrated database setup. Only these may build PGlite by
@@ -415,17 +443,19 @@ export function inspectSource(file, text) {
     ts.forEachChild(node, visit);
   }
 
+  // One error per call: an auth response gets the message that names its schema.
   function checkUncheckedCall(call) {
     const [claim] = call.typeArguments ?? [];
-    if (claim && claim.kind !== ts.SyntaxKind.UnknownKeyword) claims.push(call);
-    const authPath = requestPath(call)?.startsWith("/v1/auth/");
-    if ((auth || authPath) && !ignoredSignOut(call)) {
-      return fail(call, AUTH_FIX);
-    }
+    if (ignoredSignOut(call)) return;
+    if (auth || requestPath(call)?.startsWith("/v1/auth/")) return fail(call, AUTH_FIX);
     const authClaim = claim && typeNames(claim).find((n) => AUTH_TYPES.has(n));
     if (authClaim) {
-      fail(call, `apiRequest<${authClaim}> claims an auth shape without checking it. ${AUTH_FIX}`);
+      return fail(
+        call,
+        `apiRequest<${authClaim}> claims an auth shape without checking it. ${AUTH_FIX}`,
+      );
     }
+    if (claim?.kind !== ts.SyntaxKind.UnknownKeyword) claims.push(call);
   }
 
   function retiredListType(node, name) {
@@ -445,19 +475,17 @@ export function inspectSource(file, text) {
     );
   }
 
-  const ceiling = claimCeilings.get(file);
-  if (ceiling !== undefined) {
-    for (const call of claims.slice(ceiling)) {
-      fail(
-        call,
-        `${file} allows ${ceiling} concrete apiRequest<T> claim${ceiling === 1 ? "" : "s"}. Use apiRequestParsed with a schema, or apiRequest<unknown> and a type guard.`,
-      );
-    }
-    if (claims.length < ceiling) {
-      notes.push(
-        `${file} has ${claims.length} concrete apiRequest<T> claims. Lower its ceiling in scripts/check-architecture.mjs from ${ceiling} to ${claims.length}.`,
-      );
-    }
+  const ceiling = claimCeilings.get(file) ?? 0;
+  for (const call of claims.slice(ceiling)) {
+    fail(
+      call,
+      `${file} allows ${ceiling} unchecked apiRequest response${ceiling === 1 ? "" : "s"}. Use apiRequestParsed with a schema, or apiRequest<unknown> and a type guard.`,
+    );
+  }
+  if (claims.length < ceiling) {
+    notes.push(
+      `${file} has ${claims.length} unchecked apiRequest responses. Lower its ceiling in scripts/check-architecture.mjs from ${ceiling} to ${claims.length}.`,
+    );
   }
   return { errors, notes };
 }

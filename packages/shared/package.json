@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./auth": "./src/auth.ts",
     "./constants": "./src/constants.ts",
+    "./lenient": "./src/lenient.ts",
     "./games": "./src/games.ts",
     "./scoreComments": "./src/scoreComments.ts",
     "./ranking": "./src/ranking.ts",
