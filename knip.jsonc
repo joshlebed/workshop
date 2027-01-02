@@ -8,7 +8,9 @@
       // dir it is given (apps/*/devDependencies), not the root.
       // postgres: scripts/smoke.mjs and tests/smoke/support.ts load the
       // backend's driver from apps/backend (createRequire), not the root.
-      "ignoreDependencies": ["concurrently", "eas-cli", "postgres"]
+      // oxlint, tsrs: scripts/lint-baseline.mjs runs oxlint by path, and oxlint
+      // finds tsrs on its own.
+      "ignoreDependencies": ["concurrently", "eas-cli", "oxlint", "postgres", "tsrs"]
     },
     "apps/backend": {
       "entry": ["src/lambda.ts", "src/lib/gameCode/sandboxWorker.ts", "scripts/*.{ts,mjs}"]

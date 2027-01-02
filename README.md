@@ -92,7 +92,7 @@ the target enables daily builds that future simulators can preinstall.
 
 ```bash
 pnpm run typecheck     # all packages
-pnpm run lint          # biome (auto-fix on: pnpm run lint:fix)
+pnpm run lint          # biome, then the lint baseline (auto-fix on: pnpm run lint:fix)
 pnpm run test          # vitest
 pnpm run knip          # unused-code detection (required in CI)
 

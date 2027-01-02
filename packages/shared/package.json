@@ -30,7 +30,8 @@
     "./feedback": "./src/feedback.ts",
     "./listKinds": "./src/listKinds.ts",
     "./challengeLinks": "./src/challengeLinks.ts",
-    "./userFlags": "./src/userFlags.ts"
+    "./userFlags": "./src/userFlags.ts",
+    "./isRecord": "./src/isRecord.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",

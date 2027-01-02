@@ -11,6 +11,7 @@
 
 import type { ClientCrashReport } from "@workshop/shared";
 import { CLIENT_CRASH_LIMITS, type ClientCrashKind } from "@workshop/shared/constants";
+import { isRecord } from "@workshop/shared/isRecord";
 
 export const LAUNCH_STATE_KEY = "crash.launch-state";
 export const QUEUE_KEY = "crash.queue";
@@ -31,10 +32,6 @@ export interface LaunchContext {
   runtimeVersion: string | null;
   updateId: string | null;
   isEmbeddedLaunch: boolean | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 export function parseLaunchState(raw: string | null): LaunchState | null {

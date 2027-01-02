@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 
 const rules = [
   [
-    /\/[/*]\s*biome-ignore/,
+    /\/[/*]\s*(biome-ignore|oxlint-disable)/,
     "Check the reason for the suppression. For account state, see useAccountDrafts in FeedbackProvider.tsx.",
   ],
   [
@@ -17,9 +17,27 @@ const rules = [
   ],
 ];
 
+/** Rules whose total goes up in a patch to lint-baseline.json. */
+function raisedBaselines(patch) {
+  const sums = new Map();
+  for (const [, sign, rule, count] of patch.matchAll(/^([+-])\s*"(\S+) [^"]+": (\d+)/gm)) {
+    sums.set(rule, (sums.get(rule) ?? 0) + (sign === "+" ? 1 : -1) * Number(count));
+  }
+  return [...sums].filter(([, sum]) => sum > 0);
+}
+
 export function findings(files) {
   const results = [];
   for (const { filename, patch } of files) {
+    if (filename === "lint-baseline.json" && patch) {
+      for (const [rule, sum] of raisedBaselines(patch)) {
+        results.push({
+          filename,
+          line: 1,
+          message: `This PR raises the lint baseline for ${rule} by ${sum}. Only an oxlint upgrade should.`,
+        });
+      }
+    }
     if (
       filename === "scripts/check-architecture.test.mjs" ||
       !patch ||

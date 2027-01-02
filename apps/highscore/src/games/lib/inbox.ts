@@ -6,6 +6,7 @@
 import { isChallengeDayCurrent } from "@workshop/shared/challengeLinks";
 import { DIRECT_THREAD_ID } from "@workshop/shared/feedback";
 import type { InboxItem, InboxNudgeItem, PokesPerson } from "@workshop/shared/games";
+import { isRecord } from "@workshop/shared/isRecord";
 import { teamAuthorName } from "../../feedback/threads";
 
 /** One run of a row's sentence; `strong` runs (the name, the game) are set brighter. */
@@ -18,8 +19,6 @@ export interface InboxCopyRun {
 function inboxName(person: Pick<PokesPerson, "displayName">): string {
   return person.displayName?.trim() || "A friend";
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 const isPerson = (v: unknown): boolean =>
   isRecord(v) &&
