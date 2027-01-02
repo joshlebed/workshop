@@ -3,15 +3,13 @@
 // 👋 ping says who invited them, and a referral-less signup's first friendship
 // gets the 🧭 follow-up.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 const pings: { content: string; kind: string | undefined }[] = [];
 
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("./discord.js", () => ({
   notifyDiscord: vi.fn(async (content: string, opts: { kind?: string } = {}) => {
     pings.push({ content, kind: opts.kind });
@@ -31,11 +29,6 @@ import { runWithRequestClientContext } from "./requestContext.js";
 
 const philipId = "00000000-0000-4000-8000-000000000001";
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 async function googleSignIn(idToken: string, acquisition?: unknown, platform = "ios") {
   const res = await runWithRequestClientContext(
     { client: "highscore", platform, appVersion: "1.2.0" },
@@ -52,7 +45,7 @@ async function googleSignIn(idToken: string, acquisition?: unknown, platform = "
 }
 
 async function signupRow(userId: string) {
-  const [row] = await rows<{
+  const [row] = await testDb.rows<{
     signup_source: string | null;
     referred_by_user_id: string | null;
     signup_context: unknown;
@@ -69,20 +62,21 @@ beforeAll(async () => {
   process.env.GOOGLE_WEB_CLIENT_ID = "test-client";
   process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.test/webhook";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name, created_at) VALUES ($1, 'p@example.com', 'Philip', now() - interval '30 days')`,
     [philipId],
   );
-  await rows(`INSERT INTO friend_requests (inviter_id, token) VALUES ($1, 'philinvite')`, [
+  await testDb.rows(`INSERT INTO friend_requests (inviter_id, token) VALUES ($1, 'philinvite')`, [
     philipId,
   ]);
-  await rows(
+  await testDb.rows(
     `INSERT INTO game_share_links (user_id, date_key, token) VALUES ($1, '2026-11-09', 'philplay')`,
     [philipId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(() => {
   pings.length = 0;

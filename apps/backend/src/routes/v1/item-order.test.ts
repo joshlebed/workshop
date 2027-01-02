@@ -6,17 +6,15 @@
 // (arrivals land in it through the real sync route, never disturbing placed
 // rows; one move places a row; removing the last source folds it in).
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 vi.mock("../../middleware/rate-limit.js", () => ({
   rateLimit: () => async (_c: unknown, next: () => Promise<unknown>) => next(),
@@ -49,12 +47,6 @@ const shelfSourceId = "00000000-0000-4000-8000-0000000000c3";
 
 function headers(userId = ownerId): Record<string, string> {
   return { Authorization: `Bearer ${signSession(userId)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
 }
 
 interface WireItem {
@@ -91,7 +83,7 @@ async function move(itemId: string, body: Record<string, unknown>, userId = owne
 }
 
 async function events(): Promise<string[]> {
-  const r = await rows<{ event_type: string }>(
+  const r = await testDb.rows<{ event_type: string }>(
     `SELECT event_type FROM activity_events ORDER BY created_at, event_type`,
   );
   return r.map((e) => e.event_type);
@@ -124,7 +116,7 @@ async function seedUnplaced(
   const ids: Record<string, string> = {};
   for (const title of titles) {
     seq += 1;
-    const [row] = await rows<{ id: string }>(
+    const [row] = await testDb.rows<{ id: string }>(
       `INSERT INTO items (list_id, title, kind, added_by, created_at)
        VALUES ($1, $2, $3, $4, now() - ($5 || ' minutes')::interval) RETURNING id`,
       [listId, title, kind, ownerId, String(10_000 - seq)],
@@ -162,11 +154,9 @@ beforeAll(async () => {
   process.env.SPOTIFY_CLIENT_SECRET = "secret";
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'owner@example.com', 'Owner'), ($2, 'out@example.com', 'Out'),
        ($3, 'friend@example.com', 'Friend')`,
@@ -174,13 +164,15 @@ beforeAll(async () => {
   );
 });
 
+afterAll(() => testDb?.close());
+
 beforeEach(async () => {
-  await rows(`DELETE FROM activity_events`);
-  await rows(`DELETE FROM items`);
-  await rows(`DELETE FROM list_sources`);
-  await rows(`DELETE FROM list_members`);
-  await rows(`DELETE FROM lists`);
-  await rows(
+  await testDb.rows(`DELETE FROM activity_events`);
+  await testDb.rows(`DELETE FROM items`);
+  await testDb.rows(`DELETE FROM list_sources`);
+  await testDb.rows(`DELETE FROM list_members`);
+  await testDb.rows(`DELETE FROM lists`);
+  await testDb.rows(
     `INSERT INTO lists (id, name, emoji, color, share_slug, owner_id, modules, item_kind) VALUES
        ($1, 'Plain', '📝', 'amber', 'plain', $5, '{todo}', 'plain'),
        ($2, 'Legacy', '🏆', 'amber', 'legacy', $5, '{todo,ranking}', 'plain'),
@@ -188,13 +180,13 @@ beforeEach(async () => {
        ($4, 'Match', '🎬', 'amber', 'match', $5, '{sources,letterboxd}', 'movie')`,
     [plainListId, legacyListId, shelfListId, matchListId, ownerId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO list_members (list_id, user_id, role) VALUES
        ($1, $5, 'owner'), ($2, $5, 'owner'), ($3, $5, 'owner'), ($4, $5, 'owner'),
        ($4, $6, 'member')`,
     [plainListId, legacyListId, shelfListId, matchListId, ownerId, friendId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO list_sources (id, list_id, kind, config) VALUES
        ($1, $2, 'spotify_playlist', '{"spotifyPlaylistUrl":"https://open.spotify.com/playlist/p1","spotifyPlaylistId":"p1"}'),
        (gen_random_uuid(), $3, 'letterboxd_match', '{}')`,
@@ -264,17 +256,17 @@ describe("one order: moving", () => {
 
   it("writes no activity for a move inside the list", async () => {
     const ids = await addAll(plainListId, titles);
-    await rows(`DELETE FROM activity_events`);
+    await testDb.rows(`DELETE FROM activity_events`);
     await move(ids.A ?? "", { section: "list" });
     expect(await events()).toEqual([]);
   });
 
   it("renumbers when two neighbours have no room between them", async () => {
     const ids = await addAll(plainListId, titles);
-    await rows(`UPDATE items SET position = 10 WHERE id = $1`, [ids.D]);
-    await rows(`UPDATE items SET position = 11 WHERE id = $1`, [ids.C]);
-    await rows(`UPDATE items SET position = 20 WHERE id = $1`, [ids.B]);
-    await rows(`UPDATE items SET position = 30 WHERE id = $1`, [ids.A]);
+    await testDb.rows(`UPDATE items SET position = 10 WHERE id = $1`, [ids.D]);
+    await testDb.rows(`UPDATE items SET position = 11 WHERE id = $1`, [ids.C]);
+    await testDb.rows(`UPDATE items SET position = 20 WHERE id = $1`, [ids.B]);
+    await testDb.rows(`UPDATE items SET position = 30 WHERE id = $1`, [ids.A]);
     await move(ids.A ?? "", { section: "list", beforeItemId: ids.D, afterItemId: ids.C });
     expect(await open(plainListId)).toEqual(["D", "A", "C", "B"]);
   });
@@ -312,7 +304,7 @@ describe("one order: moving", () => {
     expect(await open(plainListId)).toEqual(["U2", "U1", "P2", "P1"]);
     await move(placed.P1 ?? "", { section: "list", beforeItemId: placed.P2 });
     expect(await open(plainListId)).toEqual(["U2", "U1", "P2", "P1"]);
-    const nulls = await rows(`SELECT 1 FROM items WHERE list_id = $1 AND position IS NULL`, [
+    const nulls = await testDb.rows(`SELECT 1 FROM items WHERE list_id = $1 AND position IS NULL`, [
       plainListId,
     ]);
     expect(nulls).toHaveLength(0);
@@ -417,7 +409,7 @@ describe("undo of a delete", () => {
 
   it("is idempotent for a live item and 404s a non-member", async () => {
     const ids = await addAll(plainListId, ["A"]);
-    await rows(`DELETE FROM activity_events`);
+    await testDb.rows(`DELETE FROM activity_events`);
     expect((await restore(ids.A ?? "")).status).toBe(200);
     expect(await events()).toEqual([]);
     await del(ids.A ?? "");
@@ -439,7 +431,7 @@ describe("the sync inbox on a list with a source", () => {
     await move(byTitle.Blonde ?? "", { section: "list", beforeItemId: byTitle.Currents });
     const placed = await read(shelfListId);
     expect(titlesOf(placed.open)).toEqual(["Currents", "Blonde"]);
-    const before = await rows<{ id: string; position: number }>(
+    const before = await testDb.rows<{ id: string; position: number }>(
       `SELECT id, position FROM items WHERE list_id = $1 ORDER BY id`,
       [shelfListId],
     );
@@ -452,7 +444,7 @@ describe("the sync inbox on a list with a source", () => {
     expect(second.addedCount).toBe(2);
     expect(titlesOf(second.open)).toEqual(["Currents", "Blonde"]);
     expect(titlesOf(second.inbox).sort()).toEqual(["Igor", "Lemonade"]);
-    const after = await rows<{ id: string; position: number }>(
+    const after = await testDb.rows<{ id: string; position: number }>(
       `SELECT id, position FROM items WHERE list_id = $1 AND position IS NOT NULL ORDER BY id`,
       [shelfListId],
     );
@@ -466,7 +458,7 @@ describe("the sync inbox on a list with a source", () => {
     const ids = await seedUnplaced(shelfListId, ["Old", "Mid", "New"], "spotify_album");
     const detected = { Old: "2026-01-01", Mid: "2026-02-01", New: "2026-03-01" };
     for (const [title, at] of Object.entries(detected)) {
-      await rows(
+      await testDb.rows(
         `UPDATE items SET content = jsonb_build_object('spotifyAlbumId', title, 'detectedAt', $2::text)
          WHERE id = $1`,
         [ids[title], `${at}T00:00:00.000Z`],
@@ -479,7 +471,7 @@ describe("the sync inbox on a list with a source", () => {
     const ids = await seedUnplaced(shelfListId, ["A", "B", "C"], "spotify_album");
     await move(ids.A ?? "", { section: "list" });
     await move(ids.B ?? "", { section: "list", beforeItemId: ids.A });
-    await rows(`DELETE FROM activity_events`);
+    await testDb.rows(`DELETE FROM activity_events`);
     await move(ids.C ?? "", { section: "list", beforeItemId: ids.A, afterItemId: ids.B });
     const s = await read(shelfListId);
     expect(titlesOf(s.open)).toEqual(["A", "C", "B"]);
@@ -518,7 +510,7 @@ describe("the sync inbox on a list with a source", () => {
 
   it("puts an accepted suggestion at the top of the list", async () => {
     const placed = await addAll(matchListId, ["Placed"]);
-    const [pending] = await rows<{ id: string }>(
+    const [pending] = await testDb.rows<{ id: string }>(
       `INSERT INTO items (list_id, title, kind, added_by, suggestion_state)
        VALUES ($1, 'Suggested', 'movie', $2, 'pending') RETURNING id`,
       [matchListId, ownerId],
@@ -549,7 +541,7 @@ describe("the sync inbox on a list with a source", () => {
   });
 
   it("an inbox row ticked done and reopened goes back to the inbox", async () => {
-    await rows(`UPDATE lists SET modules = '{todo,sources}' WHERE id = $1`, [shelfListId]);
+    await testDb.rows(`UPDATE lists SET modules = '{todo,sources}' WHERE id = $1`, [shelfListId]);
     const ids = await seedUnplaced(shelfListId, ["A"], "spotify_album");
     await itemRoutes.request(`/${ids.A}/complete`, { method: "POST", headers: headers() });
     await itemRoutes.request(`/${ids.A}/uncomplete`, { method: "POST", headers: headers() });

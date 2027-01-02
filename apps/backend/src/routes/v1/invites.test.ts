@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { inviteRoutes, publicInviteRoutes } from "./invites.js";
 
 beforeAll(() => {
@@ -29,17 +29,10 @@ describe("legacy inviteRoutes auth gating", () => {
 });
 
 describe("legacy inviteRoutes input validation", () => {
-  function authHeaders(): { Authorization: string; "Content-Type": string } {
-    return {
-      Authorization: `Bearer ${signSession("00000000-0000-0000-0000-000000000001")}`,
-      "Content-Type": "application/json",
-    };
-  }
-
   it("POST /invites/:token/accept 404s on an overlong token (bails before DB)", async () => {
     const res = await inviteRoutes.request(`/invites/${"a".repeat(300)}/accept`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders("00000000-0000-0000-0000-000000000001"),
     });
     expect(res.status).toBe(404);
   });

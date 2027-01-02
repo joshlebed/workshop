@@ -10,19 +10,17 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { PGlite } from "@electric-sql/pglite";
 import { joinChallengeLinkResponseSchema } from "@workshop/shared/challengeLinks";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { todayPeriodKey } from "../../lib/gameShapes.js";
 import { findOrCreateGameShareLink } from "../../lib/gameShareLinks.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 
 // Never reach Expo: every push goes through this recorder.
 type Pushed = { to: string; title: string; body: string; data?: Record<string, unknown> };
@@ -87,21 +85,16 @@ async function call(method: string, path: string, asUser?: string, body?: unknow
   return { status: res.status, body: (text ? JSON.parse(text) : {}) as Body };
 }
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 /** A fresh user with a push token, so every push has somewhere to go. */
 async function user(name: string, email?: string): Promise<string> {
   seq += 1;
   const id = `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`;
-  await rows("INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)", [
+  await testDb.rows("INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)", [
     id,
     email ?? `u${seq}@example.test`,
     name,
   ]);
-  await rows(
+  await testDb.rows(
     "INSERT INTO push_tokens (expo_push_token, user_id, platform, timezone) VALUES ($1, $2, 'ios', 'UTC')",
     [`ExponentPushToken[t${seq}]`, id],
   );
@@ -110,7 +103,7 @@ async function user(name: string, email?: string): Promise<string> {
 
 async function game(title: string, extra: { scoreUnit?: string } = {}): Promise<string> {
   seq += 1;
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (title, url, normalized_url, score_unit) VALUES ($1, $2, $3, $4) RETURNING id`,
     [title, `https://g${seq}.example`, `g${seq}.example`, extra.scoreUnit ?? null],
   );
@@ -119,12 +112,12 @@ async function game(title: string, extra: { scoreUnit?: string } = {}): Promise<
 
 async function befriend(a: string, b: string) {
   const [low, high] = a < b ? [a, b] : [b, a];
-  await rows("INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)", [low, high]);
+  await testDb.rows("INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)", [low, high]);
 }
 
 async function edge(a: string, b: string) {
   const [low, high] = a < b ? [a, b] : [b, a];
-  const [row] = await rows<{ requested_by: string | null; source: string | null }>(
+  const [row] = await testDb.rows<{ requested_by: string | null; source: string | null }>(
     "SELECT requested_by, source FROM friendships WHERE user_low = $1 AND user_high = $2",
     [low, high],
   );
@@ -153,10 +146,10 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.LOG_LEVEL = "error";
   resetConfigForTesting();
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(() => {
   sendExpoPushMessages.mockClear();
@@ -182,7 +175,7 @@ describe("POST /v1/games/:id/challenge-link (mint)", () => {
     expect(a.status).toBe(201);
     expect(b.status).toBe(200);
     expect(b.body.token).toBe(a.body.token);
-    const stored = await rows(
+    const stored = await testDb.rows(
       "SELECT client, platform, app_version FROM challenge_links WHERE challenger_id = $1",
       [me],
     );
@@ -223,7 +216,7 @@ describe("GET /v1/challenge-links/:token (resolve)", () => {
     });
     expect(res.body.viewer).toBeUndefined();
 
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
        VALUES ($1, $2, $3, '0:42', 42)`,
       [g, challenger, todayPeriodKey()],
@@ -237,12 +230,14 @@ describe("GET /v1/challenge-links/:token (resolve)", () => {
     const challenger = await user("Otto Old");
     const g = await game("Past Game");
     const token = await mintToken(g, challenger);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
        VALUES ($1, $2, '2020-01-01', '937', 937)`,
       [g, challenger],
     );
-    await rows("UPDATE challenge_links SET period_key = '2020-01-01' WHERE token = $1", [token]);
+    await testDb.rows("UPDATE challenge_links SET period_key = '2020-01-01' WHERE token = $1", [
+      token,
+    ]);
     const res = await resolve(token);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ current: false, score: null, challengerPlayed: false });
@@ -255,12 +250,12 @@ describe("GET /v1/challenge-links/:token (resolve)", () => {
     const blocked = await user("Bea Blocked");
     const g = await game("Viewer Game");
     await befriend(challenger, friend);
-    await rows("INSERT INTO user_games (user_id, game_id) VALUES ($1, $2)", [friend, g]);
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO user_games (user_id, game_id) VALUES ($1, $2)", [friend, g]);
+    await testDb.rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
       challenger,
       blocked,
     ]);
-    await rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
       stranger,
       challenger,
     ]);
@@ -291,30 +286,31 @@ describe("GET /v1/challenge-links/:token (resolve)", () => {
     const token = await mintToken(g, challenger);
     expect((await resolve(token)).body.instant).toBe(true);
 
-    await rows(
+    await testDb.rows(
       "UPDATE challenge_links SET created_at = now() - interval '7 days 1 minute' WHERE token = $1",
       [token],
     );
     expect((await resolve(token)).body.instant).toBe(false);
-    await rows("UPDATE challenge_links SET created_at = now() WHERE token = $1", [token]);
+    await testDb.rows("UPDATE challenge_links SET created_at = now() WHERE token = $1", [token]);
 
-    const [link] = await rows<{ id: string }>("SELECT id FROM challenge_links WHERE token = $1", [
-      token,
-    ]);
+    const [link] = await testDb.rows<{ id: string }>(
+      "SELECT id FROM challenge_links WHERE token = $1",
+      [token],
+    );
     for (let i = 0; i < 9; i++) {
       const joiner = await user(`Joiner ${i}`);
-      await rows(
+      await testDb.rows(
         "INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES ($1, $2, true)",
         [link?.id, joiner],
       );
     }
     // Requests are not uses.
-    await rows(
+    await testDb.rows(
       "INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES ($1, $2, false)",
       [link?.id, await user("Requester")],
     );
     expect((await resolve(token)).body.instant).toBe(true);
-    await rows(
+    await testDb.rows(
       "INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES ($1, $2, true)",
       [link?.id, await user("Tenth")],
     );
@@ -328,7 +324,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const joiner = await user("Kai Joiner");
     const g = await game("Join Game");
     const token = await mintToken(g, challenger);
-    await rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
       challenger,
       joiner,
     ]);
@@ -346,22 +342,24 @@ describe("POST /v1/challenge-links/:token/join", () => {
       source: "challenge_link",
     });
     expect(
-      await rows("SELECT 1 FROM friend_requests WHERE invitee_id IS NOT NULL AND inviter_id = $1", [
-        challenger,
-      ]),
+      await testDb.rows(
+        "SELECT 1 FROM friend_requests WHERE invitee_id IS NOT NULL AND inviter_id = $1",
+        [challenger],
+      ),
     ).toEqual([]);
     expect(
-      await rows("SELECT friendship_created, client FROM challenge_link_joins WHERE user_id = $1", [
-        joiner,
-      ]),
+      await testDb.rows(
+        "SELECT friendship_created, client FROM challenge_link_joins WHERE user_id = $1",
+        [joiner],
+      ),
     ).toEqual([{ friendship_created: true, client: "highscore" }]);
-    const milestones = await rows<{ user_id: string; key: string }>(
+    const milestones = await testDb.rows<{ user_id: string; key: string }>(
       "SELECT user_id, key FROM user_milestones WHERE key = 'first_friend' AND user_id IN ($1, $2) ORDER BY user_id",
       [challenger, joiner],
     );
     expect(milestones).toHaveLength(2);
     // It never adds the game.
-    expect(await rows("SELECT 1 FROM user_games WHERE user_id = $1", [joiner])).toEqual([]);
+    expect(await testDb.rows("SELECT 1 FROM user_games WHERE user_id = $1", [joiner])).toEqual([]);
     expect(pushes()).toEqual([
       expect.objectContaining({
         title: "Kai Joiner joined through your Join Game challenge",
@@ -382,7 +380,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     expect(joinChallengeLinkResponseSchema.parse(again.body)).toEqual(again.body);
     expect(again.body).toMatchObject({ status: "accepted", instant: false });
     expect(
-      await rows("SELECT 1 FROM challenge_link_joins WHERE user_id = $1", [joiner]),
+      await testDb.rows("SELECT 1 FROM challenge_link_joins WHERE user_id = $1", [joiner]),
     ).toHaveLength(1);
     expect(pushes()).toEqual([]);
   });
@@ -391,7 +389,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const challenger = await user("Own Link");
     const blocked = await user("Blocked Joiner");
     const token = await mintToken(await game("Own Game"), challenger);
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
       blocked,
       challenger,
     ]);
@@ -404,7 +402,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const challenger = await user("Old Link");
     const joiner = await user("Late Joiner");
     const token = await mintToken(await game("Late Game"), challenger);
-    await rows(
+    await testDb.rows(
       "UPDATE challenge_links SET created_at = now() - interval '8 days' WHERE token = $1",
       [token],
     );
@@ -414,13 +412,13 @@ describe("POST /v1/challenge-links/:token/join", () => {
     expect(joinChallengeLinkResponseSchema.parse(res.body)).toEqual(res.body);
     expect(await edge(challenger, joiner)).toBeNull();
     expect(
-      await rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
+      await testDb.rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
         joiner,
         challenger,
       ]),
     ).toHaveLength(1);
     expect(
-      await rows("SELECT friendship_created FROM challenge_link_joins WHERE user_id = $1", [
+      await testDb.rows("SELECT friendship_created FROM challenge_link_joins WHERE user_id = $1", [
         joiner,
       ]),
     ).toEqual([{ friendship_created: false }]);
@@ -436,11 +434,11 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const challenger = await user("Asked First");
     const joiner = await user("Asked Second");
     const token = await mintToken(await game("Cross Game"), challenger);
-    await rows(
+    await testDb.rows(
       "UPDATE challenge_links SET created_at = now() - interval '8 days' WHERE token = $1",
       [token],
     );
-    await rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO friend_requests (inviter_id, invitee_id) VALUES ($1, $2)", [
       challenger,
       joiner,
     ]);
@@ -461,18 +459,22 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const token = await mintToken(await game("Remove Game"), challenger);
     expect((await join(token, joiner)).body.status).toBe("accepted");
     const [low, high] = challenger < joiner ? [challenger, joiner] : [joiner, challenger];
-    await rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [low, high]);
+    await testDb.rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [
+      low,
+      high,
+    ]);
     expect((await join(token, joiner)).body.status).toBe("pending");
   });
 
   it("two people racing for the tenth use: only one gets in", async () => {
     const challenger = await user("Racer Link");
     const token = await mintToken(await game("Race Game"), challenger);
-    const [link] = await rows<{ id: string }>("SELECT id FROM challenge_links WHERE token = $1", [
-      token,
-    ]);
+    const [link] = await testDb.rows<{ id: string }>(
+      "SELECT id FROM challenge_links WHERE token = $1",
+      [token],
+    );
     for (let i = 0; i < 9; i++) {
-      await rows(
+      await testDb.rows(
         "INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES ($1, $2, true)",
         [link?.id, await user(`Early ${i}`)],
       );
@@ -481,7 +483,7 @@ describe("POST /v1/challenge-links/:token/join", () => {
     const b = await user("Racer B");
     const [ra, rb] = await Promise.all([join(token, a), join(token, b)]);
     expect([ra.body.status, rb.body.status].sort()).toEqual(["accepted", "pending"]);
-    const [uses] = await rows<{ n: number }>(
+    const [uses] = await testDb.rows<{ n: number }>(
       "SELECT count(*)::int AS n FROM challenge_link_joins WHERE link_id = $1 AND friendship_created",
       [link?.id],
     );
@@ -529,7 +531,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     const inviter = await user("Ivo Inviter");
     const opener = await user("Ora Opener");
     const invite = await call("POST", "/v1/friends/invite", inviter);
-    await rows(
+    await testDb.rows(
       "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
       [invite.body.token],
     );
@@ -560,7 +562,7 @@ describe("friend-request news: requested_by, source and the accepted push", () =
     });
     expect(await edge(inviter, opener)).toBeNull();
     expect(
-      await rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
+      await testDb.rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
         opener,
         inviter,
       ]),
@@ -587,7 +589,7 @@ describe("challenge tokens vouch for the challenger's profile", () => {
     expect((await call("GET", `/v1/friends/users/${challenger}?via=${token}`, holder)).status).toBe(
       200,
     );
-    await rows(
+    await testDb.rows(
       "UPDATE challenge_links SET created_at = now() - interval '30 days' WHERE token = $1",
       [token],
     );
@@ -603,14 +605,17 @@ describe("challenge tokens vouch for the challenger's profile", () => {
     const holder = await user("Hal Holder");
     const other = await user("Ola Other");
     const token = "inviteTok1234567";
-    await rows("INSERT INTO friend_requests (inviter_id, token) VALUES ($1, $2)", [inviter, token]);
+    await testDb.rows("INSERT INTO friend_requests (inviter_id, token) VALUES ($1, $2)", [
+      inviter,
+      token,
+    ]);
     expect((await call("GET", `/v1/friends/users/${inviter}`, holder)).status).toBe(404);
     expect((await call("GET", `/v1/friends/users/${inviter}?via=${token}`, holder)).status).toBe(
       200,
     );
     expect((await call("GET", `/v1/friends/users/${other}?via=${token}`, holder)).status).toBe(404);
     expect(await resolveVouchOwner(token)).toBe(inviter);
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
       inviter,
       holder,
     ]);
@@ -637,23 +642,26 @@ describe("friend invites use the challenge-link limits", () => {
     });
     expect((await call("POST", path, recipient)).body.status).toBe("accepted");
     expect(
-      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
+      await testDb.rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
     ).toHaveLength(1);
     expect(
-      await rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
+      await testDb.rows("SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2", [
         recipient,
         owner,
       ]),
     ).toHaveLength(0);
     expect(
-      await rows("SELECT 1 FROM user_milestones WHERE user_id = $1 AND key = 'first_friend'", [
-        recipient,
-      ]),
+      await testDb.rows(
+        "SELECT 1 FROM user_milestones WHERE user_id = $1 AND key = 'first_friend'",
+        [recipient],
+      ),
     ).toHaveLength(1);
-    expect(await rows("SELECT 1 FROM user_games WHERE user_id = $1", [recipient])).toHaveLength(0);
+    expect(
+      await testDb.rows("SELECT 1 FROM user_games WHERE user_id = $1", [recipient]),
+    ).toHaveLength(0);
     await deleteUserAccount(recipient);
     expect(
-      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
+      await testDb.rows("SELECT 1 FROM friend_invite_joins WHERE token = $1", [invite.token]),
     ).toHaveLength(0);
   });
 
@@ -673,9 +681,10 @@ describe("friend invites use the challenge-link limits", () => {
     expect(results.map((r) => r.body.status).sort()).toEqual(["accepted", "pending"]);
     expect((await call("GET", `/v1/friends/requests/${invite.token}`)).body.instant).toBe(false);
     expect(
-      await rows("SELECT 1 FROM friend_invite_joins WHERE token = $1 AND friendship_created", [
-        invite.token,
-      ]),
+      await testDb.rows(
+        "SELECT 1 FROM friend_invite_joins WHERE token = $1 AND friendship_created",
+        [invite.token],
+      ),
     ).toHaveLength(10);
   });
 
@@ -683,14 +692,14 @@ describe("friend invites use the challenge-link limits", () => {
     const owner = await user("Invite Age Owner");
     const recipient = await user("Invite Age Recipient");
     const { body: invite } = await call("POST", "/v1/friends/invite", owner);
-    await rows(
+    await testDb.rows(
       "UPDATE friend_requests SET created_at = now() - interval '6 days 23 hours' WHERE token = $1",
       [invite.token],
     );
     expect(
       (await call("GET", `/v1/friends/requests/${invite.token}`, recipient)).body.instant,
     ).toBe(true);
-    await rows(
+    await testDb.rows(
       "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
       [invite.token],
     );
@@ -751,7 +760,7 @@ describe("friend invites use the challenge-link limits", () => {
     ).toBe(false);
     expect((await call("POST", path, recipient)).body.status).toBe("pending");
     expect((await call("POST", path, owner)).status).toBe(400);
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+    await testDb.rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
       recipient,
       owner,
     ]);
@@ -770,7 +779,7 @@ describe("signup attribution", () => {
       await resolveSignupAttribution(
         { challengeLinkToken: token, gameShareToken: "zzzzzzzz" },
         newbie,
-        dbLinkOwnerLookup(testDb as never),
+        dbLinkOwnerLookup(testDb.db as never),
       ),
     ).toEqual({
       source: "challenge_link",
@@ -791,15 +800,17 @@ describe("account deletion", () => {
 
     await deleteUserAccount(joiner);
 
-    expect(await rows("SELECT 1 FROM users WHERE id = $1", [joiner])).toEqual([]);
-    expect(await rows("SELECT 1 FROM challenge_links WHERE challenger_id = $1", [joiner])).toEqual(
-      [],
-    );
-    expect(await rows("SELECT 1 FROM challenge_link_joins WHERE user_id = $1", [joiner])).toEqual(
-      [],
-    );
+    expect(await testDb.rows("SELECT 1 FROM users WHERE id = $1", [joiner])).toEqual([]);
+    expect(
+      await testDb.rows("SELECT 1 FROM challenge_links WHERE challenger_id = $1", [joiner]),
+    ).toEqual([]);
+    expect(
+      await testDb.rows("SELECT 1 FROM challenge_link_joins WHERE user_id = $1", [joiner]),
+    ).toEqual([]);
     // The challenger's link survives; the friendship went with the account.
-    expect(await rows("SELECT 1 FROM challenge_links WHERE token = $1", [token])).toHaveLength(1);
+    expect(
+      await testDb.rows("SELECT 1 FROM challenge_links WHERE token = $1", [token]),
+    ).toHaveLength(1);
     expect(await edge(challenger, joiner)).toBeNull();
   });
 
@@ -808,7 +819,7 @@ describe("account deletion", () => {
     const b = await user("Keep B");
     const gone = await user("Gone Requester");
     const [low, high] = a < b ? [a, b] : [b, a];
-    await rows(
+    await testDb.rows(
       "INSERT INTO friendships (user_low, user_high, requested_by, source) VALUES ($1, $2, $3, 'request')",
       [low, high, gone],
     );
@@ -850,7 +861,7 @@ describe("pre-ship fixes", () => {
     const challenger = await user("Day Challenger");
     const g = await game("Day Game");
     const token = await mintToken(g, challenger);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
        VALUES ($1, $2, $3, '5', 5)`,
       [g, challenger, todayPeriodKey()],
@@ -881,18 +892,20 @@ describe("pre-ship fixes", () => {
     expect(v1).toMatch(/^[a-z0-9]+$/);
     expect(minted.body.cardImageUrl).toBe(`http://localhost:8082/og/c/${token}.png?v=${v1}`);
     expect((await resolve(token)).body.cardVersion).toBe(v1);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value)
        VALUES ($1, $2, $3, '7', 7)`,
       [g, challenger, todayPeriodKey()],
     );
     const v2 = (await resolve(token)).body.cardVersion as string;
     expect(v2).not.toBe(v1);
-    await rows("UPDATE challenge_links SET period_key = '2020-01-01' WHERE token = $1", [token]);
+    await testDb.rows("UPDATE challenge_links SET period_key = '2020-01-01' WHERE token = $1", [
+      token,
+    ]);
     const v3 = (await resolve(token)).body.cardVersion as string;
     expect(v3).not.toBe(v2);
     // The viewer's own date never changes the card (the crawler has none).
-    await rows("UPDATE challenge_links SET period_key = $2 WHERE token = $1", [
+    await testDb.rows("UPDATE challenge_links SET period_key = $2 WHERE token = $1", [
       token,
       todayPeriodKey(),
     ]);
@@ -908,7 +921,10 @@ describe("pre-ship fixes", () => {
     const second = await mintToken(await game("Second Link Game"), challenger);
     expect((await join(first, joiner)).body.status).toBe("accepted");
     const [low, high] = challenger < joiner ? [challenger, joiner] : [joiner, challenger];
-    await rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [low, high]);
+    await testDb.rows("DELETE FROM friendships WHERE user_low = $1 AND user_high = $2", [
+      low,
+      high,
+    ]);
     // The landing already says so: Add is a request for them, not for others.
     expect((await resolve(second, joiner)).body.instant).toBe(false);
     expect((await resolve(second)).body.instant).toBe(true);
@@ -969,7 +985,7 @@ describe("pre-ship fixes", () => {
       icons.byGame.set(gameId, { contentType: "image/png", body: png(64, [255, 90, 50]) });
       const avatarKey = `avatars/${challenger}/0123456789abcdef.png`;
       await putImageObject(avatarKey, png(48, [40, 120, 200]), "image/png");
-      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [avatarKey, challenger]);
+      await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [avatarKey, challenger]);
       const token = await mintToken(gameId, challenger);
       const version = (await call("GET", `/v1/challenge-links/${token}`)).body
         .cardVersion as string;
@@ -994,7 +1010,7 @@ describe("pre-ship fixes", () => {
       // A new photo is a new picture.
       const nextKey = `avatars/${challenger}/fedcba9876543210.png`;
       await putImageObject(nextKey, png(48, [200, 40, 40]), "image/png");
-      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [nextKey, challenger]);
+      await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [nextKey, challenger]);
       const changed = await card(token);
       expect(changed.body.equals(first.body)).toBe(false);
       expect(storedCards()).toHaveLength(before + 2);
@@ -1023,7 +1039,7 @@ describe("pre-ship fixes", () => {
       expect(storedCards()).toHaveLength(before + 1);
 
       // A photo whose file is gone: their initial, but not the card to keep.
-      await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
+      await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
         `avatars/${challenger}/00000000000000aa.png`,
         challenger,
       ]);

@@ -3,14 +3,12 @@
 // padded one is stored trimmed, and nothing 400s the sign-in. PGlite with the
 // real migrations, so the users_display_name_check constraint is live too.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("../../lib/oauth/apple.js", () => ({
   // The identity token doubles as the subject; Apple's JWT never carries a name.
   verifyAppleIdentityToken: vi.fn(async ({ identityToken }: { identityToken: string }) => ({
@@ -30,11 +28,6 @@ vi.mock("../../lib/oauth/google.js", () => ({
 import { resetConfigForTesting } from "../../lib/config.js";
 import { authRoutes } from "./auth.js";
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 async function signIn(path: string, body: Record<string, unknown>) {
   const res = await authRoutes.request(path, {
     method: "POST",
@@ -46,7 +39,7 @@ async function signIn(path: string, body: Record<string, unknown>) {
     user: { id: string; displayName: string | null };
     needsDisplayName: boolean;
   };
-  const [row] = await rows<{ display_name: string | null }>(
+  const [row] = await testDb.rows<{ display_name: string | null }>(
     `SELECT display_name FROM users WHERE id = $1`,
     [json.user.id],
   );
@@ -68,9 +61,10 @@ beforeAll(async () => {
   process.env.DEV_AUTH_ENABLED = "1";
   process.env.GOOGLE_WEB_CLIENT_ID = "test-client";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 });
+
+afterAll(() => testDb?.close());
 
 afterAll(() => {
   delete process.env.DEV_AUTH_ENABLED;
@@ -154,28 +148,30 @@ describe("POST /v1/auth/dev display name", () => {
 describe("users_display_name_check", () => {
   it("rejects a whitespace-only name", async () => {
     await expect(
-      rows(`INSERT INTO users (email, display_name) VALUES ('ws@db.test', '   ')`),
+      testDb.rows(`INSERT INTO users (email, display_name) VALUES ('ws@db.test', '   ')`),
     ).rejects.toThrow(/users_display_name_check/);
   });
 
   it("rejects an empty name", async () => {
     await expect(
-      rows(`INSERT INTO users (email, display_name) VALUES ('empty@db.test', '')`),
+      testDb.rows(`INSERT INTO users (email, display_name) VALUES ('empty@db.test', '')`),
     ).rejects.toThrow(/users_display_name_check/);
   });
 
   it("rejects a name over 40 characters", async () => {
     await expect(
-      rows(`INSERT INTO users (email, display_name) VALUES ('long@db.test', $1)`, ["a".repeat(41)]),
+      testDb.rows(`INSERT INTO users (email, display_name) VALUES ('long@db.test', $1)`, [
+        "a".repeat(41),
+      ]),
     ).rejects.toThrow(/users_display_name_check/);
   });
 
   it("accepts NULL, a 40-character name, and a 40-code-point emoji name", async () => {
-    await rows(`INSERT INTO users (email, display_name) VALUES ('null@db.test', NULL)`);
-    await rows(`INSERT INTO users (email, display_name) VALUES ('forty@db.test', $1)`, [
+    await testDb.rows(`INSERT INTO users (email, display_name) VALUES ('null@db.test', NULL)`);
+    await testDb.rows(`INSERT INTO users (email, display_name) VALUES ('forty@db.test', $1)`, [
       "a".repeat(40),
     ]);
-    await rows(`INSERT INTO users (email, display_name) VALUES ('emoji@db.test', $1)`, [
+    await testDb.rows(`INSERT INTO users (email, display_name) VALUES ('emoji@db.test', $1)`, [
       "🎬".repeat(40),
     ]);
   });

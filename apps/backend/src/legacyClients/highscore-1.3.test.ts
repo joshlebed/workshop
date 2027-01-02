@@ -6,17 +6,15 @@
 // sessions, on PGlite with the real migrations. Push and Discord calls go to
 // recorders, so nothing is sent.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
 // test-setup stubs the session check; refresh rotation needs the real one.
 vi.unmock("../lib/sessionRevocation.js");
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 const { sendExpoPushMessages } = vi.hoisted(() => ({
   sendExpoPushMessages: vi.fn(async (messages: { to: string }[]) => ({
@@ -63,7 +61,6 @@ const wordle = (guesses: number) =>
   `Wordle 1,573 ${guesses}/6\n\n${"⬛🟨⬛⬛⬛\n".repeat(guesses - 1)}🟩🟩🟩🟩🟩`;
 
 describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
-  let client: PGlite;
   type Reply = { status: number; body: unknown; headers: Headers };
 
   async function call(
@@ -99,10 +96,6 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
     return parsed.data;
   }
 
-  async function sql<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-    return (await client.query<T>(query, params)).rows;
-  }
-
   let seq = 0;
   /** A synthetic player signed in the way 1.3.x signs in: a managed native session. */
   async function player(name: string) {
@@ -113,7 +106,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
     });
     const auth = expectContract(reply, 200, managedAuthSchema, "POST /v1/auth/dev");
     // A fake device, so pokes have somewhere to go (the push sender is a recorder).
-    await sql(
+    await testDb.rows(
       "INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone) VALUES ($1, $2, 'ios', 'UTC')",
       [auth.user.id, `ExponentPushToken[legacy13-${seq}]`],
     );
@@ -135,10 +128,10 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
     delete process.env.OPENAI_API_KEY;
     delete process.env.TYPESAFE_API_KEY;
     resetConfigForTesting();
-    client = new PGlite();
-    testDb = drizzle(client);
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
-    const [row] = await sql<{ id: string }>("SELECT id FROM games WHERE game_key = 'wordle'");
+    testDb = await createTestDb();
+    const [row] = await testDb.rows<{ id: string }>(
+      "SELECT id FROM games WHERE game_key = 'wordle'",
+    );
     if (!row) throw new Error("no seeded Wordle");
     wordleId = row.id;
   }, 60_000);
@@ -151,7 +144,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
   });
 
   afterAll(async () => {
-    await client.close();
+    await testDb?.close();
     delete process.env.DEV_AUTH_ENABLED;
     resetConfigForTesting();
   });
@@ -219,7 +212,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
 
   describe(`HighScore 1.3.x (OTA ${SOURCE.ota}) score posts`, () => {
     const scoreRows = async (userId: string) =>
-      sql<{ score_value: string | null; created_at: Date; entry_source: string | null }>(
+      testDb.rows<{ score_value: string | null; created_at: Date; entry_source: string | null }>(
         "SELECT score_value, created_at, entry_source FROM game_scores WHERE user_id = $1 AND game_id = $2 AND period_key = $3",
         [userId, wordleId, today],
       );
@@ -289,7 +282,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       expect(await scoreRows(me.id)).toEqual([
         expect.objectContaining({ entry_source: "share_extension" }),
       ]);
-      const flags = await sql(
+      const flags = await testDb.rows(
         "SELECT 1 FROM user_flags WHERE user_id = $1 AND key = 'games.share-extension-score'",
         [me.id],
       );
@@ -301,7 +294,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       process.env.GAME_CODE_PARSING = "off";
       resetConfigForTesting();
       const me = await player("Kil Switch");
-      const [other] = await sql<{ id: string }>(
+      const [other] = await testDb.rows<{ id: string }>(
         "INSERT INTO games (title, url, normalized_url) VALUES ('Other', 'https://other.example', 'other.example') RETURNING id",
       );
       // The legacy handler ignores `previewSeen` and `wrongGame`; it must not reject them.
@@ -355,7 +348,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       expect(instant).toMatchObject({ status: "accepted", friend: { userId: inviter.id } });
 
       // Outside the use window an invite becomes an ordinary friend request.
-      await sql(
+      await testDb.rows(
         "UPDATE friend_requests SET created_at = now() - interval '7 days' WHERE token = $1",
         [invite.token],
       );
@@ -382,7 +375,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       const envelope = expectContract(refused, 409, errorEnvelopeSchema, "accept (pre-v2 JS)");
       expect(envelope.error).toMatch(/^Friend request sent\./);
       expect(preV2AcceptFriendRequestResponseSchema.safeParse(refused.body).success).toBe(false);
-      const inbound = await sql(
+      const inbound = await testDb.rows(
         "SELECT 1 FROM friend_requests WHERE inviter_id = $1 AND invitee_id = $2 AND status = 'pending'",
         [oldJs.id, inviter.id],
       );
@@ -491,7 +484,7 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       // sends on the first tap too. Only the recipient's device gets a push.
       const sender = await player("Nona Nodevice");
       const friend = await player("Fay Friend");
-      await sql("DELETE FROM push_tokens WHERE user_id = $1", [sender.id]);
+      await testDb.rows("DELETE FROM push_tokens WHERE user_id = $1", [sender.id]);
       const invite = friendInviteResponseSchema.parse(
         (await call("POST", "/v1/friends/invite", sender.token)).body,
       );
@@ -540,7 +533,9 @@ describe.each(["1.3.0", "1.3.1"] as const)("HighScore iOS %s", (appVersion) => {
       expect(pushes().map((m) => m.to)).toEqual([
         expect.stringContaining("ExponentPushToken[legacy13-"),
       ]);
-      expect(await sql("SELECT 1 FROM push_tokens WHERE user_id = $1", [sender.id])).toEqual([]);
+      expect(
+        await testDb.rows("SELECT 1 FROM push_tokens WHERE user_id = $1", [sender.id]),
+      ).toEqual([]);
     });
 
     it("hides a blocker from every 1.3.x path the blocked player can still reach", async () => {

@@ -3,17 +3,15 @@
 // applied (same harness as games.test.ts), because the acceptance criteria are
 // DB behaviors: upsert-in-place and per-user scoping.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { userFlagKeySchema, userFlagValueSchema } from "../../lib/userFlags.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the mock so the router's `getDb` resolves to PGlite.
@@ -21,19 +19,6 @@ import { userRoutes } from "./users.js";
 
 const userId = "00000000-0000-4000-8000-000000000011";
 const otherUserId = "00000000-0000-4000-8000-000000000012";
-
-function authHeaders(asUser = userId): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
 
 async function getFlags(asUser = userId): Promise<Record<string, unknown>> {
   const res = await userRoutes.request("/me/flags", { headers: authHeaders(asUser) });
@@ -46,17 +31,17 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'flags-tester@example.com', 'Flags Tester'),
        ($2, 'flags-other@example.com', 'Flags Other')`,
     [userId, otherUserId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("GET /v1/users/me/flags", () => {
   it("returns an empty map for a user with no flags", async () => {
@@ -68,7 +53,7 @@ describe("PUT /v1/users/me/flags/:key", () => {
   it("sets a flag, upserts in place on re-write, and scopes reads to the caller", async () => {
     const first = await userRoutes.request("/me/flags/games.share-sheet-announcement", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ value: { dismissedAt: "2026-08-31T00:00:00.000Z" } }),
     });
     expect(first.status).toBe(200);
@@ -79,14 +64,14 @@ describe("PUT /v1/users/me/flags/:key", () => {
     // Re-write replaces the value — still one row.
     const second = await userRoutes.request("/me/flags/games.share-sheet-announcement", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ value: { completedAt: "2026-08-31T01:00:00.000Z" } }),
     });
     expect(second.status).toBe(200);
     expect(await getFlags()).toEqual({
       "games.share-sheet-announcement": { completedAt: "2026-08-31T01:00:00.000Z" },
     });
-    const count = await rows<{ n: number }>(
+    const count = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_flags WHERE user_id = $1`,
       [userId],
     );
@@ -99,7 +84,7 @@ describe("PUT /v1/users/me/flags/:key", () => {
   it("rejects an invalid key", async () => {
     const res = await userRoutes.request("/me/flags/Not%20A%20Key!", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ value: {} }),
     });
     expect(res.status).toBe(400);
@@ -108,14 +93,14 @@ describe("PUT /v1/users/me/flags/:key", () => {
   it("rejects a missing value and an oversized value", async () => {
     const missing = await userRoutes.request("/me/flags/games.x", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({}),
     });
     expect(missing.status).toBe(400);
 
     const oversized = await userRoutes.request("/me/flags/games.x", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ value: "x".repeat(3000) }),
     });
     expect(oversized.status).toBe(400);
@@ -130,7 +115,7 @@ describe("PUT /v1/users/me/flags/push.poke-alerts-invite", () => {
   async function newUser(): Promise<string> {
     seq += 1;
     const id = `00000000-0000-4000-8000-0000000001${seq}`;
-    await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Invitee')`, [
+    await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Invitee')`, [
       id,
       `invitee-${seq}@example.com`,
     ]);
@@ -207,7 +192,7 @@ describe("PUT /v1/users/me/flags/push.poke-alerts-invite", () => {
     // Same shape under another key: the later write wins, as it always has.
     expect(await put(user, { shown: 1 }, other)).toEqual({ shown: 1 });
     expect(await getFlags(user)).toEqual({ [other]: { shown: 1 }, [key]: dismissed(1) });
-    const count = await rows<{ n: number }>(
+    const count = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_flags WHERE user_id = $1`,
       [user],
     );

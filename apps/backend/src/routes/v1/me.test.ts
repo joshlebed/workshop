@@ -1,14 +1,12 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the DB mock so auth and route queries use PGlite.
@@ -17,43 +15,28 @@ import { meRoutes } from "./me.js";
 const peakUserId = "00000000-0000-4000-8000-000000000101";
 const fallbackUserId = "00000000-0000-4000-8000-000000000102";
 
-function authHeaders(userId: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(userId)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const result = await client.query<T>(query, params);
-  return result.rows;
-}
-
 beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'peak@example.com', 'Peak Player'),
        ($2, 'fallback@example.com', 'Fallback Player')`,
     [peakUserId, fallbackUserId],
   );
 
-  const gameRows = await rows<{ id: string }>(`SELECT id FROM games ORDER BY id LIMIT 5`);
+  const gameRows = await testDb.rows<{ id: string }>(`SELECT id FROM games ORDER BY id LIMIT 5`);
   for (const [index, game] of gameRows.entries()) {
     // Three submissions at 20:xx Los Angeles time, then two at 09:xx.
     const createdAt =
       index < 3
         ? `2026-08-${String(10 + index).padStart(2, "0")}T03:15:00.000Z`
         : `2026-08-${String(10 + index).padStart(2, "0")}T16:15:00.000Z`;
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores
          (game_id, user_id, period_key, score_raw, created_at, updated_at)
        VALUES ($1, $2, $3, 'played', $4, $4)`,
@@ -61,7 +44,7 @@ beforeAll(async () => {
     );
 
     if (index < 4) {
-      await rows(
+      await testDb.rows(
         `INSERT INTO game_scores
            (game_id, user_id, period_key, score_raw, created_at, updated_at)
          VALUES ($1, $2, $3, 'played', $4, $4)`,
@@ -70,6 +53,8 @@ beforeAll(async () => {
     }
   }
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("/v1/me push tokens", () => {
   afterEach(() => {
@@ -105,7 +90,7 @@ describe("/v1/me push tokens", () => {
           body: JSON.stringify({ expoPushToken }),
         });
       const stored = () =>
-        rows(
+        testDb.rows(
           `SELECT expo_push_token, user_id, timezone FROM push_tokens WHERE expo_push_token IN ($1, $2)`,
           [storedToken, expoPushToken],
         );

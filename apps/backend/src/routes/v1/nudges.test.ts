@@ -5,17 +5,15 @@
 // Challenges, the inbox and the daily allowance in full are in
 // `pokesV2.test.ts`.
 
-import { PGlite } from "@electric-sql/pglite";
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Never reach Expo from tests.
@@ -42,19 +40,6 @@ const blocked = uid(6);
 /** Seven friends who have played. */
 const friends = [10, 11, 12, 13, 14, 15, 16].map(uid);
 const PERIOD = new Date().toISOString().slice(0, 10);
-
-function authHeaders(asUser: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
 
 let gameId: string;
 let otherGameId: string;
@@ -111,13 +96,11 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
   const everyone = [me, admin, stranger, noPush, notPlayed, blocked, ...friends];
   for (const [i, id] of everyone.entries()) {
-    await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
+    await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
       id,
       id === admin ? "joshlebed@gmail.com" : `u${i}@example.com`,
       id === me ? "Mia" : `User ${i}`,
@@ -127,13 +110,16 @@ beforeAll(async () => {
   for (const owner of [me, admin]) {
     for (const other of [noPush, notPlayed, blocked, ...friends]) {
       const [low, high] = owner < other ? [owner, other] : [other, owner];
-      await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [low, high]);
+      await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [
+        low,
+        high,
+      ]);
     }
   }
   // Everyone but `noPush` has a device; `noPush` has played, so is on the
   // board, can be poked (inbox only) and can poke like anyone else.
   for (const id of [me, admin, stranger, notPlayed, blocked, ...friends]) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
        VALUES ($1, $2, 'ios', 'UTC')`,
       [id, `ExponentPushToken[${id.slice(-4)}]`],
@@ -145,6 +131,8 @@ beforeAll(async () => {
   for (const id of [stranger, noPush, blocked, ...friends]) await postScore(gameId, id);
   for (const id of friends) await postScore(otherGameId, id);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("isNudgeablePeriod", () => {
   it("accepts the UTC day give or take one, and nothing else", () => {
@@ -190,9 +178,12 @@ describe("nudges", () => {
     expect((await nudge(me, me)).status).toBe(400);
     expect((await nudge(me, stranger)).status).toBe(404);
 
-    await rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [blocked, me]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      blocked,
+      me,
+    ]);
     expect((await nudge(me, blocked)).status).toBe(404);
-    expect(await rows(`SELECT 1 FROM game_nudges`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM game_nudges`)).toHaveLength(0);
   });
 
   it("pushes the friend's devices and counts the nudge", async () => {
@@ -208,7 +199,7 @@ describe("nudges", () => {
     // The sender is never told whether a push went out.
     expect(body).not.toHaveProperty("pushed");
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT kind, pushed FROM game_nudges WHERE sender_id = $1 AND recipient_id = $2`,
         [me, target],
       ),
@@ -216,7 +207,7 @@ describe("nudges", () => {
     expect(body.nudges.remaining).toBe(POKES_V2_DAILY_LIMIT - 1);
     expect(body.nudges.nudgedUserIds).toEqual([target]);
     expect(sendExpoPushMessages).toHaveBeenCalledTimes(1);
-    const [{ title: gameTitle } = { title: "" }] = await rows<{ title: string }>(
+    const [{ title: gameTitle } = { title: "" }] = await testDb.rows<{ title: string }>(
       `SELECT title FROM games WHERE id = $1`,
       [gameId],
     );
@@ -264,7 +255,9 @@ describe("nudges", () => {
 
   it("lets a sender with no device of their own poke, and never says otherwise on the board", async () => {
     // `noPush` has played and is friends with the admin, who has a device.
-    expect(await rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush])).toHaveLength(0);
+    expect(
+      await testDb.rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush]),
+    ).toHaveLength(0);
     // Installed apps hold the send when this is false, so it stays true.
     expect((await board(noPush)).nudges?.canSend).toBe(true);
     sendExpoPushMessages.mockClear();
@@ -282,8 +275,10 @@ describe("nudges", () => {
       }),
     ]);
     expect(
-      await rows(`SELECT kind, pushed FROM game_nudges WHERE sender_id = $1`, [noPush]),
+      await testDb.rows(`SELECT kind, pushed FROM game_nudges WHERE sender_id = $1`, [noPush]),
     ).toEqual([{ kind: "poke", pushed: true }]);
-    expect(await rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush])).toHaveLength(0);
+    expect(
+      await testDb.rows(`SELECT 1 FROM push_tokens WHERE user_id = $1`, [noPush]),
+    ).toHaveLength(0);
   });
 });

@@ -1,16 +1,14 @@
-import { PGlite } from "@electric-sql/pglite";
 import type { AdminAnalyticsResponse } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
 import { recordUserActivity, resetUserActivityMemoForTesting } from "../../lib/userActivity.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { adminRoutes } from "./admin.js";
@@ -22,15 +20,6 @@ const lurkerId = "00000000-0000-4000-8000-000000000603";
 const browserId = "00000000-0000-4000-8000-000000000606";
 const gameId = "00000000-0000-4000-8000-000000000604";
 const listId = "00000000-0000-4000-8000-000000000605";
-
-function authHeaders(asUser: string, extra: Record<string, string> = {}): Record<string, string> {
-  return { Authorization: `Bearer ${signSession(asUser)}`, ...extra };
-}
-
-async function run(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  await client.query(query, params);
-}
 
 function series(body: AdminAnalyticsResponse, key: string) {
   const s = body.series.find((x) => x.key === key);
@@ -53,10 +42,9 @@ describe("GET /v1/admin/analytics", () => {
     process.env.SESSION_SECRET = "x".repeat(32);
     resetConfigForTesting();
 
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
 
-    await run(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'player@example.com', 'Player'),
@@ -64,11 +52,11 @@ describe("GET /v1/admin/analytics", () => {
        ($4, 'browser@example.com', 'Browser')`,
       [adminId, playerId, lurkerId, browserId],
     );
-    await run(
+    await testDb.rows(
       `INSERT INTO games (id, normalized_url, url, title) VALUES ($1, 'wordle.test', 'https://wordle.test', 'Wordle')`,
       [gameId],
     );
-    await run(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, created_at, platform) VALUES
        ($1, $2, 'p1', 'Wordle 1 3/6', now(), 'ios'),
        ($1, $3, 'p1', 'Wordle 1 4/6', now(), 'web'),
@@ -77,22 +65,22 @@ describe("GET /v1/admin/analytics", () => {
       [gameId, playerId, lurkerId],
     );
     // Admin ↔ lurker became friends yesterday: counts both, in both apps.
-    await run(
+    await testDb.rows(
       `INSERT INTO friendships (user_low, user_high, created_at) VALUES ($1, $2, now() - interval '1 day')`,
       [adminId < lurkerId ? adminId : lurkerId, adminId < lurkerId ? lurkerId : adminId],
     );
-    await run(
+    await testDb.rows(
       `INSERT INTO lists (id, name, emoji, color, owner_id, share_slug) VALUES ($1, 'Books', '📚', 'ocean', $2, 'books-slug')`,
       [listId, playerId],
     );
-    await run(
+    await testDb.rows(
       `INSERT INTO items (list_id, title, added_by, platform) VALUES ($1, 'Dune', $2, 'web'), ($1, 'Emma', $2, 'web')`,
       [listId, playerId],
     );
 
     // "Last 24h" counts from the start of today's UTC day, so the recent rows
     // must stay inside today: an hour ago is yesterday between 00:00 and 01:00.
-    await run(
+    await testDb.rows(
       `INSERT INTO request_rollups (hour, client, platform, app_version, method, route, requests, users, errors, avg_ms) VALUES
        (greatest(date_trunc('hour', now()) - interval '1 hour', date_trunc('day', now())), 'highscore', 'ios', '1.4.0', 'PUT', '/v1/games/:id/scores', 40, 3, 1, 90),
        (greatest(date_trunc('hour', now()) - interval '1 hour', date_trunc('day', now())), 'workshop', 'web', '0.6.0', 'GET', '/v1/lists', 10, 1, 0, 30),
@@ -121,8 +109,12 @@ describe("GET /v1/admin/analytics", () => {
     await recordUserActivity(browserId, origin("workshop", "web"));
   }, 60_000);
 
+  afterAll(() => testDb?.close());
+
   it("rejects non-admins", async () => {
-    const res = await adminRoutes.request("/analytics", { headers: authHeaders(playerId) });
+    const res = await adminRoutes.request("/analytics", {
+      headers: authHeaders(playerId, { json: false }),
+    });
     expect(res.status).toBe(403);
   });
 
@@ -132,13 +124,15 @@ describe("GET /v1/admin/analytics", () => {
   });
 
   it("rejects an unknown range", async () => {
-    const res = await adminRoutes.request("/analytics?range=13", { headers: authHeaders(adminId) });
+    const res = await adminRoutes.request("/analytics?range=13", {
+      headers: authHeaders(adminId, { json: false }),
+    });
     expect(res.status).toBe(400);
   });
 
   it("serves the HighScore dashboard with scores per day and active users", async () => {
     const res = await adminRoutes.request("/analytics?client=highscore&range=7", {
-      headers: authHeaders(adminId),
+      headers: authHeaders(adminId, { json: false }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as AdminAnalyticsResponse;
@@ -214,7 +208,7 @@ describe("GET /v1/admin/analytics", () => {
 
   it("serves the Workshop dashboard with items and lists per day", async () => {
     const res = await adminRoutes.request("/analytics?client=workshop", {
-      headers: authHeaders(adminId),
+      headers: authHeaders(adminId, { json: false }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as AdminAnalyticsResponse;
@@ -242,7 +236,7 @@ describe("GET /v1/admin/analytics", () => {
 
   it("rolls a one-year window up into weekly buckets", async () => {
     const res = await adminRoutes.request("/analytics?client=highscore&range=365", {
-      headers: authHeaders(adminId),
+      headers: authHeaders(adminId, { json: false }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as AdminAnalyticsResponse;
@@ -268,7 +262,7 @@ describe("GET /v1/admin/analytics", () => {
     // context directly, so an explicit header without the context store means
     // the Workshop default applies. The explicit query param is the contract.
     const res = await adminRoutes.request("/analytics", {
-      headers: authHeaders(adminId, { "X-Workshop-Client": "highscore" }),
+      headers: { ...authHeaders(adminId, { json: false }), "X-Workshop-Client": "highscore" },
     });
     const body = (await res.json()) as AdminAnalyticsResponse;
     expect(body.client).toBe("workshop");

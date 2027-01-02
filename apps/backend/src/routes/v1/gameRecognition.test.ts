@@ -2,26 +2,24 @@
 // the shadow-mode log on score posts. Real SQL against PGlite (the candidate
 // and example queries are the point); only the Jev call is stubbed.
 
-import { PGlite } from "@electric-sql/pglite";
 import {
   type GameRecognizer,
   recognizerEvidence,
   recognizeWithRecognizers,
 } from "@workshop/shared/gameRecognition";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { loadQuickJS, runJob } from "../../lib/gameCode/sandbox.js";
 import { type JudgeRequest, type JudgeVerdict, selectExamples } from "../../lib/gameRecognition.js";
 import { SHADOW_BUDGET_MS } from "../../lib/gameRecognitionService.js";
 import { logger } from "../../lib/logger.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
@@ -43,18 +41,6 @@ const friendId = "00000000-0000-4000-8000-0000000000a2";
 // On the Games beta allowlist (lib/gamesBeta.ts): recognition is on for this
 // account whatever GAME_RECOGNITION says.
 const betaUserId = "b9a84203-b2c6-47a6-9fba-e41c2e10cffd";
-
-function authHeaders(asUser = userId, impersonatedBy?: string): Record<string, string> {
-  const session = impersonatedBy
-    ? signSession(asUser, { impersonatorUserId: impersonatedBy })
-    : signSession(asUser);
-  return { Authorization: `Bearer ${session}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
 
 async function addGame(url: string, asUser = userId): Promise<string> {
   const res = await gameRoutes.request("/", {
@@ -78,13 +64,13 @@ async function postScore(gameId: string, periodKey: string, scoreRaw: string, as
 async function recognize(text: string, asUser = userId, impersonatedBy?: string) {
   return gameRoutes.request("/recognize", {
     method: "POST",
-    headers: authHeaders(asUser, impersonatedBy),
+    headers: authHeaders(asUser, { impersonatedBy }),
     body: JSON.stringify({ text }),
   });
 }
 
 async function capabilities(asUser = userId, impersonatedBy?: string) {
-  const res = await gameRoutes.request("/", { headers: authHeaders(asUser, impersonatedBy) });
+  const res = await gameRoutes.request("/", { headers: authHeaders(asUser, { impersonatedBy }) });
   expect(res.status).toBe(200);
   return ((await res.json()) as { capabilities?: { recognition: boolean } }).capabilities;
 }
@@ -129,9 +115,8 @@ beforeAll(async () => {
   process.env.GAME_RECOGNITION = "off";
   process.env.TYPESAFE_API_KEY = "test-key";
 
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'recognizer@example.com', 'Recognizer'),
        ($2, 'friend@example.com', 'Friend'),
@@ -143,7 +128,9 @@ beforeAll(async () => {
   miniId = await addGame("https://www.nytimes.com/crosswords/game/mini");
   // A user-added (non-registry) game: recognition must work for it too.
   krillionId = await addGame("https://krillion.io");
-  await rows(`UPDATE games SET title = 'Krillion · the daily dive' WHERE id = $1`, [krillionId]);
+  await testDb.rows(`UPDATE games SET title = 'Krillion · the daily dive' WHERE id = $1`, [
+    krillionId,
+  ]);
 
   // Other players' scores are the examples.
   await addGame("https://www.nytimes.com/crosswords/game/mini", friendId);
@@ -155,7 +142,7 @@ beforeAll(async () => {
   // GeoHistory is user-added; its sister GeoSports is a registry game this
   // user has NOT added. The two shares differ only by name and domain.
   geoHistoryId = await addGame("https://www.geohistory.gg");
-  await rows(`UPDATE games SET title = 'GeoHistory' WHERE id = $1`, [geoHistoryId]);
+  await testDb.rows(`UPDATE games SET title = 'GeoHistory' WHERE id = $1`, [geoHistoryId]);
   await addGame("https://www.geohistory.gg", friendId);
   await postScore(
     geoHistoryId,
@@ -167,6 +154,8 @@ beforeAll(async () => {
   await addGame("https://shrimpdle.io", friendId);
   await addGame("https://maptap.gg", betaUserId);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(() => {
   judgeMock.mockReset();
@@ -376,12 +365,12 @@ describe("GET /v1/games/recognizers", () => {
     });
     for (const [i, text] of texts.entries()) {
       const day = new Date(Date.UTC(2026, 4, 31 - i)).toISOString().slice(0, 10);
-      await rows(
+      await testDb.rows(
         `INSERT INTO game_scores (game_id, user_id, period_key, score_raw) VALUES ($1, $2, $3, $4)`,
         [gameId, userId, day, text],
       );
     }
-    const execute = vi.spyOn(testDb, "execute");
+    const execute = vi.spyOn(testDb.db, "execute");
     const list = await listOf(await recognizers());
     const results = await Promise.all(execute.mock.results.map((r) => r.value));
     execute.mockRestore();
@@ -395,8 +384,8 @@ describe("GET /v1/games/recognizers", () => {
       (r) => (r.rows ?? r) as { game_id: string; texts: string[] }[],
     );
     expect(downloaded.find((r) => r.game_id === gameId)?.texts).toHaveLength(25);
-    await rows(`DELETE FROM user_games WHERE game_id = $1`, [gameId]);
-    await rows(`DELETE FROM game_scores WHERE game_id = $1`, [gameId]);
+    await testDb.rows(`DELETE FROM user_games WHERE game_id = $1`, [gameId]);
+    await testDb.rows(`DELETE FROM game_scores WHERE game_id = $1`, [gameId]);
   });
 
   it("lets the client reach the server's deterministic answers for its own games", async () => {
@@ -426,11 +415,11 @@ describe("GET /v1/games/recognizers", () => {
     };
     const setCode = async (gameId: string, source: string) => {
       const code = "function parse(raw) { return 7; }";
-      await rows(
+      await testDb.rows(
         `UPDATE games SET parse_code = $2, code_version = code_version + 1 WHERE id = $1`,
         [gameId, code],
       );
-      await rows(
+      await testDb.rows(
         `INSERT INTO game_code_revisions (game_id, version, parse_code, source)
          SELECT id, code_version, parse_code, $2 FROM games WHERE id = $1`,
         [gameId, source],
@@ -460,7 +449,7 @@ describe("GET /v1/games/recognizers", () => {
       });
       const preview = await gameRoutes.request(`/${miniId}/scores/preview`, {
         method: "POST",
-        headers: authHeaders(),
+        headers: authHeaders(userId),
         body: JSON.stringify({ scoreRaw: share, periodKey: "2026-06-01", entry: "share" }),
       });
       const server = ((await preview.json()) as { preview: { scoreValue: number } }).preview;
@@ -480,10 +469,10 @@ describe("GET /v1/games/recognizers", () => {
       // An older reviewed revision does not vouch for newer model-written code.
       await setCode(krillionId, "teach");
       expect(await parserOf()).toBeNull();
-      await rows(`UPDATE games SET parse_code = NULL, code_version = 0 WHERE id = $1`, [
+      await testDb.rows(`UPDATE games SET parse_code = NULL, code_version = 0 WHERE id = $1`, [
         krillionId,
       ]);
-      await rows(`DELETE FROM game_code_revisions WHERE game_id = $1`, [krillionId]);
+      await testDb.rows(`DELETE FROM game_code_revisions WHERE game_id = $1`, [krillionId]);
     });
 
     it("is sent to nobody whose scores stored code does not read", async () => {
@@ -550,7 +539,7 @@ describe("shadow mode on score posts", () => {
       outcome: "disagree",
     });
     // The post itself is untouched: it landed under the game the user chose.
-    const [stored] = await rows<{ score_raw: string }>(
+    const [stored] = await testDb.rows<{ score_raw: string }>(
       `SELECT score_raw FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
       [krillionId, userId, "2026-06-03"],
     );
@@ -585,7 +574,7 @@ describe("shadow mode on score posts", () => {
     expect(shadowLines(warn)).toEqual([
       expect.objectContaining({ outcome: "capped", actual_game_id: krillionId }),
     ]);
-    const stored = await rows(
+    const stored = await testDb.rows(
       `SELECT 1 FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-07'`,
       [krillionId, userId],
     );
@@ -595,14 +584,14 @@ describe("shadow mode on score posts", () => {
   it("returns the saved score promptly when the recognition queries hang", async () => {
     setMode("shadow");
     // Only recognition opens a transaction on this path; the post's own writes don't.
-    vi.spyOn(testDb, "transaction").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(testDb.db, "transaction").mockImplementation(() => new Promise(() => {}));
     const warn = vi.spyOn(logger, "warn");
     const startedAt = Date.now();
     await postScore(maptapId, "2026-06-08", MAPTAP);
     expect(Date.now() - startedAt).toBeLessThan(SHADOW_BUDGET_MS + 400);
     expect(shadowLines(warn)).toEqual([expect.objectContaining({ outcome: "capped" })]);
     expect(judgeMock).not.toHaveBeenCalled();
-    const stored = await rows(
+    const stored = await testDb.rows(
       `SELECT 1 FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-08'`,
       [maptapId, userId],
     );
@@ -660,7 +649,7 @@ describe("Games beta accounts", () => {
     const info = vi.spyOn(logger, "info");
     const warn = vi.spyOn(logger, "warn");
     // Every recognition DB step opens a transaction; the post itself opens none.
-    const transaction = vi.spyOn(testDb, "transaction");
+    const transaction = vi.spyOn(testDb.db, "transaction");
     await postScore(maptapId, "2026-07-01", MAPTAP, betaUserId);
     expect(transaction).not.toHaveBeenCalled();
     expect(judgeMock).not.toHaveBeenCalled();
@@ -670,7 +659,7 @@ describe("Games beta accounts", () => {
   it("leave everyone else's score post untouched: no log line, no recognition query", async () => {
     const info = vi.spyOn(logger, "info");
     const warn = vi.spyOn(logger, "warn");
-    const transaction = vi.spyOn(testDb, "transaction");
+    const transaction = vi.spyOn(testDb.db, "transaction");
     await postScore(maptapId, "2026-07-02", HEADERLESS_MAPTAP, userId);
     expect(transaction).not.toHaveBeenCalled();
     expect(judgeMock).not.toHaveBeenCalled();

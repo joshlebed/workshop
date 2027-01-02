@@ -1,12 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { storeImageBytes } from "../../lib/images.js";
@@ -15,22 +13,15 @@ import { publicUserRoutes } from "./users.js";
 const userWithAvatar = "00000000-0000-4000-8000-000000000021";
 const userWithoutAvatar = "00000000-0000-4000-8000-000000000022";
 
-async function rows(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  await client.query(query, params);
-}
-
 describe("GET /v1/users/:id/avatar", () => {
   beforeAll(async () => {
     process.env.STAGE = "local";
     process.env.DATABASE_URL = "postgres://test";
     process.env.SESSION_SECRET = "x".repeat(32);
 
-    const pglite = new PGlite();
-    testDb = drizzle(pglite);
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
 
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name, avatar_key) VALUES
        ($1, 'avatar@example.com', 'Avatar', $3),
        ($2, 'plain@example.com', 'Plain', NULL)`,
@@ -41,6 +32,8 @@ describe("GET /v1/users/:id/avatar", () => {
       ],
     );
   });
+
+  afterAll(() => testDb?.close());
 
   it("serves the stored profile picture as an image response", async () => {
     const res = await publicUserRoutes.request(`/${userWithAvatar}/avatar`);
@@ -82,7 +75,7 @@ describe("GET /v1/users/:id/avatar", () => {
 
   it("answers a re-check without reading the picture, and serves a changed one", async () => {
     const other = "00000000-0000-4000-8000-000000000023";
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name, avatar_key) VALUES
        ($1, 'changing@example.com', 'Changing', $2)`,
       [other, await storeImageBytes("avatars", other, Buffer.from([1, 2, 3]), "png")],
@@ -90,7 +83,7 @@ describe("GET /v1/users/:id/avatar", () => {
     const first = await publicUserRoutes.request(`/${other}/avatar`);
     const etag = first.headers.get("etag") ?? "";
 
-    const select = vi.spyOn(testDb, "select");
+    const select = vi.spyOn(testDb.db, "select");
     const recheck = await publicUserRoutes.request(`/${other}/avatar`, {
       headers: { "If-None-Match": etag },
     });
@@ -98,7 +91,7 @@ describe("GET /v1/users/:id/avatar", () => {
     expect(select).toHaveBeenCalledTimes(1);
     select.mockRestore();
 
-    await rows(`UPDATE users SET avatar_key = $2 WHERE id = $1`, [
+    await testDb.rows(`UPDATE users SET avatar_key = $2 WHERE id = $1`, [
       other,
       await storeImageBytes("avatars", other, Buffer.from([4, 5, 6]), "jpg"),
     ]);

@@ -3,15 +3,13 @@
 // commit. Real SQL against PGlite with the actual drizzle/ migrations; Expo is
 // a stub and every recipient is synthetic.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import { resetConfigForTesting } from "./config.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 type Push = {
   recipientId: string;
@@ -44,15 +42,10 @@ const oneDevice = "00000000-0000-4000-8000-000000000a02";
 const twoDevices = "00000000-0000-4000-8000-000000000a03";
 const noDevice = "00000000-0000-4000-8000-000000000a04";
 
-const db = () => testDb as unknown as DbClient;
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
+const db = () => testDb.db as unknown as DbClient;
 
 async function feedbackFrom(userId: string, body = "It broke"): Promise<string> {
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO feedback (user_id, body) VALUES ($1, $2) RETURNING id`,
     [userId, body],
   );
@@ -65,7 +58,7 @@ function pushedCalls(): Push[][] {
 }
 
 async function pushedFlags(): Promise<Record<string, boolean>> {
-  const stored = await rows<{ id: string; pushed: boolean }>(
+  const stored = await testDb.rows<{ id: string; pushed: boolean }>(
     `SELECT id, pushed FROM player_messages`,
   );
   return Object.fromEntries(stored.map((r) => [r.id, r.pushed]));
@@ -77,9 +70,8 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.LOG_LEVEL = "error";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'admin@example.test', 'Admin'),
        ($2, 'one@example.test', 'One'),
@@ -87,7 +79,7 @@ beforeAll(async () => {
        ($4, 'none@example.test', 'None')`,
     [adminId, oneDevice, twoDevices, noDevice],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone) VALUES
        ($1, 'ExponentPushToken[one]', 'ios', 'UTC'),
        ($2, 'ExponentPushToken[two-a]', 'ios', 'UTC'),
@@ -96,9 +88,11 @@ beforeAll(async () => {
   );
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 beforeEach(async () => {
-  await rows(`DELETE FROM player_messages`);
-  await rows(`DELETE FROM feedback`);
+  await testDb.rows(`DELETE FROM player_messages`);
+  await testDb.rows(`DELETE FROM feedback`);
   sendExpoPushMessages.mockClear();
 });
 
@@ -113,13 +107,13 @@ describe("storeFixNotices", () => {
       { userId: noDevice, feedbackId: c },
     ];
 
-    const stored = await testDb.transaction((tx) =>
+    const stored = await testDb.db.transaction((tx) =>
       storeFixNotices(tx as unknown as DbClient, { adminId, body: "Fixed in 1.4", recipients }),
     );
 
     expect(stored.map(({ userId, feedbackId }) => ({ userId, feedbackId }))).toEqual(recipients);
     expect(sendExpoPushMessages).not.toHaveBeenCalled();
-    const saved = await rows<Record<string, unknown>>(
+    const saved = await testDb.rows<Record<string, unknown>>(
       `SELECT id, user_id, feedback_id, author_id, from_admin, body, pushed FROM player_messages`,
     );
     expect(saved).toHaveLength(3);
@@ -148,7 +142,7 @@ describe("storeFixNotices", () => {
   it("rolls back with the caller's transaction", async () => {
     const a = await feedbackFrom(oneDevice);
     await expect(
-      testDb.transaction(async (tx) => {
+      testDb.db.transaction(async (tx) => {
         await storeFixNotices(tx as unknown as DbClient, {
           adminId,
           body: "Fixed",
@@ -157,12 +151,12 @@ describe("storeFixNotices", () => {
         throw new Error("revision lock lost");
       }),
     ).rejects.toThrow("revision lock lost");
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
   });
 
   it("stores nothing for no recipients", async () => {
     expect(await storeFixNotices(db(), { adminId, body: "Fixed", recipients: [] })).toEqual([]);
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
   });
 
   it("refuses a repeated feedback id and more than the cap", async () => {
@@ -185,7 +179,7 @@ describe("storeFixNotices", () => {
     await expect(
       storeFixNotices(db(), { adminId, body: "Fixed", recipients: many }),
     ).rejects.toThrow(/at most/);
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
   });
 
   it("stores the full cap in one insert", async () => {
@@ -197,7 +191,9 @@ describe("storeFixNotices", () => {
       });
     const stored = await storeFixNotices(db(), { adminId, body: "Fixed", recipients });
     expect(stored.map((s) => s.feedbackId)).toEqual(recipients.map((r) => r.feedbackId));
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(FIX_NOTICE_MAX_RECIPIENTS);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(
+      FIX_NOTICE_MAX_RECIPIENTS,
+    );
   });
 });
 

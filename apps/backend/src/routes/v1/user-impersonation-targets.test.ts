@@ -1,15 +1,13 @@
-import { PGlite } from "@electric-sql/pglite";
 import type { ImpersonationTargetsResponse } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { userRoutes } from "./users.js";
@@ -19,18 +17,6 @@ const betaId = "00000000-0000-4000-8000-000000000502";
 const alphaId = "00000000-0000-4000-8000-000000000503";
 const noEmailId = "00000000-0000-4000-8000-000000000504";
 
-function authHeaders(asUser: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  await client.query(query, params);
-}
-
 describe("GET /v1/users/impersonation-targets", () => {
   beforeAll(async () => {
     process.env.STAGE = "local";
@@ -38,11 +24,9 @@ describe("GET /v1/users/impersonation-targets", () => {
     process.env.SESSION_SECRET = "x".repeat(32);
     resetConfigForTesting();
 
-    const pglite = new PGlite();
-    testDb = drizzle(pglite);
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
+    testDb = await createTestDb();
 
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'beta@example.com', 'Beta'),
@@ -51,6 +35,8 @@ describe("GET /v1/users/impersonation-targets", () => {
       [adminId, betaId, alphaId, noEmailId],
     );
   }, 60_000);
+
+  afterAll(() => testDb?.close());
 
   it("returns email-bearing targets sorted by email for admins", async () => {
     const res = await userRoutes.request("/impersonation-targets", {

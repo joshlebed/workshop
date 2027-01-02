@@ -2,10 +2,8 @@
 // row, what `--apply` writes and — as important — what it must leave alone.
 // Real SQL (PGlite + the actual migrations) and the real sandbox.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 import type { DbClient } from "../sql.js";
 import {
   type RereadGame,
@@ -18,18 +16,14 @@ import {
 import { shutdownGameCodeSandbox } from "./runtime.js";
 import * as scoring from "./scoring.js";
 
-let pglite: PGlite;
+let testDb: TestDb;
 let db: DbClient;
 
 const players = Array.from({ length: 8 }, (_, i) => `00000000-0000-4000-8000-0000000000a${i}`);
 const DAY = "2026-10-01";
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  return (await pglite.query<T>(query, params)).rows;
-}
-
 async function loadGame(where: string, param: string): Promise<RereadGame> {
-  const [g] = await rows<{
+  const [g] = await testDb.rows<{
     id: string;
     title: string;
     game_key: string | null;
@@ -65,7 +59,7 @@ interface Stored {
 }
 
 async function stored(gameId: string): Promise<Stored[]> {
-  return rows<Stored>(
+  return testDb.rows<Stored>(
     `SELECT user_id, period_key, score_raw, score_value, parse_status, score_summary, score_source,
             code_version, created_at, updated_at
        FROM game_scores WHERE game_id = $1 ORDER BY period_key, user_id`,
@@ -89,9 +83,9 @@ async function scoresOf(gameId: string): Promise<RereadScore[]> {
 type Seed = [number, string, number | null, (string | null)?, (string | null)?];
 
 async function seed(gameId: string, scores: Seed[], periodKey = DAY): Promise<void> {
-  await rows("DELETE FROM game_scores WHERE game_id = $1", [gameId]);
+  await testDb.rows("DELETE FROM game_scores WHERE game_id = $1", [gameId]);
   for (const [player, raw, value, status = null, source = null] of scores) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status, score_source, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-10-01T08:00:00Z', '2026-10-01T09:30:00Z')`,
       [gameId, players[player], periodKey, raw, value, status, source],
@@ -104,14 +98,12 @@ const apply = (game: RereadGame) => (batch: RereadRow[]) => writeRereadBatch(db,
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(48);
-  pglite = new PGlite();
-  const client = drizzle(pglite);
-  await migrate(client, { migrationsFolder: "./drizzle" });
-  db = client as unknown as DbClient;
+  testDb = await createTestDb();
+  db = testDb.db as unknown as DbClient;
   for (const [i, id] of players.entries()) {
-    await rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `p${i}@example.com`]);
+    await testDb.rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `p${i}@example.com`]);
   }
-  await rows(
+  await testDb.rows(
     `INSERT INTO games (normalized_url, url, title) VALUES ('krillion.io', 'https://krillion.io', 'Krillion')`,
   );
 }, 60_000);
@@ -122,7 +114,7 @@ afterEach(() => {
 
 afterAll(async () => {
   await shutdownGameCodeSandbox();
-  await pglite.close();
+  await testDb?.close();
 });
 
 // One Tradle day with every kind of legacy row, plus two rows that are not
@@ -259,15 +251,15 @@ describe("apply", () => {
       onBatch: async (batch) => {
         // While the batch was in the sandbox: one player re-posted different
         // text, one posted with stored code on, one picked their own value.
-        await rows(
+        await testDb.rows(
           "UPDATE game_scores SET score_raw = $1, score_value = 6 WHERE game_id = $2 AND user_id = $3",
           ["#Tradle #1558 6/6\n🟩🟩🟩🟩🟩", tradle.id, players[1]],
         );
-        await rows(
+        await testDb.rows(
           "UPDATE game_scores SET parse_status = 'score', score_source = 'parsed', score_summary = 'theirs', code_version = 1 WHERE game_id = $1 AND user_id = $2",
           [tradle.id, players[2]],
         );
-        await rows(
+        await testDb.rows(
           "UPDATE game_scores SET score_value = 1, score_source = 'picked' WHERE game_id = $1 AND user_id = $2",
           [tradle.id, players[3]],
         );
@@ -333,7 +325,7 @@ describe("failed rows (includeFailed)", () => {
   }`;
 
   async function geozee(): Promise<RereadGame> {
-    await rows(
+    await testDb.rows(
       `INSERT INTO games (normalized_url, url, title, parse_code, code_version)
        VALUES ('geozee.earth', 'https://geozee.earth', 'Geozee', $1, 2)
        ON CONFLICT (normalized_url) DO UPDATE SET parse_code = $1, code_version = 2`,
@@ -347,8 +339,8 @@ describe("failed rows (includeFailed)", () => {
       [3, "Geozee #89 \u2014 670/794 \u00b7 top 37% 🌍", 670, "score", "parsed"],
     ]);
     // Rows 0 and 1 were read by version 1; row 2 by the current version 2.
-    await rows("UPDATE game_scores SET code_version = 1 WHERE game_id = $1", [game.id]);
-    await rows(
+    await testDb.rows("UPDATE game_scores SET code_version = 1 WHERE game_id = $1", [game.id]);
+    await testDb.rows(
       "UPDATE game_scores SET code_version = 2 WHERE game_id = $1 AND user_id IN ($2, $3)",
       [game.id, players[2], players[3]],
     );
@@ -398,7 +390,7 @@ describe("failed rows (includeFailed)", () => {
     const reread = await rereadGame(game, await scoresOf(game.id), {
       includeFailed: true,
       onBatch: async (batch) => {
-        await rows(
+        await testDb.rows(
           "UPDATE game_scores SET parse_status = 'score', score_value = 700, code_version = 2 WHERE game_id = $1 AND user_id = $2",
           [game.id, players[0]],
         );
@@ -421,7 +413,7 @@ describe("rows a bad version read (includeReadBy)", () => {
   }`;
 
   async function plain(): Promise<RereadGame> {
-    await rows(
+    await testDb.rows(
       `INSERT INTO games (normalized_url, url, title, parse_code, code_version)
        VALUES ('playplain.app', 'https://playplain.app', 'Plain', $1, 3)
        ON CONFLICT (normalized_url) DO UPDATE SET parse_code = $1, code_version = 3`,
@@ -436,15 +428,15 @@ describe("rows a bad version read (includeReadBy)", () => {
       [4, "Plain #52 ✈️ 2,000 m\n🎯🟥🟥🟥🟥🟥🟥", 2, "score", "parsed"],
     ]);
     // Rows 0, 1 and 3 by the bad version 2; row 2 by version 1; row 4 by the current version.
-    await rows("UPDATE game_scores SET code_version = 2 WHERE game_id = $1", [game.id]);
-    await rows("UPDATE game_scores SET code_version = 1 WHERE game_id = $1 AND user_id = $2", [
-      game.id,
-      players[2],
-    ]);
-    await rows("UPDATE game_scores SET code_version = 3 WHERE game_id = $1 AND user_id = $2", [
-      game.id,
-      players[4],
-    ]);
+    await testDb.rows("UPDATE game_scores SET code_version = 2 WHERE game_id = $1", [game.id]);
+    await testDb.rows(
+      "UPDATE game_scores SET code_version = 1 WHERE game_id = $1 AND user_id = $2",
+      [game.id, players[2]],
+    );
+    await testDb.rows(
+      "UPDATE game_scores SET code_version = 3 WHERE game_id = $1 AND user_id = $2",
+      [game.id, players[4]],
+    );
     return game;
   }
 

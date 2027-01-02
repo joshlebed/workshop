@@ -80,6 +80,18 @@ const claimCeilings = new Map([
   ["apps/highscore/src/games/api/gameDetail.ts", 3],
 ]);
 
+// Tests share one migrated database setup. Only these may build PGlite by
+// hand: the setup itself, and tests that stop partway through the migrations.
+const TEST_DB = "apps/backend/src/test/createTestDb.ts";
+const handBuiltPglite = new Set([
+  TEST_DB,
+  "apps/backend/src/db/displayNameMigration.test.ts",
+  "apps/backend/src/db/oneOrderMigration.test.ts",
+  "apps/backend/src/db/sharedScoreMigration.test.ts",
+  "apps/backend/src/lib/gameCode/seed.test.ts",
+]);
+const PGLITE_MODULE = /^(?:@electric-sql\/pglite|drizzle-orm\/pglite)(?:\/|$)/;
+
 function ownerOf(to) {
   return to.match(/^(?:apps|packages)\/[^/]+/)?.[0];
 }
@@ -227,12 +239,23 @@ export function inspectSource(file, text) {
   const requests = metro && !/\.test\.[jt]sx?$/.test(file);
   const unchecked = new Set(["apiRequest"]);
   const claims = [];
+  let buildsPglite = false;
 
   // names: null when the whole module is loaded (namespace, export *, require).
   function checkImport(node, specifier, { typeOnly = false, names = null } = {}) {
     if (!specifier || !ts.isStringLiteralLike(specifier)) return;
     const { to, pkg, subpath } = resolve(file, specifier.text);
     const target = ownerOf(to);
+    if (!typeOnly && PGLITE_MODULE.test(specifier.text)) {
+      const reported = buildsPglite;
+      buildsPglite = true;
+      if (!reported && !handBuiltPglite.has(file)) {
+        return fail(
+          node,
+          `Use createTestDb from ${TEST_DB} instead of building PGlite by hand. A test that must stop partway through the migrations can be added to handBuiltPglite in scripts/check-architecture.mjs.`,
+        );
+      }
+    }
     if (
       edge &&
       !typeOnly &&
@@ -415,6 +438,12 @@ export function inspectSource(file, text) {
   }
 
   visit(source);
+
+  if (handBuiltPglite.has(file) && !buildsPglite) {
+    notes.push(
+      `${file} no longer builds PGlite. Remove it from handBuiltPglite in scripts/check-architecture.mjs.`,
+    );
+  }
 
   const ceiling = claimCeilings.get(file);
   if (ceiling !== undefined) {

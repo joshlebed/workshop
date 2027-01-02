@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 
 // Rate-limit middleware reads getDb() unconditionally. The vitest harness
 // sets DATABASE_URL to a placeholder that postgres-js can't connect to; the
@@ -14,6 +14,8 @@ vi.mock("../../middleware/rate-limit.js", () => ({
 
 const { __internal, __testing, searchRoutes } = await import("./search.js");
 
+const callerId = "00000000-0000-0000-0000-000000000001";
+
 beforeAll(() => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
@@ -26,10 +28,6 @@ afterEach(() => {
   resetConfigForTesting();
   __testing.reset();
 });
-
-function authHeaders(): { Authorization: string } {
-  return { Authorization: `Bearer ${signSession("00000000-0000-0000-0000-000000000001")}` };
-}
 
 // Mock the cache so tests don't try to reach the real DB. Each route test
 // that hits the handler past the validation layer must set deps via
@@ -142,7 +140,7 @@ describe("GET /v1/search/media auth + validation", () => {
     process.env.TMDB_API_KEY = "k";
     resetConfigForTesting();
     const res = await searchRoutes.request("/media?type=animes&q=dune", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
@@ -152,7 +150,7 @@ describe("GET /v1/search/media auth + validation", () => {
     process.env.TMDB_API_KEY = "k";
     resetConfigForTesting();
     const res = await searchRoutes.request("/media?type=movie&q=", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(400);
   });
@@ -160,7 +158,7 @@ describe("GET /v1/search/media auth + validation", () => {
   it("returns 500 when TMDB_API_KEY is unset", async () => {
     resetConfigForTesting();
     const res = await searchRoutes.request("/media?type=movie&q=dune", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(500);
     expect(await res.json()).toMatchObject({ code: "INTERNAL" });
@@ -176,7 +174,7 @@ describe("GET /v1/search/media auth + validation", () => {
       ],
     });
     const res = await searchRoutes.request("/media?type=movie&q=dune", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -194,7 +192,7 @@ describe("GET /v1/search/media auth + validation", () => {
       },
     });
     const res = await searchRoutes.request("/media?type=movie&q=dune", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(500);
   });
@@ -214,7 +212,7 @@ describe("GET /v1/search/media auth + validation", () => {
       },
     });
     const res = await searchRoutes.request("/media?type=tv&q=cache", {
-      headers: authHeaders(),
+      headers: authHeaders(callerId, { json: false }),
     });
     expect(res.status).toBe(200);
     expect(fetcherCalls).toBe(0);
@@ -233,13 +231,17 @@ describe("GET /v1/search/books auth + validation", () => {
   it("rejects empty q", async () => {
     process.env.GOOGLE_BOOKS_API_KEY = "k";
     resetConfigForTesting();
-    const res = await searchRoutes.request("/books?q=", { headers: authHeaders() });
+    const res = await searchRoutes.request("/books?q=", {
+      headers: authHeaders(callerId, { json: false }),
+    });
     expect(res.status).toBe(400);
   });
 
   it("returns 500 when GOOGLE_BOOKS_API_KEY is unset", async () => {
     resetConfigForTesting();
-    const res = await searchRoutes.request("/books?q=jemisin", { headers: authHeaders() });
+    const res = await searchRoutes.request("/books?q=jemisin", {
+      headers: authHeaders(callerId, { json: false }),
+    });
     expect(res.status).toBe(500);
   });
 
@@ -252,7 +254,9 @@ describe("GET /v1/search/books auth + validation", () => {
         { id: q, title: q, authors: ["a"], year: 2020, coverUrl: null },
       ],
     });
-    const res = await searchRoutes.request("/books?q=jemisin", { headers: authHeaders() });
+    const res = await searchRoutes.request("/books?q=jemisin", {
+      headers: authHeaders(callerId, { json: false }),
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       results: [{ id: "jemisin", title: "jemisin", authors: ["a"], year: 2020, coverUrl: null }],

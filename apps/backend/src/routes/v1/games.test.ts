@@ -6,19 +6,17 @@
 
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
 import { CATALOG_GAME_DEFINITIONS } from "@workshop/shared/gameRegistry";
 import type { GameStandingsEntry, MyGame } from "@workshop/shared/games";
 import { normalizeGameUrl } from "@workshop/shared/games";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // The add-game path enriches brand-new catalog rows via the link-preview
@@ -44,19 +42,6 @@ const adminUserId = "00000000-0000-4000-8000-0000000000ad";
 // auto-added My Games rows can't perturb the exact-count assertions elsewhere.
 const sourceUserId = "00000000-0000-4000-8000-0000000000b1";
 const legacyUserId = "00000000-0000-4000-8000-0000000000b2";
-
-function authHeaders(asUser = userId): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
 
 async function addGame(url: string, asUser = userId) {
   const res = await gameRoutes.request("/", {
@@ -99,11 +84,9 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'games-tester@example.com', 'Games Tester'),
        ($2, 'other@example.com', 'Other User'),
@@ -114,9 +97,11 @@ beforeAll(async () => {
   );
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 describe("migration seed", () => {
   it("seeds one games row per registry catalog entry, keyed by normalizeGameUrl(canonicalUrl)", async () => {
-    const seeded = await rows<{
+    const seeded = await testDb.rows<{
       normalized_url: string;
       url: string;
       title: string;
@@ -145,11 +130,11 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
     const a = await addGame("https://www.dailytens.com/");
     const b = await addGame("http://dailytens.com/?ref=abc123");
     expect(b.game.id).toBe(a.game.id);
-    const count = await rows<{ n: number }>(
+    const count = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM games WHERE normalized_url = 'dailytens.com'`,
     );
     expect(count[0]?.n).toBe(1);
-    const memberships = await rows<{ n: number }>(
+    const memberships = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_games WHERE user_id = $1 AND game_id = $2`,
       [userId, a.game.id],
     );
@@ -162,7 +147,7 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
       "https://l.facebook.com/l.php?u=https%3A%2F%2Fdailytens.com%2F%3Ffbclid%3Dabc&h=AT0x",
     );
     expect(shimmed.game.id).toBe(direct.game.id);
-    const shimRows = await rows<{ n: number }>(
+    const shimRows = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM games WHERE normalized_url LIKE '%facebook.com%'`,
     );
     expect(shimRows[0]?.n).toBe(0);
@@ -170,7 +155,7 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
 
   it("a known game pasted under a variant path collapses onto the seeded catalog row", async () => {
     const res = await addGame("https://globle-game.com/game?utm_source=share");
-    const seeded = await rows<{ id: string }>(
+    const seeded = await testDb.rows<{ id: string }>(
       `SELECT id FROM games WHERE normalized_url = 'globle-game.com'`,
     );
     expect(res.game.id).toBe(seeded[0]?.id);
@@ -180,7 +165,7 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
     const a = await addGame("https://www.chessle.example.net/play/?day=5");
     const b = await addGame("chessle.example.net/play");
     expect(b.game.id).toBe(a.game.id);
-    const row = await rows<{
+    const row = await testDb.rows<{
       title: string;
       icon_url: string | null;
       game_key: string | null;
@@ -200,7 +185,7 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
       favicon: "https://squardle.example.org/apple-touch-icon.png",
     });
     const added = await addGame("https://squardle.example.org/daily");
-    const row = await rows<{ title: string; icon_url: string | null }>(
+    const row = await testDb.rows<{ title: string; icon_url: string | null }>(
       `SELECT title, icon_url FROM games WHERE id = $1`,
       [added.game.id],
     );
@@ -218,7 +203,7 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
   it("rejects an unusable URL", async () => {
     const res = await gameRoutes.request("/", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ url: "not a url" }),
     });
     expect(res.status).toBe(400);
@@ -227,7 +212,9 @@ describe("POST /v1/games — find-or-create by normalized URL", () => {
 
 describe("PUT /v1/games/:id/scores", () => {
   it("parses the score via the catalog regex, upserts idempotently, and auto-adds to My Games", async () => {
-    const wordle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const wordle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const gameId = wordle[0]?.id as string;
 
     // otherUser has never added Wordle — posting a score must auto-add it.
@@ -240,7 +227,7 @@ describe("PUT /v1/games/:id/scores", () => {
     const firstBody = (await first.json()) as { score: { scoreValue: number | null } };
     expect(firstBody.score.scoreValue).toBe(3);
 
-    const membership = await rows<{ n: number }>(
+    const membership = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_games WHERE user_id = $1 AND game_id = $2`,
       [otherUserId, gameId],
     );
@@ -256,7 +243,7 @@ describe("PUT /v1/games/:id/scores", () => {
     const secondBody = (await second.json()) as { score: { scoreValue: number | null } };
     expect(secondBody.score.scoreValue).toBe(5);
 
-    const scoreRows = await rows<{ n: number }>(
+    const scoreRows = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_scores
        WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-10'`,
       [gameId, otherUserId],
@@ -265,12 +252,12 @@ describe("PUT /v1/games/:id/scores", () => {
   });
 
   it("counts marker emoji for count: catalog entries (Daily Tens)", async () => {
-    const dailytens = await rows<{ id: string }>(
+    const dailytens = await testDb.rows<{ id: string }>(
       `SELECT id FROM games WHERE game_key = 'dailytens'`,
     );
     const res = await gameRoutes.request(`/${dailytens[0]?.id}/scores`, {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({
         periodKey: "2026-06-10",
         scoreRaw: "Daily Tens\n🏆🏆❌🏆🏆\n🏆❌🏆🏆❌\nhttps://dailytens.com/?ref=junk99",
@@ -284,14 +271,16 @@ describe("PUT /v1/games/:id/scores", () => {
   it("404s for a game that doesn't exist", async () => {
     const res = await gameRoutes.request("/00000000-0000-4000-8000-0000000000ff/scores", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ periodKey: "2026-06-10", scoreRaw: "x 1" }),
     });
     expect(res.status).toBe(404);
   });
 
   it("stores the entry source and records the first share-extension score as a durable user flag", async () => {
-    const wordle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const wordle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const gameId = wordle[0]?.id as string;
 
     const shared = await gameRoutes.request(`/${gameId}/scores`, {
@@ -305,14 +294,14 @@ describe("PUT /v1/games/:id/scores", () => {
     });
     expect(shared.status).toBe(200);
 
-    const scoreRow = await rows<{ entry_source: string | null }>(
+    const scoreRow = await testDb.rows<{ entry_source: string | null }>(
       `SELECT entry_source FROM game_scores
        WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-11'`,
       [gameId, sourceUserId],
     );
     expect(scoreRow[0]?.entry_source).toBe("share_extension");
 
-    const flag = await rows<{ value: { firstAt?: string } }>(
+    const flag = await testDb.rows<{ value: { firstAt?: string } }>(
       `SELECT value FROM user_flags WHERE user_id = $1 AND key = 'games.share-extension-score'`,
       [sourceUserId],
     );
@@ -331,20 +320,20 @@ describe("PUT /v1/games/:id/scores", () => {
       }),
     });
     expect(pasted.status).toBe(200);
-    const after = await rows<{ entry_source: string | null }>(
+    const after = await testDb.rows<{ entry_source: string | null }>(
       `SELECT entry_source FROM game_scores
        WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-11'`,
       [gameId, sourceUserId],
     );
     expect(after[0]?.entry_source).toBe("paste");
-    const flagAfter = await rows<{ value: { firstAt?: string } }>(
+    const flagAfter = await testDb.rows<{ value: { firstAt?: string } }>(
       `SELECT value FROM user_flags WHERE user_id = $1 AND key = 'games.share-extension-score'`,
       [sourceUserId],
     );
     expect(flagAfter[0]?.value?.firstAt).toBe(firstAt);
 
     // The legacy write path records the same first-score milestones.
-    const milestones = await rows<{ key: string; context: { by_self?: boolean } }>(
+    const milestones = await testDb.rows<{ key: string; context: { by_self?: boolean } }>(
       `SELECT key, context FROM user_milestones
        WHERE user_id = $1 AND key IN ('first_score', 'first_share_extension_score')
        ORDER BY key`,
@@ -355,10 +344,12 @@ describe("PUT /v1/games/:id/scores", () => {
   });
 
   it("rejects an unknown entry source", async () => {
-    const wordle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const wordle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const res = await gameRoutes.request(`/${wordle[0]?.id}/scores`, {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({
         periodKey: "2026-06-12",
         scoreRaw: "Wordle 1,451 3/6",
@@ -369,7 +360,9 @@ describe("PUT /v1/games/:id/scores", () => {
   });
 
   it("a legacy body without entrySource leaves the column NULL and writes no flag", async () => {
-    const wordle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const wordle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const gameId = wordle[0]?.id as string;
     const res = await gameRoutes.request(`/${gameId}/scores`, {
       method: "PUT",
@@ -377,13 +370,13 @@ describe("PUT /v1/games/:id/scores", () => {
       body: JSON.stringify({ periodKey: "2026-06-11", scoreRaw: "Wordle 1,450 2/6" }),
     });
     expect(res.status).toBe(200);
-    const scoreRow = await rows<{ entry_source: string | null }>(
+    const scoreRow = await testDb.rows<{ entry_source: string | null }>(
       `SELECT entry_source FROM game_scores
        WHERE game_id = $1 AND user_id = $2 AND period_key = '2026-06-11'`,
       [gameId, legacyUserId],
     );
     expect(scoreRow[0]?.entry_source).toBeNull();
-    const flag = await rows<{ n: number }>(
+    const flag = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_flags WHERE user_id = $1`,
       [legacyUserId],
     );
@@ -415,7 +408,7 @@ describe("DELETE /v1/games/:id/scores/:periodKey — clear your score for a day"
     });
   }
   async function scoreCount(periodKey: string, uid: string) {
-    const r = await rows<{ n: number }>(
+    const r = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_scores
        WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
       [gameId, uid, periodKey],
@@ -450,13 +443,13 @@ describe("DELETE /v1/games/:id/scores/:periodKey — clear your score for a day"
 
   it("cascades reactions on the cleared score away", async () => {
     await postScore("2026-05-03", userId);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_score_reactions (game_id, period_key, score_user_id, reactor_user_id, emoji)
        VALUES ($1, '2026-05-03', $2, $3, '🔥')`,
       [gameId, userId, otherUserId],
     );
     expect((await clearScore("2026-05-03")).status).toBe(200);
-    const reacts = await rows<{ n: number }>(
+    const reacts = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_score_reactions
        WHERE game_id = $1 AND period_key = '2026-05-03'`,
       [gameId],
@@ -475,21 +468,23 @@ describe("GET /v1/games — ordered list + standings block per game", () => {
     };
     expect(await myVersion()).toBeNull();
 
-    await rows(`UPDATE users SET avatar_key = 'avatars/u/aaaaaaaaaaaaaaaa.png' WHERE id = $1`, [
-      userId,
-    ]);
+    await testDb.rows(
+      `UPDATE users SET avatar_key = 'avatars/u/aaaaaaaaaaaaaaaa.png' WHERE id = $1`,
+      [userId],
+    );
     const v1 = await myVersion();
     expect(v1).toMatch(/^[0-9a-f]{8}$/);
     // Same picture → same version; a different picture → a different one.
     expect(await myVersion()).toBe(v1);
-    await rows(`UPDATE users SET avatar_key = 'avatars/u/bbbbbbbbbbbbbbbb.png' WHERE id = $1`, [
-      userId,
-    ]);
+    await testDb.rows(
+      `UPDATE users SET avatar_key = 'avatars/u/bbbbbbbbbbbbbbbb.png' WHERE id = $1`,
+      [userId],
+    );
     const v2 = await myVersion();
     expect(v2).toMatch(/^[0-9a-f]{8}$/);
     expect(v2).not.toBe(v1);
 
-    await rows(`UPDATE users SET avatar_key = NULL WHERE id = $1`, [userId]);
+    await testDb.rows(`UPDATE users SET avatar_key = NULL WHERE id = $1`, [userId]);
   });
 
   it("returns my games in position order with a per-game standings block", async () => {
@@ -522,16 +517,18 @@ describe("GET /v1/games — ordered list + standings block per game", () => {
 
   it("an empty selection returns an empty list", async () => {
     const fresh = "00000000-0000-4000-8000-000000000003";
-    await rows(`INSERT INTO users (id, email) VALUES ($1, 'fresh@example.com')`, [fresh]);
+    await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, 'fresh@example.com')`, [fresh]);
     const body = await myGames(fresh);
     expect(body.games).toEqual([]);
   });
 
   it("keeps user_games.position order after backfill instead of recalculating by play count", async () => {
     const reordered = "00000000-0000-4000-8000-000000000004";
-    await rows(`INSERT INTO users (id, email) VALUES ($1, 'reordered@example.com')`, [reordered]);
+    await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, 'reordered@example.com')`, [
+      reordered,
+    ]);
 
-    const catalog = await rows<{ id: string; game_key: string }>(
+    const catalog = await testDb.rows<{ id: string; game_key: string }>(
       `SELECT id, game_key
        FROM games
        WHERE game_key IN ('wordle', 'globle', 'maptap')`,
@@ -549,7 +546,7 @@ describe("GET /v1/games — ordered list + standings block per game", () => {
     const globle = globleId as string;
     const maptap = maptapId as string;
 
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_value, score_raw, created_at, updated_at)
        VALUES
        ($1, $4, '2026-06-08', 3, 'Wordle 1,447 3/6', '2026-06-08T12:00:00Z', '2026-06-08T12:00:00Z'),
@@ -563,7 +560,7 @@ describe("GET /v1/games — ordered list + standings block per game", () => {
 
     // Simulate a user reorder after the play-count backfill. Play count would
     // put Wordle first, but stored positions put MapTap first.
-    await rows(
+    await testDb.rows(
       `INSERT INTO user_games (user_id, game_id, position, added_at)
        VALUES
        ($1, $2, 1024, '2026-06-10T12:10:00Z'),
@@ -599,11 +596,11 @@ describe("GET /v1/games — viewer streak (consecutive-day plays)", () => {
   let globleId: string;
 
   beforeAll(async () => {
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'streak@example.com', 'Streak')`,
       [streakUser],
     );
-    const catalog = await rows<{ id: string; game_key: string }>(
+    const catalog = await testDb.rows<{ id: string; game_key: string }>(
       `SELECT id, game_key FROM games WHERE game_key IN ('wordle', 'globle')`,
     );
     wordleId = catalog.find((g) => g.game_key === "wordle")?.id as string;
@@ -613,7 +610,7 @@ describe("GET /v1/games — viewer streak (consecutive-day plays)", () => {
       globleId: expect.any(String),
     });
 
-    await rows(
+    await testDb.rows(
       `INSERT INTO user_games (user_id, game_id, position, added_at) VALUES
          ($1, $2, 1024, '2026-03-01T00:00:00Z'),
          ($1, $3, 2048, '2026-03-01T00:00:00Z')`,
@@ -621,7 +618,7 @@ describe("GET /v1/games — viewer streak (consecutive-day plays)", () => {
     );
     // Wordle: a 3-day run (03-08..03-10) plus an older island (03-05/03-06)
     // severed by the 03-07 gap. Globle: a single play on 03-10.
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_value, score_raw) VALUES
          ($1, $3, '2026-03-05', 4, 'Wordle 4/6'),
          ($1, $3, '2026-03-06', 3, 'Wordle 3/6'),
@@ -673,7 +670,7 @@ describe("POST /v1/games/:id/move", () => {
     // Move the last game to the top (just before the current first).
     const res = await gameRoutes.request(`/${last}/move`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ afterGameId: first }),
     });
     expect(res.status).toBe(200);
@@ -684,10 +681,12 @@ describe("POST /v1/games/:id/move", () => {
   });
 
   it("404s when the game isn't in my list", async () => {
-    const wordle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const wordle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const res = await gameRoutes.request(`/${wordle[0]?.id}/move`, {
       method: "POST",
-      headers: authHeaders(), // wordle is in otherUser's list, not mine
+      headers: authHeaders(userId), // wordle is in otherUser's list, not mine
       body: JSON.stringify({ beforeGameId: null, afterGameId: null }),
     });
     expect(res.status).toBe(404);
@@ -707,14 +706,14 @@ describe("PUT /v1/games/order — save the whole order", () => {
   const order = async (asUser = sorter) => (await myGames(asUser)).games.map((g) => g.gameId);
   const positions = async () =>
     (
-      await rows<{ position: number | null }>(
+      await testDb.rows<{ position: number | null }>(
         `SELECT position FROM user_games WHERE user_id = $1 ORDER BY position`,
         [sorter],
       )
     ).map((r) => r.position);
 
   beforeAll(async () => {
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'sorter@example.com', 'Sorter')`,
       [sorter],
     );
@@ -745,7 +744,7 @@ describe("PUT /v1/games/order — save the whole order", () => {
 
   it("keeps games the list leaves out after it, in the order they had, placed or not", async () => {
     const [a, b, c, d] = ids as [string, string, string, string];
-    await rows(`UPDATE user_games SET position = NULL WHERE user_id = $1 AND game_id = $2`, [
+    await testDb.rows(`UPDATE user_games SET position = NULL WHERE user_id = $1 AND game_id = $2`, [
       sorter,
       b,
     ]);
@@ -792,7 +791,7 @@ describe("GET /v1/games — the viewer's recent scores and last played day per g
   const friend = "00000000-0000-4000-8000-00000000ac72";
 
   it("counts the last 30 days including the day asked for, for the viewer only", async () => {
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES
          ($1, 'activity@example.com', 'Player'), ($2, 'activity-friend@example.com', 'Friend')`,
       [player, friend],
@@ -801,7 +800,7 @@ describe("GET /v1/games — the viewer's recent scores and last played day per g
     const lapsed = (await addGame("https://activity-lapsed.example.com/", player)).game.id;
     const never = (await addGame("https://activity-never.example.com/", player)).game.id;
     const post = (gameId: string, uid: string, day: string) =>
-      rows(
+      testDb.rows(
         `INSERT INTO game_scores (game_id, user_id, period_key, score_raw) VALUES ($1, $2, $3, 'x')`,
         [gameId, uid, day],
       );
@@ -830,11 +829,11 @@ describe("GET /v1/games — the viewer's recent scores and last played day per g
 
 describe("GET /v1/games/:id/leaderboard", () => {
   it("returns my ranked entry for the period (self-only)", async () => {
-    const dailytens = await rows<{ id: string }>(
+    const dailytens = await testDb.rows<{ id: string }>(
       `SELECT id FROM games WHERE game_key = 'dailytens'`,
     );
     const res = await gameRoutes.request(`/${dailytens[0]?.id}/leaderboard?period=2026-06-10`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -846,11 +845,11 @@ describe("GET /v1/games/:id/leaderboard", () => {
   });
 
   it("returns empty entries for a period nobody played", async () => {
-    const dailytens = await rows<{ id: string }>(
+    const dailytens = await testDb.rows<{ id: string }>(
       `SELECT id FROM games WHERE game_key = 'dailytens'`,
     );
     const res = await gameRoutes.request(`/${dailytens[0]?.id}/leaderboard?period=1999-01-01`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { entries: unknown[] };
@@ -860,26 +859,27 @@ describe("GET /v1/games/:id/leaderboard", () => {
 
 describe("DELETE /v1/games/:id", () => {
   it("removes only my user_games row — catalog row and scores survive", async () => {
-    const dailytens = await rows<{ id: string }>(
+    const dailytens = await testDb.rows<{ id: string }>(
       `SELECT id FROM games WHERE game_key = 'dailytens'`,
     );
     const gameId = dailytens[0]?.id as string;
     const res = await gameRoutes.request(`/${gameId}`, {
       method: "DELETE",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     expect(res.status).toBe(200);
 
-    const membership = await rows<{ n: number }>(
+    const membership = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM user_games WHERE user_id = $1 AND game_id = $2`,
       [userId, gameId],
     );
     expect(membership[0]?.n).toBe(0);
-    const game = await rows<{ n: number }>(`SELECT count(*)::int AS n FROM games WHERE id = $1`, [
-      gameId,
-    ]);
+    const game = await testDb.rows<{ n: number }>(
+      `SELECT count(*)::int AS n FROM games WHERE id = $1`,
+      [gameId],
+    );
     expect(game[0]?.n).toBe(1);
-    const scores = await rows<{ n: number }>(
+    const scores = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_scores WHERE game_id = $1 AND user_id = $2`,
       [gameId, userId],
     );
@@ -899,7 +899,7 @@ describe("POST /v1/games/:id/restore — undo a removal", () => {
   }
 
   beforeAll(async () => {
-    await rows(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'restorer@example.com', 'Restorer')`,
       [restorer],
     );
@@ -912,14 +912,14 @@ describe("POST /v1/games/:id/restore — undo a removal", () => {
     const before = await myGames(restorer);
     const ids = before.games.map((g) => g.gameId);
     const middle = before.games[1] as (typeof before.games)[number];
-    const [stored] = await rows<{ added_at: string }>(
+    const [stored] = await testDb.rows<{ added_at: string }>(
       `UPDATE user_games SET added_at = '2026-03-04T05:06:07.000Z'
        WHERE user_id = $1 AND game_id = $2 RETURNING added_at`,
       [restorer, middle.gameId],
     );
     expect(stored).toBeDefined();
     const milestones = () =>
-      rows<{ key: string; reached_at: string }>(
+      testDb.rows<{ key: string; reached_at: string }>(
         `SELECT key, reached_at FROM user_milestones WHERE user_id = $1 ORDER BY key`,
         [restorer],
       );
@@ -1031,9 +1031,9 @@ describe("GET /v1/games/discovery — friend's games + friendGameCount", () => {
       [friendWithGames, "fwg@example.com"],
       [friendNoGames, "fng@example.com"],
     ]) {
-      await rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
+      await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
     }
-    await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($1, $3)`, [
+    await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($1, $3)`, [
       viewer,
       friendWithGames,
       friendNoGames,
@@ -1092,13 +1092,13 @@ describe("GET /v1/games/discovery — friend's games + friendGameCount", () => {
   it("lists a single friend's games in that friend's home order, not alphabetically", async () => {
     const orderedFriend = "00000000-0000-4000-8000-0000000000d4";
     const orderedViewer = "00000000-0000-4000-8000-0000000000d0";
-    await rows(`INSERT INTO users (id, email) VALUES ($1, $2), ($3, $4)`, [
+    await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, $2), ($3, $4)`, [
       orderedViewer,
       "oviewer@example.com",
       orderedFriend,
       "ofriend@example.com",
     ]);
-    await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [
+    await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [
       orderedViewer,
       orderedFriend,
     ]);
@@ -1106,7 +1106,7 @@ describe("GET /v1/games/discovery — friend's games + friendGameCount", () => {
     await addGame("https://www.nytimes.com/games/connections", orderedFriend);
     await addGame("https://globle-game.com", orderedFriend);
     await addGame("https://www.nytimes.com/games/wordle/index.html", orderedFriend);
-    await rows(
+    await testDb.rows(
       `UPDATE user_games ug SET position = CASE g.game_key
          WHEN 'wordle' THEN 10 WHEN 'globle' THEN 20 WHEN 'connections' THEN 30 END
        FROM games g WHERE g.id = ug.game_id AND ug.user_id = $1`,
@@ -1130,7 +1130,7 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
 
   async function friend(a: string, b: string) {
     const [low, high] = a < b ? [a, b] : [b, a];
-    await rows(
+    await testDb.rows(
       `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [low, high],
     );
@@ -1164,16 +1164,18 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
       [mutual, "rx-mutual@example.com"],
       [outsider, "rx-outsider@example.com"],
     ]) {
-      await rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
+      await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
     }
     await friend(viewer, friendA);
     await friend(viewer, mutual);
     await friend(friendA, mutual);
     await friend(friendA, outsider); // NOT a friend of viewer
 
-    const globle = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'globle'`);
+    const globle = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'globle'`,
+    );
     globleId = globle[0]?.id as string;
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_value, score_raw)
        VALUES ($1, $2, $5, 3, 'viewer'), ($1, $3, $5, 4, 'friendA'), ($1, $4, $5, 5, 'stranger')`,
       [globleId, viewer, friendA, stranger, period],
@@ -1197,7 +1199,7 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
     expect(body.reactions).toEqual([
       expect.objectContaining({ emoji: "🔥", count: 1, viewerReacted: true }),
     ]);
-    const dbRows = await rows<{ n: number }>(
+    const dbRows = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_score_reactions
        WHERE game_id = $1 AND period_key = $2 AND score_user_id = $3 AND reactor_user_id = $4`,
       [globleId, period, friendA, viewer],
@@ -1213,7 +1215,7 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
   it("404s reacting to a non-friend's score (can't probe a stranger)", async () => {
     const res = await react(viewer, stranger, "👍");
     expect(res.status).toBe(404);
-    const leaked = await rows<{ n: number }>(
+    const leaked = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_score_reactions WHERE score_user_id = $1`,
       [stranger],
     );
@@ -1242,7 +1244,7 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
     const reactorIds = entry?.reactions[0]?.reactors.map((r) => r.userId) ?? [];
     expect(new Set(reactorIds)).toEqual(new Set([viewer, mutual]));
     // The outsider's 😮 exists in the DB but never reaches the viewer.
-    const all = await rows<{ n: number }>(
+    const all = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_score_reactions WHERE score_user_id = $1 AND emoji = '😮'`,
       [friendA],
     );
@@ -1270,7 +1272,7 @@ describe("PUT/DELETE /v1/games/:id/reactions — emoji reactions on a friend's s
     expect(body.reactions).toEqual([
       expect.objectContaining({ emoji: "🔥", count: 1, viewerReacted: false }),
     ]);
-    const mine = await rows<{ n: number }>(
+    const mine = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_score_reactions
        WHERE score_user_id = $1 AND reactor_user_id = $2`,
       [friendA, viewer],
@@ -1297,9 +1299,9 @@ describe("GET /v1/games/discovery?includeOwned — full ranked friend feed", () 
       [f1, "disc-f1@example.com"],
       [f2, "disc-f2@example.com"],
     ]) {
-      await rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
+      await testDb.rows(`INSERT INTO users (id, email) VALUES ($1, $2)`, [id, email]);
     }
-    await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($1, $3)`, [
+    await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($1, $3)`, [
       v,
       f1,
       f2,
@@ -1379,13 +1381,13 @@ describe("GET /v1/games/catalog — the official catalog with platform-wide coun
       [friend, "cat-f@example.com", "Friend"],
       [stranger, "cat-s@example.com", "Stranger"],
     ]) {
-      await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
+      await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
         id,
         email,
         name,
       ]);
     }
-    await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [v, friend]);
+    await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [v, friend]);
     // Three people play an unreviewed URL — popularity alone never lists it.
     unlistedId = (await addGame(unlistedUrl, friend)).game.id;
     await addGame(unlistedUrl, stranger);
@@ -1457,10 +1459,10 @@ describe("GET /v1/games/catalog — playedBefore, the caller's own past games", 
   };
   const newPlayer = async () => {
     const id = randomUUID();
-    await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Past Player')`, [
-      id,
-      `${id}@example.com`,
-    ]);
+    await testDb.rows(
+      `INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Past Player')`,
+      [id, `${id}@example.com`],
+    );
     return id;
   };
   /** A player with one score in Wordle and two in a game no catalog lists, both in My Games. */
@@ -1552,7 +1554,7 @@ describe("PUT /v1/games/:id/score-spec — the teach flow", () => {
       summarySpec: { rules: [{ kind: "matchLines", pattern: "^never matches$" }] },
     });
     expect(res.status).toBe(400);
-    const stored = await rows<{ summary_spec: unknown }>(
+    const stored = await testDb.rows<{ summary_spec: unknown }>(
       `SELECT summary_spec FROM games WHERE id = $1`,
       [game.id],
     );
@@ -1574,7 +1576,9 @@ describe("PUT /v1/games/:id/score-spec — the teach flow", () => {
   });
 
   it("rejects teaching a registry game", async () => {
-    const seeded = await rows<{ id: string }>(`SELECT id FROM games WHERE game_key = 'wordle'`);
+    const seeded = await testDb.rows<{ id: string }>(
+      `SELECT id FROM games WHERE game_key = 'wordle'`,
+    );
     const res = await teach(seeded[0]!.id, teachBody);
     expect(res.status).toBe(400);
   });
@@ -1594,7 +1598,7 @@ describe("PUT /v1/games/:id/score-spec — the teach flow", () => {
       (await teach(game.id, { ...teachBody, scoreDirection: "desc" }, adminUserId)).status,
     ).toBe(200);
 
-    const revisions = await rows<{
+    const revisions = await testDb.rows<{
       taught_by: string;
       score_spec: unknown;
       score_direction: string;
@@ -1625,7 +1629,7 @@ describe("PUT /v1/games/:id/score-spec — the teach flow", () => {
   it("writes no revision row for a rejected teach", async () => {
     const { game } = await addGame("https://squardle6.example.com");
     expect((await teach(game.id, { ...teachBody, expectedValue: 99 })).status).toBe(400);
-    const revisions = await rows(`SELECT id FROM game_spec_revisions WHERE game_id = $1`, [
+    const revisions = await testDb.rows(`SELECT id FROM game_spec_revisions WHERE game_id = $1`, [
       game.id,
     ]);
     expect(revisions).toHaveLength(0);
@@ -1643,12 +1647,12 @@ describe("PUT /v1/games/:id/score-spec — the teach flow", () => {
     // The game now has a spec; a non-admin — even the original teacher — is 403.
     const res = await teach(game.id, { ...teachBody, scoreDirection: "desc" }, userId);
     expect(res.status).toBe(403);
-    const stored = await rows<{ score_direction: string }>(
+    const stored = await testDb.rows<{ score_direction: string }>(
       `SELECT score_direction FROM games WHERE id = $1`,
       [game.id],
     );
     expect(stored[0]?.score_direction).toBe("asc");
-    const revisions = await rows(`SELECT id FROM game_spec_revisions WHERE game_id = $1`, [
+    const revisions = await testDb.rows(`SELECT id FROM game_spec_revisions WHERE game_id = $1`, [
       game.id,
     ]);
     expect(revisions).toHaveLength(1);
@@ -1691,16 +1695,21 @@ describe("score replies", () => {
     const author = "00000000-0000-4000-8000-0000000007c2";
     const friend = "00000000-0000-4000-8000-0000000007c3";
     for (const id of [owner, author, friend]) {
-      await rows("INSERT INTO users (id,email,display_name) VALUES ($1,$2,'Tester')", [
+      await testDb.rows("INSERT INTO users (id,email,display_name) VALUES ($1,$2,'Tester')", [
         id,
         `${id}@example.com`,
       ]);
     }
     const link = async (a: string, b: string) =>
-      rows("INSERT INTO friendships (user_low,user_high,requested_by) values ($1,$2,$1)", [a, b]);
+      testDb.rows("INSERT INTO friendships (user_low,user_high,requested_by) values ($1,$2,$1)", [
+        a,
+        b,
+      ]);
     await link(owner, author);
     await link(owner, friend);
-    const [game] = await rows<{ id: string }>("SELECT id FROM games WHERE game_key='wordle'");
+    const [game] = await testDb.rows<{ id: string }>(
+      "SELECT id FROM games WHERE game_key='wordle'",
+    );
     const path = `/${game?.id}/scores`;
     const periodKey = "2026-10-15";
     const thread = `${path}/${periodKey}/${owner}/comments`;
@@ -1756,15 +1765,20 @@ describe("score replies", () => {
         }),
       });
     expect((await report()).status).toBe(201);
-    await rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [author, friend]);
+    await testDb.rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [
+      author,
+      friend,
+    ]);
     expect((await report()).status).toBe(404);
     expect(await count(friend)).toBe(1);
     expect((await read(friend)).comments).toHaveLength(1);
     expect((await request(`${thread}/${replyId}`, author, "DELETE")).status).toBe(200);
     expect(
-      await rows("select content_snapshot from content_reports where comment_id=$1", [replyId]),
+      await testDb.rows("select content_snapshot from content_reports where comment_id=$1", [
+        replyId,
+      ]),
     ).toEqual([{ content_snapshot: "Nice" }]);
-    await rows(
+    await testDb.rows(
       `insert into game_score_comments(game_id,score_user_id,period_key,author_id,request_id,body)
     select $1,$2,$3,$2,i::text,'reply' from generate_series(1,32) i`,
       [game?.id, owner, periodKey],
@@ -1775,7 +1789,10 @@ describe("score replies", () => {
     const previous = await read(owner, `${thread}?at=${recent.older?.at}&id=${recent.older?.id}`);
     expect(previous.older).toBeNull();
     expect(new Set([...recent.comments, ...previous.comments].map((r) => r.id)).size).toBe(34);
-    await rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [owner, author]);
+    await testDb.rows("INSERT INTO user_blocks (blocker_id,blocked_id) VALUES ($1,$2)", [
+      owner,
+      author,
+    ]);
     expect((await send(author, "Blocked")).status).toBe(404);
     expect((await request(thread, author)).status).toBe(404);
     expect(await count(owner)).toBe(33);

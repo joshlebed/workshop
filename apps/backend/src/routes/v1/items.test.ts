@@ -2,7 +2,7 @@ import type { LinkPreview } from "@workshop/shared";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
 import { requireModule, stripModuleGatedItemFields } from "../../lib/moduleGate.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { __test, createItemSchema, itemRoutes } from "./items.js";
 import { listRoutes } from "./lists.js";
 
@@ -13,13 +13,6 @@ beforeAll(() => {
 });
 
 const validUuid = "00000000-0000-4000-8000-000000000001";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 // These suites exercise the route + helper layer directly: schema validation,
 // auth gating, UUID parsing, the module-gate 409 contract, and content
@@ -428,7 +421,7 @@ describe("itemRoutes auth gating", () => {
 
 describe("itemRoutes input validation (bails before DB)", () => {
   it("GET /:id 404s when id isn't a uuid", async () => {
-    const res = await itemRoutes.request("/not-a-uuid", { headers: authHeaders() });
+    const res = await itemRoutes.request("/not-a-uuid", { headers: authHeaders(validUuid) });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
   });
@@ -436,7 +429,7 @@ describe("itemRoutes input validation (bails before DB)", () => {
   it("PATCH /:id 404s when id isn't a uuid", async () => {
     const res = await itemRoutes.request("/not-a-uuid", {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ title: "x" }),
     });
     expect(res.status).toBe(404);
@@ -445,7 +438,7 @@ describe("itemRoutes input validation (bails before DB)", () => {
   it("DELETE /:id 404s when id isn't a uuid", async () => {
     const res = await itemRoutes.request("/not-a-uuid", {
       method: "DELETE",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });
@@ -453,7 +446,7 @@ describe("itemRoutes input validation (bails before DB)", () => {
   it("POST /:id/complete 404s when id isn't a uuid", async () => {
     const res = await itemRoutes.request("/not-a-uuid/complete", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });
@@ -461,7 +454,7 @@ describe("itemRoutes input validation (bails before DB)", () => {
   it("POST /:id/move 404s when id isn't a uuid", async () => {
     const res = await itemRoutes.request("/not-a-uuid/move", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(404);
@@ -470,7 +463,7 @@ describe("itemRoutes input validation (bails before DB)", () => {
   it("PUT /:id/tags 404s when id isn't a uuid", async () => {
     const res = await itemRoutes.request("/not-a-uuid/tags", {
       method: "PUT",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ tags: ["burgers"] }),
     });
     expect(res.status).toBe(404);
@@ -505,7 +498,7 @@ describe("list-scoped item routes auth + uuid gating", () => {
 
   it("GET /:id/items 404s when list id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/items", {
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });
@@ -517,7 +510,7 @@ describe("list-scoped item routes auth + uuid gating", () => {
 
   it("GET /:id/tags 404s when list id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/tags", {
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });
@@ -525,7 +518,7 @@ describe("list-scoped item routes auth + uuid gating", () => {
   it("POST /:id/items 404s when list id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/items", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ title: "x" }),
     });
     expect(res.status).toBe(404);

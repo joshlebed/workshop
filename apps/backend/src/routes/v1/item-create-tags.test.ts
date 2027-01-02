@@ -4,16 +4,14 @@
 // test is DB-shaped: the `item_tags` rows land in the same transaction as the
 // insert, and the created item echoes back the canonical sorted set.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the mock so the router's `getDb` resolves to PGlite.
@@ -21,16 +19,6 @@ import { listRoutes } from "./lists.js";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const listId = "00000000-0000-4000-8000-0000000000a1";
-
-function authHeaders(): Record<string, string> {
-  return { Authorization: `Bearer ${signSession(ownerId)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
 
 interface CreatedItem {
   id: string;
@@ -41,7 +29,7 @@ interface CreatedItem {
 async function addItem(body: Record<string, unknown>) {
   const res = await listRoutes.request(`/${listId}/items`, {
     method: "POST",
-    headers: authHeaders(),
+    headers: authHeaders(ownerId),
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as { item?: CreatedItem; message?: string };
@@ -49,7 +37,7 @@ async function addItem(body: Record<string, unknown>) {
 }
 
 async function storedTags(itemId: string) {
-  const found = await rows<{ tag: string }>(
+  const found = await testDb.rows<{ tag: string }>(
     `SELECT tag FROM item_tags WHERE item_id = $1 ORDER BY tag`,
     [itemId],
   );
@@ -61,24 +49,24 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES ($1, 'owner@example.com', 'Owner')`,
     [ownerId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO lists (id, name, emoji, color, share_slug, owner_id)
        VALUES ($1, 'Food spots', '🍔', 'amber', 'food-spots', $2)`,
     [listId, ownerId],
   );
-  await rows(`INSERT INTO list_members (list_id, user_id, role) VALUES ($1, $2, 'owner')`, [
+  await testDb.rows(`INSERT INTO list_members (list_id, user_id, role) VALUES ($1, $2, 'owner')`, [
     listId,
     ownerId,
   ]);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("POST /v1/lists/:id/items — tags", () => {
   it("persists tags supplied at create time", async () => {
@@ -113,15 +101,17 @@ describe("POST /v1/lists/:id/items — tags", () => {
   });
 
   it("rejects an invalid tag set without creating the item", async () => {
-    const before = await rows<{ count: string }>(`SELECT count(*)::text AS count FROM items`);
+    const before = await testDb.rows<{ count: string }>(
+      `SELECT count(*)::text AS count FROM items`,
+    );
     const { status } = await addItem({ title: "Too many", tags: ["a".repeat(41)] });
     expect(status).toBe(400);
-    const after = await rows<{ count: string }>(`SELECT count(*)::text AS count FROM items`);
+    const after = await testDb.rows<{ count: string }>(`SELECT count(*)::text AS count FROM items`);
     expect(after[0]?.count).toBe(before[0]?.count);
   });
 
   it("surfaces new tags through GET /v1/lists/:id/tags", async () => {
-    const res = await listRoutes.request(`/${listId}/tags`, { headers: authHeaders() });
+    const res = await listRoutes.request(`/${listId}/tags`, { headers: authHeaders(ownerId) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { tags: Array<{ tag: string; count: number }> };
     const byTag = new Map(body.tags.map((t) => [t.tag, Number(t.count)]));

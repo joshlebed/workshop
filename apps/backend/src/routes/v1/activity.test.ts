@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { __test, activityRoutes, markReadSchema } from "./activity.js";
 
 beforeAll(() => {
@@ -12,13 +12,6 @@ beforeAll(() => {
 // all-zero UUID convention used elsewhere in tests fails parse on the
 // `markReadSchema.listIds` field. Use a v4 shape here instead.
 const validUuid = "00000000-0000-4000-8000-000000000001";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 describe("activity cursor encoding", () => {
   const { encodeCursor, decodeCursor } = __test;
@@ -130,7 +123,7 @@ describe("activityRoutes input validation", () => {
   it("GET / 400s on a non-numeric limit", async () => {
     const res = await activityRoutes.request("/?limit=abc", {
       method: "GET",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "VALIDATION" });
@@ -139,7 +132,7 @@ describe("activityRoutes input validation", () => {
   it("GET / 400s on a limit above 100", async () => {
     const res = await activityRoutes.request("/?limit=200", {
       method: "GET",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(400);
   });
@@ -147,7 +140,7 @@ describe("activityRoutes input validation", () => {
   it("GET / 400s on a limit below 1", async () => {
     const res = await activityRoutes.request("/?limit=0", {
       method: "GET",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(400);
   });
@@ -155,7 +148,7 @@ describe("activityRoutes input validation", () => {
   it("POST /read 400s on non-JSON body", async () => {
     const res = await activityRoutes.request("/read", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: "not json",
     });
     expect(res.status).toBe(400);
@@ -165,7 +158,7 @@ describe("activityRoutes input validation", () => {
   it("POST /read 400s on a non-uuid in listIds", async () => {
     const res = await activityRoutes.request("/read", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ listIds: ["not-a-uuid"] }),
     });
     expect(res.status).toBe(400);

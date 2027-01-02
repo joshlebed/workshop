@@ -16,7 +16,9 @@ Hono app. Runs both as a Lambda handler (`src/lambda.ts`) and a local Node serve
    `app.test.ts` ("anonymous /v1 routes") pins this.
 4. If request/response types are shared with the client, add them to
    `packages/shared/src/types.ts`.
-5. Add a vitest beside the file if the logic is non-trivial.
+5. Add a vitest beside the file if the logic is non-trivial. Get a migrated database from
+   `src/test/createTestDb.ts` and signed-in headers from `src/test/authHeaders.ts`.
+   `scripts/check-architecture.mjs` rejects a hand-built PGlite.
 
 ## Adding a table
 

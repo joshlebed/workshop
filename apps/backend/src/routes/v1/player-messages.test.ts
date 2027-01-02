@@ -4,7 +4,6 @@
 // and who may write what. Real SQL against PGlite with the actual drizzle/
 // migrations; Expo is a recorder.
 
-import { PGlite } from "@electric-sql/pglite";
 import type {
   AdminConversationResponse,
   AdminConversationsResponse,
@@ -16,15 +15,14 @@ import type {
 } from "@workshop/shared/feedback";
 import type { DeskThread } from "@workshop/shared/feedbackDesk";
 import type { InboxResponse } from "@workshop/shared/games";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 
 type Pushed = { to: string; title: string; body: string; data?: Record<string, unknown> };
 const { sendExpoPushMessages } = vi.hoisted(() => ({
@@ -50,11 +48,6 @@ function headers(token: string): Record<string, string> {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 function call(method: string, path: string, token: string, body?: unknown) {
   return app.request(path, {
     method,
@@ -68,7 +61,7 @@ const player = () => signSession(playerId);
 const other = () => signSession(otherId);
 
 async function feedbackFrom(userId: string, body = "The board is slow"): Promise<string> {
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO feedback (user_id, body) VALUES ($1, $2) RETURNING id`,
     [userId, body],
   );
@@ -87,27 +80,28 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.LOG_LEVEL = "error";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'player@example.com', 'Player'),
        ($3, 'other@example.com', 'Other')`,
     [adminId, playerId, otherId],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone)
      VALUES ($1, 'ExponentPushToken[player]', 'ios', 'UTC')`,
     [playerId],
   );
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 beforeEach(async () => {
-  await rows(`DELETE FROM player_messages`);
-  await rows(`DELETE FROM feedback`);
-  await rows(`DELETE FROM rate_limits`);
-  await rows(`DELETE FROM user_flags`);
+  await testDb.rows(`DELETE FROM player_messages`);
+  await testDb.rows(`DELETE FROM feedback`);
+  await testDb.rows(`DELETE FROM rate_limits`);
+  await testDb.rows(`DELETE FROM user_flags`);
   sendExpoPushMessages.mockClear();
 });
 
@@ -123,9 +117,9 @@ describe("admin reply to feedback", () => {
     expect(res.status).toBe(201);
     const reply = (await res.json()) as AdminFeedbackReplyResponse;
     expect(reply.delivery).toEqual({ devices: 1, pushed: true });
-    expect(await rows("SELECT inbox_state FROM feedback WHERE id=$1", [feedbackId])).toEqual([
-      { inbox_state: "open" },
-    ]);
+    expect(await testDb.rows("SELECT inbox_state FROM feedback WHERE id=$1", [feedbackId])).toEqual(
+      [{ inbox_state: "open" }],
+    );
     expect(reply.item.messages).toMatchObject([
       { fromAdmin: true, body: "Thanks! Fixed in the next update.", adminName: "Josh" },
     ]);
@@ -136,7 +130,9 @@ describe("admin reply to feedback", () => {
     ]);
     expect((await mine()).threads[0]?.messages).toEqual(reply.item.messages);
     expect(JSON.stringify(reply.item.messages)).not.toContain(adminId);
-    expect(await rows("select image_keys from player_messages")).toEqual([{ image_keys: [key] }]);
+    expect(await testDb.rows("select image_keys from player_messages")).toEqual([
+      { image_keys: [key] },
+    ]);
     const pushed = sendExpoPushMessages.mock.calls[0]?.[0] as unknown as Pushed[];
     expect(JSON.stringify(pushed)).not.toContain("images");
     expect(pushed).toHaveLength(1);
@@ -150,7 +146,7 @@ describe("admin reply to feedback", () => {
         url: `highscore:///feedback?thread=${feedbackId}`,
       },
     });
-    const [stored] = await rows<{ pushed: boolean; author_id: string }>(
+    const [stored] = await testDb.rows<{ pushed: boolean; author_id: string }>(
       `SELECT pushed, author_id FROM player_messages`,
     );
     expect(stored).toEqual({ pushed: true, author_id: adminId });
@@ -173,21 +169,23 @@ describe("admin reply to feedback", () => {
     "preserves %s across follow-ups and rejects stale drafts",
     async (state) => {
       const id = await feedbackFrom(playerId, "Could we add a new game?");
-      await rows("update feedback set inbox_state=$2 where id=$1", [id, state]);
+      await testDb.rows("update feedback set inbox_state=$2 where id=$1", [id, state]);
       const path = `/v1/admin/feedback/${id}/replies`;
       const reply = { body: "Thanks for the suggestion!" };
       expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(201);
       expect((await call("POST", path, admin(), { ...reply, revision: 0 })).status).toBe(409);
       expect(
-        await rows("select inbox_state,inbox_revision,status from feedback where id=$1", [id]),
+        await testDb.rows("select inbox_state,inbox_revision,status from feedback where id=$1", [
+          id,
+        ]),
       ).toEqual([{ inbox_state: state, inbox_revision: 1, status: "new" }]);
-      expect(await rows("select body from player_messages where feedback_id=$1", [id])).toEqual([
-        { body: reply.body },
-      ]);
+      expect(
+        await testDb.rows("select body from player_messages where feedback_id=$1", [id]),
+      ).toEqual([{ body: reply.body }]);
       expect(
         (await call("POST", path, admin(), { body: "One more detail", revision: 1 })).status,
       ).toBe(201);
-      expect(await rows("select inbox_state from feedback where id=$1", [id])).toEqual([
+      expect(await testDb.rows("select inbox_state from feedback where id=$1", [id])).toEqual([
         { inbox_state: state },
       ]);
       expect(
@@ -198,7 +196,7 @@ describe("admin reply to feedback", () => {
           })
         ).status,
       ).toBe(201);
-      expect(await rows("select inbox_state from feedback where id=$1", [id])).toEqual([
+      expect(await testDb.rows("select inbox_state from feedback where id=$1", [id])).toEqual([
         { inbox_state: "open" },
       ]);
     },
@@ -228,7 +226,7 @@ describe("admin reply to feedback", () => {
       body: "I answer for the team",
     });
     expect(res.status).toBe(403);
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
   });
 
   it("404s on unknown feedback and refuses objectionable text", async () => {
@@ -314,8 +312,10 @@ describe("player replies", () => {
         })
       ).status,
     ).toBe(400);
-    expect(await rows("select inbox_revision from feedback")).toEqual([{ inbox_revision: 0 }]);
-    expect(await rows("select id from player_messages")).toHaveLength(0);
+    expect(await testDb.rows("select inbox_revision from feedback")).toEqual([
+      { inbox_revision: 0 },
+    ]);
+    expect(await testDb.rows("select id from player_messages")).toHaveLength(0);
   });
 
   it("are refused while an admin impersonates the player", async () => {
@@ -417,7 +417,7 @@ describe("direct messages", () => {
 
   it("name the admin by their current name, never an id or email", async () => {
     await call("POST", "/v1/admin/messages", admin(), { userId: playerId, body: "Hi" });
-    await rows(`UPDATE users SET display_name = 'Joshua' WHERE id = $1`, [adminId]);
+    await testDb.rows(`UPDATE users SET display_name = 'Joshua' WHERE id = $1`, [adminId]);
     try {
       const { threads } = await mine();
       expect(threads[0]?.messages).toMatchObject([{ adminName: "Joshua" }]);
@@ -432,13 +432,13 @@ describe("direct messages", () => {
       expect(text).not.toContain(adminId);
       expect(JSON.stringify(inbox)).not.toContain("joshlebed@gmail.com");
     } finally {
-      await rows(`UPDATE users SET display_name = 'Josh' WHERE id = $1`, [adminId]);
+      await testDb.rows(`UPDATE users SET display_name = 'Josh' WHERE id = $1`, [adminId]);
     }
   });
 
   it("fall back to the team when the admin is unknown", async () => {
     // An author whose account is gone (`author_id` set null on delete).
-    await rows(
+    await testDb.rows(
       `INSERT INTO player_messages (user_id, feedback_id, author_id, from_admin, body)
        VALUES ($1, NULL, NULL, true, 'From the past')`,
       [playerId],
@@ -455,9 +455,9 @@ describe("direct messages", () => {
 
   it("go with the player's account", async () => {
     await call("POST", "/v1/admin/messages", admin(), { userId: otherId, body: "hi" });
-    await rows(`DELETE FROM users WHERE id = $1`, [otherId]);
-    expect(await rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
-    await rows(
+    await testDb.rows(`DELETE FROM users WHERE id = $1`, [otherId]);
+    expect(await testDb.rows(`SELECT 1 FROM player_messages`)).toHaveLength(0);
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'other@example.com', 'Other')`,
       [otherId],
     );

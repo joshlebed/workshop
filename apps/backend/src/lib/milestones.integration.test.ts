@@ -3,17 +3,15 @@
 // the admin cohort loaders read them back, and the push-prompt telemetry
 // route keeps a row for the funnel.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import { resetConfigForTesting } from "./config.js";
-import { signSession } from "./session.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Operator pings, captured instead of posted.
@@ -42,17 +40,8 @@ const ann = "00000000-0000-4000-8000-000000000301";
 const bob = "00000000-0000-4000-8000-000000000302";
 const cat = "00000000-0000-4000-8000-000000000303";
 
-function authHeaders(userId: string): Record<string, string> {
-  return { Authorization: `Bearer ${signSession(userId)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 async function milestonesOf(userId: string) {
-  return rows<{ key: string; reached_at: Date; context: Record<string, unknown> }>(
+  return testDb.rows<{ key: string; reached_at: Date; context: Record<string, unknown> }>(
     `SELECT key, reached_at, context FROM user_milestones WHERE user_id = $1 ORDER BY key`,
     [userId],
   );
@@ -67,21 +56,21 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.DISCORD_NOTIFY_WEBHOOK_URL = "https://discord.example/admin";
   resetConfigForTesting();
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name, signup_source, created_at) VALUES
        ($1, 'ann@example.com', 'Ann', 'friend_invite', now() - interval '3 days'),
        ($2, 'bob@example.com', 'Bob', 'none', now() - interval '10 days'),
        ($3, 'cat@example.com', 'Cat', NULL, now() - interval '10 days')`,
     [ann, bob, cat],
   );
-  await rows(
+  await testDb.rows(
     `INSERT INTO user_activity_days (user_id, client, platform, app_version, day)
      SELECT id, 'highscore', 'ios', '1.3.0', current_date FROM users`,
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("friend milestones", () => {
   it("records first and second friend for both people, with the actor's client", async () => {
@@ -124,7 +113,7 @@ describe("friend milestones", () => {
 
 describe("game milestones", () => {
   it("records first game on the first add and third game on the third", async () => {
-    const games = await rows<{ id: string; title: string }>(
+    const games = await testDb.rows<{ id: string; title: string }>(
       `SELECT id, title FROM games ORDER BY id LIMIT 3`,
     );
     takePings();
@@ -143,7 +132,7 @@ describe("game milestones", () => {
   });
 
   it("records first score (and the share-sheet one only for a share-sheet post)", async () => {
-    const [game] = await rows<{ id: string; title: string }>(
+    const [game] = await testDb.rows<{ id: string; title: string }>(
       `SELECT id, title FROM games ORDER BY id LIMIT 1`,
     );
     takePings();
@@ -207,7 +196,7 @@ describe("push, reminders and share setup", () => {
 describe("admin activation cohorts from real rows", () => {
   it("counts day-1 milestones within 24h of signup and the push funnel by trigger", async () => {
     const now = new Date();
-    const inputs = await loadActivationInputs(testDb as never, now);
+    const inputs = await loadActivationInputs(testDb.db as never, now);
     expect(inputs.members.map((m) => m.userId).sort()).toEqual([ann, bob, cat]);
     // Ann signed up 3 days ago and reached everything today — after her first
     // 24h, so none of it counts as day 1.
@@ -230,7 +219,7 @@ describe("admin activation cohorts from real rows", () => {
       body: JSON.stringify({ stage: "maybe", trigger: "post_score" }),
     });
     expect(bad.status).toBe(400);
-    const funnel = await loadPushFunnel(testDb as never, new Date(now.getTime() - 86_400_000));
+    const funnel = await loadPushFunnel(testDb.db as never, new Date(now.getTime() - 86_400_000));
     expect(funnel.rows.map((r) => r.trigger)).toEqual([
       "post_score",
       "poke",

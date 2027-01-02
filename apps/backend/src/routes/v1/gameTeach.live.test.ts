@@ -9,7 +9,6 @@
 //
 // Prints one row per game: step latencies, tokens, gates, and the read-back.
 
-import { PGlite } from "@electric-sql/pglite";
 import type {
   PreviewGameScoreResponse,
   ScoreCandidatesResponse,
@@ -18,16 +17,15 @@ import type {
 } from "@workshop/shared/games";
 import { shiftPeriodKey } from "@workshop/shared/games";
 import { fixtureFeature, SCORE_SHAPE_FIXTURES } from "@workshop/shared/scoreShapeFixtures";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 const LIVE = process.env.TEACH_LIVE === "1" && Boolean(process.env.OPENAI_API_KEY);
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
 }));
@@ -119,11 +117,6 @@ async function call<T>(method: string, path: string, body?: unknown) {
   return { status: res.status, body: (await res.json()) as T };
 }
 
-async function sql<T>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 describe.skipIf(!LIVE)("teach v2 — live against OpenAI", () => {
   beforeAll(async () => {
     process.env.STAGE = "local";
@@ -139,13 +132,14 @@ describe.skipIf(!LIVE)("teach v2 — live against OpenAI", () => {
         realLog(line);
       }
     };
-    testDb = drizzle(new PGlite());
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
-    await sql(
+    testDb = await createTestDb();
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'live@example.com', 'Live')`,
       [josh],
     );
   }, 60_000);
+
+  afterAll(() => testDb?.close());
 
   afterAll(() => {
     console.log = realLog;
@@ -165,16 +159,16 @@ describe.skipIf(!LIVE)("teach v2 — live against OpenAI", () => {
       if (!fixture) throw new Error(`no fixture ${live.key}`);
       // An untaught catalog row under the game's real URL, so its shares name
       // it. Seeded registry games already carry ported code: strip it.
-      await sql(
+      await testDb.rows(
         `INSERT INTO games (normalized_url, url, title) VALUES ($1, $2, $3)
          ON CONFLICT (normalized_url) DO NOTHING`,
         [fixture.normalizedUrl, `https://${fixture.normalizedUrl}`, fixture.title],
       );
-      const [game] = await sql<{ id: string }>(
+      const [game] = await testDb.rows<{ id: string }>(
         `UPDATE games SET parse_code = NULL, code_version = 0 WHERE normalized_url = $1 RETURNING id`,
         [fixture.normalizedUrl],
       );
-      await sql(`DELETE FROM game_code_revisions WHERE game_id = $1`, [game?.id]);
+      await testDb.rows(`DELETE FROM game_code_revisions WHERE game_id = $1`, [game?.id]);
       if (!game) throw new Error("game insert failed");
       const base = `/${game.id}`;
       const row: Row = {
