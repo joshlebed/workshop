@@ -1,0 +1,43 @@
+name: Android bundle check
+
+# The OTA deploys publish iOS only, so this is what proves the Android bundles
+# still build. It is a separate workflow so that it can neither delay nor fail
+# an iOS publish. Once a deploy publishes Android, drop that app from the matrix.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/highscore/**"
+      - "apps/workshop/**"
+      - "packages/**"
+      - "patches/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/android-bundle.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-bundle
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Android Metro bundle (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [highscore, workshop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-pnpm
+
+      - name: Bundle Android
+        env:
+          APP: ${{ matrix.app }}
+        run: pnpm --filter "${APP}-app" --fail-if-no-match exec expo export --platform android --output-dir dist-ci

@@ -28,7 +28,7 @@ pnpm run db:migrate                                # apply locally
 ```
 
 Commit the SQL file **and** the `drizzle/meta/` snapshot **and** `_journal.json`.
-Migrations run automatically in CI on merge to `main` (`deploy-backend.yml` → `migrate`).
+Migrations run automatically in CI on merge to `main` (`deploy-backend.yml`, on every deploy, before the code upload).
 
 ## Managed device sessions
 

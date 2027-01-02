@@ -23,7 +23,8 @@ const CLIENT = "packages/api-client";
 const SHARED_BARREL = new Set(["", "src", "src/index", "src/index.ts", "src/index.js"]);
 
 // apps/highscore/CLAUDE.md: visuals come from src/theme; @workshop/ui supplies
-// behavior only. Keep both lists in step with that guide.
+// behavior, plus the unthemed drawing code listed in HIGHSCORE_UNTHEMED. Keep
+// these lists in step with that guide.
 const HIGHSCORE_UI_NAMES = new Set([
   "haptics",
   "confirm",
@@ -35,6 +36,27 @@ const HIGHSCORE_UI_NAMES = new Set([
   "GoogleSignInButton",
 ]);
 const HIGHSCORE_UI_SUBPATHS = new Set(["clipboard", "navigation", "reorder", "share"]);
+// The only presentation code HighScore shares with Workshop. It carries no look
+// of its own, so only src/theme may import it, to bind HighScore's.
+const HIGHSCORE_THEME = "apps/highscore/src/theme/";
+const HIGHSCORE_UNTHEMED = new Map([
+  [
+    "charts",
+    new Set([
+      "BarChart",
+      "BarChartProps",
+      "ChartLook",
+      "HorizontalBars",
+      "HorizontalBarsProps",
+      "StackedAreaChart",
+      "StackedAreaChartProps",
+    ]),
+  ],
+  ["pull-to-refresh", new Set(["PullToRefresh", "PullToRefreshLook", "PullToRefreshProps"])],
+]);
+// Code both apps draw with. Importing anything else from the repo could carry
+// Workshop's tokens into HighScore.
+const UNTHEMED = `${UI}/src/unthemed/`;
 const HIGHSCORE_UI_HINT =
   "@workshop/ui supplies only behavior helpers to HighScore (haptics, confirm, openExternalUrl, formatRelative, goBack, REORDER_*, GoogleSignInButton and the /clipboard /navigation /reorder /share subpaths).";
 
@@ -240,7 +262,34 @@ export function inspectSource(file, text) {
         "@workshop/api-client owns transport and cannot import @workshop/ui. Return data or a callback and let @workshop/ui or the app render it.",
       );
     }
+    if (file.startsWith(UNTHEMED) && target && !to.startsWith(UNTHEMED)) {
+      return fail(
+        node,
+        "packages/ui/src/unthemed is drawn by both apps, so it cannot import a theme or any other repo code. Take the value through the look prop and set it in each app's theme.",
+      );
+    }
     if (owner === "apps/highscore" && target === UI) {
+      const unthemed = pkg && HIGHSCORE_UNTHEMED.get(subpath);
+      if (unthemed) {
+        if (!file.startsWith(HIGHSCORE_THEME)) {
+          return fail(
+            node,
+            `@workshop/ui/${subpath} has no look of its own. Import the HighScore version from "@/theme".`,
+          );
+        }
+        if (!names) {
+          return fail(node, `Import named pieces from "@workshop/ui/${subpath}".`);
+        }
+        for (const part of names) {
+          if (!unthemed.has(part.name)) {
+            fail(
+              part.node,
+              `HighScore may not share ${part.name}. @workshop/ui/${subpath} supplies only ${[...unthemed].join(", ")}.`,
+            );
+          }
+        }
+        return;
+      }
       if (pkg && subpath && HIGHSCORE_UI_SUBPATHS.has(subpath)) return;
       if (!pkg || subpath || !names) {
         return fail(

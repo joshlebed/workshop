@@ -1,14 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Happy-path E2E runner for the Workshop.dev web client.
-//
-// Expected pre-conditions when this runs:
-//   • Backend on http://localhost:8787 with `DEV_AUTH_ENABLED=1`
-//   • Web bundle on http://localhost:8083 with `EXPO_PUBLIC_DEV_AUTH=1`
-//
-// The `pnpm run e2e` script in package.json starts both with the right
-// env vars before invoking Playwright; against already-running services
-// (the Niteshift sandbox) run `pnpm exec playwright test` directly.
+// The full browser suite for Workshop.dev and HighScore. Run it with `pnpm e2e`
+// (scripts/smoke.mjs --e2e), which uses the services already running, starts
+// any that are missing, and sets HIGHSCORE_E2E_URL for the HighScore specs.
+// .github/workflows/e2e-nightly.yml runs it every night on synthetic data.
 //
 // The sandbox DB is a copy of production, so specs never use the real owner
 // account the web app auto-signs-in as: each mints scratch users, makes
@@ -24,10 +19,17 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  reporter: [["list"]],
+  outputDir: process.env.SMOKE_OUTPUT_DIR ?? "test-results/e2e",
+  reporter: [
+    ["list"],
+    ...(process.env.SMOKE_JSON_REPORT
+      ? ([["json", { outputFile: process.env.SMOKE_JSON_REPORT }]] as const)
+      : []),
+  ],
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   projects: [
     {

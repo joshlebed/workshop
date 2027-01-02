@@ -132,6 +132,47 @@ test("HighScore takes visuals from its theme and only behavior from @workshop/ui
   passes("apps/workshop/src/screens/Lists.tsx", 'import { Button, Text } from "@workshop/ui"');
 });
 
+test("HighScore shares only the charts and pull-to-refresh, bound in its theme", () => {
+  const theme = "apps/highscore/src/theme/charts.tsx";
+  const charts =
+    'import { BarChart, type ChartLook, HorizontalBars, StackedAreaChart } from "@workshop/ui/charts"';
+  const pull =
+    'import { PullToRefresh, type PullToRefreshLook } from "@workshop/ui/pull-to-refresh"';
+  passes(theme, charts);
+  passes(theme, pull);
+  // Screens would get a chart with no look, so they go through the theme.
+  fails("apps/highscore/src/admin/AnalyticsPanel.tsx", charts, /from "@\/theme"/);
+  fails("apps/highscore/src/games/screens/Inbox.tsx", pull, /from "@\/theme"/);
+  // Neither subpath is a way in for anything else, nor is the barrel.
+  for (const name of ["Button", "Sheet", "Toast", "EmptyState", "tokens"]) {
+    fails(theme, `import { ${name} } from "@workshop/ui/charts"`, new RegExp(`share ${name}`));
+  }
+  fails(theme, 'import * as Charts from "@workshop/ui/charts"', /named pieces/);
+  fails(theme, 'export * from "@workshop/ui/pull-to-refresh"', /named pieces/);
+  fails(theme, 'import { BarChart } from "@workshop/ui"', /BarChart/);
+  fails(
+    theme,
+    'import { x } from "../../../../packages/ui/src/unthemed/BarChart"',
+    /named helpers/,
+  );
+  passes("apps/workshop/src/screens/AdminAnalytics.tsx", 'import { BarChart } from "@workshop/ui"');
+});
+
+test("code both apps draw with cannot reach either app's theme", () => {
+  const file = "packages/ui/src/unthemed/BarChart.tsx";
+  passes(file, 'import { View } from "react-native"; import type { ChartLook } from "./chartLook"');
+  for (const source of [
+    'import { tokens } from "../theme"',
+    'import type { Tokens } from "../theme"',
+    'import { Text } from "../Text"',
+    'import { tokens } from "@workshop/ui"',
+    'import { clampScore } from "@workshop/shared/games"',
+    'const { tokens } = require("../theme")',
+  ]) {
+    fails(file, source, /look prop/);
+  }
+});
+
 test("Metro bundles load shared values from subpaths, never the barrel", () => {
   const file = "apps/workshop/src/api/lists.ts";
   fails(

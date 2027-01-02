@@ -1406,4 +1406,271 @@ export const SCORECARDS = [
       "Krillion #81 🦐\n415\n\n🦑🏮🫧🦑🫧🏮",
     ],
   ),
+  card(
+    "geographido.com/popuhunt",
+    "Popuhunt",
+    // Name the cities inside the day's circle in 90 seconds: the score is the
+    // people living in them, higher wins. The site translates its share into
+    // eight languages and groups the number in the player's locale. Only the
+    // "today's" wording is read: archive days, member-only unlimited games and
+    // Free Play (another page) say something else.
+    String.raw`
+  if (!/(?:today['’]s|dzisiejszej grze|im heutigen|au défi du jour de|en el reto de hoy de|nella sfida di oggi di|no desafio de hoje de|我在今天的) (?:Popuhunt(?!: Free)|人口猎人：火焰圈)/i.test(s)) return;
+  const N = "(\\d{1,3}(?:[,. \\u00a0\\u202f]\\d{3})+|\\d+)";
+  const n = get(new RegExp(N + " (?:people|Personen|personnes|personas|persone|pessoas|人)(?![a-z])", "i")) || get(new RegExp("Liczba osób: " + N, "i"));
+  if (!n) return;
+  const digits = n.replace(/\D/g, "");
+  if (digits.length > 10) return;
+  return result(Number(digits), digits.replace(/\B(?=(?:\d{3})+$)/g, ",") + " people");`,
+    [
+      example(
+        "I got 43,636,909 people in today’s Popuhunt: Ring of Flames!\nhttps://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "I got 81,985,301 people in today’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        81985301,
+        "81,985,301 people",
+      ),
+      // Produced by the site's own share code in its other languages.
+      example(
+        "Mój wynik w dzisiejszej grze Popuhunt: Ring of Flames to Liczba osób: 43\u00a0636\u00a0909! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "Ich habe 43.636.909 Personen im heutigen Popuhunt: Ring of Flames geschafft! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "J’ai fait 43\u202f636\u202f909 personnes au défi du jour de Popuhunt: Ring of Flames ! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "¡He conseguido 1234 personas en el reto de hoy de Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        1234,
+        "1,234 people",
+      ),
+      example(
+        "Ho fatto 43.636.909 persone nella sfida di oggi di Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "Fiz 1.234 pessoas no desafio de hoje de Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        1234,
+        "1,234 people",
+      ),
+      example(
+        "我在今天的 人口猎人：火焰圈 中得了 43,636,909 人！ https://geographido.com/popuhunt",
+        43636909,
+        "43,636,909 people",
+      ),
+      example(
+        "I got 0 people in today’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+        0,
+        "0 people",
+      ),
+    ],
+    [
+      "I got 5,120,000 people in an unlimited game of Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+      "I got 5,120,000 people in December 30’s Popuhunt: Ring of Flames! https://geographido.com/popuhunt",
+      "I got 5,120,000 people in Popuhunt: Free Play! https://geographido.com/population-hunt",
+      "Play Popuhunt: Ring of Flames with me! https://geographido.com/popuhunt",
+      "I got 25 / 300 pts in today’s Yearth 2.0! \nRound scores (/100): 3 6 16\nhttps://geographido.com/yearth",
+      "43,636,909 people",
+    ],
+  ),
+  card(
+    "geographido.com/yearth",
+    "Yearth 2.0",
+    // Date three globes from their borders, up to 100 points each, so at most
+    // 300 and higher wins. Same share code, languages and "today's" rule as
+    // Popuhunt above. Antique Yearth (out of 400) is another game on the site.
+    String.raw`
+  if (!/(?:today['’]s|dzisiejszej grze|im heutigen|au défi du jour de|en el reto de hoy de|nella sfida di oggi di|no desafio de hoje de|我在今天的) (?:Yearth|地球年代) 2\.0/i.test(s)) return;
+  const n = get(/(?:^|[^\d.,])(\d{1,3}) \/ 300 (?:pts|pkt|Pkt|ptos|pt|分)/i);
+  if (!n || +n > 300) return;
+  const rounds = get(/^[^\d\n]+[(（]\/100[)）]: ((?:\d{1,3}|—)(?: (?:\d{1,3}|—)){2})[ \t]*$/mu);
+  return result(+n, n + "/300", rounds && rounds.split(" ").join(" · "));`,
+    [
+      example(
+        "I got 25 / 300 pts in today’s Yearth 2.0! \nRound scores (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      // Produced by the site's own share code in its other languages.
+      example(
+        "Mój wynik w dzisiejszej grze Yearth 2.0 to 25 / 300 pkt! \nWyniki rundy (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Ich habe 25 / 300 Pkt. im heutigen Yearth 2.0 geschafft! \nRundenergebnisse (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "J’ai fait 25 / 300 pts au défi du jour de Yearth 2.0 ! \nScores de la manche (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "¡He conseguido 25 / 300 ptos. en el reto de hoy de Yearth 2.0! \nPuntuaciones de la ronda (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Ho fatto 25 / 300 pt nella sfida di oggi di Yearth 2.0! \nPunteggi del turno (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "Fiz 25 / 300 pts no desafio de hoje de Yearth 2.0! \nPontuações da rodada (/100): 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      example(
+        "我在今天的 地球年代 2.0 中得了 25 / 300 分！ \n本轮得分（/100）: 3 6 16\nhttps://geographido.com/yearth",
+        25,
+        "25/300\n3 · 6 · 16",
+      ),
+      // No round line when the site has no record of the rounds.
+      example(
+        "I got 300 / 300 pts in today’s Yearth 2.0! https://geographido.com/yearth",
+        300,
+        "300/300",
+      ),
+    ],
+    [
+      "I got 210 / 300 pts in an unlimited game of Yearth 2.0! https://geographido.com/yearth",
+      "I got 210 / 300 pts in December 30’s Yearth 2.0! https://geographido.com/yearth",
+      "I got 210 / 400 pts in today’s Antique Yearth! https://geographido.com/antique-yearth",
+      "Play Yearth 2.0 with me! https://geographido.com/yearth",
+      "I got 301 / 300 pts in today’s Yearth 2.0!",
+      "25 / 300",
+    ],
+  ),
+  card(
+    "pokedle.com/classic",
+    "Pokedle",
+    // Guess the day's Pokémon from how its type, color, habitat and so on compare:
+    // the score is the number of guesses, lower wins, and there is no losing share.
+    // This is the Classic mode: the site's four other daily modes, its Infinite
+    // rounds and its leagues are other puzzles and stay unread. The site translates
+    // the share into nine languages and writes the newest four guesses only.
+    String.raw`
+  const heads = [
+    /I guessed the #\d+ classic hidden #Pokedle Pok\S+ (?:in (\d{1,4}) tries|FIRST TRY)/i,
+    /das #\d+ klassische versteckte #Pokedle[ -]Pok\S+ (?:in (\d{1,4}) Versuchen )?erraten/i,
+    /el modo cl\S+ #\d+ en #Pokedle Pok\S+ en (?:(\d{1,4}) intentos|el PRIMER INTENTO)/i,
+    /caché #\d+ sur #Pokedle classique (?:en (\d{1,4}) essais|DU PREMIER COUP)/i,
+    /il #\d+ Pok\S+ nascosto di #Pokedle Classico (?:in (\d{1,4}) tentativi|AL PRIMO TENTATIVO)/i,
+    /#Pok[ée]dle #\d+ na categoria Clássico (?:em (\d{1,4}) tentativas|EM UMA TENTATIVA)/i,
+    /(?:첫 번째|(\d{1,4}) 번의) 시도에서 #\d+ 클래식 숨겨진 #Pokedle/i,
+    /(?:最初の|(\d{1,4}) 回の)試みで #\d+ のクラシック隠れ #Pokedle/i,
+    /#\d+ קלאסי חבוי #Pokedle Pokemon (?:ב-(\d{1,4}) ניסיונות|FIRST)/i,
+  ];
+  const m = heads.map(re => s.match(re)).find(Boolean);
+  if (!m) return;
+  const n = m[1] ? Number(m[1]) : 1;
+  if (n < 1) return;
+  const t = s.match(/^Time to win: (\d{2,}):([0-5]\d)\.\d{3}[ \t]*$/m);
+  const time = t && Number(t[1] + t[2]) > 0 && Number(t[1]) + ":" + t[2];
+  return result(n, lines(/^[🟩🟧🟥⬜🟨🟦🟪]{7}$/u),
+    [n > 4 && "+" + (n - 4) + " more", time].filter(Boolean).join(" · "));`,
+    [
+      example(
+        "I guessed the #1387 classic hidden #Pokedle Pokémon in 9 tries! 🕵️🔎🔄\n\n🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟥🟥🟩🟩🟩\n🟩🟩🟩🟩🟩🟥🟩\n🟩🟩🟩🟩🟥🟥🟩\n\n+ 5 more guesses...\n\nTime to win: 02:32.345\nPlay at https://pokedle.com 🎮!",
+        9,
+        "🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟥🟥🟩🟩🟩\n🟩🟩🟩🟩🟩🟥🟩\n🟩🟩🟩🟩🟥🟥🟩\n+5 more · 2:32",
+      ),
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon in 4 tries! 🕵️🔎🔄\n\n🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟥🟥🟩\n🟥🟩🟥🟩🟧🟥🟥\n🟥🟥🟥🟩🟥🟧🟥\n\n\nTime to win: 02:29.531\nPlay at https://pokedle.com 🎮!",
+        4,
+        "🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟥🟥🟩\n🟥🟩🟥🟩🟧🟥🟥\n🟥🟥🟥🟩🟥🟧🟥\n2:29",
+      ),
+      // Built from the site's own share code: a first try has no time to measure,
+      // and a setting swaps the grid for random colors.
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon FIRST TRY 🏆🎲🃏✨\n\n🟩🟩🟩🟩🟩🟩🟩\n\n\nTime to win: 00:00.000\nPlay at https://pokedle.com 🎮!",
+        1,
+        "🟩🟩🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon in 5 tries! 🕵️🔎🔄\n\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟦🟦🟦⬜🟪🟪\n🟨🟦🟦⬜⬜🟪🟪\n\n+ 1 more guess.\n\nTime to win: 61:05.020\nPlay at https://pokedle.com 🎮!",
+        5,
+        "🟨🟨🟦🟦⬜⬜🟪\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟦🟦🟦⬜🟪🟪\n🟨🟦🟦⬜⬜🟪🟪\n+1 more · 61:05",
+      ),
+      // The other eight languages, with two or more guesses and with one.
+      ...(
+        [
+          [
+            "Ich habe das #1388 klassische versteckte #Pokedle-Pokémon in 2 Versuchen erraten! 🕵️🔎🔄",
+            "Ich habe das #1388 klassische versteckte #Pokedle Pokémon erraten 🏆🎲🃏✨",
+            "Spielen auf https://pokedle.com 🎮!",
+          ],
+          [
+            "Adiviné el modo claśico #1388 en #Pokedle Pokémon en 2 intentos! 🕵️🔎🔄",
+            "Adiviné el modo clásico #1388 en #Pokedle Pokémon en el PRIMER INTENTO 🏆🎲🃏✨",
+            "Juega a https://pokedle.com 🎮!",
+          ],
+          [
+            "J'ai deviné le Pokémon caché #1388 sur #Pokedle classique en 2 essais! 🕵️🔎🔄",
+            "J'ai deviné le Pokémon caché #1388 sur #Pokedle classique DU PREMIER COUP 🏆🎲🃏✨",
+            "Jouez sur https://pokedle.com 🎮!",
+          ],
+          [
+            "Ho indovinato il #1388 Pokémon nascosto di #Pokedle Classico in 2 tentativi! 🕵️🔎🔄",
+            "Ho indovinato il #1388 Pokémon nascosto di #Pokedle Classico AL PRIMO TENTATIVO 🏆🎲🃏✨",
+            "Gioca a https://pokedle.com 🎮!",
+          ],
+          [
+            "Eu adivinhei o Pokémon do #Pokédle #1388 na categoria Clássico em 2 tentativas! 🕵️🔎🔄",
+            "Eu adivinhei o Pokémon do #Pokédle #1388 na categoria Clássico EM UMA TENTATIVA 🏆🎲🃏✨",
+            "Jogue em https://pokedle.com 🎮!",
+          ],
+          [
+            "나는 2 번의 시도에서 #1388 클래식 숨겨진 #Pokedle 포켓몬을 맞췄습니다! 🕵️🔎🔄",
+            "나는 첫 번째 시도에서 #1388 클래식 숨겨진 #Pokedle 포켓몬을 맞췄습니다 🏆🎲🃏✨",
+            "https://pokedle.com 에서 플레이하세요 🎮!",
+          ],
+          [
+            "私は 2 回の試みで #1388 のクラシック隠れ #Pokedle ポケモンを当てました! 🕵️🔎🔄",
+            "私は最初の試みで #1388 のクラシック隠れ #Pokedle ポケモンを当てました 🏆🎲🃏✨",
+            "https://pokedle.com でプレイ 🎮!",
+          ],
+          [
+            "אני מניח ש- #1388 קלאסי חבוי #Pokedle Pokemon ב-2 ניסיונות! 🕵️🔎🔄",
+            "אני מניח ש- #1388 קלאסי חבוי #Pokedle Pokemon FIRST 🏆🎲🃏✨",
+            "שחקו ב-https://pokedle.com!",
+          ],
+        ] as const
+      ).flatMap(([tries, first, playAt]) => [
+        example(
+          `${tries}\n\n🟩🟩🟩🟩🟩🟩🟩\n🟥🟩🟧🟥🟩🟥🟩\n\n\nTime to win: 00:41.208\n${playAt}`,
+          2,
+          "🟩🟩🟩🟩🟩🟩🟩\n🟥🟩🟧🟥🟩🟥🟩\n0:41",
+        ),
+        example(
+          `${first}\n\n🟩🟩🟩🟩🟩🟩🟩\n\n\nTime to win: 00:00.000\n${playAt}`,
+          1,
+          "🟩🟩🟩🟩🟩🟩🟩",
+        ),
+      ]),
+    ],
+    [
+      "I guessed the #1388 silhouette hidden #Pokedle Pokémon in 3 tries! 👤🔍👀🌑\n\nPlay at https://pokedle.com 🎮!",
+      "I guessed the #1388 flavortext hidden #Pokedle Pokémon FIRST TRY 📖✨👓🌟\n\nPlay at https://pokedle.com 🎮!",
+      "J'ai deviné le Pokémon caché #1388 sur #Pokedle silhouette en 2 essais! 👤🔍👀🌑",
+      "Pokedle Infinite (Classic): caught in 6 guesses!\n\nPlay at https://pokedle.com 🎮!",
+      "🏆 I won today's Pokedle League in 5 guesses!\n\n🟨🟨🟦🟦⬜⬜🟪\n\nPlay at https://pokedle.com 🎮!",
+      "#Pokedle #1388",
+      "🟩🟩🟩🟩🟩🟩🟩",
+      "9",
+    ],
+  ),
 ];
