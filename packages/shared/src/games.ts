@@ -985,6 +985,12 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // Waffle's home page is its daily puzzle. Only the home page: Number Waffle and
   // the site's other games are their own.
   { variant: /^wafflegame\.net$/i, key: "wafflegame.net/daily" },
+  // Pokedle's home page sends you to its Classic mode, and each language has its
+  // own path to the same puzzle. Silhouette and the other modes stay their own.
+  {
+    variant: /^pokedle\.com(?:\/(?:de|es|fr|he|it|ja|ko|pt)(?:\/classic)?)?$/i,
+    key: "pokedle.com/classic",
+  },
   // Both redirect to the main address.
   { variant: /^gerrymandle\.cc$/i, key: "gerrymandle.com" },
   { variant: /^semantle\.novalis\.org$/i, key: "semantle.com" },

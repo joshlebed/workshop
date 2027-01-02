@@ -1554,4 +1554,123 @@ export const SCORECARDS = [
       "25 / 300",
     ],
   ),
+  card(
+    "pokedle.com/classic",
+    "Pokedle",
+    // Guess the day's Pokémon from how its type, color, habitat and so on compare:
+    // the score is the number of guesses, lower wins, and there is no losing share.
+    // This is the Classic mode: the site's four other daily modes, its Infinite
+    // rounds and its leagues are other puzzles and stay unread. The site translates
+    // the share into nine languages and writes the newest four guesses only.
+    String.raw`
+  const heads = [
+    /I guessed the #\d+ classic hidden #Pokedle Pok\S+ (?:in (\d{1,4}) tries|FIRST TRY)/i,
+    /das #\d+ klassische versteckte #Pokedle[ -]Pok\S+ (?:in (\d{1,4}) Versuchen )?erraten/i,
+    /el modo cl\S+ #\d+ en #Pokedle Pok\S+ en (?:(\d{1,4}) intentos|el PRIMER INTENTO)/i,
+    /caché #\d+ sur #Pokedle classique (?:en (\d{1,4}) essais|DU PREMIER COUP)/i,
+    /il #\d+ Pok\S+ nascosto di #Pokedle Classico (?:in (\d{1,4}) tentativi|AL PRIMO TENTATIVO)/i,
+    /#Pok[ée]dle #\d+ na categoria Clássico (?:em (\d{1,4}) tentativas|EM UMA TENTATIVA)/i,
+    /(?:첫 번째|(\d{1,4}) 번의) 시도에서 #\d+ 클래식 숨겨진 #Pokedle/i,
+    /(?:最初の|(\d{1,4}) 回の)試みで #\d+ のクラシック隠れ #Pokedle/i,
+    /#\d+ קלאסי חבוי #Pokedle Pokemon (?:ב-(\d{1,4}) ניסיונות|FIRST)/i,
+  ];
+  const m = heads.map(re => s.match(re)).find(Boolean);
+  if (!m) return;
+  const n = m[1] ? Number(m[1]) : 1;
+  if (n < 1) return;
+  const t = s.match(/^Time to win: (\d{2,}):([0-5]\d)\.\d{3}[ \t]*$/m);
+  const time = t && Number(t[1] + t[2]) > 0 && Number(t[1]) + ":" + t[2];
+  return result(n, lines(/^[🟩🟧🟥⬜🟨🟦🟪]{7}$/u),
+    [n > 4 && "+" + (n - 4) + " more", time].filter(Boolean).join(" · "));`,
+    [
+      example(
+        "I guessed the #1387 classic hidden #Pokedle Pokémon in 9 tries! 🕵️🔎🔄\n\n🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟥🟥🟩🟩🟩\n🟩🟩🟩🟩🟩🟥🟩\n🟩🟩🟩🟩🟥🟥🟩\n\n+ 5 more guesses...\n\nTime to win: 02:32.345\nPlay at https://pokedle.com 🎮!",
+        9,
+        "🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟥🟥🟩🟩🟩\n🟩🟩🟩🟩🟩🟥🟩\n🟩🟩🟩🟩🟥🟥🟩\n+5 more · 2:32",
+      ),
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon in 4 tries! 🕵️🔎🔄\n\n🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟥🟥🟩\n🟥🟩🟥🟩🟧🟥🟥\n🟥🟥🟥🟩🟥🟧🟥\n\n\nTime to win: 02:29.531\nPlay at https://pokedle.com 🎮!",
+        4,
+        "🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟥🟥🟩\n🟥🟩🟥🟩🟧🟥🟥\n🟥🟥🟥🟩🟥🟧🟥\n2:29",
+      ),
+      // Built from the site's own share code: a first try has no time to measure,
+      // and a setting swaps the grid for random colors.
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon FIRST TRY 🏆🎲🃏✨\n\n🟩🟩🟩🟩🟩🟩🟩\n\n\nTime to win: 00:00.000\nPlay at https://pokedle.com 🎮!",
+        1,
+        "🟩🟩🟩🟩🟩🟩🟩",
+      ),
+      example(
+        "I guessed the #1388 classic hidden #Pokedle Pokémon in 5 tries! 🕵️🔎🔄\n\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟦🟦🟦⬜🟪🟪\n🟨🟦🟦⬜⬜🟪🟪\n\n+ 1 more guess.\n\nTime to win: 61:05.020\nPlay at https://pokedle.com 🎮!",
+        5,
+        "🟨🟨🟦🟦⬜⬜🟪\n🟨🟨🟦🟦⬜⬜🟪\n🟨🟦🟦🟦⬜🟪🟪\n🟨🟦🟦⬜⬜🟪🟪\n+1 more · 61:05",
+      ),
+      // The other eight languages, with two or more guesses and with one.
+      ...(
+        [
+          [
+            "Ich habe das #1388 klassische versteckte #Pokedle-Pokémon in 2 Versuchen erraten! 🕵️🔎🔄",
+            "Ich habe das #1388 klassische versteckte #Pokedle Pokémon erraten 🏆🎲🃏✨",
+            "Spielen auf https://pokedle.com 🎮!",
+          ],
+          [
+            "Adiviné el modo claśico #1388 en #Pokedle Pokémon en 2 intentos! 🕵️🔎🔄",
+            "Adiviné el modo clásico #1388 en #Pokedle Pokémon en el PRIMER INTENTO 🏆🎲🃏✨",
+            "Juega a https://pokedle.com 🎮!",
+          ],
+          [
+            "J'ai deviné le Pokémon caché #1388 sur #Pokedle classique en 2 essais! 🕵️🔎🔄",
+            "J'ai deviné le Pokémon caché #1388 sur #Pokedle classique DU PREMIER COUP 🏆🎲🃏✨",
+            "Jouez sur https://pokedle.com 🎮!",
+          ],
+          [
+            "Ho indovinato il #1388 Pokémon nascosto di #Pokedle Classico in 2 tentativi! 🕵️🔎🔄",
+            "Ho indovinato il #1388 Pokémon nascosto di #Pokedle Classico AL PRIMO TENTATIVO 🏆🎲🃏✨",
+            "Gioca a https://pokedle.com 🎮!",
+          ],
+          [
+            "Eu adivinhei o Pokémon do #Pokédle #1388 na categoria Clássico em 2 tentativas! 🕵️🔎🔄",
+            "Eu adivinhei o Pokémon do #Pokédle #1388 na categoria Clássico EM UMA TENTATIVA 🏆🎲🃏✨",
+            "Jogue em https://pokedle.com 🎮!",
+          ],
+          [
+            "나는 2 번의 시도에서 #1388 클래식 숨겨진 #Pokedle 포켓몬을 맞췄습니다! 🕵️🔎🔄",
+            "나는 첫 번째 시도에서 #1388 클래식 숨겨진 #Pokedle 포켓몬을 맞췄습니다 🏆🎲🃏✨",
+            "https://pokedle.com 에서 플레이하세요 🎮!",
+          ],
+          [
+            "私は 2 回の試みで #1388 のクラシック隠れ #Pokedle ポケモンを当てました! 🕵️🔎🔄",
+            "私は最初の試みで #1388 のクラシック隠れ #Pokedle ポケモンを当てました 🏆🎲🃏✨",
+            "https://pokedle.com でプレイ 🎮!",
+          ],
+          [
+            "אני מניח ש- #1388 קלאסי חבוי #Pokedle Pokemon ב-2 ניסיונות! 🕵️🔎🔄",
+            "אני מניח ש- #1388 קלאסי חבוי #Pokedle Pokemon FIRST 🏆🎲🃏✨",
+            "שחקו ב-https://pokedle.com!",
+          ],
+        ] as const
+      ).flatMap(([tries, first, playAt]) => [
+        example(
+          `${tries}\n\n🟩🟩🟩🟩🟩🟩🟩\n🟥🟩🟧🟥🟩🟥🟩\n\n\nTime to win: 00:41.208\n${playAt}`,
+          2,
+          "🟩🟩🟩🟩🟩🟩🟩\n🟥🟩🟧🟥🟩🟥🟩\n0:41",
+        ),
+        example(
+          `${first}\n\n🟩🟩🟩🟩🟩🟩🟩\n\n\nTime to win: 00:00.000\n${playAt}`,
+          1,
+          "🟩🟩🟩🟩🟩🟩🟩",
+        ),
+      ]),
+    ],
+    [
+      "I guessed the #1388 silhouette hidden #Pokedle Pokémon in 3 tries! 👤🔍👀🌑\n\nPlay at https://pokedle.com 🎮!",
+      "I guessed the #1388 flavortext hidden #Pokedle Pokémon FIRST TRY 📖✨👓🌟\n\nPlay at https://pokedle.com 🎮!",
+      "J'ai deviné le Pokémon caché #1388 sur #Pokedle silhouette en 2 essais! 👤🔍👀🌑",
+      "Pokedle Infinite (Classic): caught in 6 guesses!\n\nPlay at https://pokedle.com 🎮!",
+      "🏆 I won today's Pokedle League in 5 guesses!\n\n🟨🟨🟦🟦⬜⬜🟪\n\nPlay at https://pokedle.com 🎮!",
+      "#Pokedle #1388",
+      "🟩🟩🟩🟩🟩🟩🟩",
+      "9",
+    ],
+  ),
 ];

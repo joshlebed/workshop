@@ -746,6 +746,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "perceptle.com", title: "Perceptle", category: "puzzles" },
   { normalizedUrl: "lnkd.in/pinpoint", title: "Pinpoint", category: "words" },
   { normalizedUrl: "playplain.app", title: "Plain", category: "trivia" },
+  { normalizedUrl: "pokedle.com/classic", title: "Pokedle", category: "trivia" },
   { normalizedUrl: "polygonle.com", title: "Polygonle", category: "words" },
   { normalizedUrl: "geographido.com/popuhunt", title: "Popuhunt", category: "geography" },
   { normalizedUrl: "proddown.io", title: "PRODDOWN", category: "puzzles" },
