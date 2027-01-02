@@ -2,7 +2,7 @@
 // and shared so the client that reads a flag and the server that stores it
 // agree on what it says.
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+import { isRecord } from "./isRecord.js";
 
 /** What a `USER_FLAG_KEYS.pokeAlertsInvite` value says about the inbox card. */
 export interface PokeAlertsInviteProgress {

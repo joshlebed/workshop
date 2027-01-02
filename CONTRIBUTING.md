@@ -39,3 +39,15 @@ Check repeat findings and false alarms against the diffs. Review unexpected
 test skips and time to the first useful failure in CI. Promote a recurring
 problem to a check only when a fixture demonstrates it and the diagnostic
 explains how to fix it. Remove any instructions the check replaces.
+
+### The lint baseline
+
+`pnpm run lint` also counts unchecked type assertions, misused promises, switches
+that miss a case, and files over 500 lines in shipped code. `lint-baseline.json`
+records today's count for each file, and CI fails when one goes up. When you
+bring a count down, `pnpm run lint` lowers the baseline; commit it.
+
+- You moved code between files: run `pnpm lint:baseline`. It accepts the move
+  as long as the rule's total doesn't rise.
+- A merge conflicts in `lint-baseline.json`: run
+  `git checkout origin/main -- lint-baseline.json && pnpm lint:baseline`.

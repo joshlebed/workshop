@@ -12,6 +12,8 @@
 //
 // The Notifications screen is not an ask: the player went there.
 
+import { isRecord } from "@workshop/shared/isRecord";
+
 /** How long after one ask the other stays away. */
 export const NOTIFICATION_ASK_QUIET_MS = 24 * 60 * 60 * 1000;
 
@@ -30,8 +32,6 @@ export function notificationAskShownThisSession(): boolean {
 export function resetNotificationAsksForTest(): void {
   shownThisSession = false;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /**
  * The newest ISO time in a `user_flags` value among `keys`, as epoch ms; null

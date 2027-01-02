@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "pnpm -r --parallel typecheck && pnpm run typecheck:root",
     "typecheck:root": "tsgo --noEmit -p functions/tsconfig.json && tsgo --noEmit -p tsconfig.json",
-    "lint": "biome check .",
+    "lint": "biome check . && node scripts/lint-baseline.mjs",
+    "lint:baseline": "node scripts/lint-baseline.mjs --update",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "format:md": "prettier --write \"**/*.md\"",
@@ -44,8 +45,10 @@
     "concurrently": "^10.1.0",
     "knip": "6.56.0",
     "lefthook": "2.3.2",
+    "oxlint": "1.99.0",
     "prettier": "^3.10.2",
     "semver": "^7.8.6",
+    "tsrs": "7.1.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
