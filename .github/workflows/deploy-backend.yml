@@ -12,74 +12,48 @@ on:
       - "pnpm-lock.yaml"
   workflow_dispatch:
 
+# Never cancel a run: it may be part-way through a migration. GitHub keeps one
+# pending run per group, so a third push replaces a queued second one. That is
+# safe because every run applies every migration in its checkout, including
+# those from pushes whose own run was dropped or failed.
 concurrency:
   group: deploy-backend
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   id-token: write # OIDC to AWS
   contents: read
 
+# Where to deploy. Fixed names derived from `local.prefix` ("workshop-prod") in
+# infra/, kept here so a deploy never depends on Terraform state being
+# reachable. If you rename one in infra/ (lambda.tf `function_name`, or a
+# recreated API Gateway), change it here in the same PR; a wrong Lambda name
+# fails the upload and a wrong API URL fails the /health smoke test, so drift
+# is loud, not silent.
+env:
+  LAMBDA_NAME: workshop-prod-api
+  API_URL: https://flaqpucm3f.execute-api.us-east-1.amazonaws.com
+
 jobs:
-  # Skip the migrate job when this push doesn't touch a migration. Migrations
-  # are idempotent so re-running them is safe, but it costs ~30s per deploy and
-  # widens the window for a transient SSM/Postgres failure to fail an unrelated
-  # code-only deploy. workflow_dispatch always runs migrate (safe default), and
-  # so does a push that edits this file: a change to the deploy path itself
-  # should run the whole of it (and catch up a backlog left by a broken deploy).
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      migrations: ${{ steps.filter.outputs.migrations }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          filters: |
-            migrations:
-              - 'apps/backend/drizzle/**'
-              - 'apps/backend/src/db/**'
-              - '.github/workflows/deploy-backend.yml'
-
-  # Where to deploy. These used to be read from HCP Terraform state
-  # (`terraform init` + `terraform output`), which made every backend deploy
-  # depend on app.terraform.io being reachable: from 2026-12-09 23:17Z it
-  # wasn't, and five deploys in a row failed at `terraform init`. The values are
-  # fixed names derived from `local.prefix` ("workshop-prod") in infra/, so they
-  # live here as constants. If you rename one in infra/ (lambda.tf
-  # `function_name`, or a recreated API Gateway), change it
-  # here in the same PR; a wrong Lambda name fails the upload and a wrong API
-  # URL fails the /health smoke test, so drift is loud, not silent.
-  terraform:
-    name: Resolve deploy targets
-    runs-on: ubuntu-latest
-    outputs:
-      lambda_name: ${{ steps.out.outputs.lambda_name }}
-      log_group: ${{ steps.out.outputs.log_group }}
-      api_url: ${{ steps.out.outputs.api_url }}
-    steps:
-      - name: Deploy targets
-        id: out
-        run: |
-          {
-            echo "lambda_name=workshop-prod-api"
-            echo "log_group=/aws/lambda/workshop-prod-api"
-            echo "api_url=https://flaqpucm3f.execute-api.us-east-1.amazonaws.com"
-          } >> "$GITHUB_OUTPUT"
-
-  migrate:
-    name: Run DB migrations
-    needs: [terraform, changes]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.migrations == 'true'
+  # One job, so code can't upload unless the migration step before it passed.
+  # That step is unconditional on purpose. Deciding from the pushed diff missed
+  # migrations whose own run was cancelled or failed. Re-applying is a no-op
+  # that costs about 10s (mostly masking), less than the separate jobs did.
+  # scripts/deploy-backend.test.mjs pins all of this.
+  deploy:
+    name: Migrate, build + upload Lambda
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: ./.github/actions/setup-pnpm
+
+      # Before the migration, so code that can't be built never changes the schema.
+      - name: Bundle Lambda
+        working-directory: apps/backend
+        run: pnpm run build
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
@@ -87,49 +61,21 @@ jobs:
       - name: Mask prod secrets
         run: node scripts/ci-prod-secrets.mjs mask
 
-      - uses: ./.github/actions/setup-pnpm
-
-      - name: Fetch DB URL from SSM
-        run: |
-          source scripts/db-url.sh
-          DB_URL=$(workshop_db_url migrate)
-          echo "::add-mask::$DB_URL"
-          echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
-
+      # The URL stays inside this step; the later ones don't need it.
       - name: Apply migrations
-        working-directory: apps/backend
         env:
           STAGE: prod
-          DATABASE_URL: ${{ env.DB_URL }}
           SESSION_SECRET: dummy_for_migrate_only_not_used_padding_to_32
           AWS_REGION: us-east-1
-        run: pnpm run db:migrate
-
-  deploy:
-    name: Build + upload Lambda
-    needs: [terraform, migrate]
-    # Run when terraform succeeded and migrate either succeeded or was skipped
-    # (no migration changes). Without `always()` a skipped migrate would also
-    # skip deploy, blocking every code-only push.
-    if: always() && needs.terraform.result == 'success' && needs.migrate.result != 'failure' && needs.migrate.result != 'cancelled'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/setup-pnpm
-
-      - name: Bundle Lambda
-        working-directory: apps/backend
-        run: pnpm run build
-
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: us-east-1
+        run: |
+          set -euo pipefail
+          source scripts/db-url.sh
+          DATABASE_URL=$(workshop_db_url migrate) || { echo "::error::could not read the migration URL from SSM"; exit 1; }
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          pnpm --filter @workshop/backend run db:migrate
 
       - name: Upload to Lambda
-        env:
-          LAMBDA_NAME: ${{ needs.terraform.outputs.lambda_name }}
         run: |
           # The response is the full function configuration, including every
           # environment variable in plaintext. Actions logs on this repo are
@@ -144,8 +90,6 @@ jobs:
             --function-name "$LAMBDA_NAME"
 
       - name: Smoke test /health
-        env:
-          API_URL: ${{ needs.terraform.outputs.api_url }}
         run: |
           set -euo pipefail
           URL="$API_URL/health"

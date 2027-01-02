@@ -24,11 +24,21 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture } from "react-native-gesture-handler";
 import { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReportTarget } from "../../moderation/ReportSheet";
-import { Avatar, bodyType, Checkbox, PixelIcon, Sheet, scoreType, Text, tokens } from "../../theme";
+import {
+  Avatar,
+  bodyType,
+  Checkbox,
+  PixelIcon,
+  Sheet,
+  SheetListGesture,
+  scoreType,
+  Text,
+  tokens,
+} from "../../theme";
 import { commentApi } from "../api/scoreComments";
 import { type ScoreIdentity, scoreByline } from "../lib/scoreByline";
 import type { SpoilerGate } from "../state/spoilers";
@@ -55,11 +65,6 @@ interface Draft {
 }
 // Let the browser grow and shrink a textarea without measuring its own padded height.
 const webField = { minHeight: 44, maxHeight: 110, fieldSizing: "content" } as const;
-
-const ListGesture =
-  Platform.OS === "web"
-    ? ({ children }: { children: React.ReactNode }) => children
-    : GestureDetector;
 
 export function ScoreCommentsSheet(props: Props) {
   const { entry, game, onClose } = props;
@@ -259,7 +264,7 @@ function Thread({
           <PixelIcon name="close" size={16} color={tokens.text.secondary} />
         </Pressable>
       </View>
-      <ListGesture gesture={listGesture}>
+      <SheetListGesture gesture={listGesture}>
         <ScrollView
           ref={listRef}
           bounces={false}
@@ -418,7 +423,7 @@ function Thread({
             </>
           )}
         </ScrollView>
-      </ListGesture>
+      </SheetListGesture>
       <View style={styles.composer}>
         {problem ? (
           <Text variant="label" accessibilityRole="alert" tone="danger">

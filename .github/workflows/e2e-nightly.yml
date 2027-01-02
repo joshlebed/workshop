@@ -1,0 +1,93 @@
+name: Nightly browser suite
+
+# Every Playwright spec in tests/e2e against both web apps, on a throwaway
+# Postgres filled only by the specs' own scratch users. Uses no production data
+# or credentials. PRs run the shorter `browser-smoke` job in ci.yml instead, so
+# this is never a required check.
+
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Browser suite (synthetic database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-pnpm
+
+      - name: Start disposable Postgres and install Chromium
+        run: |
+          docker run -d --rm --name e2e-db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 postgres:17
+          pnpm exec playwright install --with-deps --only-shell chromium
+          timeout 60 bash -c 'until docker exec e2e-db pg_isready -U postgres; do sleep 1; done'
+
+      # The step has its own limit because a job that times out counts as
+      # cancelled, which would skip the alert below.
+      - name: Run the suite
+        timeout-minutes: 45
+        env:
+          SMOKE_ADMIN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+          SMOKE_ARTIFACTS_DIR: ${{ runner.temp }}/e2e
+          SMOKE_READY_TIMEOUT_S: 600
+          # Any value shows the Google button; the spec stubs Google itself.
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: e2e.apps.googleusercontent.com
+        run: pnpm e2e --fresh
+
+      - name: Retain synthetic failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-nightly
+          path: |
+            ${{ runner.temp }}/e2e/results.json
+            ${{ runner.temp }}/e2e/playwright/**/trace.zip
+            ${{ runner.temp }}/e2e/playwright/**/test-failed-*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # One ping per run of failures, as in deploy-pages.yml. A green night resets it.
+  notify:
+    name: Notify on failure
+    needs: [e2e]
+    if: always() && needs.e2e.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # look up the previous run's conclusion
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/repeat-failure
+
+      - name: Check for a repeat failure
+        id: repeat
+        uses: ./.github/actions/repeat-failure
+        with:
+          workflow: e2e-nightly.yml
+
+      - name: Post to Discord
+        if: steps.repeat.outputs.repeat != 'true'
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_NOTIFY_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::DISCORD_NOTIFY_WEBHOOK_URL is not set, so nobody was told."
+            exit 0
+          fi
+          jq -n --arg content "🔴 **Nightly browser suite failed.** The run lists the failing specs: $RUN_URL" \
+            '{content: $content, allowed_mentions: {parse: []}}' |
+            curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK"

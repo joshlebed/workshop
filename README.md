@@ -103,10 +103,11 @@ AWS_PROFILE=workshop-prod ./scripts/db-connect.sh         # psql into prod
 
 ### Browser smoke tests
 
-Install Chromium with `pnpm exec playwright install chromium`. Run `pnpm smoke all`
+Install Chromium with `pnpm exec playwright install chromium`, or add
+`--install-browser` to let the runner fetch it. Run `pnpm smoke all`
 or replace `all` with `workshop` or `highscore`. The runner checks the API and web
 bundles, reuses running services and starts missing ones. A missing or skipped
-test fails the run. Account checks include switching users in two Workshop tabs and
+test fails the run. In CI it is part of the required Quality check. Account checks include switching users in two Workshop tabs and
 stopping HighScore impersonation while a profile save is in flight. The impersonation
 responses are simulated with scratch users, so the tests need no admin privileges.
 
@@ -117,6 +118,15 @@ responses are simulated with scratch users, so the tests need no admin privilege
   no local database URL. The runner creates, migrates and drops a temporary DB.
   Failure traces are enabled only for this synthetic data. Results are in
   `test-results/smoke/`.
+
+### Full browser suite
+
+`pnpm e2e` runs every spec in `tests/e2e` with the same runner and flags. Pick specs
+with `pnpm e2e -- list-flow`. PRs run only the smoke tests. The
+[nightly workflow](.github/workflows/e2e-nightly.yml) runs the full suite on a
+throwaway database and posts to Discord on the first failure in a row. The
+Google sign-in spec is skipped unless Workshop was started with
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` set.
 
 ## Deploying
 

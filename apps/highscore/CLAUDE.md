@@ -2,7 +2,9 @@
 
 HighScore owns its complete frontend under `app/` and `src/games/`. Style, layout, branding, and
 client behavior should be implemented locally so they cannot change Workshop users. Do not move
-presentation code back into a shared package.
+presentation code back into a shared package, with one exception the owner approved: the admin
+charts and pull-to-refresh (see "Theme" below). `Button`, `Sheet`, `Toast`, `EmptyState` and the
+link-preview images stay separate.
 
 Shared boundaries are contracts and primitives only: `@workshop/api-client`, `@workshop/shared`
 (`games`, `gameRegistry`, `gameRecognition`, `gameCodeSandbox`, `scoreParsing`, `summarySpec`), and
@@ -23,7 +25,17 @@ HighScore is dark-only and app-themed per `DESIGN.md`. Every visual import — `
 `@workshop/ui` (only its behaviour helpers may be imported: `haptics`, `confirm`,
 `openExternalUrl`, `formatRelative`, `goBack`, the reorder constants, `GoogleSignInButton`, and
 the `/clipboard` `/navigation` `/reorder` `/share` subpaths). `grep -rn "@workshop/ui" apps/highscore`
-should list only those. Gotchas:
+should list only those, plus the two theme files below.
+
+**The charts (`BarChart`, `StackedAreaChart`, `HorizontalBars`) and `PullToRefresh` run code shared
+with Workshop** from `@workshop/ui/charts` and `@workshop/ui/pull-to-refresh`
+(`packages/ui/src/unthemed`). That code has no color, corner, typeface or spinner timing of its own:
+`src/theme/charts.tsx` and `src/theme/PullToRefresh.tsx` pass HighScore's in as a `look`. Only those
+files may import the subpaths; screens import from `src/theme`. To restyle a chart here, edit the
+look. A change inside `unthemed` changes both apps on iOS, Android and web, so check both.
+`scripts/check-architecture.mjs` enforces the list and keeps `unthemed` from importing a theme.
+
+Gotchas:
 
 - **Never put `fontWeight` on a HighScore `Text`.** Each Space Grotesk weight is its own
   registered family (`SpaceGrotesk_700Bold` etc. with `fontWeight: "400"`), so a `fontWeight`
@@ -211,7 +223,7 @@ the real hand-off needs a device. 1.3.0+ also fixes the extension itself
 (`patches/expo-share-intent.patch`, see `apps/workshop/CLAUDE.md`).
 Dismiss/complete state is the server-side
 `games.share-sheet-announcement` user flag — never a local storage key, so reinstalls and second
-devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships ~60s after merge.
+devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships about 2 minutes after merge.
 
 ## Public pages (`/support`, `/privacy`, `/terms`)
 
@@ -784,6 +796,9 @@ puts the download day in the address, and after a week shows the old icon while 
 Offer “Played together?” on today's draft and on the poster's saved result in the board
 or unchanged editor. The initial post is solo. Later invitations use the displayed
 revision and never re-post the score. Keep the picker actions outside the scrolling list.
+On a draft, each Add or Added tap is saved at once and survives every way of closing the
+picker. Nothing is sent until **Post & invite**. A posted score keeps its explicit Invite
+button, and closing its picker drops the selection.
 Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
 on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
 Use `scoreByline` for the names, avatar and profile link on Home, the board and the thread.
