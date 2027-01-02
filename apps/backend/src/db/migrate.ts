@@ -18,7 +18,7 @@ async function main() {
   // every migration generated before that date would silently not apply.
   // The journal entry is corrected to 1781204759242 (just after 0030); this
   // rewrites the recorded row on DBs that already applied the bogus value
-  // (prod + Neon branches forked from it). No-op everywhere else, and the
+  // (prod and copies of it). No-op everywhere else, and the
   // catch covers fresh DBs where the bookkeeping table doesn't exist yet.
   // Safe to delete once prod has run it.
   await client`

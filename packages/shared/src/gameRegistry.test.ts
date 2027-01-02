@@ -6,7 +6,6 @@ import {
   GAME_CATEGORIES,
   GAME_REGISTRY,
   gameCategoryFor,
-  gameCategoryForKey,
   gameCategoryLabel,
   gameDefinitionForKey,
   identifyGame,
@@ -47,11 +46,8 @@ describe("registry shape", () => {
     const keys = new Set<string>(GAME_CATEGORIES.map((c) => c.key));
     for (const def of GAME_REGISTRY) {
       expect(keys.has(def.category), `${def.key} has an unknown category`).toBe(true);
-      expect(gameCategoryForKey(def.key)).toBe(def.category);
     }
     expect(GAME_CATEGORIES.at(-1)?.key).toBe("other");
-    expect(gameCategoryForKey(null)).toBe("other");
-    expect(gameCategoryForKey("not-a-game")).toBe("other");
     expect(gameCategoryLabel("words")).toBe("Word games");
   });
 

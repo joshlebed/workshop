@@ -26,7 +26,6 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
   // Ops: may need a fix or an operator action.
   "backend-alarm": "alerts",
   "vendor-alarm": "alerts",
-  neon_quota: "alerts",
   discord_bot_health: "alerts",
   content_report: "alerts",
   user_blocked: "alerts",
@@ -58,7 +57,6 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
 
   // Workshop only.
   ownership_transferred: "workshop",
-  source_webhook: "workshop",
 };
 
 export function channelForKind(kind: string, client: WorkshopClient | null): DiscordChannel {

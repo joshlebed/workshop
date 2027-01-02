@@ -985,6 +985,12 @@ export const GAME_URL_ALIASES: ReadonlyArray<{ variant: RegExp; key: string }> =
   // Waffle's home page is its daily puzzle. Only the home page: Number Waffle and
   // the site's other games are their own.
   { variant: /^wafflegame\.net$/i, key: "wafflegame.net/daily" },
+  // Pokedle's home page sends you to its Classic mode, and each language has its
+  // own path to the same puzzle. Silhouette and the other modes stay their own.
+  {
+    variant: /^pokedle\.com(?:\/(?:de|es|fr|he|it|ja|ko|pt)(?:\/classic)?)?$/i,
+    key: "pokedle.com/classic",
+  },
   // Both redirect to the main address.
   { variant: /^gerrymandle\.cc$/i, key: "gerrymandle.com" },
   { variant: /^semantle\.novalis\.org$/i, key: "semantle.com" },
@@ -1026,13 +1032,6 @@ export function normalizeGameUrl(input: string): string | null {
   const key = `${host}${path}`;
   return GAME_URL_ALIASES.find((alias) => alias.variant.test(key))?.key ?? key;
 }
-
-/**
- * The quick-reaction bar shown first in the picker (G2c). The full OS emoji
- * keyboard is reachable behind a "more" affordance, so this is just the
- * fast-path set, not an allowlist — `isReactionEmoji` is the real gate.
- */
-export const REACTION_QUICK_EMOJIS = ["👍", "🔥", "😂", "😮", "👏", "🎉"] as const;
 
 // A reaction must be a short emoji string. We allow ZWJ sequences (👨‍👩‍👧),
 // skin-tone modifiers (👍🏽), regional-indicator flags (🇺🇸), keycaps (5️⃣)

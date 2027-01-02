@@ -1,6 +1,6 @@
 // `POST /v1/feedback` — HighScore's Feedback sheet. Stores one `feedback` row
 // and pings #workshop-admin; the admin dashboard's Feedback tab triages it
-// (`/v1/admin/feedback*` in routes/v1/admin.ts). Rules live in lib/feedback.ts.
+// (`/v1/admin/feedback-desk`, lib/feedbackDesk.ts). Rules live in lib/feedback.ts.
 // `GET /mine` and `POST /replies` are the player's side of the threads with the
 // team (lib/playerMessages.ts).
 

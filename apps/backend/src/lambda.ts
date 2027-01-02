@@ -6,7 +6,6 @@ import { runDbEgressJob } from "./jobs/dbEgress.js";
 import { runDeviceRollupJob } from "./jobs/deviceRollups.js";
 import { runDiscordHealthJob } from "./jobs/discordHealth.js";
 import { runDiscordMergedJob } from "./jobs/discordMerged.js";
-import { runNeonQuotaJob } from "./jobs/neonQuota.js";
 import { runScheduledPlayReminders } from "./jobs/playReminders.js";
 import { runRequestRollupJob } from "./jobs/requestRollups.js";
 import { runJob } from "./jobs/runJob.js";
@@ -24,7 +23,6 @@ const JOBS = [
   "discord-health",
   "discord-merged",
   "daily-digest",
-  "neon-quota",
   "backup-check",
   "db-egress",
 ] as const;
@@ -69,8 +67,6 @@ export async function handler(
       return runJob("discord-merged", () => runDiscordMergedJob());
     case "daily-digest":
       return runJob("daily-digest", () => runDailyDigestJob());
-    case "neon-quota":
-      return runJob("neon-quota", () => runNeonQuotaJob());
     case "backup-check":
       return runJob("backup-check", () => runBackupCheckJob());
     case "db-egress":

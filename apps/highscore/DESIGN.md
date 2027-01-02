@@ -17,7 +17,9 @@ little loud where it counts, quiet everywhere else.
 2. **App-owned theme.** All colors/type/shape tokens live in `apps/highscore/src/theme/`.
    No visual token may be imported from `@workshop/ui` (repo rule: HighScore branding has
    zero Workshop effect). Shared `@workshop/ui` components may remain temporarily, but any
-   surface an agent touches gets restyled onto HighScore tokens.
+   surface an agent touches gets restyled onto HighScore tokens. The charts and
+   pull-to-refresh share drawing code with Workshop but take every color, corner and typeface
+   from `src/theme`.
 3. **Pixel type is for exactly three things: the `HIGHSCORE` wordmark, game names, and score
    numerals.** Everything else is set in Space Grotesk.
 

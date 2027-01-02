@@ -23,8 +23,9 @@ Open the area guide for the files you touch.
   self-contained. Each page should emit one raster image tag per property.
 - [Shared](packages/shared/package.json) owns contracts and pure rules.
   [API client](packages/api-client/package.json) owns transport, auth storage and
-  query keys. [UI](packages/ui/package.json) owns Workshop primitives and shared
-  behavior helpers. Keep packages independent of apps and apps independent of each other.
+  query keys. [UI](packages/ui/package.json) owns Workshop primitives, shared
+  behavior helpers and, in `src/unthemed`, the charts and pull-to-refresh both apps style.
+  Keep packages independent of apps and apps independent of each other.
 
 ## Start and check
 

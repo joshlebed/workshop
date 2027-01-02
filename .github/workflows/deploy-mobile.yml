@@ -29,6 +29,8 @@ jobs:
       # eas-cli is pinned in apps/workshop devDependencies — no `npx eas-cli@latest`
       # round-trip per run, and the version is now lockfile-pinned alongside the
       # rest of the project deps.
+      #
+      # No Android binary exists yet. When one does, make `--platform` "all".
       - name: Publish JS bundle via EAS Update
         working-directory: apps/workshop
         env:
@@ -43,4 +45,5 @@ jobs:
           pnpm exec eas update \
             --auto \
             --branch production \
+            --platform ios \
             --message "ci: $COMMIT_SHA"

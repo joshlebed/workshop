@@ -2,8 +2,9 @@
 # CI reads database_url and session_secret from SSM. See infra/README.md.
 
 budget_email_recipient = "joshlebed@gmail.com"
-# Full Postgres connection string from Neon (Connection Pooling must be ON).
-# Looks like: postgresql://<user>:<pw>@<host>-pooler.<region>.aws.neon.tech/<db>?sslmode=require
+# The app's Supabase connection string (transaction pooler, port 6543).
+# `scripts/db-url.sh app` prints it. See docs/database-runbook.md.
+# Looks like: postgresql://workshop_app.<project>:<pw>@<host>.pooler.supabase.com:6543/workshop
 database_url = "postgresql://..."
 # aws_region           = "us-east-1"      # default
 # github_repository    = "joshlebed/workshop"  # default

@@ -53,7 +53,6 @@ Once `/admin-elevate` is active (or in a Niteshift sandbox with the AWS role ass
 - Any Cloudflare DNS change
 - `pnpm deploy:pages` to production
 - Any change to GH branch protection or required checks
-- Deleting the idle Neon project or its data
 - Apple Developer Portal capability toggles
 - OIDC provider rotation, GH Actions IAM role policy edits
 - Adding a new AWS service

@@ -25,16 +25,12 @@ import {
 import {
   ActivityIndicator,
   Animated,
-  Easing,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   StyleSheet,
   View,
 } from "react-native";
-import { tokens } from "./theme";
-
-// One curve and the motion tokens, like every other animation.
-const EASE_OUT = Easing.bezier(...tokens.motion.easeOut);
+import type { PullToRefreshLook, PullToRefreshProps } from "./pullToRefreshLook";
 
 const PULL_THRESHOLD = 70;
 const MAX_PULL = 120;
@@ -42,19 +38,12 @@ const RESIST = 0.55;
 const SPINNER_REST_Y = -36;
 const SPINNER_REFRESH_Y = 12;
 
-export interface PullToRefreshProps {
-  /**
-   * Runs the refresh. The spinner shows from the pull until this settles, and
-   * only then: the wrapper owns that state, so it can never be driven by a
-   * background read (a query's `isRefetching` is also true for refetches no
-   * one pulled for, and on iOS a `RefreshControl` told to refresh while its
-   * screen is covered comes back with the spinner frozen).
-   */
-  onRefresh: () => Promise<unknown>;
-  children: ReactElement;
-}
-
-export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
+export function PullToRefresh({
+  look,
+  onRefresh,
+  children,
+}: PullToRefreshProps & { look: PullToRefreshLook }) {
+  const { easing, pin, settle, cancel } = look.webMotion;
   const [refreshing, setRefreshing] = useState(false);
   const refresh = () => {
     setRefreshing(true);
@@ -69,44 +58,29 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const [, force] = useState(0);
 
-  // Keep the spinner pinned while a refresh is in flight (e.g. user
-  // released past threshold, network is still running).
+  // Keep the spinner pinned while a refresh is in flight, and put it away when
+  // the refresh resolves.
   useEffect(() => {
-    if (refreshing) {
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: SPINNER_REFRESH_Y,
-          duration: tokens.motion.fast,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: tokens.motion.fast,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      // Snap back when the refresh resolves.
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: SPINNER_REST_Y,
-          duration: tokens.motion.base,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: tokens.motion.base,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-      ]).start();
+    const { move, fade } = refreshing ? pin : settle;
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: refreshing ? SPINNER_REFRESH_Y : SPINNER_REST_Y,
+        duration: move,
+        easing,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: refreshing ? 1 : 0,
+        duration: fade,
+        easing,
+        useNativeDriver: true,
+      }),
+    ]).start();
+    if (!refreshing) {
       pullRef.current = 0;
       triggeredRef.current = false;
     }
-  }, [refreshing, translateY, opacity]);
+  }, [refreshing, translateY, opacity, pin, settle, easing]);
 
   const onTouchStart = (event: { nativeEvent: { touches: ReadonlyArray<{ pageY: number }> } }) => {
     if (refreshing) return;
@@ -149,45 +123,16 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
     startYRef.current = null;
     if (released >= PULL_THRESHOLD && !refreshing && !triggeredRef.current) {
       triggeredRef.current = true;
-      // Pin spinner at its refreshing position immediately; the effect above
-      // owns the snap-back once `refreshing` flips false.
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: SPINNER_REFRESH_Y,
-          duration: tokens.motion.fast,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: tokens.motion.fast,
-          easing: EASE_OUT,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      // The effect above pins the spinner as soon as `refreshing` is set.
       refresh();
       return;
     }
     // Didn't reach the threshold — snap back.
+    const back = { toValue: 0, duration: cancel.move, easing, useNativeDriver: true };
     Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: SPINNER_REST_Y,
-        duration: tokens.motion.base,
-        easing: EASE_OUT,
-        useNativeDriver: true,
-      }),
-      Animated.timing(rotate, {
-        toValue: 0,
-        duration: tokens.motion.base,
-        easing: EASE_OUT,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: tokens.motion.fast,
-        easing: EASE_OUT,
-        useNativeDriver: true,
-      }),
+      Animated.timing(translateY, { ...back, toValue: SPINNER_REST_Y }),
+      Animated.timing(rotate, back),
+      Animated.timing(opacity, { ...back, duration: cancel.fade }),
     ]).start(() => {
       pullRef.current = 0;
     });
@@ -252,7 +197,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       >
         {/* Hidden from assistive tech until it means something. */}
         <ActivityIndicator
-          color={tokens.accent.default}
+          color={look.spinner}
           accessibilityLabel="Refreshing"
           aria-hidden={!refreshing}
         />

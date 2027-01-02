@@ -1,39 +1,29 @@
 // The ONLY module in HighScore that may load `expo-notifications`.
 //
-// The native module exists only in the 1.2.0+ binary, but every OTA also
-// ships to the 1.0.1 / 1.1.0 Store binaries (supported-runtimes.json). Loading
-// `expo-notifications` on an old binary throws `Cannot find native module …`,
-// so this facade:
-//   1. reports unsupported on web (no push) and on any runtime below 1.2.0,
-//   2. only then `require`s the package — lazily, inside a function, never at
-//      module scope (Metro still bundles it; the module factory just never
-//      runs on an old binary),
+// Metro still bundles the package, but its module factory throws wherever the
+// native module is missing (web). So this facade:
+//   1. reports unsupported on web without loading anything,
+//   2. only then `require`s the package, lazily, inside a function, never at
+//      module scope,
 //   3. treats a throwing require as unsupported.
 // Everything else (the type below) is `import type`, which is erased.
 
 import Constants from "expo-constants";
-import * as Updates from "expo-updates";
 import { Platform } from "react-native";
 import { localDateKey } from "../games/lib/gameDate";
-import { compareReleaseVersions } from "./appRelease";
 import type { PresentedNotification } from "./notificationClearing";
 import { notificationTapUrl } from "./notificationTap";
 
 type NotificationsModule = typeof import("expo-notifications");
-
-/** First binary that contains the `expo-notifications` native module. */
-const PUSH_MIN_RUNTIME = "1.2.0";
 
 export type PushPermissionStatus = "unsupported" | "granted" | "denied" | "undetermined";
 
 export interface PushEnv {
   /** `Platform.OS`. */
   os: string;
-  /** Binary version (`Updates.runtimeVersion` → `Constants.expoConfig.version`). */
-  runtimeVersion: string | null;
   /** EAS project id for `getExpoPushTokenAsync`. */
   projectId: string | null;
-  /** Loads `expo-notifications`; called at most once, only past the gate. */
+  /** Loads `expo-notifications`; called at most once, never on web. */
   load: () => NotificationsModule;
   /** `__DEV__` web only: pretend push works so the UI can be exercised. */
   fake?: boolean;
@@ -63,14 +53,6 @@ export interface PushNotifications {
   getPresentedNotifications(): Promise<PresentedNotification[]>;
   /** Remove these delivered notifications. Never throws. */
   dismissNotifications(ids: readonly string[]): Promise<void>;
-}
-
-/** True when this binary has the native module (pure gate; no require). */
-export function runtimeHasPush(os: string, runtimeVersion: string | null): boolean {
-  if (os !== "ios" && os !== "android") return false;
-  if (!runtimeVersion) return false;
-  const cmp = compareReleaseVersions(runtimeVersion, PUSH_MIN_RUNTIME);
-  return cmp !== null && cmp >= 0;
 }
 
 function permissionFrom(
@@ -134,7 +116,7 @@ export function createPushNotifications(env: PushEnv): PushNotifications {
 
   function mod(): NotificationsModule | null {
     if (loaded !== undefined) return loaded;
-    if (!runtimeHasPush(env.os, env.runtimeVersion)) {
+    if (env.os !== "ios" && env.os !== "android") {
       loaded = null;
       return loaded;
     }
@@ -297,8 +279,6 @@ const DEV_FAKE_PUSH =
 
 const push = createPushNotifications({
   os: Platform.OS,
-  // `appVersion` runtime policy: runtime version === the binary's app.json version.
-  runtimeVersion: Updates.runtimeVersion ?? Constants.expoConfig?.version ?? null,
   projectId: easProjectId(),
   load: loadExpoNotifications,
   fake: DEV_FAKE_PUSH,

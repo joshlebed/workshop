@@ -90,10 +90,6 @@ export class UnknownSourceKindError extends Error {
   }
 }
 
-export function getSourceManifest<T extends SourceKind>(kind: T): (typeof SOURCE_KINDS)[T] {
-  return SOURCE_KINDS[kind];
-}
-
 export function validateSourceConfig<T extends SourceKind>(
   kind: T,
   config: unknown,

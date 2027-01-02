@@ -8,7 +8,7 @@
 //     [--code=db|seed] [--game=<title substring>] [--examples=3] [--markdown]
 //
 // Data source, in order: `--snapshot` (a file a previous run saved), else
-// `EVAL_DATABASE_URL` (opened READ ONLY — point it at prod or a Neon branch),
+// `EVAL_DATABASE_URL` (opened READ ONLY — point it at prod),
 // else the local `DATABASE_URL` (the dev seed: a smoke test, not evidence).
 // The snapshot holds real users' score text: keep it out of the repo.
 //

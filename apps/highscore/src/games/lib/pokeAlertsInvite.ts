@@ -7,7 +7,7 @@
 //
 // It must never nag. It shows only when all of these hold:
 //   - a signed-in account on its own device (never while impersonating);
-//   - a build that can receive pushes (never web or an old binary);
+//   - a build that can receive pushes (never web);
 //   - iOS has never been asked. Someone who answered the system dialog,
 //     either way, has decided; the Notifications screen is their way back;
 //   - "Pokes and challenges" is not switched off for the account;

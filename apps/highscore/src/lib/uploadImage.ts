@@ -1,33 +1,16 @@
-import { requireOptionalNativeModule } from "expo";
+import { ImageManipulator } from "expo-image-manipulator";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { encodeJpeg, fitsUpload, type UploadKind, uploadPolicy } from "./uploadPolicy";
+import { encodeJpeg, type UploadKind, uploadPolicy } from "./uploadPolicy";
 
-// The 1.3.0 binary also receives this OTA. Never evaluate the package's
-// requireNativeModule on a binary without ExpoImageManipulator.
-const canResize = !!requireOptionalNativeModule("ExpoImageManipulator");
-
-export function pickerOptions(kind: UploadKind) {
-  return canResize
-    ? { base64: false, quality: 1 }
-    : { base64: true, quality: kind === "avatar" ? 0.5 : 0.4 };
-}
-
-export function mimeOfBase64(base64: string): string {
-  return base64.startsWith("iVBORw0KGgo") ? "image/png" : "image/jpeg";
+/** Full quality and no base64: `prepareUpload` resizes and compresses. */
+export function pickerOptions(_kind: UploadKind) {
+  return { base64: false, quality: 1 };
 }
 
 export async function prepareUpload(
   kind: UploadKind,
   asset: ImagePickerAsset,
 ): Promise<string | null> {
-  if (!canResize) {
-    if (!asset.base64) throw new Error("Missing image data");
-    const url = `data:${mimeOfBase64(asset.base64)};base64,${asset.base64}`;
-    return fitsUpload(kind, url) ? url : null;
-  }
-
-  const { ImageManipulator } =
-    require("expo-image-manipulator") as typeof import("expo-image-manipulator");
   const { edge } = uploadPolicy[kind];
   // UIKit sometimes returns a rectangle even after confirming the square crop.
   // Allow room for a center crop while bounding the decoded bitmap.

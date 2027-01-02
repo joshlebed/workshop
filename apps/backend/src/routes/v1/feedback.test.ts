@@ -1,17 +1,16 @@
 // In-app feedback: the write (`POST /v1/feedback`) through the real app so the
-// request headers reach the row, and the admin triage list
-// (`GET` / `PATCH /v1/admin/feedback`). Real SQL against PGlite with the
-// actual drizzle/ migrations.
+// request headers reach the row, and the admin's desk
+// (`/v1/admin/feedback-desk`). Real SQL against PGlite with the actual
+// drizzle/ migrations.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import type { AdminFeedbackItem, AdminFeedbackListResponse } from "@workshop/shared/feedback";
+import type { AdminFeedbackItem } from "@workshop/shared/feedback";
 import {
   FEEDBACK_DAILY_LIMIT,
   FEEDBACK_IMAGE_MAX_BYTES,
   FEEDBACK_MAX_LENGTH,
-  FEEDBACK_PAGE_SIZE,
 } from "@workshop/shared/feedback";
 import type { DeskThread, QueuePage, TaskSelection } from "@workshop/shared/feedbackDesk";
 import { drizzle } from "drizzle-orm/pglite";
@@ -66,18 +65,13 @@ function send(
   });
 }
 
-async function list(query = "", token = signSession(adminId)): Promise<AdminFeedbackListResponse> {
-  const res = await app.request(`/v1/admin/feedback${query}`, { headers: headers(token) });
-  expect(res.status).toBe(200);
-  return (await res.json()) as AdminFeedbackListResponse;
-}
-
-function patch(id: string, body: unknown, token = signSession(adminId)) {
-  return app.request(`/v1/admin/feedback/${id}`, {
-    method: "PATCH",
+/** One feedback row as the admin's thread view loads it. */
+async function adminItem(id: string, token = signSession(adminId)): Promise<AdminFeedbackItem> {
+  const res = await app.request(`/v1/admin/feedback-desk/thread/${id}`, {
     headers: headers(token),
-    body: JSON.stringify(body),
   });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as DeskThread).item;
 }
 
 let gameId: string;
@@ -145,23 +139,20 @@ describe("POST /v1/feedback", () => {
     const sent = await send({ body: "new", commitSha, updateId: updateId.toUpperCase() });
     const { feedbackId } = (await sent.json()) as { feedbackId: string };
     // Unusable or missing build details never refuse the feedback.
+    const older: string[] = [];
     for (const build of [
       {},
       { commitSha: "main", updateId: "none" },
       { commitSha: 1, updateId: null },
-    ])
-      expect((await send({ body: "old", ...build })).status).toBe(201);
+    ]) {
+      const res = await send({ body: "old", ...build });
+      expect(res.status).toBe(201);
+      older.push(((await res.json()) as { feedbackId: string }).feedbackId);
+    }
 
-    const { items } = await list();
-    expect(items).toHaveLength(4);
-    for (const item of items)
-      expect(item).toMatchObject(
-        item.id === feedbackId ? { commitSha, updateId } : { commitSha: null, updateId: null },
-      );
-    const thread = await app.request(`/v1/admin/feedback-desk/thread/${feedbackId}`, {
-      headers: headers(signSession(adminId)),
-    });
-    expect(((await thread.json()) as DeskThread).item).toMatchObject({ commitSha, updateId });
+    expect(await adminItem(feedbackId)).toMatchObject({ commitSha, updateId });
+    for (const id of older)
+      expect(await adminItem(id)).toMatchObject({ commitSha: null, updateId: null });
   });
 
   it("needs a session", async () => {
@@ -381,16 +372,18 @@ describe("feedback images", () => {
       imageKeys: [mine.key, theirs.key, "feedback/../../etc/passwd", mine.key],
     });
     expect(res.status).toBe(201);
+    const { feedbackId } = (await res.json()) as { feedbackId: string };
     expect(await rows(`SELECT image_keys FROM feedback`)).toEqual([{ image_keys: [mine.key] }]);
 
     // A malformed list never refuses the message.
-    expect((await send({ body: "no images after all", imageKeys: "nope" })).status).toBe(201);
+    const plain = await send({ body: "no images after all", imageKeys: "nope" });
+    expect(plain.status).toBe(201);
 
-    const page = await list();
-    const withImage = page.items.find((item) => item.body === "see the screenshot");
-    expect(withImage?.images).toHaveLength(1);
-    expect(withImage?.images?.[0]?.endsWith(`/v1/images/${mine.key}`)).toBe(true);
-    expect(page.items.find((item) => item.body === "no images after all")?.images).toEqual([]);
+    const { images } = await adminItem(feedbackId);
+    expect(images).toHaveLength(1);
+    expect(images?.[0]?.endsWith(`/v1/images/${mine.key}`)).toBe(true);
+    const plainId = ((await plain.json()) as { feedbackId: string }).feedbackId;
+    expect((await adminItem(plainId)).images).toEqual([]);
   });
 
   it("accepts an image-only report and immediate image-only follow-up", async () => {
@@ -457,10 +450,10 @@ describe("feedback images", () => {
       .parse(await res.json());
     const images = thread.messages[1]?.images ?? [];
     expect(images).toHaveLength(3);
-    const item = (await list()).items[0];
-    expect(item?.images).toEqual([]);
-    expect(item?.messages?.[0]?.images).toBeUndefined();
-    expect(item?.messages?.[1]?.images).toEqual(images);
+    const item = await adminItem(threadId ?? "");
+    expect(item.images).toEqual([]);
+    expect(item.messages?.[0]?.images).toBeUndefined();
+    expect(item.messages?.[1]?.images).toEqual(images);
     for (const [index, url] of images.entries()) {
       const served = await app.request(new URL(url).pathname);
       expect(served.status).toBe(200);
@@ -948,151 +941,27 @@ describe("admin triage", () => {
   });
 
   it("is for the real admin only", async () => {
-    const player = signSession(playerId);
     const id = await seed("x", playerId, "2026-12-01T10:00:00Z");
-    expect((await app.request("/v1/admin/feedback", { headers: headers(player) })).status).toBe(
-      403,
-    );
-    expect((await patch(id, { status: "done" }, player)).status).toBe(403);
-    expect((await app.request("/v1/admin/feedback", { headers: headers(null) })).status).toBe(401);
+    const close = { kind: "triage", id, revision: 0, state: "closed", adminNote: null };
+    for (const path of ["", `/thread/${id}`, `/selection?ids=${id}`]) {
+      const get = (token: string | null) =>
+        app.request(`${endpoint}${path}`, { headers: headers(token) });
+      expect((await get(signSession(playerId))).status).toBe(403);
+      expect((await get(null)).status).toBe(401);
+    }
+    expect((await write(close, playerId)).status).toBe(403);
+    expect(await rows(`SELECT inbox_state FROM feedback`)).toEqual([{ inbox_state: "open" }]);
     // An admin impersonating a player still gets in.
     const impersonating = signSession(playerId, { impersonatorUserId: adminId });
-    expect((await list("", impersonating)).items).toHaveLength(1);
-    expect(await rows(`SELECT status FROM feedback`)).toEqual([{ status: "new" }]);
-  });
-
-  it("lists newest first with the sender, context and counts", async () => {
-    await seed("older", otherId, "2026-12-01T10:00:00Z", "done");
-    const newer = await seed("newer", playerId, "2026-12-02T10:00:00Z");
-    const page = await list();
-    expect(page.items.map((item) => item.body)).toEqual(["newer", "older"]);
-    expect(page.items[0]).toMatchObject({
-      id: newer,
+    expect(await adminItem(id, impersonating)).toMatchObject({
+      id,
       status: "new",
       adminNote: null,
-      createdAt: "2026-12-02T10:00:00.000Z",
+      createdAt: "2026-12-01T10:00:00.000Z",
       user: { id: playerId, displayName: "Player", email: "player@example.com" },
       screen: "/",
       game: { id: gameId, title: "Wordle" },
       client: "highscore",
     });
-    expect(page.counts).toEqual({ new: 1, planned: 0, done: 1, wont_do: 0 });
-    expect(page.nextOffset).toBeNull();
-  });
-
-  it("filters by status and sorts by oldest, status and user", async () => {
-    await seed("a", playerId, "2026-12-01T10:00:00Z", "done");
-    await seed("b", otherId, "2026-12-02T10:00:00Z", "new");
-    await seed("c", adminId, "2026-12-03T10:00:00Z", "planned");
-    await seed("d", playerId, "2026-12-04T10:00:00Z", "wont_do");
-    const bodies = async (query: string) => (await list(query)).items.map((item) => item.body);
-
-    expect(await bodies("?status=planned")).toEqual(["c"]);
-    expect(await bodies("?sort=oldest")).toEqual(["a", "b", "c", "d"]);
-    expect(await bodies("?sort=status")).toEqual(["b", "c", "a", "d"]);
-    // aaron, Josh, Player (case-folded); Player's two newest first.
-    expect(await bodies("?sort=user")).toEqual(["b", "c", "d", "a"]);
-    // Counts ignore the filter.
-    expect((await list("?status=planned")).counts).toEqual({
-      new: 1,
-      planned: 1,
-      done: 1,
-      wont_do: 1,
-    });
-  });
-
-  it("surfaces follow-ups across statuses and pages without treating triage as a reply", async () => {
-    const old = await seed("follow-up", playerId, "2026-12-01T10:00:00Z", "done");
-    const answered = await seed("answered", playerId, "2026-12-02T10:00:00Z");
-    const planned = await seed("planned", playerId, "2026-12-03T10:00:00Z", "planned");
-    await seed("new", playerId, "2026-12-04T10:00:00Z");
-    await rows(
-      `INSERT INTO player_messages (user_id, feedback_id, from_admin, body, created_at) VALUES
-        ($1, $2, true, 'Fixed', '2026-12-02T10:00:00Z'),
-        ($1, $2, false, 'One more thing', '2026-12-06T10:00:00Z'),
-        ($1, $3, true, 'Thanks', '2026-12-05T10:00:00Z'),
-        ($1, NULL, false, 'Unrelated', '2026-12-07T10:00:00Z')`,
-      [playerId, old, answered],
-    );
-    await patch(planned, { adminNote: "Follow up later" });
-    const all = await list("?sort=activity");
-    expect(all.items.map((item) => item.body)).toEqual(["follow-up", "answered", "new", "planned"]);
-    expect(all.needsReplyCount).toBe(2);
-    const waiting = await list("?sort=activity&needsReply=1");
-    expect(waiting.items.map((item) => item.body)).toEqual(["follow-up", "new"]);
-    expect(waiting.items[0]?.status).toBe("done");
-    const next = await list("?sort=activity&needsReply=1&offset=1");
-    expect(next.items.map((item) => item.body)).toEqual(["new"]);
-    expect(next.needsReplyCount).toBe(2);
-    expect(next.counts).toEqual(all.counts);
-    expect((await list("?sort=newest")).items[0]?.body).toBe("new");
-  });
-
-  it("rejects an unknown status, sort or offset", async () => {
-    for (const query of ["?status=open", "?sort=random", "?offset=-1", "?offset=abc"]) {
-      const res = await app.request(`/v1/admin/feedback${query}`, {
-        headers: headers(signSession(adminId)),
-      });
-      expect(res.status).toBe(400);
-    }
-  });
-
-  it("pages without repeating or dropping a row", async () => {
-    const total = FEEDBACK_PAGE_SIZE + 3;
-    await rows(
-      `INSERT INTO feedback (user_id, body, created_at, updated_at)
-       SELECT $1, 'n' || g, timestamptz '2026-12-01T00:00:00Z' + g * interval '1 minute',
-              timestamptz '2026-12-01T00:00:00Z'
-       FROM generate_series(1, $2::int) g`,
-      [playerId, total],
-    );
-    const first = await list();
-    expect(first.items).toHaveLength(FEEDBACK_PAGE_SIZE);
-    expect(first.nextOffset).toBe(FEEDBACK_PAGE_SIZE);
-    const second = await list(`?offset=${first.nextOffset}`);
-    expect(second.items).toHaveLength(3);
-    expect(second.nextOffset).toBeNull();
-    const ids = new Set([...first.items, ...second.items].map((item) => item.id));
-    expect(ids.size).toBe(total);
-    expect(first.items[0]?.body).toBe(`n${total}`);
-  });
-
-  it("sets a status and a note, and clears the note", async () => {
-    const id = await seed("fix the thing", playerId, "2026-12-01T10:00:00Z");
-    const planned = await patch(id, { status: "planned", adminNote: "  after the SDK bump  " });
-    expect(planned.status).toBe(200);
-    const item = (await planned.json()) as AdminFeedbackItem;
-    expect(item).toMatchObject({
-      id,
-      status: "planned",
-      adminNote: "after the SDK bump",
-      body: "fix the thing",
-      user: { id: playerId },
-    });
-    expect(Date.parse(item.updatedAt)).toBeGreaterThan(Date.parse(item.createdAt));
-
-    // A note-only change keeps the status; an empty note clears it.
-    const cleared = (await (await patch(id, { adminNote: "" })).json()) as AdminFeedbackItem;
-    expect(cleared).toMatchObject({ status: "planned", adminNote: null });
-    const nulled = (await (await patch(id, { adminNote: null })).json()) as AdminFeedbackItem;
-    expect(nulled.adminNote).toBeNull();
-    // A status-only change keeps the note.
-    await patch(id, { adminNote: "keep me" });
-    const done = (await (await patch(id, { status: "done" })).json()) as AdminFeedbackItem;
-    expect(done).toMatchObject({ status: "done", adminNote: "keep me" });
-  });
-
-  it("rejects bad triage input and unknown rows", async () => {
-    const id = await seed("x", playerId, "2026-12-01T10:00:00Z");
-    expect((await patch(id, {})).status).toBe(400);
-    expect((await patch(id, { status: "archived" })).status).toBe(400);
-    expect((await patch(id, { adminNote: "n".repeat(2001) })).status).toBe(400);
-    expect((await patch("not-a-uuid", { status: "done" })).status).toBe(404);
-    expect((await patch("00000000-0000-4000-8000-00000000dead", { status: "done" })).status).toBe(
-      404,
-    );
-    expect(await rows(`SELECT status, admin_note FROM feedback`)).toEqual([
-      { status: "new", admin_note: null },
-    ]);
   });
 });

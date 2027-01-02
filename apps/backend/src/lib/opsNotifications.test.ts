@@ -14,7 +14,6 @@ import {
   buildPushPromptNotification,
   buildScoreSpecTaughtNotification,
   buildSessionsRevokedNotification,
-  buildSourceWebhookNotification,
   buildUserBlockedNotification,
   quoteUserText,
 } from "./opsNotifications.js";
@@ -162,13 +161,6 @@ describe("ops notification builders", () => {
     expect(buildOwnershipTransferredNotification("Geo games", "Josh", "Alex")).toEqual({
       content: '👑 ownership transferred — "Geo games" Josh → Alex',
       kind: "ownership_transferred",
-    });
-  });
-
-  it("source webhook", () => {
-    expect(buildSourceWebhookNotification("abc12345", "rss", 3)).toEqual({
-      content: '📡 source webhook — "rss" fired (slug abc12345, +3 items)',
-      kind: "source_webhook",
     });
   });
 });

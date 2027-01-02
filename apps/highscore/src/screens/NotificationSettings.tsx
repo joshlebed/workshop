@@ -1,8 +1,8 @@
 // `/settings/notifications` — the daily play reminder and the "Pokes and
 // challenges" push switch. Reads/writes
 // `GET|PUT /v1/me/notification-prefs`; OS permission comes from the
-// `pushNotifications` facade, so web and pre-1.2.0 binaries get the
-// "update from the App Store" message instead of controls. While iOS has not
+// `pushNotifications` facade, so web gets the
+// "Get HighScore on the App Store" message instead of controls. While iOS has not
 // been asked, "Allow notifications" asks it and changes no switch (pokes are
 // on by default, so no switch would otherwise lead to the dialog).
 

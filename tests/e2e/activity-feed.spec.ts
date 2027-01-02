@@ -45,8 +45,8 @@ test("activity feed: owner adds item → member sees event → unread badge clea
   browser,
 }) => {
   if (!owner || !member) throw new Error("no scratch users");
-  const ownerCtx = await newLanedContext(browser, "activity-owner");
-  const memberCtx = await newLanedContext(browser, "activity-member");
+  const ownerCtx = await newLanedContext(browser);
+  const memberCtx = await newLanedContext(browser);
   await seedSession(ownerCtx, owner.token);
   await seedSession(memberCtx, member.token);
   const ownerPage = await ownerCtx.newPage();

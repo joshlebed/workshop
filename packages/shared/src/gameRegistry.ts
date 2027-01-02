@@ -636,14 +636,6 @@ export function gameDefinitionForKey(key: string | null | undefined): GameDefini
   return BY_KEY.get(key) ?? null;
 }
 
-/**
- * The catalog section for a `games.game_key` value. Unknown / user-added
- * games (null key, or a key the registry dropped) fall into `other`.
- */
-export function gameCategoryForKey(key: string | null | undefined): GameCategory {
-  return gameDefinitionForKey(key)?.category ?? "other";
-}
-
 // ---------------------------------------------------------------------------
 // Official catalog
 // ---------------------------------------------------------------------------
@@ -746,7 +738,9 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "perceptle.com", title: "Perceptle", category: "puzzles" },
   { normalizedUrl: "lnkd.in/pinpoint", title: "Pinpoint", category: "words" },
   { normalizedUrl: "playplain.app", title: "Plain", category: "trivia" },
+  { normalizedUrl: "pokedle.com/classic", title: "Pokedle", category: "trivia" },
   { normalizedUrl: "polygonle.com", title: "Polygonle", category: "words" },
+  { normalizedUrl: "geographido.com/popuhunt", title: "Popuhunt", category: "geography" },
   { normalizedUrl: "proddown.io", title: "PRODDOWN", category: "puzzles" },
   { normalizedUrl: "lnkd.in/queens", title: "Queens", category: "puzzles" },
   { normalizedUrl: "redactle.net", title: "Redactle", category: "words" },
@@ -770,6 +764,7 @@ export const OFFICIAL_CATALOG_EXTRAS: OfficialCatalogEntry[] = [
   { normalizedUrl: "wafflegame.net/daily", title: "Waffle", category: "words" },
   { normalizedUrl: "lnkd.in/wend", title: "Wend", category: "words" },
   { normalizedUrl: "wordgrid.clevergoat.com", title: "Word Grid", category: "words" },
+  { normalizedUrl: "geographido.com/yearth", title: "Yearth 2.0", category: "geography" },
   { normalizedUrl: "playzebra.io", title: "Zebra", category: "trivia" },
   { normalizedUrl: "lnkd.in/zip", title: "Zip", category: "puzzles" },
 ];

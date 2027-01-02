@@ -21,8 +21,8 @@ Keep unresolved environment problems here. Remove entries as fixes land.
   web page load spends one or two auth requests (dev sign-in, refresh), and all agents and
   Playwright runs share the sandbox's IP bucket, so a busy session lands pages on `/sign-in`
   with `RATE_LIMITED`. Workarounds: navigate in-app (`history.pushState` + `popstate`)
-  instead of reloading, mint scratch users once per spec file, and the e2e helpers give each
-  context its own `X-Forwarded-For` lane. Fix idea: exempt `STAGE=local` from the auth
+  instead of reloading, mint scratch users once per spec file, and the e2e helpers send each
+  context's auth requests from its own loopback address. Fix idea: exempt `STAGE=local` from the auth
   family, or key it on user agent + IP in dev.
 - **impeccable's `live` mode is awkward here.** `npx impeccable live` won't start at the
   repo root without choosing an app, then injects a script tag into

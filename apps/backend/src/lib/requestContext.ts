@@ -91,7 +91,7 @@ const PLATFORM_LABELS: Record<string, string> = {
 /**
  * Human suffix for an operator ping, e.g. `HighScore · iOS 1.4.0` or
  * `Workshop · web 0.9.2`. Returns null when the request carried none of the
- * three headers (server-to-server webhooks, scripts, bots) so the caller can
+ * three headers (scripts, bots) so the caller can
  * omit the suffix instead of printing "unknown · unknown".
  */
 export function describeRequestClient(ctx = getRequestClientContext()): string | null {
