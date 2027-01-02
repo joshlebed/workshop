@@ -15,8 +15,8 @@ in the [gameCode README](src/lib/gameCode/README.md).
   a literal path before `/:id`.
 - **Wrap the first query of a route with no session in `withDbRetry`.** A failed connection is
   otherwise a slow 500. Signed-in routes are covered by the session check. `publicReads.test.ts`
-  checks every public GET; wrap public writes yourself. Keep `connect_timeout` in `client.ts` in step
-  with `attemptCostMs`, and the total under the 15 second Lambda limit.
+  checks every public GET; wrap public writes yourself. Keep `connect_timeout` in `client.ts` in
+  step with `attemptCostMs`, and the total under the 15 second Lambda limit.
 - `optionalAuth` answers 401 to an expired bearer. Never treat it as anonymous: the client refreshes
   on that 401.
 - CORS lives only in `src/app.ts`, since API Gateway passes preflights through. **Never allow `*`
@@ -39,13 +39,13 @@ in the [gameCode README](src/lib/gameCode/README.md).
 - **Each Lambda has one connection (`max: 1`). Keep it.** Code inside a transaction uses `tx` only.
   A `getDb()` there waits on itself. `check-architecture.mjs` sees direct calls; it cannot see one
   inside a helper, such as the milestone writers.
-- `fetch_types` is off. A raw query that returns a new array type needs an entry in `ARRAY_TYPES`, or
-  it arrives as a string.
+- `fetch_types` is off. A raw query that returns a new array type needs an entry in `ARRAY_TYPES`,
+  or it arrives as a string.
 - Use Drizzle `.insert()` in chunks for bulk writes. A raw `VALUES` list loses the type encoders and
   failed in production after passing in tests.
 - **Filter `archived_at IS NULL` on lists, items and the parent list in every query.** The
-  per-viewer `archived_at` on `list_members` is a different thing. Uniqueness checks for synced items
-  do include archived rows, so a deleted one does not come back.
+  per-viewer `archived_at` on `list_members` is a different thing. Uniqueness checks for synced
+  items do include archived rows, so a deleted one does not come back.
 - Test database behavior on `createTestDb()` and sign in with `authHeaders`. Give each test its own
   people so it passes alone and shuffled.
 
@@ -53,9 +53,9 @@ in the [gameCode README](src/lib/gameCode/README.md).
 
 - Never store a raw refresh token. Browsers get it only as an HttpOnly cookie through the Pages
   proxy.
-- **An old refresh token is accepted for 10 seconds, or while the newer one has never been used.**
-  The second case is a lost response: without it, a dropped reply signed people out. Any other reuse
-  revokes the session.
+- **The previous refresh token is accepted for 10 seconds, or while the newer one has never been
+  used.** The second case is a lost response: without it, a dropped reply signed people out. Any
+  other reuse, or an older token, revokes the session.
 - Keep the `X-Workshop-Session-Version: 2` negotiation and the legacy sign-in path. Removing them
   signs out old binaries. A managed access token must never mint a new refresh session.
 
@@ -70,8 +70,9 @@ Keep old answers that installed code depends on: the play-link mint, the reactio
 
 ## Logging and operator messages
 
-- Log the whole error object, and never log share text, a thrown message from stored code, or a
-  link token. `logRedaction.ts` covers paths and referrers.
+- Log the whole error object, and never log share text, a thrown message from stored code, or a link
+  token. `logRedaction.ts` covers challenge links and `via` only, so add a pattern for any other
+  token.
 - Instant Discord messages are for events the operator watches. **Count routine activity in the
   daily digest instead.** `discordChannels.ts` maps each kind to a channel.
 - **Await a notification.** Lambda freezes after the response and drops unfinished work. Builders go
@@ -92,7 +93,8 @@ Keep old answers that installed code depends on: the play-link mint, the reactio
 - The AWS SDK stays external and loads on first use. Use named imports, create no client at module
   scope, and check that a new symbol exists in Lambda's Node 24 runtime.
 - The bundle also ships the sandbox worker, `resvg.wasm` and the card assets (`bundle.test.ts`). Add
-  a new card file to `CARD_ASSET_FILES`. Only `iconRaster.ts` may initialize resvg, once per process.
+  a new card file to `CARD_ASSET_FILES`. Only `iconRaster.ts` may initialize resvg, once per
+  process.
 - The sandbox worker starts on the first `/v1/games` request. Starting it at module load competes
   with the first image read.
 - Measure module load and the first request together. Moving work between them can look like a gain.
@@ -100,16 +102,15 @@ Keep old answers that installed code depends on: the play-link mint, the reactio
 
 ## Identifying and adding games
 
-- **Identify a URL with `identifyGameByUrl`, never `identifyGame`.** The looser name patterns claimed
-  other sites: adding Le Mot opened Wordle.
-- To add a game, add a registry entry and a seed migration that claims an existing row (the `0032`
-  shape). `games.test.ts` checks them. Add a parser primitive rather than code for one game. The
-  [catalog runbook](../../docs/catalog-ops-runbook.md) owns listings.
+- **Identify a URL with `identifyGameByUrl`, never `identifyGame`.** The looser name patterns
+  claimed other sites: adding Le Mot opened Wordle.
+- **List a game by the [catalog runbook](../../docs/catalog-ops-runbook.md)**: an
+  `OFFICIAL_CATALOG_EXTRAS` entry with its stored parser and formatter. A new keyed registry game is
+  rare: it also needs a seed migration, and `seed.test.ts` has to change.
 - `findOrCreateGame` gives a registry game its code. A migration that inserts a game row must write
-  `parse_code`, `format_code`, `code_version = 1` and the revision row itself, with an entry in
-  `builtin.ts`.
-- Do not edit `builtin.ts` for a shipped game. It is the seed for migration `0043`; the database is
-  the source of truth.
+  `parse_code`, `format_code`, `code_version = 1` and the revision row itself.
+- Do not edit `builtin.ts` for a shipped game. Migration `0043` must match it exactly
+  (`seed.test.ts`), and the database is the source of truth.
 
 ## Stored game code
 
@@ -129,17 +130,20 @@ The code in `games.parse_code` and `format_code` is untrusted.
 - **Send phones only code that a person wrote or reviewed**, never `teach` code. A phone has no
   worker to kill, and one built-in froze for 15 seconds.
 - Read the mode with `codeParsingModeFor`, `recognitionModeFor` and `teachModeFor`. All three flags
-  default to `on`; `off` is the kill switch.
+  default to `on`; `off` is the kill switch for everyone except Games beta accounts. Teaching also
+  needs `GAME_CODE_PARSING` on.
 - Return `scoreCodeFields(row)` with any score. A new score field on a friend's profile also goes in
   the Zod schema in `packages/api-client/src/friends.ts`, or it is stripped.
 - Ranking is `rankEntries` in shared, used by server and client.
-- Every write of a parser, formatter or direction adds its revision row in the same transaction. A
-  new path that writes `parse_code` also calls `recomputeAdjusted`.
-- Editing a formatter in the registry means adding a `scorecards.ts` entry, which the parity test
-  then checks.
+- Every write of a parser or formatter, and every operator direction change, adds its revision row
+  in the same transaction. A direction change made in the app is only logged, as `direction_change`.
+  A new path that writes `parse_code` also calls `recomputeAdjusted`.
+- Editing a parser or formatter in the registry means adding a `scorecards.ts` entry, which the
+  parity test then checks.
 
-Operator scripts are dry by default. **Running one with `--apply` against production is the
-operator's decision, even when the diff looks clean.**
+**`admin:game-code` and `rescore-game.ts` write unless you pass `--dry`. Run them with it first and
+read the list.** The other scripts below are dry until `--apply`. Any write to production is the
+operator's decision, even when the diff looks clean.
 
 | Script                             | Use                                                      |
 | ---------------------------------- | -------------------------------------------------------- |
@@ -155,14 +159,16 @@ operator's decision, even when the diff looks clean.**
 
 A game with no parse code turns every re-read row to `failed` and loses its number, so teach it
 first or pass `--skip-untaught`. **Snapshots and reports hold real names and share text. Keep them
-out of the repo and PRs, and use `--public` for output that leaves the sandbox.**
+out of the repo and PRs.** Only `admin:reread-scores` has a `--public` report, and even that prints
+the first line of each share.
 
 ## Writing scores
 
 - `writeScoreIfCurrent` handles `expectedUpdatedAt`: omitted keeps the old unconditional write, null
   inserts only, and a time updates only that revision. Check before parsing and again in the write.
   A matching retry finishes missing side effects. Note edits do not move the revision.
-- **Never write a `parse_status` without a `score_summary`.** The client shows "Played".
+- **Never write a `parse_status` without a `score_summary`**, unless the share has nothing to show.
+  The client shows "Played".
 - A legacy row with no status means "loss or unread". Never rank it as a loss.
 - Rows that hold a player's own pick keep their value when the parser changes.
 
@@ -173,10 +179,10 @@ out of the repo and PRs, and use `--public` for output that leaves the sandbox.*
 - A pick is a feature id. The server works out the value, and never takes one from the client or the
   model.
 - The first teach is open to any signed-in user. Later corrections go through the gates in
-  `acceptance.ts`, and only a `switch` may move another player's score. The old `score-spec`
+  `acceptance.ts`, and only a `switch` may move another player's read score. The old `score-spec`
   route is admin-only once a game has a spec or code.
-- An evaluation that ran out of time reports `unavailable`, never an accept. `teach.test.ts` pins the
-  worst-case run count.
+- An evaluation that ran out of time reports `unavailable`, never an accept. `teach.test.ts` pins
+  the worst-case run count.
 - `contract.ts` copies the README word for word. Keep the thousands-separator sentence.
 - Run `gameTeach.live.test.ts` with `TEACH_LIVE=1` before changing a prompt or model. Read latency
   from the `teach_targets` and `parser_accept` log lines.
@@ -196,12 +202,14 @@ out of the repo and PRs, and use `--public` for output that leaves the sandbox.*
 ## Friends and links
 
 - `lib/friends.ts` is the only writer of `friendships` (`check-architecture.mjs`).
-- `friend_requests` holds two shapes: a reusable share link (`invitee_id` null) and a pending request
-  between two people. Keep the null filter on link queries.
+- `friend_requests` holds two shapes: a reusable share link (`invitee_id` null) and a pending
+  request between two people. Keep the null filter on link queries.
 - **A play link never forms a friendship.** Friend invites and challenge links do so at once within
-  their day and use limits. Someone removed after an instant join cannot use either kind to rejoin.
-- A profile or discovery read answers 404 to a viewer with no relationship, mutual friend or valid
-  `via` token, so nobody can probe strangers. Games are visible there; scores are for friends only.
+  their day and use limits. For someone removed after an instant join, either link only sends an
+  ordinary request.
+- A profile or discovery read answers 404 to a viewer with no relationship or mutual friend, so
+  nobody can probe strangers. A valid `via` token opens a profile only. Games are visible there;
+  scores are for friends only.
 - A declined request tells the sender nothing.
 
 ## Posting together
@@ -215,7 +223,8 @@ notes and replies. An invitation change locks the revision and leaves the score'
 
 - Local sends go only to the loopback recorder. A sandbox database can hold real device tokens, so
   never point `EXPO_PUSH_URL` elsewhere. See the [push runbook](../../docs/push-runbook.md).
-- Every push carries a `data.kind`, so the client can clear it. A failed push never fails its route.
+- Every push except the operator broadcast carries a `data.kind`, so the client can clear it. A
+  failed push never fails its route.
 - **A nudge never depends on the sender's device or notifications** (operator decision). Its
   response never says whether a push went out.
 - A nudge row is the recipient's inbox entry. Keep it, unless it lost the race past the daily limit.
