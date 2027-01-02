@@ -207,6 +207,17 @@ test("what needs an answer stays in view beside a long result", async ({ page })
   await expect.poll(async () => (await myEntry())?.note).toBe("Phew");
 });
 
+test("on a phone on its side, where the score goes is read before Post", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(`${highscore}/`);
+  await playAndReturn(page);
+  const sheet = parts(page);
+  await sheet.input.fill(LONG);
+  await sheet.submit.scrollIntoViewIfNeeded();
+  for (const part of [sheet.close, sheet.consent, sheet.submit])
+    await expect(part).toBeInViewport({ ratio: 1 });
+});
+
 test("posts the note, the spoiler and the invitation with the result", async ({ page }) => {
   await page.goto(`${highscore}/`);
   await playAndReturn(page);

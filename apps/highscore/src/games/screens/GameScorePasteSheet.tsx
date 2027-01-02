@@ -344,8 +344,19 @@ export function GameScorePasteSheet<T extends PasteTarget>({
         : {})}
     />
   );
+  // Choosing a score needs the room between the result and the keyboard.
+  const choosing = check.pickerOpen || showTeach;
+  const footerPinned = !choosing && height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
+  // Guideline 5.1.2: say where the score goes before the upload. A footer that
+  // scrolls says it first, so it has been on screen by the time Post is.
+  const consent = (
+    <Text variant="caption" tone="muted" testID="game-paste-consent">
+      Posting uploads this result and shows it to your friends on HighScore.
+    </Text>
+  );
   const footer = ready ? (
     <View style={styles.footer}>
+      {footerPinned ? null : consent}
       <ScoreActions
         invites={invites}
         note={{
@@ -361,15 +372,9 @@ export function GameScorePasteSheet<T extends PasteTarget>({
         disabled={blocked}
         testID="game-paste-submit"
       />
-      {/* Guideline 5.1.2: say where the score goes before the upload. */}
-      <Text variant="caption" tone="muted" testID="game-paste-consent">
-        Posting uploads this result and shows it to your friends on HighScore.
-      </Text>
+      {footerPinned ? consent : null}
     </View>
   ) : null;
-  // Choosing a score needs the room between the result and the keyboard.
-  const choosing = check.pickerOpen || showTeach;
-  const footerPinned = !choosing && height >= PINNED_FOOTER_MIN_HEIGHT * fontScale;
 
   return (
     <Sheet
