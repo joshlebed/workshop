@@ -6,18 +6,16 @@
 // faked so nothing reaches Spotify or Letterboxd.
 
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
 import type { List } from "@workshop/shared";
 import { LIST_KINDS, type ListKindKey, TOGGLE_FEATURES } from "@workshop/shared/listKinds";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 vi.mock("../../middleware/rate-limit.js", () => ({
@@ -40,11 +38,6 @@ import { listRoutes } from "./lists.js";
 const owner = "00000000-0000-4000-8000-0000000000f1";
 let auth: Record<string, string> = {};
 let json: Record<string, string> = {};
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query(query, params)).rows as T[];
-}
 
 const SPOTIFY = { kind: "spotify_playlist", config: { spotifyPlaylistUrl: "https://x/p" } };
 const LETTERBOXD = { kind: "letterboxd_list", config: { letterboxdUrl: "https://x/l" } };
@@ -72,15 +65,19 @@ async function patchList(id: string, body: Record<string, unknown>) {
 }
 
 async function modulesOf(id: string): Promise<string[]> {
-  const [row] = await rows<{ modules: string[] }>("SELECT modules FROM lists WHERE id = $1", [id]);
+  const [row] = await testDb.rows<{ modules: string[] }>(
+    "SELECT modules FROM lists WHERE id = $1",
+    [id],
+  );
   return row?.modules ?? [];
 }
 
 async function sourceKinds(id: string): Promise<string[]> {
   return (
-    await rows<{ kind: string }>("SELECT kind FROM list_sources WHERE list_id = $1 ORDER BY kind", [
-      id,
-    ])
+    await testDb.rows<{ kind: string }>(
+      "SELECT kind FROM list_sources WHERE list_id = $1 ORDER BY kind",
+      [id],
+    )
   ).map((r) => r.kind);
 }
 
@@ -90,12 +87,14 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   auth = { Authorization: `Bearer ${signSession(owner)}` };
   json = { ...auth, "Content-Type": "application/json" };
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows("INSERT INTO users (id, email, display_name) VALUES ($1, 'o@example.com', 'O')", [
-    owner,
-  ]);
+  testDb = await createTestDb();
+  await testDb.rows(
+    "INSERT INTO users (id, email, display_name) VALUES ($1, 'o@example.com', 'O')",
+    [owner],
+  );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 const KINDS = Object.keys(LIST_KINDS) as ListKindKey[];
 
@@ -222,7 +221,7 @@ describe("PATCH: toggles per kind, derived sources, old-client tolerance", () =>
     const { body } = await createList({ itemKind: "book", modules: ["todo"] });
     const id = body.list?.id ?? "";
     // A row the migration has not normalized yet.
-    await rows("UPDATE lists SET modules = '{todo,letterboxd}' WHERE id = $1", [id]);
+    await testDb.rows("UPDATE lists SET modules = '{todo,letterboxd}' WHERE id = $1", [id]);
     const res = await patchList(id, { modules: ["todo", "ranking", "letterboxd"] });
     expect(res.res.status).toBe(200);
     expect(await modulesOf(id)).toEqual(["todo", "letterboxd"]);
@@ -250,15 +249,15 @@ describe("PATCH: toggles per kind, derived sources, old-client tolerance", () =>
   });
 
   it("leaves a legacy leaderboard row alone", async () => {
-    const [row] = await rows<{ id: string }>(
+    const [row] = await testDb.rows<{ id: string }>(
       `INSERT INTO lists (name, emoji, color, share_slug, owner_id, modules, item_kind)
        VALUES ('Geo', '🎮', 'slate', 'geo-legacy', $1, '{leaderboard}', 'link') RETURNING id`,
       [owner],
     );
-    await rows("INSERT INTO list_members (list_id, user_id, role) VALUES ($1, $2, 'owner')", [
-      row?.id,
-      owner,
-    ]);
+    await testDb.rows(
+      "INSERT INTO list_members (list_id, user_id, role) VALUES ($1, $2, 'owner')",
+      [row?.id, owner],
+    );
     const res = await patchList(row?.id ?? "", { name: "Geo games" });
     expect(res.res.status).toBe(200);
     expect(await modulesOf(row?.id ?? "")).toEqual(["leaderboard"]);
@@ -353,16 +352,17 @@ describe("sources: attach first turns sources on, remove last turns it off", () 
       sources: [LETTERBOXD],
     });
     const id = body.list?.id ?? "";
-    const [list] = await rows<{ id: string }>(
+    const [list] = await testDb.rows<{ id: string }>(
       "SELECT id FROM list_sources WHERE list_id = $1 AND kind = 'letterboxd_list'",
       [id],
     );
     await listRoutes.request(`/${id}/sources/${list?.id}`, { method: "DELETE", headers: auth });
     expect(await modulesOf(id)).toEqual(["sources", "letterboxd"]);
     // Removing the match source itself turns the feature off.
-    const [match] = await rows<{ id: string }>("SELECT id FROM list_sources WHERE list_id = $1", [
-      id,
-    ]);
+    const [match] = await testDb.rows<{ id: string }>(
+      "SELECT id FROM list_sources WHERE list_id = $1",
+      [id],
+    );
     await listRoutes.request(`/${id}/sources/${match?.id}`, { method: "DELETE", headers: auth });
     expect(await modulesOf(id)).toEqual([]);
   });
@@ -403,8 +403,8 @@ describe("the retired ranking module (previous bundles still send it)", () => {
       "todo",
     ]);
     // A row the one-order migration has not converted yet.
-    await rows("UPDATE lists SET modules = '{todo,ranking}' WHERE id = $1", [id]);
-    await rows(
+    await testDb.rows("UPDATE lists SET modules = '{todo,ranking}' WHERE id = $1", [id]);
+    await testDb.rows(
       `INSERT INTO items (list_id, title, added_by, position) VALUES ($1, 'A', $2, 1024)`,
       [id, owner],
     );
@@ -434,11 +434,11 @@ describe("0057 data migration", () => {
     .filter(Boolean);
 
   async function runMigration() {
-    for (const statement of sql) await rows(statement);
+    for (const statement of sql) await testDb.rows(statement);
   }
 
   async function insert(name: string, itemKind: string | null, modules: string) {
-    const [row] = await rows<{ id: string }>(
+    const [row] = await testDb.rows<{ id: string }>(
       `INSERT INTO lists (name, emoji, color, share_slug, owner_id, modules, item_kind)
        VALUES ($1, '📝', 'slate', $1, $2, $3, $4) RETURNING id`,
       [name, owner, modules, itemKind],
@@ -449,7 +449,7 @@ describe("0057 data migration", () => {
   it("strips what the kind doesn't offer, derives sources, and is a no-op on re-run", async () => {
     const movieNoSource = await insert("m-nosrc", "movie", "{todo,ranking,sources}");
     const shelf = await insert("shelf", "spotify_album", "{ranking}");
-    await rows(
+    await testDb.rows(
       "INSERT INTO list_sources (list_id, kind, config) VALUES ($1, 'spotify_playlist', '{}')",
       [shelf],
     );
@@ -457,13 +457,15 @@ describe("0057 data migration", () => {
     const movieMatch = await insert("m-match", "movie", "{ranking,letterboxd}");
     const legacy = await insert("legacy", "link", "{leaderboard,sources,letterboxd}");
     const blank = await insert("blank", null, "{ranking}");
-    await rows(
+    await testDb.rows(
       `INSERT INTO items (list_id, title, kind, added_by, completed, position) VALUES
          ($1, 'kept', 'movie', $2, true, 1)`,
       [movieNoSource, owner],
     );
-    const before = await rows("SELECT id, completed, position, order_key FROM items ORDER BY id");
-    const updatedBefore = await rows("SELECT id, updated_at FROM lists ORDER BY id");
+    const before = await testDb.rows(
+      "SELECT id, completed, position, order_key FROM items ORDER BY id",
+    );
+    const updatedBefore = await testDb.rows("SELECT id, updated_at FROM lists ORDER BY id");
 
     await runMigration();
     expect(await modulesOf(movieNoSource)).toEqual(["todo", "ranking"]);
@@ -473,15 +475,17 @@ describe("0057 data migration", () => {
     expect(await sourceKinds(movieMatch)).toEqual(["letterboxd_match"]);
     expect(await modulesOf(legacy)).toEqual(["leaderboard", "sources", "letterboxd"]);
     expect(await modulesOf(blank)).toEqual(["ranking"]);
-    expect(await rows("SELECT id, completed, position, order_key FROM items ORDER BY id")).toEqual(
-      before,
+    expect(
+      await testDb.rows("SELECT id, completed, position, order_key FROM items ORDER BY id"),
+    ).toEqual(before);
+    expect(await testDb.rows("SELECT id, updated_at FROM lists ORDER BY id")).toEqual(
+      updatedBefore,
     );
-    expect(await rows("SELECT id, updated_at FROM lists ORDER BY id")).toEqual(updatedBefore);
 
-    const snapshot = await rows("SELECT id, modules FROM lists ORDER BY id");
-    const sourceCount = await rows("SELECT count(*)::int AS n FROM list_sources");
+    const snapshot = await testDb.rows("SELECT id, modules FROM lists ORDER BY id");
+    const sourceCount = await testDb.rows("SELECT count(*)::int AS n FROM list_sources");
     await runMigration();
-    expect(await rows("SELECT id, modules FROM lists ORDER BY id")).toEqual(snapshot);
-    expect(await rows("SELECT count(*)::int AS n FROM list_sources")).toEqual(sourceCount);
+    expect(await testDb.rows("SELECT id, modules FROM lists ORDER BY id")).toEqual(snapshot);
+    expect(await testDb.rows("SELECT count(*)::int AS n FROM list_sources")).toEqual(sourceCount);
   });
 });

@@ -3,15 +3,12 @@
 // sandbox. Covers the three modes, the beta allowlist, the new response
 // fields, the preview endpoint, and the fail-soft guarantees.
 
-import { PGlite } from "@electric-sql/pglite";
 import type {
   GameLeaderboardResponse,
   GameScore,
   GamesResponse,
   PreviewGameScoreResponse,
 } from "@workshop/shared/games";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { applyGameCodeChange } from "../../lib/gameCode/admin.js";
@@ -20,13 +17,14 @@ import { SCORECARDS } from "../../lib/gameCode/scorecards.js";
 import * as scoring from "../../lib/gameCode/scoring.js";
 import { GAME_CODE_BUDGET_MS, scoreShareWithinBudget } from "../../lib/gameCodeService.js";
 import { logger } from "../../lib/logger.js";
-import { signSession } from "../../lib/session.js";
 import type { DbClient } from "../../lib/sql.js";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 vi.mock("./link-preview.js", () => ({
   resolveLinkPreview: () => Promise.reject(new Error("network disabled in tests")),
@@ -50,15 +48,6 @@ const WORLDLE_SUMMARY = "🟩 2·1·3·4·5 5/6";
 const TRADLE_LOSS = "#Tradle #1557 X/6\n🟩🟩🟩⬜⬜\n🟩🟩🟩🟩🟨\nhttps://tradle.net/";
 const KRILLION = "Krillion #81 🦐\n415\n\n🦑🫧🏮🐟🦑🦑🫧";
 
-function authHeaders(asUser = userId): Record<string, string> {
-  return { Authorization: `Bearer ${signSession(asUser)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 function setMode(mode: "off" | "shadow" | "on" | undefined) {
   // Unset means `on` since the 2026-10-08 rollout, so "the default" in these tests
   // is spelled out as "off" — the kill switch — rather than left unset.
@@ -68,7 +57,9 @@ function setMode(mode: "off" | "shadow" | "on" | undefined) {
 }
 
 async function gameIdFor(key: string): Promise<string> {
-  const [row] = await rows<{ id: string }>("SELECT id FROM games WHERE game_key = $1", [key]);
+  const [row] = await testDb.rows<{ id: string }>("SELECT id FROM games WHERE game_key = $1", [
+    key,
+  ]);
   if (!row) throw new Error(`no seeded game ${key}`);
   return row.id;
 }
@@ -101,7 +92,7 @@ interface StoredRow {
 }
 
 async function stored(gameId: string, asUser = userId, periodKey = DAY): Promise<StoredRow> {
-  const [row] = await rows<StoredRow>(
+  const [row] = await testDb.rows<StoredRow>(
     `SELECT score_value, parse_status, score_summary, code_version
        FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3`,
     [gameId, asUser, periodKey],
@@ -111,7 +102,7 @@ async function stored(gameId: string, asUser = userId, periodKey = DAY): Promise
 }
 
 async function sourceOf(gameId: string, asUser = userId, periodKey = DAY) {
-  const [row] = await rows<{ score_source: string | null }>(
+  const [row] = await testDb.rows<{ score_source: string | null }>(
     "SELECT score_source FROM game_scores WHERE game_id = $1 AND user_id = $2 AND period_key = $3",
     [gameId, asUser, periodKey],
   );
@@ -138,10 +129,8 @@ beforeAll(async () => {
   process.env.GAME_CODE_PARSING = "off";
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'code-tester@example.com', 'Code Tester'),
        ($2, 'code-friend@example.com', 'Code Friend'),
@@ -150,19 +139,24 @@ beforeAll(async () => {
     [userId, friendId, betaUserId, adminUserId],
   );
   // Friends, so each sees the others' standings rows.
-  await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($3, $4), ($5, $6)`, [
-    ...[userId, friendId].sort(),
-    ...[userId, betaUserId].sort(),
-    ...[friendId, betaUserId].sort(),
-  ]);
+  await testDb.rows(
+    `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2), ($3, $4), ($5, $6)`,
+    [
+      ...[userId, friendId].sort(),
+      ...[userId, betaUserId].sort(),
+      ...[friendId, betaUserId].sort(),
+    ],
+  );
   worldle = await gameIdFor("worldle");
   tradle = await gameIdFor("tradle");
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 afterEach(async () => {
   setMode("off");
   vi.restoreAllMocks();
-  await rows("DELETE FROM game_scores");
+  await testDb.rows("DELETE FROM game_scores");
 });
 
 afterAll(async () => {
@@ -198,11 +192,11 @@ describe("GAME_CODE_PARSING=off (the kill switch)", () => {
   });
 
   it("reports the capability as off and 404s the preview", async () => {
-    const res = await gameRoutes.request("/", { headers: authHeaders() });
+    const res = await gameRoutes.request("/", { headers: authHeaders(userId) });
     expect(((await res.json()) as GamesResponse).capabilities?.codeParsing).toBe(false);
     const preview = await gameRoutes.request(`/${worldle}/scores/preview`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ scoreRaw: WORLDLE }),
     });
     expect(preview.status).toBe(404);
@@ -262,11 +256,11 @@ describe("GAME_CODE_PARSING=shadow", () => {
 
   it("does not serve the preview or the capability", async () => {
     setMode("shadow");
-    const res = await gameRoutes.request("/", { headers: authHeaders() });
+    const res = await gameRoutes.request("/", { headers: authHeaders(userId) });
     expect(((await res.json()) as GamesResponse).capabilities?.codeParsing).toBe(false);
     const preview = await gameRoutes.request(`/${worldle}/scores/preview`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ scoreRaw: WORLDLE }),
     });
     expect(preview.status).toBe(404);
@@ -318,7 +312,7 @@ describe("GAME_CODE_PARSING=on", () => {
     });
 
     const res = await gameRoutes.request(`/${tradle}/leaderboard?period=${DAY}`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     const { entries } = (await res.json()) as GameLeaderboardResponse;
     const byUser = new Map(entries.map((e) => [e.userId, e]));
@@ -346,7 +340,7 @@ describe("GAME_CODE_PARSING=on", () => {
 
     // GET /v1/games carries the same fields on its standings entries.
     const home = (await (
-      await gameRoutes.request(`/?period=${DAY}`, { headers: authHeaders() })
+      await gameRoutes.request(`/?period=${DAY}`, { headers: authHeaders(userId) })
     ).json()) as GamesResponse;
     const mine = home.games.find((g) => g.gameId === tradle)?.standings.entries;
     expect(mine?.find((e) => e.userId === friendId)).toMatchObject({ parseStatus: "no_result" });
@@ -391,7 +385,7 @@ describe("GAME_CODE_PARSING=on", () => {
     setMode("on");
     await post(worldle, WORLDLE, friendId);
     const res = await friendRoutes.request(`/users/${friendId}?period=${DAY}`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -408,16 +402,18 @@ describe("GAME_CODE_PARSING=on", () => {
 describe("a registry game whose row did not exist when the seed migration ran", () => {
   it("is created with its code, so a beta account's first post to it is read", async () => {
     // Nobody had added Satle: no row for migration 0043 to seed.
-    await rows("DELETE FROM games WHERE game_key = 'satle'");
+    await testDb.rows("DELETE FROM games WHERE game_key = 'satle'");
     const satle = await addGame("https://satle.ca", betaUserId);
     expect(
-      await rows(
+      await testDb.rows(
         "SELECT game_key, code_version, parse_code IS NOT NULL AS coded FROM games WHERE id = $1",
         [satle],
       ),
     ).toEqual([{ game_key: "satle", code_version: 1, coded: true }]);
     expect(
-      await rows("SELECT version, source FROM game_code_revisions WHERE game_id = $1", [satle]),
+      await testDb.rows("SELECT version, source FROM game_code_revisions WHERE game_id = $1", [
+        satle,
+      ]),
     ).toEqual([{ version: 1, source: "seed" }]);
 
     // The flag is off; the beta allowlist is what turns stored code on.
@@ -448,7 +444,7 @@ describe("Satle's 6/6, a win or a loss depending on the grid", () => {
     const satle = await gameIdFor("satle");
     const card = SCORECARDS.find((c) => c.ref === "satle");
     if (!card) throw new Error("no Satle scorecard");
-    await applyGameCodeChange(testDb as unknown as DbClient, {
+    await applyGameCodeChange(testDb.db as unknown as DbClient, {
       gameId: satle,
       candidate: { parseCode: card.parse, formatCode: card.format },
       source: "operator",
@@ -461,7 +457,7 @@ describe("Satle's 6/6, a win or a loss depending on the grid", () => {
     await post(satle, WIN);
 
     const res = await gameRoutes.request(`/${satle}/leaderboard?period=${DAY}`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     const { entries } = (await res.json()) as GameLeaderboardResponse;
     expect(entries).toMatchObject([
@@ -487,7 +483,7 @@ describe("Games beta accounts", () => {
 
     // One board, two kinds of row: clients fall back per row.
     const res = await gameRoutes.request(`/${worldle}/leaderboard?period=${DAY}`, {
-      headers: authHeaders(),
+      headers: authHeaders(userId),
     });
     const { entries } = (await res.json()) as GameLeaderboardResponse;
     const betaEntry = entries.find((e) => e.userId === betaUserId);
@@ -515,7 +511,7 @@ describe("POST /v1/games/:id/scores/preview", () => {
   async function preview(gameId: string, scoreRaw: string) {
     return gameRoutes.request(`/${gameId}/scores/preview`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(userId),
       body: JSON.stringify({ scoreRaw }),
     });
   }
@@ -539,7 +535,7 @@ describe("POST /v1/games/:id/scores/preview", () => {
     });
     const wrongGame = (await (await preview(tradle, WORLDLE)).json()) as PreviewGameScoreResponse;
     expect(wrongGame.preview.parseStatus).toBe("failed");
-    expect(await rows("SELECT 1 FROM game_scores")).toEqual([]);
+    expect(await testDb.rows("SELECT 1 FROM game_scores")).toEqual([]);
   });
 
   it("validates its input and 404s an unknown game", async () => {
@@ -616,7 +612,7 @@ describe("the sandbox can never fail or hang a post", () => {
   it("stores unread — never the first number — when the sandbox fails and the game has no legacy spec", async () => {
     setMode("on");
     const krillion = await addGame("https://no-spec-krill.example");
-    await rows("UPDATE games SET parse_code = $1, code_version = 3 WHERE id = $2", [
+    await testDb.rows("UPDATE games SET parse_code = $1, code_version = 3 WHERE id = $2", [
       "function parse(raw) { return 415; }",
       krillion,
     ]);
@@ -637,7 +633,7 @@ describe("the sandbox can never fail or hang a post", () => {
   it("a failure of the CODE is still failed, even when the legacy spec could read the share", async () => {
     setMode("on");
     const error = vi.spyOn(logger, "error").mockImplementation(() => {});
-    const [original] = await rows<{ parse_code: string }>(
+    const [original] = await testDb.rows<{ parse_code: string }>(
       "SELECT parse_code FROM games WHERE id = $1",
       [tradle],
     );
@@ -647,7 +643,7 @@ describe("the sandbox can never fail or hang a post", () => {
         `function parse(raw) { return "2"; }`,
         "function parse(raw) { for (;;) {} }",
       ]) {
-        await rows("UPDATE games SET parse_code = $1 WHERE id = $2", [broken, tradle]);
+        await testDb.rows("UPDATE games SET parse_code = $1 WHERE id = $2", [broken, tradle]);
         const score = await post(tradle, "#Tradle #1558 2/6\n🟩🟩🟩🟩🟩\nhttps://tradle.net/");
         // The legacy spec reads 2 here. It is not consulted: the game's code
         // gave its verdict, and the verdict is that it could not read this.
@@ -655,7 +651,10 @@ describe("the sandbox can never fail or hang a post", () => {
         expect((await stored(tradle)).code_version).toBe(1);
       }
     } finally {
-      await rows("UPDATE games SET parse_code = $1 WHERE id = $2", [original?.parse_code, tradle]);
+      await testDb.rows("UPDATE games SET parse_code = $1 WHERE id = $2", [
+        original?.parse_code,
+        tradle,
+      ]);
     }
     expect(unavailableLines(error)).toEqual([]);
   });
@@ -689,7 +688,7 @@ describe("the sandbox can never fail or hang a post", () => {
   it("stores failed, promptly, when a game's code never yields", async () => {
     setMode("on");
     const krillion = await addGame("https://krillion.io");
-    await rows("UPDATE games SET parse_code = $1, code_version = 9 WHERE id = $2", [
+    await testDb.rows("UPDATE games SET parse_code = $1, code_version = 9 WHERE id = $2", [
       `function parse() { return ("a".repeat(200000) + "b").indexOf("a".repeat(100000) + "c"); }`,
       krillion,
     ]);
@@ -699,7 +698,9 @@ describe("the sandbox can never fail or hang a post", () => {
     expect(score).toMatchObject({ parseStatus: "failed", scoreValue: null });
     // The next post, to a healthy game, is unaffected.
     expect(await post(worldle, WORLDLE)).toMatchObject({ parseStatus: "score", scoreValue: 5 });
-    await rows("UPDATE games SET parse_code = NULL, code_version = 0 WHERE id = $1", [krillion]);
+    await testDb.rows("UPDATE games SET parse_code = NULL, code_version = 0 WHERE id = $1", [
+      krillion,
+    ]);
   });
 });
 
@@ -729,14 +730,15 @@ describe("PUT /v1/games/:id/score-spec also writes the game's code", () => {
     const body = (await taught.json()) as { game: Record<string, unknown> };
     expect("parseCode" in body.game).toBe(false);
 
-    const [row] = await rows<{ parse_code: string; format_code: string; code_version: number }>(
-      "SELECT parse_code, format_code, code_version FROM games WHERE id = $1",
-      [game],
-    );
+    const [row] = await testDb.rows<{
+      parse_code: string;
+      format_code: string;
+      code_version: number;
+    }>("SELECT parse_code, format_code, code_version FROM games WHERE id = $1", [game]);
     expect(row?.code_version).toBe(1);
     expect(row?.parse_code.startsWith("var SPEC = ")).toBe(true);
     expect(row?.format_code.startsWith("var SPEC = ")).toBe(true);
-    const revisions = await rows<{
+    const revisions = await testDb.rows<{
       version: number;
       source: string;
       authored_by: string;
@@ -771,19 +773,21 @@ describe("PUT /v1/games/:id/score-spec also writes the game's code", () => {
   it("only an admin may teach over code an operator wrote, even though the game has no spec", async () => {
     const game = await addGame("https://operator-krill.example");
     const operatorCode = "function parse(raw) { return 415; }";
-    await rows("UPDATE games SET parse_code = $1, code_version = 1 WHERE id = $2", [
+    await testDb.rows("UPDATE games SET parse_code = $1, code_version = 1 WHERE id = $2", [
       operatorCode,
       game,
     ]);
     const body = { spec, exampleRaw: KRILLION, expectedValue: 415, scoreDirection: "desc" };
 
     expect((await teach(game, body)).status).toBe(403);
-    expect(await rows("SELECT parse_code, code_version FROM games WHERE id = $1", [game])).toEqual([
-      { parse_code: operatorCode, code_version: 1 },
-    ]);
+    expect(
+      await testDb.rows("SELECT parse_code, code_version FROM games WHERE id = $1", [game]),
+    ).toEqual([{ parse_code: operatorCode, code_version: 1 }]);
     expect((await teach(game, body, adminUserId)).status).toBe(200);
     expect(
-      await rows<{ code_version: number }>("SELECT code_version FROM games WHERE id = $1", [game]),
+      await testDb.rows<{ code_version: number }>("SELECT code_version FROM games WHERE id = $1", [
+        game,
+      ]),
     ).toEqual([{ code_version: 2 }]);
   });
 
@@ -802,15 +806,16 @@ describe("PUT /v1/games/:id/score-spec also writes the game's code", () => {
       adminUserId,
     );
     expect(again.status).toBe(200);
-    const [row] = await rows<{ format_code: string | null; code_version: number }>(
+    const [row] = await testDb.rows<{ format_code: string | null; code_version: number }>(
       "SELECT format_code, code_version FROM games WHERE id = $1",
       [game],
     );
     expect(row).toEqual({ format_code: null, code_version: 2 });
     expect(
-      await rows("SELECT version, source FROM game_code_revisions WHERE game_id = $1 ORDER BY 1", [
-        game,
-      ]),
+      await testDb.rows(
+        "SELECT version, source FROM game_code_revisions WHERE game_id = $1 ORDER BY 1",
+        [game],
+      ),
     ).toEqual([
       { version: 1, source: "spec" },
       { version: 2, source: "spec" },

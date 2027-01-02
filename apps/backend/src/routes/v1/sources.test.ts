@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 
 vi.mock("../../middleware/rate-limit.js", () => ({
   rateLimit: () => async (_c: unknown, next: () => Promise<unknown>) => next(),
@@ -45,13 +45,6 @@ beforeEach(() => {
 });
 
 const validUuid = "00000000-0000-4000-8000-000000000001";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 const VALID_PLAYLIST_URL = "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd";
 const VALID_PLAYLIST_ID = "37i9dQZF1DX0XUsuxWHRQd";
@@ -111,7 +104,7 @@ describe("POST /v1/sources/preview auth + validation", () => {
   it("400s on non-JSON body", async () => {
     const res = await sourcePreviewRoutes.request("/preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: "not-json",
     });
     expect(res.status).toBe(400);
@@ -120,7 +113,7 @@ describe("POST /v1/sources/preview auth + validation", () => {
   it("400s on an unknown source kind", async () => {
     const res = await sourcePreviewRoutes.request("/preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ kind: "rss_feed", config: {} }),
     });
     expect(res.status).toBe(400);
@@ -129,7 +122,7 @@ describe("POST /v1/sources/preview auth + validation", () => {
   it("400s on a malformed Spotify URL", async () => {
     const res = await sourcePreviewRoutes.request("/preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({
         kind: "spotify_playlist",
         config: { spotifyPlaylistUrl: "https://example.com/not-a-playlist" },
@@ -149,7 +142,7 @@ describe("POST /v1/sources/preview auth + validation", () => {
     });
     const res = await sourcePreviewRoutes.request("/preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({
         kind: "spotify_playlist",
         config: { spotifyPlaylistUrl: VALID_PLAYLIST_URL },
@@ -171,7 +164,7 @@ describe("POST /v1/sources/preview auth + validation", () => {
     });
     const res = await sourcePreviewRoutes.request("/preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({
         kind: "spotify_playlist",
         config: { spotifyPlaylistUrl: VALID_PLAYLIST_URL },
@@ -232,14 +225,16 @@ describe("listRoutes /:id/sources auth + uuid gating", () => {
   });
 
   it("GET /:id/sources 404s when list id isn't a uuid", async () => {
-    const res = await listRoutes.request("/not-a-uuid/sources", { headers: authHeaders() });
+    const res = await listRoutes.request("/not-a-uuid/sources", {
+      headers: authHeaders(validUuid),
+    });
     expect(res.status).toBe(404);
   });
 
   it("POST /:id/sources 404s when list id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/sources", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ kind: "spotify_playlist", config: {} }),
     });
     expect(res.status).toBe(404);
@@ -248,7 +243,7 @@ describe("listRoutes /:id/sources auth + uuid gating", () => {
   it("POST /:id/sources/:sourceId/sync 404s on bad list id", async () => {
     const res = await listRoutes.request(`/not-a-uuid/sources/${validUuid}/sync`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });

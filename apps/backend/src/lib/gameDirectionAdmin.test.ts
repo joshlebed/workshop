@@ -2,33 +2,25 @@
 // that it writes nothing when the game changed under it. Real SQL (PGlite +
 // the actual migrations).
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import { applyDirectionChange, planDirectionChange } from "./gameDirectionAdmin.js";
 import type { DbClient } from "./sql.js";
 
-let pglite: PGlite;
+let testDb: TestDb;
 let db: DbClient;
 let gameId: string;
 const players = Array.from({ length: 3 }, (_, i) => `00000000-0000-4000-8000-0000000000b${i}`);
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  return (await pglite.query<T>(query, params)).rows;
-}
-
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(48);
-  pglite = new PGlite();
-  const client = drizzle(pglite);
-  await migrate(client, { migrationsFolder: "./drizzle" });
-  db = client as unknown as DbClient;
+  testDb = await createTestDb();
+  db = testDb.db as unknown as DbClient;
   for (const [i, id] of players.entries()) {
-    await rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `d${i}@example.com`]);
+    await testDb.rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `d${i}@example.com`]);
   }
-  const [game] = await rows<{ id: string }>(
+  const [game] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (normalized_url, url, title, score_direction, direction_set_by)
      VALUES ('geohistory.gg', 'https://geohistory.gg', 'GeoHistory', 'asc', $1) RETURNING id`,
     [players[0]],
@@ -43,27 +35,28 @@ beforeAll(async () => {
     [1, "2026-10-03", 750],
   ];
   for (const [p, day, value] of scores) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status)
        VALUES ($1, $2, $3, $4, $5, 'score')`,
       [gameId, players[p], day, `${value} / 1,000`, value],
     );
   }
-  await rows(
+  await testDb.rows(
     "INSERT INTO game_direction_requests (game_id, user_id, direction) VALUES ($1, $2, 'desc')",
     [gameId, players[1]],
   );
 }, 60_000);
 
-afterAll(async () => {
-  await pglite.close();
-});
+afterAll(() => testDb?.close());
 
 const game = async () => {
-  const [g] = await rows<{ id: string; scoreDirection: string; direction_set_by: string | null }>(
-    `SELECT id, score_direction AS "scoreDirection", direction_set_by FROM games WHERE id = $1`,
-    [gameId],
-  );
+  const [g] = await testDb.rows<{
+    id: string;
+    scoreDirection: string;
+    direction_set_by: string | null;
+  }>(`SELECT id, score_direction AS "scoreDirection", direction_set_by FROM games WHERE id = $1`, [
+    gameId,
+  ]);
   if (!g) throw new Error("no game");
   return g;
 };
@@ -92,7 +85,7 @@ describe("admin direction change", () => {
     expect(result).toMatchObject({ stale: false, clearedRequests: 1 });
     expect(await game()).toMatchObject({ scoreDirection: "desc", direction_set_by: null });
     expect(
-      await rows(
+      await testDb.rows(
         "SELECT from_direction, to_direction, authored_by, note FROM game_direction_revisions WHERE game_id = $1",
         [gameId],
       ),
@@ -105,11 +98,11 @@ describe("admin direction change", () => {
       },
     ]);
     expect(
-      await rows("SELECT * FROM game_direction_requests WHERE game_id = $1", [gameId]),
+      await testDb.rows("SELECT * FROM game_direction_requests WHERE game_id = $1", [gameId]),
     ).toEqual([]);
     // No stored score moves: boards re-rank on read.
     expect(
-      await rows("SELECT count(*)::int AS n FROM game_scores WHERE game_id = $1", [gameId]),
+      await testDb.rows("SELECT count(*)::int AS n FROM game_scores WHERE game_id = $1", [gameId]),
     ).toEqual([{ n: 5 }]);
   });
 
@@ -123,9 +116,10 @@ describe("admin direction change", () => {
     });
     expect(result).toEqual({ stale: true });
     expect(
-      await rows("SELECT count(*)::int AS n FROM game_direction_revisions WHERE game_id = $1", [
-        gameId,
-      ]),
+      await testDb.rows(
+        "SELECT count(*)::int AS n FROM game_direction_revisions WHERE game_id = $1",
+        [gameId],
+      ),
     ).toEqual([{ n: 1 }]);
   });
 });

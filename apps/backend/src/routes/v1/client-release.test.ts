@@ -2,18 +2,16 @@
 // and the single admin write path (`PUT /v1/admin/client-release`). Real SQL
 // against PGlite with the actual drizzle/ migrations.
 
-import { PGlite } from "@electric-sql/pglite";
 import type { AdminClientReleaseResponse, ClientReleaseResponse } from "@workshop/shared";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { compareReleaseVersions } from "../../lib/clientReleases.js";
@@ -29,11 +27,6 @@ function headers(token: string): Record<string, string> {
 
 const asAdmin = () => headers(signSession(adminId));
 const asPlayer = () => headers(signSession(playerId));
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
 
 const nudge = {
   client: "highscore",
@@ -65,15 +58,16 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'player@example.com', 'Player')`,
     [adminId, playerId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("compareReleaseVersions", () => {
   it("compares numerically, not lexically", () => {
@@ -85,7 +79,7 @@ describe("compareReleaseVersions", () => {
 
 describe("GET /v1/client/release", () => {
   it("returns all nulls with no row — no migration seeds a nudge", async () => {
-    expect(await rows("SELECT * FROM client_releases")).toEqual([]);
+    expect(await testDb.rows("SELECT * FROM client_releases")).toEqual([]);
     const res = await clientRoutes.request("/release?client=highscore&platform=ios");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("public");
@@ -163,7 +157,7 @@ describe("PUT /v1/admin/client-release", () => {
     const token = signSession(playerId, { impersonatorUserId: adminId });
     const res = await put({ ...nudge, latestVersion: "1.3.0" }, headers(token));
     expect(res.status).toBe(200);
-    const [row] = await rows<{ updated_by: string }>(
+    const [row] = await testDb.rows<{ updated_by: string }>(
       "SELECT updated_by FROM client_releases WHERE client = 'highscore' AND platform = 'ios'",
     );
     expect(row?.updated_by).toBe(adminId);

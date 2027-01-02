@@ -2,18 +2,16 @@
 // with the real migrations: friends only, the range window, and who takes a
 // shared day under the board's ranking rules.
 
-import { PGlite } from "@electric-sql/pglite";
 import type { HeadToHeadResponse } from "@workshop/shared/friends";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { headToHeadOutcome, rangeStart } from "../../lib/headToHead.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages: vi.fn() }));
 
@@ -27,11 +25,6 @@ const low = "00000000-0000-4000-8000-0000000000a2"; // lower is better
 const solo = "00000000-0000-4000-8000-0000000000a3"; // only I play it
 const TODAY = "2026-06-30";
 
-async function sql(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  await client.query(query, params);
-}
-
 async function score(
   gameId: string,
   userId: string,
@@ -39,7 +32,7 @@ async function score(
   value: number | null,
   parseStatus: string | null = "score",
 ) {
-  await sql(
+  await testDb.rows(
     `INSERT INTO game_scores (game_id, user_id, period_key, score_value, score_raw, parse_status)
      VALUES ($1, $2, $3, $4, 'raw', $5)`,
     [gameId, userId, day, value, parseStatus],
@@ -57,19 +50,17 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await sql(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'h2h-me@example.com', 'Me'),
        ($2, 'h2h-friend@example.com', 'Friendly'),
        ($3, 'h2h-stranger@example.com', 'Stranger')`,
     [me, friend, stranger],
   );
-  await sql(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [me, friend]);
-  await sql(
+  await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [me, friend]);
+  await testDb.rows(
     `INSERT INTO games (id, normalized_url, url, title, score_direction) VALUES
        ($1, 'high.example', 'https://high.example', 'High', 'desc'),
        ($2, 'low.example', 'https://low.example', 'Low', 'asc'),
@@ -106,6 +97,8 @@ beforeAll(async () => {
 
   await score(solo, me, "2026-06-30", 5);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("headToHeadOutcome", () => {
   it("follows the game's direction", () => {
@@ -201,12 +194,15 @@ describe("GET /v1/friends/users/:userId/head-to-head", () => {
     // A new friend who plays only a game I never posted to.
     const newbie = "00000000-0000-4000-8000-000000000024";
     const lone = "00000000-0000-4000-8000-0000000000a4";
-    await sql(
+    await testDb.rows(
       `INSERT INTO users (id, email, display_name) VALUES ($1, 'h2h-new@example.com', 'New')`,
       [newbie],
     );
-    await sql(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [me, newbie]);
-    await sql(
+    await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [
+      me,
+      newbie,
+    ]);
+    await testDb.rows(
       `INSERT INTO games (id, normalized_url, url, title) VALUES ($1, 'lone.example', 'https://lone.example', 'Lone')`,
       [lone],
     );
@@ -229,7 +225,10 @@ describe("GET /v1/friends/users/:userId/head-to-head", () => {
     expect((await get(me, friend, "?range=90")).status).toBe(400);
     expect((await get(me, friend, "?today=yesterday")).status).toBe(400);
 
-    await sql(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [friend, me]);
+    await testDb.rows(`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)`, [
+      friend,
+      me,
+    ]);
     expect((await get(me, friend, `?today=${TODAY}`)).status).toBe(404);
   });
 });

@@ -272,6 +272,28 @@ test("migrated modules cannot gain concrete apiRequest claims", () => {
   passes("apps/highscore/src/games/api/games.ts", four);
 });
 
+test("tests get PGlite from createTestDb, apart from the named migration tests", () => {
+  const route = "apps/backend/src/routes/v1/new.test.ts";
+  const byHand = `import { PGlite as Pg } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+const db = drizzle(new Pg());`;
+  fails(route, byHand, /new.test.ts:1 .*createTestDb/);
+  fails(route, 'const { drizzle } = await import("drizzle-orm/pglite")', /createTestDb/);
+  fails("apps/backend/src/test/otherDb.ts", byHand, /createTestDb/);
+  passes(
+    route,
+    'import type { PGlite } from "@electric-sql/pglite"; import { createTestDb } from "../../test/createTestDb.js"',
+  );
+  for (const file of ["test/createTestDb.ts", "db/oneOrderMigration.test.ts"]) {
+    passes(`apps/backend/src/${file}`, byHand);
+  }
+  assert.match(
+    inspectSource("apps/backend/src/db/oneOrderMigration.test.ts", "").notes[0],
+    /Remove it from handBuiltPglite/,
+  );
+});
+
 test("review only added code and use right-side lines across hunks", () => {
   const patch = [
     "@@ -1,2 +1,3 @@",

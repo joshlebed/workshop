@@ -5,7 +5,6 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import type { AdminFeedbackItem } from "@workshop/shared/feedback";
 import {
   FEEDBACK_DAILY_LIMIT,
@@ -13,17 +12,16 @@ import {
   FEEDBACK_MAX_LENGTH,
 } from "@workshop/shared/feedback";
 import type { DeskThread, QueuePage, TaskSelection } from "@workshop/shared/feedbackDesk";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { signSession } from "../../lib/session.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 import { buildApp } from "../../app.js";
@@ -47,11 +45,6 @@ const HIGHSCORE_IOS = {
   "X-Workshop-Platform": "ios",
   "X-Workshop-App-Version": "1.3.0",
 };
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
 
 function send(
   body: unknown,
@@ -82,25 +75,26 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "x".repeat(32);
   process.env.LOG_LEVEL = "error";
   resetConfigForTesting();
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(
+  testDb = await createTestDb();
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'joshlebed@gmail.com', 'Josh'),
        ($2, 'player@example.com', 'Player'),
        ($3, 'other@example.com', 'aaron')`,
     [adminId, playerId, otherId],
   );
-  const [game] = await rows<{ id: string }>(
+  const [game] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (title, url, normalized_url)
      VALUES ('Wordle', 'https://w.example', 'w.example') RETURNING id`,
   );
   gameId = game?.id ?? "";
 }, 60_000);
 
+afterAll(() => testDb?.close());
+
 beforeEach(async () => {
-  await rows(`DELETE FROM feedback`);
-  await rows(`DELETE FROM rate_limits`);
+  await testDb.rows(`DELETE FROM feedback`);
+  await testDb.rows(`DELETE FROM rate_limits`);
 });
 
 describe("POST /v1/feedback", () => {
@@ -113,7 +107,7 @@ describe("POST /v1/feedback", () => {
     });
     expect(res.status).toBe(201);
     const { feedbackId } = (await res.json()) as { feedbackId: string };
-    expect(await rows(`SELECT * FROM feedback`)).toMatchObject([
+    expect(await testDb.rows(`SELECT * FROM feedback`)).toMatchObject([
       {
         id: feedbackId,
         user_id: playerId,
@@ -157,7 +151,7 @@ describe("POST /v1/feedback", () => {
 
   it("needs a session", async () => {
     expect((await send({ body: "hello" }, null)).status).toBe(401);
-    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
   });
 
   it("refuses empty, whitespace-only, over-long and non-JSON bodies", async () => {
@@ -171,13 +165,15 @@ describe("POST /v1/feedback", () => {
     ]) {
       expect((await send(body)).status).toBe(400);
     }
-    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
   });
 
   it("accepts exactly the longest text and strips NUL bytes", async () => {
     expect((await send({ body: "x".repeat(FEEDBACK_MAX_LENGTH) })).status).toBe(201);
     expect((await send({ body: "a\u0000b" })).status).toBe(201);
-    const stored = await rows<{ body: string }>(`SELECT body FROM feedback ORDER BY length(body)`);
+    const stored = await testDb.rows<{ body: string }>(
+      `SELECT body FROM feedback ORDER BY length(body)`,
+    );
     expect(stored[0]?.body).toBe("ab");
     expect(stored[1]?.body).toHaveLength(FEEDBACK_MAX_LENGTH);
   });
@@ -196,7 +192,7 @@ describe("POST /v1/feedback", () => {
       screen: 12,
     });
     expect(gone.status).toBe(201);
-    const stored = await rows<{ body: string; screen: string | null }>(
+    const stored = await testDb.rows<{ body: string; screen: string | null }>(
       `SELECT body, screen, game_id, period_key FROM feedback ORDER BY created_at, body`,
     );
     expect(stored).toHaveLength(2);
@@ -208,7 +204,7 @@ describe("POST /v1/feedback", () => {
 
   it("works with no client headers at all", async () => {
     expect((await send({ body: "from curl" }, signSession(playerId), {})).status).toBe(201);
-    expect(await rows(`SELECT client, platform, app_version FROM feedback`)).toEqual([
+    expect(await testDb.rows(`SELECT client, platform, app_version FROM feedback`)).toEqual([
       { client: null, platform: null, app_version: null },
     ]);
   });
@@ -216,7 +212,7 @@ describe("POST /v1/feedback", () => {
   it("records the admin as the writer while impersonating", async () => {
     const token = signSession(playerId, { impersonatorUserId: adminId });
     expect((await send({ body: "testing as a player" }, token)).status).toBe(201);
-    expect(await rows(`SELECT user_id FROM feedback`)).toEqual([{ user_id: adminId }]);
+    expect(await testDb.rows(`SELECT user_id FROM feedback`)).toEqual([{ user_id: adminId }]);
   });
 
   it(`stops one account at ${FEEDBACK_DAILY_LIMIT} a day and leaves others alone`, async () => {
@@ -227,23 +223,23 @@ describe("POST /v1/feedback", () => {
     expect(over.status).toBe(429);
     expect(((await over.json()) as { code: string }).code).toBe("RATE_LIMITED");
     expect((await send({ body: "someone else" }, signSession(otherId))).status).toBe(201);
-    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(FEEDBACK_DAILY_LIMIT + 1);
+    expect(await testDb.rows(`SELECT 1 FROM feedback`)).toHaveLength(FEEDBACK_DAILY_LIMIT + 1);
   });
 
   it("is deleted with the account, and survives its game being deleted", async () => {
-    const [tempUser] = await rows<{ id: string }>(
+    const [tempUser] = await testDb.rows<{ id: string }>(
       `INSERT INTO users (email, display_name) VALUES ('temp@example.com', 'Temp') RETURNING id`,
     );
-    const [tempGame] = await rows<{ id: string }>(
+    const [tempGame] = await testDb.rows<{ id: string }>(
       `INSERT INTO games (title, url, normalized_url)
        VALUES ('Temp', 'https://t.example', 't.example') RETURNING id`,
     );
     const token = signSession(tempUser?.id ?? "");
     expect((await send({ body: "about temp", gameId: tempGame?.id }, token)).status).toBe(201);
-    await rows(`DELETE FROM games WHERE id = $1`, [tempGame?.id]);
-    expect(await rows(`SELECT game_id FROM feedback`)).toEqual([{ game_id: null }]);
-    await rows(`DELETE FROM users WHERE id = $1`, [tempUser?.id]);
-    expect(await rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
+    await testDb.rows(`DELETE FROM games WHERE id = $1`, [tempGame?.id]);
+    expect(await testDb.rows(`SELECT game_id FROM feedback`)).toEqual([{ game_id: null }]);
+    await testDb.rows(`DELETE FROM users WHERE id = $1`, [tempUser?.id]);
+    expect(await testDb.rows(`SELECT 1 FROM feedback`)).toHaveLength(0);
   });
 });
 
@@ -373,7 +369,9 @@ describe("feedback images", () => {
     });
     expect(res.status).toBe(201);
     const { feedbackId } = (await res.json()) as { feedbackId: string };
-    expect(await rows(`SELECT image_keys FROM feedback`)).toEqual([{ image_keys: [mine.key] }]);
+    expect(await testDb.rows(`SELECT image_keys FROM feedback`)).toEqual([
+      { image_keys: [mine.key] },
+    ]);
 
     // A malformed list never refuses the message.
     const plain = await send({ body: "no images after all", imageKeys: "nope" });
@@ -410,12 +408,12 @@ describe("feedback images", () => {
   });
 
   it("keeps three distinct player uploads in order on the reply alone and serves them to both sides", async () => {
-    const [report] = await rows<{ id: string }>(
+    const [report] = await testDb.rows<{ id: string }>(
       "insert into feedback (user_id,body) values ($1,'report') returning id",
       [playerId],
     );
     const threadId = report?.id;
-    await rows(
+    await testDb.rows(
       "insert into player_messages (user_id,feedback_id,author_id,from_admin,body) values ($1,$2,$3,true,'Which screen?')",
       [playerId, threadId, adminId],
     );
@@ -467,7 +465,7 @@ describe("feedback images", () => {
   });
 
   it("deletes the image files with the account", async () => {
-    const [temp] = await rows<{ id: string }>(
+    const [temp] = await testDb.rows<{ id: string }>(
       `INSERT INTO users (email, display_name) VALUES ('img@example.com', 'Img') RETURNING id`,
     );
     const token = signSession(temp?.id ?? "");
@@ -478,7 +476,7 @@ describe("feedback images", () => {
     const { key: replyKey } = z
       .object({ key: z.string() })
       .parse(await (await upload(dataUrl(png("reply")), token)).json());
-    await rows(
+    await testDb.rows(
       "insert into player_messages(user_id,author_id,feedback_id,from_admin,body,image_keys) select user_id,user_id,id,false,'reply',array[$1::text] from feedback where user_id=$2",
       [replyKey, temp?.id],
     );
@@ -489,13 +487,15 @@ describe("feedback images", () => {
     expect(gone.status).toBe(200);
     expect(existsSync(onDisk(key))).toBe(false);
     expect(existsSync(onDisk(replyKey))).toBe(false);
-    expect(await rows(`SELECT 1 FROM feedback WHERE user_id = $1`, [temp?.id])).toHaveLength(0);
+    expect(await testDb.rows(`SELECT 1 FROM feedback WHERE user_id = $1`, [temp?.id])).toHaveLength(
+      0,
+    );
   });
 });
 
 describe("admin triage", () => {
   async function seed(body: string, userId: string, createdAt: string, status = "new") {
-    const [row] = await rows<{ id: string }>(
+    const [row] = await testDb.rows<{ id: string }>(
       `INSERT INTO feedback (user_id, body, status, created_at, updated_at, game_id, screen, client)
        VALUES ($1, $2, $3, $4, $4, $5, '/', 'highscore') RETURNING id`,
       [userId, body, status, createdAt, gameId],
@@ -521,7 +521,7 @@ describe("admin triage", () => {
       403,
     );
     expect((await write({}, playerId)).status).toBe(403);
-    await rows(
+    await testDb.rows(
       `insert into feedback(user_id,body) select $1,'Trial '||x from generate_series(1,45) x`,
       [playerId],
     );
@@ -529,13 +529,13 @@ describe("admin triage", () => {
     expect(first.items).toHaveLength(40);
     expect(first.counts.inbox).toBe(45);
     expect(first.items[0]?.user.avatarVersion).toBeNull();
-    await rows("update users set avatar_key = $1 where id = $2", ["avatar.jpg", playerId]);
+    await testDb.rows("update users set avatar_key = $1 where id = $2", ["avatar.jpg", playerId]);
     const next = await read<QueuePage>(`?after=${first.next}`);
     expect(next.items[0]?.user.avatarVersion).toMatch(/^[a-f0-9]{8}$/);
     expect(next.next).toBeNull();
     expect(new Set([...first.items, ...next.items].map((i) => i.id)).size).toBe(45);
     const id = first.items[0]?.id;
-    await rows(
+    await testDb.rows(
       "insert into player_messages(user_id,feedback_id,from_admin,body) values ($1,$2,true,'reproduction')",
       [playerId, id],
     );
@@ -548,7 +548,7 @@ describe("admin triage", () => {
     const answered = await seed("Answered", playerId, "2026-02-01");
     const older = await seed("Waiting", playerId, "2026-01-01");
     const newer = await seed("Newer", otherId, "2026-02-04");
-    await rows(
+    await testDb.rows(
       `insert into player_messages(user_id,feedback_id,body,from_admin,created_at)
       values($1,$2,'Answer',true,'2026-02-06'),($1,$3,'Question',true,'2026-02-02'),
       ($1,$3,'Safari reproduction',false,'2026-02-03'),($1,$3,'More',false,'2026-02-05')`,
@@ -594,10 +594,11 @@ describe("admin triage", () => {
     expect((await read<QueuePage>(`?filter=all&player=${playerId}`)).items).toHaveLength(2);
   });
   it("paginates across sections and ties", async () => {
-    await rows(`insert into feedback(user_id,body) select $1,'Mine' from generate_series(1,4) x`, [
-      adminId,
-    ]);
-    await rows(
+    await testDb.rows(
+      `insert into feedback(user_id,body) select $1,'Mine' from generate_series(1,4) x`,
+      [adminId],
+    );
+    await testDb.rows(
       `insert into feedback(user_id,body) select $1,'Players' from generate_series(1,39) x`,
       [otherId],
     );
@@ -628,7 +629,7 @@ describe("admin triage", () => {
     ]);
     const res = await app.request("/v1/feedback/mine", { headers: headers(signSession(playerId)) });
     expect(await res.text()).not.toContain("timed scores");
-    await rows("delete from feedback where id=$1", [a]);
+    await testDb.rows("delete from feedback where id=$1", [a]);
     expect(await read("/topics")).toEqual([]);
   });
   it("limits a task update to exact open destinations, once per other player", async () => {
@@ -656,7 +657,7 @@ describe("admin triage", () => {
     expect((await sendTo(b, c)).status).toBe(409);
     await write({ kind: "unlink", id: a, taskId: link.taskId });
     expect((await sendTo(a)).status).toBe(409);
-    expect(await rows("select feedback_id from player_messages order by user_id")).toEqual([
+    expect(await testDb.rows("select feedback_id from player_messages order by user_id")).toEqual([
       { feedback_id: b },
       { feedback_id: c },
     ]);
@@ -704,7 +705,7 @@ describe("admin triage", () => {
     expect((await write(triage)).status).toBe(409);
     expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id }]);
     expect((await write({ ...triage, revision: 1, state: "closed" })).status).toBe(200);
-    await rows(
+    await testDb.rows(
       "insert into player_messages(user_id,feedback_id,from_admin,body) values ($1,$2,true,'Can you try again?')",
       [playerId, id],
     );
@@ -714,9 +715,10 @@ describe("admin triage", () => {
         headers: headers(signSession(playerId)),
         body: JSON.stringify({ threadId: id, body: "Still happening" }),
       });
-    await rows("insert into feedback(user_id,body) select $1,'More' from generate_series(1,101)", [
-      playerId,
-    ]);
+    await testDb.rows(
+      "insert into feedback(user_id,body) select $1,'More' from generate_series(1,101)",
+      [playerId],
+    );
     for (const [user, count] of [
       [playerId, 1],
       [otherId, 0],
@@ -726,7 +728,7 @@ describe("admin triage", () => {
       });
       expect(((await res.json()) as { threads: unknown[] }).threads).toHaveLength(count);
     }
-    await rows("delete from feedback where body='More'");
+    await testDb.rows("delete from feedback where body='More'");
     expect((await read<QueuePage>("?filter=player-last")).items).toEqual([]);
     expect((await reply()).status).toBe(201);
     expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id }]);
@@ -873,7 +875,7 @@ describe("admin triage", () => {
     ).toBe(200);
     expect((await read<QueuePage>()).counts.inbox).toBe(2);
     expect(
-      await rows("select id from player_messages where feedback_id in ($1,$2)", [a, b]),
+      await testDb.rows("select id from player_messages where feedback_id in ($1,$2)", [a, b]),
     ).toEqual([]);
   });
   it("accepts the old fixed action but exposes only the conversation state", async () => {
@@ -884,7 +886,9 @@ describe("admin triage", () => {
     const closed = await read<QueuePage>("?filter=closed");
     expect(closed.items).toMatchObject([{ id, state: "closed" }]);
     expect(closed.items[0]).not.toHaveProperty("fixed");
-    expect(await rows("select id from player_messages where feedback_id=$1", [id])).toEqual([]);
+    expect(await testDb.rows("select id from player_messages where feedback_id=$1", [id])).toEqual(
+      [],
+    );
   });
   it("checks all revisions and sends a single private update per player, even on retry", async () => {
     const a = await seed("Board", playerId, "2026-01-01");
@@ -899,7 +903,7 @@ describe("admin triage", () => {
       reports: [a, b, c].map((id) => ({ id, revision: 0 })),
       body: "Thanks for your suggestions!",
     };
-    await rows("update feedback set inbox_revision=1 where id=$1", [c]);
+    await testDb.rows("update feedback set inbox_revision=1 where id=$1", [c]);
     expect((await write(update)).status).toBe(409);
     expect((await read<QueuePage>()).counts.inbox).toBe(3);
     update.reports[2] = { id: c, revision: 1 };
@@ -909,7 +913,7 @@ describe("admin triage", () => {
     expect((await read<QueuePage>()).counts).toEqual({ inbox: 3, playerLast: 1 });
     expect((await read<QueuePage>("?filter=player-last")).items).toMatchObject([{ id: b }]);
     expect(
-      await rows(
+      await testDb.rows(
         "select user_id,feedback_id,author_id from player_messages where body='Thanks for your suggestions!' order by user_id",
       ),
     ).toEqual([
@@ -922,21 +926,21 @@ describe("admin triage", () => {
   });
   it("only resolves a missing build after a manual check, against the original reports", async () => {
     const id = await seed("Board", playerId, "2026-01-01");
-    await rows(
+    await testDb.rows(
       "insert into feedback_builds(id,comment,dispatch_status) values($1,'Check','pending')",
       [id],
     );
-    await rows("insert into feedback_build_items(build_id,feedback_id) values($1,$1)", [id]);
+    await testDb.rows("insert into feedback_build_items(build_id,feedback_id) values($1,$1)", [id]);
     const pending = async () => (await read<TaskSelection>(`/selection?ids=${id}`)).pendingBuilds;
     expect(await pending()).toMatchObject([{ id, ids: [id] }]);
     expect((await write({ kind: "confirmAbsent", buildId: id })).status).toBe(409);
-    await rows("update feedback_builds set dispatch_status='unknown' where id=$1", [id]);
+    await testDb.rows("update feedback_builds set dispatch_status='unknown' where id=$1", [id]);
     const link = { kind: "link", taskId: "task_int_missing", label: "Reset", buildId: id };
     expect((await write({ ...link, ids: [otherId] })).status).toBe(409);
     expect((await write({ ...link, ids: [id] })).status).toBe(200);
     expect(await pending()).toEqual([]);
     expect(
-      await rows("select dispatch_status,task_ids from feedback_builds where id=$1", [id]),
+      await testDb.rows("select dispatch_status,task_ids from feedback_builds where id=$1", [id]),
     ).toMatchObject([{ dispatch_status: "accepted", task_ids: ["task_int_missing"] }]);
   });
 
@@ -950,7 +954,9 @@ describe("admin triage", () => {
       expect((await get(null)).status).toBe(401);
     }
     expect((await write(close, playerId)).status).toBe(403);
-    expect(await rows(`SELECT inbox_state FROM feedback`)).toEqual([{ inbox_state: "open" }]);
+    expect(await testDb.rows(`SELECT inbox_state FROM feedback`)).toEqual([
+      { inbox_state: "open" },
+    ]);
     // An admin impersonating a player still gets in.
     const impersonating = signSession(playerId, { impersonatorUserId: adminId });
     expect(await adminItem(id, impersonating)).toMatchObject({

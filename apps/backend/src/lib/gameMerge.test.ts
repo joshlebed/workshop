@@ -1,29 +1,23 @@
 // Merging two catalog rows that are the same game: real SQL (PGlite + the
 // actual migrations), real game-code writer.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import { shutdownGameCodeSandbox } from "./gameCode/runtime.js";
 import { applyGameMerge, GAME_SCORE_COLUMNS, planGameMerge } from "./gameMerge.js";
 import type { DbClient } from "./sql.js";
 
-let pglite: PGlite;
+let testDb: TestDb;
 let db: DbClient;
 
 const admin = "00000000-0000-4000-8000-0000000000a1";
 const p = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-0000000000b${i}`);
 const parseCode = "function parse(raw) { return Number(raw); }";
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  return (await pglite.query<T>(query, params)).rows;
-}
-
 async function addGame(url: string, extra: Record<string, unknown> = {}): Promise<string> {
   const cols = ["normalized_url", "url", "title", ...Object.keys(extra)];
   const vals = [url, `https://${url}`, "Plain", ...Object.values(extra)];
-  const [row] = await rows<{ id: string }>(
+  const [row] = await testDb.rows<{ id: string }>(
     `INSERT INTO games (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
     vals,
   );
@@ -32,7 +26,7 @@ async function addGame(url: string, extra: Record<string, unknown> = {}): Promis
 }
 
 async function score(game: string, user: string, day: string, value: number) {
-  await rows(
+  await testDb.rows(
     `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status)
      VALUES ($1, $2, $3, $4, $5, 'score')`,
     [game, user, day, String(value), value],
@@ -42,33 +36,31 @@ async function score(game: string, user: string, day: string, value: number) {
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(48);
-  pglite = new PGlite();
-  const client = drizzle(pglite);
-  await migrate(client, { migrationsFolder: "./drizzle" });
-  db = client as unknown as DbClient;
-  await rows("INSERT INTO users (id, email) VALUES ($1, 'admin@example.com')", [admin]);
+  testDb = await createTestDb();
+  db = testDb.db as unknown as DbClient;
+  await testDb.rows("INSERT INTO users (id, email) VALUES ($1, 'admin@example.com')", [admin]);
   for (const [i, id] of p.entries()) {
-    await rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `p${i}@example.com`]);
+    await testDb.rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `p${i}@example.com`]);
   }
 }, 60_000);
 
 afterAll(async () => {
   await shutdownGameCodeSandbox();
-  await pglite.close();
+  await testDb?.close();
 });
 
 describe("game merge", () => {
   it("moves challenge links, folding a same-day link (and its joins) into the main row's", async () => {
     const main = await addGame("merge-links.example");
     const extra = await addGame("merge-links.example/play");
-    const [moved, folded, kept] = await rows<{ id: string }>(
+    const [moved, folded, kept] = await testDb.rows<{ id: string }>(
       `INSERT INTO challenge_links (token, challenger_id, game_id, period_key) VALUES
        ('mergeMove1', $1, $3, '2026-11-20'),
        ('mergeFold1', $2, $3, '2026-11-20'),
        ('mergeKeep1', $2, $4, '2026-11-20') RETURNING id`,
       [p[0], p[1], extra, main],
     );
-    await rows(
+    await testDb.rows(
       `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created) VALUES
        ($1, $3, true), ($2, $4, true)`,
       [moved?.id, folded?.id, p[2], p[3]],
@@ -78,12 +70,12 @@ describe("game merge", () => {
     expect(plan.challengeLinks).toEqual({ move: 1, fold: 1 });
     await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
 
-    const links = await rows<{ token: string }>(
+    const links = await testDb.rows<{ token: string }>(
       "SELECT token FROM challenge_links WHERE game_id = $1 ORDER BY token",
       [main],
     );
     expect(links.map((l) => l.token)).toEqual(["mergeKeep1", "mergeMove1"]);
-    const joins = await rows<{ link_id: string; user_id: string }>(
+    const joins = await testDb.rows<{ link_id: string; user_id: string }>(
       "SELECT link_id, user_id FROM challenge_link_joins ORDER BY user_id",
     );
     expect(joins).toEqual([
@@ -98,19 +90,19 @@ describe("game merge", () => {
     const period = "2026-12-13";
     await score(extra, p[0] as string, period, 8);
     await score(main, p[2] as string, period, 5);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_score_players(game_id,period_key,owner_id,user_id)
       VALUES ($1,$2,$3,$4),($1,$2,$3,$5)`,
       [extra, period, p[0], p[1], p[2]],
     );
-    await rows(
+    await testDb.rows(
       `INSERT INTO score_invites(game_id,period_key,sender_id,recipient_id,play_group)
       VALUES ($1,$2,$3,$4,gen_random_uuid())`,
       [extra, period, p[0], p[3]],
     );
     await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
     expect(
-      await rows(
+      await testDb.rows(
         "SELECT user_id,owner_id FROM game_score_players WHERE game_id=$1 ORDER BY user_id",
         [main],
       ),
@@ -119,13 +111,13 @@ describe("game merge", () => {
       { user_id: p[1], owner_id: p[0] },
       { user_id: p[2], owner_id: p[2] },
     ]);
-    expect(await rows("SELECT recipient_id FROM score_invites WHERE game_id=$1", [main])).toEqual([
-      { recipient_id: p[3] },
-    ]);
+    expect(
+      await testDb.rows("SELECT recipient_id FROM score_invites WHERE game_id=$1", [main]),
+    ).toEqual([{ recipient_id: p[3] }]);
   });
 
   it("copies every game_scores column", async () => {
-    const cols = await rows<{ column_name: string }>(
+    const cols = await testDb.rows<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'game_scores' AND column_name <> 'game_id'",
     );
     expect(cols.map((c) => c.column_name).sort()).toEqual([...GAME_SCORE_COLUMNS].sort());
@@ -142,23 +134,21 @@ describe("game merge", () => {
     await score(extra, p[1] as string, "2026-11-20", 200); // clashes: main kept
     await score(main, p[1] as string, "2026-11-20", 250);
     await score(main, p[2] as string, "2026-11-20", 300);
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_score_reactions (game_id, period_key, score_user_id, reactor_user_id, emoji)
        VALUES ($1, '2026-11-20', $2, $4, '🔥'), ($1, '2026-11-20', $3, $4, '👍')`,
       [extra, p[0], p[1], p[3]],
     );
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_score_comments (game_id, period_key, score_user_id, author_id, request_id, body)
        VALUES ($1, '2026-11-20', $2, $4, 'first', 'Nice!'), ($1, '2026-11-20', $3, $4, 'second', 'Wow!')`,
       [extra, p[0], p[1], p[3]],
     );
-    await rows("INSERT INTO user_games (user_id, game_id) VALUES ($1, $3), ($2, $3), ($2, $4)", [
-      p[0],
-      p[1],
-      extra,
-      main,
-    ]);
-    await rows(
+    await testDb.rows(
+      "INSERT INTO user_games (user_id, game_id) VALUES ($1, $3), ($2, $3), ($2, $4)",
+      [p[0], p[1], extra, main],
+    );
+    await testDb.rows(
       "INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, pushed) VALUES ($1, $2, $3, '2026-11-20', 'challenge', false)",
       [p[0], p[2], extra],
     );
@@ -177,8 +167,8 @@ describe("game merge", () => {
 
     await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
 
-    expect(await rows("SELECT id FROM games WHERE id = $1", [extra])).toEqual([]);
-    const scores = await rows<{ user_id: string; score_value: string }>(
+    expect(await testDb.rows("SELECT id FROM games WHERE id = $1", [extra])).toEqual([]);
+    const scores = await testDb.rows<{ user_id: string; score_value: string }>(
       "SELECT user_id, score_value FROM game_scores WHERE game_id = $1 ORDER BY user_id",
       [main],
     );
@@ -187,35 +177,35 @@ describe("game merge", () => {
       [p[1], 250],
       [p[2], 300],
     ]);
-    const reactions = await rows<{ score_user_id: string }>(
+    const reactions = await testDb.rows<{ score_user_id: string }>(
       "SELECT score_user_id FROM game_score_reactions WHERE game_id = $1",
       [main],
     );
     expect(reactions.map((r) => r.score_user_id)).toEqual([p[0]]);
-    expect(await rows("SELECT body FROM game_score_comments WHERE game_id = $1", [main])).toEqual([
-      { body: "Nice!" },
-    ]);
-    const players = await rows<{ user_id: string }>(
+    expect(
+      await testDb.rows("SELECT body FROM game_score_comments WHERE game_id = $1", [main]),
+    ).toEqual([{ body: "Nice!" }]);
+    const players = await testDb.rows<{ user_id: string }>(
       "SELECT user_id FROM user_games WHERE game_id = $1 ORDER BY user_id",
       [main],
     );
     expect(players.map((r) => r.user_id)).toEqual([p[0], p[1]]);
     // Moved in place, so pokes v2's kind and pushed survive.
-    expect(await rows("SELECT kind, pushed FROM game_nudges WHERE game_id = $1", [main])).toEqual([
-      { kind: "challenge", pushed: false },
-    ]);
+    expect(
+      await testDb.rows("SELECT kind, pushed FROM game_nudges WHERE game_id = $1", [main]),
+    ).toEqual([{ kind: "challenge", pushed: false }]);
 
-    const [game] = await rows<{
+    const [game] = await testDb.rows<{
       parse_code: string;
       code_version: number;
       score_direction: string;
     }>("SELECT parse_code, code_version, score_direction FROM games WHERE id = $1", [main]);
     expect(game).toEqual({ parse_code: parseCode, code_version: 1, score_direction: "asc" });
-    expect(await rows("SELECT source FROM game_code_revisions WHERE game_id = $1", [main])).toEqual(
-      [{ source: "operator" }],
-    );
     expect(
-      await rows(
+      await testDb.rows("SELECT source FROM game_code_revisions WHERE game_id = $1", [main]),
+    ).toEqual([{ source: "operator" }]);
+    expect(
+      await testDb.rows(
         "SELECT from_direction, to_direction FROM game_direction_revisions WHERE game_id = $1",
         [main],
       ),
@@ -230,7 +220,7 @@ describe("game merge", () => {
     });
     expect((await planGameMerge(db, extra, main)).code).toBe("keep");
     await applyGameMerge(db, { fromId: extra, intoId: main, authoredBy: admin, note: "test" });
-    const [game] = await rows<{ parse_code: string }>(
+    const [game] = await testDb.rows<{ parse_code: string }>(
       "SELECT parse_code FROM games WHERE id = $1",
       [main],
     );

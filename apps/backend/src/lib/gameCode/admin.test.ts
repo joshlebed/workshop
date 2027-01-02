@@ -2,10 +2,8 @@
 // operator script (and later the teach flow) relies on, and the versioned
 // write. Real SQL (PGlite + the actual migrations) and the real sandbox.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 import type { DbClient } from "../sql.js";
 import {
   applyGameCodeChange,
@@ -17,20 +15,17 @@ import { BUILTIN_GAME_CODE } from "./builtin.js";
 import * as runtime from "./runtime.js";
 import { shutdownGameCodeSandbox } from "./runtime.js";
 
-let pglite: PGlite;
+let testDb: TestDb;
 let db: DbClient;
 
 const operatorId = "00000000-0000-4000-8000-0000000000e1";
 const players = Array.from({ length: 6 }, (_, i) => `00000000-0000-4000-8000-0000000000f${i}`);
 
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  return (await pglite.query<T>(query, params)).rows;
-}
-
 async function gameId(normalizedUrl: string): Promise<string> {
-  const [row] = await rows<{ id: string }>("SELECT id FROM games WHERE normalized_url = $1", [
-    normalizedUrl,
-  ]);
+  const [row] = await testDb.rows<{ id: string }>(
+    "SELECT id FROM games WHERE normalized_url = $1",
+    [normalizedUrl],
+  );
   if (!row) throw new Error(`no game ${normalizedUrl}`);
   return row.id;
 }
@@ -39,9 +34,9 @@ async function gameId(normalizedUrl: string): Promise<string> {
 type Seeded = [number, string, number | null, string | null];
 
 async function seedScores(game: string, scores: Seeded[]): Promise<void> {
-  await rows("DELETE FROM game_scores WHERE game_id = $1", [game]);
+  await testDb.rows("DELETE FROM game_scores WHERE game_id = $1", [game]);
   for (const [player, raw, value, status] of scores) {
-    await rows(
+    await testDb.rows(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, score_value, parse_status)
        VALUES ($1, $2, '2026-10-01', $3, $4, $5)`,
       [game, players[player], raw, value, status],
@@ -58,23 +53,26 @@ const krillionCode = `function parse(raw) {
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(48);
-  pglite = new PGlite();
-  const client = drizzle(pglite);
-  await migrate(client, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
   // PGlite's drizzle client is the same query surface the helpers use.
-  db = client as unknown as DbClient;
-  await rows("INSERT INTO users (id, email) VALUES ($1, 'operator@example.com')", [operatorId]);
+  db = testDb.db as unknown as DbClient;
+  await testDb.rows("INSERT INTO users (id, email) VALUES ($1, 'operator@example.com')", [
+    operatorId,
+  ]);
   for (const [i, id] of players.entries()) {
-    await rows("INSERT INTO users (id, email) VALUES ($1, $2)", [id, `player${i}@example.com`]);
+    await testDb.rows("INSERT INTO users (id, email) VALUES ($1, $2)", [
+      id,
+      `player${i}@example.com`,
+    ]);
   }
-  await rows(
+  await testDb.rows(
     `INSERT INTO games (normalized_url, url, title) VALUES ('krillion.io', 'https://krillion.io', 'Krillion')`,
   );
 }, 60_000);
 
 afterAll(async () => {
   await shutdownGameCodeSandbox();
-  await pglite.close();
+  await testDb?.close();
 });
 
 describe("planGameCodeChange", () => {
@@ -354,7 +352,7 @@ describe("decideGameCodeChange", () => {
 
 describe("applyGameCodeChange", () => {
   it("installs the time unit with a parser and retains it on formatter edits", async () => {
-    const [timer] = await rows<{ id: string }>(
+    const [timer] = await testDb.rows<{ id: string }>(
       "INSERT INTO games (normalized_url,url,title) VALUES ('timer.test','https://timer.test','Timer') RETURNING id",
     );
     if (!timer) throw new Error("timer not inserted");
@@ -372,14 +370,14 @@ describe("applyGameCodeChange", () => {
       ...input,
       candidate: { ...input.candidate, formatCode: "function format(raw){ return null; }" },
     });
-    expect(await rows("SELECT score_unit FROM games WHERE id = $1", [id])).toEqual([
+    expect(await testDb.rows("SELECT score_unit FROM games WHERE id = $1", [id])).toEqual([
       { score_unit: "seconds" },
     ]);
   });
 
   it("writes the code as the next version with a revision, and leaves stored scores alone", async () => {
     const krillion = await gameId("krillion.io");
-    const before = await rows(
+    const before = await testDb.rows(
       "SELECT score_value, parse_status FROM game_scores WHERE game_id = $1",
       [krillion],
     );
@@ -407,7 +405,7 @@ describe("applyGameCodeChange", () => {
     expect(second.version).toBe(2);
 
     expect(
-      await rows("SELECT parse_code, format_code, code_version FROM games WHERE id = $1", [
+      await testDb.rows("SELECT parse_code, format_code, code_version FROM games WHERE id = $1", [
         krillion,
       ]),
     ).toEqual([
@@ -418,7 +416,7 @@ describe("applyGameCodeChange", () => {
       },
     ]);
     expect(
-      await rows(
+      await testDb.rows(
         `SELECT version, source, authored_by, note, examples, parse_code
            FROM game_code_revisions WHERE game_id = $1 ORDER BY version`,
         [krillion],
@@ -436,7 +434,7 @@ describe("applyGameCodeChange", () => {
     ]);
     // History is not re-parsed by a code change.
     expect(
-      await rows("SELECT score_value, parse_status FROM game_scores WHERE game_id = $1", [
+      await testDb.rows("SELECT score_value, parse_status FROM game_scores WHERE game_id = $1", [
         krillion,
       ]),
     ).toEqual(before);

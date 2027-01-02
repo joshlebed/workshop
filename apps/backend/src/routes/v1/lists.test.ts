@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { __test, listRoutes, publicListRoutes } from "./lists.js";
 
 beforeAll(() => {
@@ -13,13 +13,6 @@ afterEach(() => {
 });
 
 const validUuid = "00000000-0000-4000-8000-000000000001";
-
-function authHeaders(): { Authorization: string; "Content-Type": string } {
-  return {
-    Authorization: `Bearer ${signSession(validUuid)}`,
-    "Content-Type": "application/json",
-  };
-}
 
 // Route-layer tests for `/v1/lists`. Schema coverage:
 //   - create accepts the new `{ name, emoji, color, itemKind, modules, sources? }`
@@ -181,7 +174,7 @@ describe("retired game-list writes", () => {
   it("rejects attempts to create a leaderboard list before DB access", async () => {
     const res = await listRoutes.request("/", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({
         name: "Geo games",
         emoji: "🎮",
@@ -431,7 +424,7 @@ describe("listRoutes auth gating", () => {
 
 describe("listRoutes input validation (bails before DB)", () => {
   it("GET /:id 404s when id isn't a uuid", async () => {
-    const res = await listRoutes.request("/not-a-uuid", { headers: authHeaders() });
+    const res = await listRoutes.request("/not-a-uuid", { headers: authHeaders(validUuid) });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
   });
@@ -439,7 +432,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("PATCH /:id 404s when id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid", {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ name: "x" }),
     });
     expect(res.status).toBe(404);
@@ -448,7 +441,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("DELETE /:id 404s when id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid", {
       method: "DELETE",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
     });
     expect(res.status).toBe(404);
   });
@@ -456,7 +449,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("POST /:id/config-preview 404s when id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/config-preview", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(404);
@@ -465,7 +458,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("POST /:id/duplicate 404s when id isn't a uuid", async () => {
     const res = await listRoutes.request("/not-a-uuid/duplicate", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(404);
@@ -474,7 +467,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("POST / 400s on non-JSON body", async () => {
     const res = await listRoutes.request("/", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: "not-json",
     });
     expect(res.status).toBe(400);
@@ -483,7 +476,7 @@ describe("listRoutes input validation (bails before DB)", () => {
   it("POST / 400s on missing required fields", async () => {
     const res = await listRoutes.request("/", {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders(validUuid),
       body: JSON.stringify({ name: "x" }), // missing emoji/color/modules
     });
     expect(res.status).toBe(400);

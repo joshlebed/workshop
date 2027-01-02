@@ -1,9 +1,7 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../lib/config.js";
 import type { DbClient } from "../lib/sql.js";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import {
   buildDailyDigestMessage,
   type DailyDigest,
@@ -112,18 +110,18 @@ describe("buildDailyDigestMessage", () => {
 });
 
 describe("daily digest job", () => {
-  let client: PGlite;
+  let testDb: TestDb;
   let db: DbClient;
 
   async function user(n: number, createdAt: string, extra = "") {
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO users (id, email, display_name, created_at${extra ? ", letterboxd_connected_at" : ""})
        VALUES ($1, $2, $3, $4${extra ? `, '${extra}'` : ""})`,
       [id(n), `u${n}@example.test`, `User ${n}`, createdAt],
     );
   }
   async function score(userN: number, gameId: string, day: string, createdAt: string) {
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO game_scores (game_id, user_id, period_key, score_raw, created_at, updated_at)
        VALUES ($1, $2, $3, 'x', $4, $4)`,
       [gameId, id(userN), day, createdAt],
@@ -136,12 +134,10 @@ describe("daily digest job", () => {
     process.env.SESSION_SECRET = "x".repeat(32);
     process.env.LOG_LEVEL = "error";
     resetConfigForTesting();
-    client = new PGlite();
-    const testDb = drizzle(client);
-    await migrate(testDb, { migrationsFolder: "./drizzle" });
-    db = testDb as unknown as DbClient;
+    testDb = await createTestDb();
+    db = testDb.db as unknown as DbClient;
 
-    const game = await client.query<{ id: string }>(
+    const game = await testDb.client.query<{ id: string }>(
       `INSERT INTO games (title, url, normalized_url)
        VALUES ('Test', 'https://g.example', 'g.example') RETURNING id`,
     );
@@ -161,49 +157,48 @@ describe("daily digest job", () => {
 
     // Challenge links: user 1 mints one in the window (already active), and an
     // older one from user 4; one instant join and one request in the window.
-    const links = await client.query<{ id: string }>(
+    const links = await testDb.client.query<{ id: string }>(
       `INSERT INTO challenge_links (token, challenger_id, game_id, period_key, created_at) VALUES
        ('digest-c1', $1, $3, '2026-11-23', $4),
        ('digest-c2', $2, $3, '2026-11-01', '2026-11-01T12:00:00Z') RETURNING id`,
       [id(1), id(4), gameId, IN_WINDOW],
     );
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO challenge_link_joins (link_id, user_id, friendship_created, created_at) VALUES
        ($1, $3, true, $5), ($2, $4, false, $5), ($2, $3, false, $6)`,
       [links.rows[0]?.id, links.rows[1]?.id, id(4), id(1), IN_WINDOW, AFTER_WINDOW],
     );
 
-    await client.query(`INSERT INTO user_games (user_id, game_id, added_at) VALUES ($1, $2, $3)`, [
-      id(1),
-      gameId,
-      IN_WINDOW,
-    ]);
-    await client.query(
+    await testDb.client.query(
+      `INSERT INTO user_games (user_id, game_id, added_at) VALUES ($1, $2, $3)`,
+      [id(1), gameId, IN_WINDOW],
+    );
+    await testDb.client.query(
       `INSERT INTO friendships (user_low, user_high, created_at) VALUES ($1, $2, $3)`,
       [id(1), id(4), IN_WINDOW],
     );
     // A pushed poke and an inbox-only challenge in the window; a poke after it.
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO game_nudges (sender_id, recipient_id, game_id, period_key, kind, pushed, created_at) VALUES
        ($1, $2, $3, '2026-11-23', 'poke', true, $4),
        ($2, $1, $3, '2026-11-23', 'challenge', false, $4),
        ($1, $2, $3, '2026-11-24', 'poke', true, $5)`,
       [id(1), id(4), gameId, IN_WINDOW, AFTER_WINDOW],
     );
-    const list = await client.query<{ id: string }>(
+    const list = await testDb.client.query<{ id: string }>(
       `INSERT INTO lists (owner_id, name, emoji, color, share_slug, created_at, archived_at)
        VALUES ($1, 'L', '📋', 'blue', 'digest-test', $2, $2) RETURNING id`,
       [id(4), IN_WINDOW],
     );
     const listId = list.rows[0]?.id ?? "";
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO list_members (list_id, user_id, role, joined_at) VALUES
        ($1, $2, 'owner', $4), ($1, $3, 'member', $4)`,
       [listId, id(4), id(1), IN_WINDOW],
     );
     // Feedback: one in the window from an otherwise idle user (3), one old and
     // already triaged, one old and still new. A Workshop row is not HighScore activity.
-    await client.query(
+    await testDb.client.query(
       `INSERT INTO feedback (user_id, body, inbox_state, client, created_at, updated_at) VALUES
        ($1, 'in window', 'open', 'highscore', $4, $4),
        ($2, 'old, done', 'closed', 'highscore', '2026-10-01T12:00:00Z', '2026-10-01T12:00:00Z'),
@@ -212,6 +207,8 @@ describe("daily digest job", () => {
       [id(3), id(4), id(5), IN_WINDOW],
     );
   }, 60_000);
+
+  afterAll(() => testDb?.close());
 
   it("counts the previous Eastern day and nothing outside it", async () => {
     expect(await loadDailyDigest(db, NOW)).toMatchObject({

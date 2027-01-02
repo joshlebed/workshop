@@ -2,14 +2,12 @@
 // sandbox once and hands that answer to the code-parsing layer's fallback,
 // rather than waiting out a second budget for the same non-answer.
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DbGame } from "../../db/schema.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../../db/client.js", () => ({ getDb: () => testDb.db }));
 
 const scoreWithGameCode = vi.fn(async () => ({
   parseStatus: "failed" as const,
@@ -28,27 +26,24 @@ import { saveScore } from "./scores.js";
 // A Games beta account: code parsing and teach are on for it.
 const josh = "b9a84203-b2c6-47a6-9fba-e41c2e10cffd";
 
-async function rows<T>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<T>(query, params)).rows;
-}
-
 beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, 'j@example.com', 'Josh')`, [
-    josh,
-  ]);
+  testDb = await createTestDb();
+  await testDb.rows(
+    `INSERT INTO users (id, email, display_name) VALUES ($1, 'j@example.com', 'Josh')`,
+    [josh],
+  );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("saveScore with the sandbox down", () => {
   it("asks the sandbox once and keeps the legacy spec's reading", async () => {
     const { games } = await import("../../db/schema.js");
     const { eq } = await import("drizzle-orm");
-    const [wordle] = (await testDb
+    const [wordle] = (await testDb.db
       .select()
       .from(games)
       .where(eq(games.gameKey, "wordle"))) as DbGame[];

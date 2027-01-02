@@ -15,6 +15,7 @@ import type { FriendProfileResponse } from "@workshop/shared/friends";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { findOrCreateGameShareLink } from "../../lib/gameShareLinks.js";
 import { signSession } from "../../lib/session.js";
+import { authHeaders } from "../../test/authHeaders.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -42,21 +43,10 @@ const PERIOD = "2026-06-10";
 const GLOBLE = "https://globle-game.com/";
 const WORDLE = "https://www.nytimes.com/games/wordle/index.html";
 
-function authHeaders(asUser: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${signSession(asUser)}`,
-    "Content-Type": "application/json",
-  };
-}
-
-function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  return testDb.rows<T>(query, params);
-}
-
 /** A fresh user nobody else in the file knows about. */
 async function createUser(displayName: string | null): Promise<string> {
   const id = randomUUID();
-  await rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
+  await testDb.rows(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)`, [
     id,
     `${id}@example.test`,
     displayName,
@@ -86,7 +76,7 @@ function pair(a: string, b: string): [string, string] {
 }
 
 async function addEdge(a: string, b: string) {
-  await rows(
+  await testDb.rows(
     `INSERT INTO friendships (user_low, user_high) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
     pair(a, b),
   );
@@ -94,7 +84,7 @@ async function addEdge(a: string, b: string) {
 
 /** Friendship edges touching `user`. */
 async function edgeCount(user: string): Promise<number> {
-  const r = await rows<{ n: number }>(
+  const r = await testDb.rows<{ n: number }>(
     `SELECT count(*)::int AS n FROM friendships WHERE user_low = $1 OR user_high = $1`,
     [user],
   );
@@ -102,7 +92,7 @@ async function edgeCount(user: string): Promise<number> {
 }
 
 async function inviteRowCount(inviter: string): Promise<number> {
-  const r = await rows<{ n: number }>(
+  const r = await testDb.rows<{ n: number }>(
     `SELECT count(*)::int AS n FROM friend_requests WHERE inviter_id = $1`,
     [inviter],
   );
@@ -112,7 +102,7 @@ async function inviteRowCount(inviter: string): Promise<number> {
 /** Directed (user-to-user) request rows sent by or to any of `users`. */
 async function directedRowCount(...users: string[]): Promise<number> {
   const marks = users.map((_, i) => `$${i + 1}`).join(", ");
-  const r = await rows<{ n: number }>(
+  const r = await testDb.rows<{ n: number }>(
     `SELECT count(*)::int AS n FROM friend_requests
       WHERE invitee_id IS NOT NULL AND (inviter_id IN (${marks}) OR invitee_id IN (${marks}))`,
     users,
@@ -300,7 +290,7 @@ describe("POST /v1/friends/requests/:token/accept", () => {
     expect(body.friend.userId).toBe(inviter);
     expect(body.friend.displayName).toBe("Me");
 
-    const edges = await rows<{ user_low: string; user_high: string }>(
+    const edges = await testDb.rows<{ user_low: string; user_high: string }>(
       `SELECT user_low, user_high FROM friendships WHERE user_low = $1 OR user_high = $1`,
       [inviter],
     );
@@ -309,7 +299,7 @@ describe("POST /v1/friends/requests/:token/accept", () => {
 
     // The link is reusable, so accepting never consumes it — the row's
     // legacy single-use columns stay at their defaults.
-    const request = await rows<{ status: string; invitee_id: string | null }>(
+    const request = await testDb.rows<{ status: string; invitee_id: string | null }>(
       `SELECT status, invitee_id FROM friend_requests WHERE token = $1`,
       [token],
     );
@@ -431,10 +421,16 @@ describe("GET /v1/friends", () => {
         .friends[0]?.avatarVersion;
     expect(await read()).toBeNull();
 
-    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/one.png", friend]);
+    await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
+      "avatar/x/one.png",
+      friend,
+    ]);
     const first = await read();
     expect(first).toMatch(/^[0-9a-f]{8}$/);
-    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/two.png", friend]);
+    await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
+      "avatar/x/two.png",
+      friend,
+    ]);
     const second = await read();
     expect(second).toMatch(/^[0-9a-f]{8}$/);
     expect(second).not.toBe(first);
@@ -572,7 +568,7 @@ describe("DELETE /v1/friends/:userId", () => {
     expect(discBody.games).toEqual([]);
 
     // The ex-friend's scores are still stored — just not mutually visible.
-    const scores = await rows<{ n: number }>(
+    const scores = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_scores WHERE user_id = $1`,
       [friend],
     );
@@ -688,7 +684,7 @@ describe("directed friend requests — send / list / accept / deny / cancel", ()
     // fresh token, not reuse the directed request.
     const body = await mintInvite(friend);
     expect(body.token).toMatch(/^[A-Za-z0-9]{8}$/);
-    const linkRows = await rows<{ invitee_id: string | null }>(
+    const linkRows = await testDb.rows<{ invitee_id: string | null }>(
       `SELECT invitee_id FROM friend_requests WHERE token = $1`,
       [body.token],
     );
@@ -826,7 +822,10 @@ async function mutualsGraph() {
 describe("GET /v1/friends/mutuals", () => {
   it("ranks friends-of-friends by mutual count with named connectors", async () => {
     const { me, friend, reuser, dave, alice, bob } = await mutualsGraph();
-    await rows("UPDATE users SET avatar_key = $1 WHERE id = $2", ["avatar/x/alice.png", alice]);
+    await testDb.rows("UPDATE users SET avatar_key = $1 WHERE id = $2", [
+      "avatar/x/alice.png",
+      alice,
+    ]);
 
     const res = await friendRoutes.request("/mutuals", { headers: authHeaders(me) });
     expect(res.status).toBe(200);
@@ -964,7 +963,7 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     const stranger = await createUser("Stranger");
     // Admin is decided by email (lib/admin.ts); this is a synthetic PGlite row.
     const admin = randomUUID();
-    await rows(
+    await testDb.rows(
       "INSERT INTO users (id, email, display_name) VALUES ($1, 'joshlebed@gmail.com', 'Admin')",
       [admin],
     );
@@ -988,7 +987,7 @@ describe("GET /v1/friends/users/:userId — profile", () => {
       expect(plain.status).toBe(404);
     } finally {
       // The admin email is unique: free it for any other test that needs it.
-      await rows("DELETE FROM users WHERE id = $1", [admin]);
+      await testDb.rows("DELETE FROM users WHERE id = $1", [admin]);
     }
   });
 
@@ -1000,11 +999,10 @@ describe("GET /v1/friends/users/:userId — profile", () => {
     await addEdge(me, friend);
     await addEdge(alice, friend);
     await addEdge(bob, friend);
-    await rows("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2), ($3, $1)", [
-      me,
-      alice,
-      bob,
-    ]);
+    await testDb.rows(
+      "INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2), ($3, $1)",
+      [me, alice, bob],
+    );
 
     const res = await friendRoutes.request(`/users/${friend}`, { headers: authHeaders(me) });
     expect(res.status).toBe(200);
@@ -1075,7 +1073,7 @@ describe("POST /v1/friends/requests — recipient push", () => {
     const sender = await createUser("Sendy");
     const recipient = await createUser("Recip");
     const anonymous = await createUser(null);
-    await rows(
+    await testDb.rows(
       `INSERT INTO push_tokens (user_id, expo_push_token, platform, timezone) VALUES
          ($1, $2, 'ios', 'UTC'),
          ($1, $3, 'ios', 'UTC')`,

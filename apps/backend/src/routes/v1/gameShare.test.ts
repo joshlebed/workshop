@@ -6,16 +6,14 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { signSession } from "../../lib/session.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHeaders } from "../../test/authHeaders.js";
+import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 // Imported after the mock so the routers' `getDb` resolves to PGlite.
@@ -25,16 +23,6 @@ import { __internal, gameShareRoutes } from "./gameShare.js";
 const sharerId = "00000000-0000-4000-8000-000000000001";
 const friendId = "00000000-0000-4000-8000-000000000002";
 const strangerId = "00000000-0000-4000-8000-000000000003";
-
-function authHeaders(asUser: string): Record<string, string> {
-  return { Authorization: `Bearer ${signSession(asUser)}`, "Content-Type": "application/json" };
-}
-
-async function rows<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  const res = await client.query<T>(query, params);
-  return res.rows;
-}
 
 async function mint(asUser: string) {
   const res = await gameShareRoutes.request("/", { method: "POST", headers: authHeaders(asUser) });
@@ -60,11 +48,9 @@ beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
-  await rows(
+  await testDb.rows(
     `INSERT INTO users (id, email, display_name) VALUES
        ($1, 'sharer@example.com', 'Sharer Sam'),
        ($2, 'friend@example.com', 'Friend Fran'),
@@ -73,8 +59,10 @@ beforeAll(async () => {
   );
   // Canonical friendship edge (user_low < user_high) between sharer and friend.
   const [low, high] = sharerId < friendId ? [sharerId, friendId] : [friendId, sharerId];
-  await rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [low, high]);
+  await testDb.rows(`INSERT INTO friendships (user_low, user_high) VALUES ($1, $2)`, [low, high]);
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 describe("POST /v1/game-share (mint)", () => {
   it("mints a play link as a short /g/:token URL", async () => {
@@ -91,7 +79,7 @@ describe("POST /v1/game-share (mint)", () => {
     const second = await mint(sharerId);
     expect(second.token).toBe(first.token);
     // Exactly one row for this (user, today) — no dead rows accumulate.
-    const linkRows = await rows<{ n: number }>(
+    const linkRows = await testDb.rows<{ n: number }>(
       `SELECT count(*)::int AS n FROM game_share_links WHERE user_id = $1`,
       [sharerId],
     );

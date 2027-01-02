@@ -1,14 +1,12 @@
 // PGlite integration test for the catalog ops audit: candidates vs listed
 // games, content flag, parser health, and the markdown the automation pastes.
 
-import { PGlite } from "@electric-sql/pglite";
 import { OFFICIAL_CATALOG_EXTRAS } from "@workshop/shared/gameRegistry";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 
-let testDb: ReturnType<typeof drizzle>;
-vi.mock("../db/client.js", () => ({ getDb: () => testDb }));
+let testDb: TestDb;
+vi.mock("../db/client.js", () => ({ getDb: () => testDb.db }));
 
 import {
   findPossibleDuplicates,
@@ -60,16 +58,14 @@ const u2 = "00000000-0000-4000-8000-0000000000f2";
 const untaughtExtra = OFFICIAL_CATALOG_EXTRAS[0]?.normalizedUrl ?? "";
 
 async function exec(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return (await client.query<Record<string, string>>(query, params)).rows;
+  return testDb.rows<Record<string, string>>(query, params);
 }
 
 beforeAll(async () => {
   process.env.STAGE = "local";
   process.env.DATABASE_URL = "postgres://test";
   process.env.SESSION_SECRET = "x".repeat(32);
-  testDb = drizzle(new PGlite());
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
 
   await exec(
     `INSERT INTO users (id, email, display_name) VALUES ($1, 'a@x.com', 'A'), ($2, 'b@x.com', 'B')`,
@@ -117,6 +113,8 @@ beforeAll(async () => {
     );
   }
 });
+
+afterAll(() => testDb?.close());
 
 describe("suggestCategory", () => {
   it("keyword-guesses a game type and falls back to other", () => {

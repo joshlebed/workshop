@@ -1,13 +1,11 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, type TestDb } from "../test/createTestDb.js";
 import { resetConfigForTesting } from "./config.js";
 
-let testDb: ReturnType<typeof drizzle>;
+let testDb: TestDb;
 
 vi.mock("../db/client.js", () => ({
-  getDb: () => testDb,
+  getDb: () => testDb.db,
 }));
 
 const { createDeviceSession, rotateDeviceSession, setDeviceSessionImpersonation } = await import(
@@ -28,8 +26,7 @@ const targetId = "00000000-0000-4000-8000-000000000502";
 const start = new Date("2026-01-01T00:00:00.000Z");
 
 async function sql(query: string, params: unknown[] = []) {
-  const client = (testDb as unknown as { $client: PGlite }).$client;
-  return client.query<Record<string, unknown>>(query, params);
+  return testDb.client.query<Record<string, unknown>>(query, params);
 }
 
 beforeAll(async () => {
@@ -38,14 +35,14 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "s".repeat(32);
   resetConfigForTesting();
 
-  const pglite = new PGlite();
-  testDb = drizzle(pglite);
-  await migrate(testDb, { migrationsFolder: "./drizzle" });
+  testDb = await createTestDb();
   await sql(
     "INSERT INTO users (id, email) VALUES ($1, 'owner@example.com'), ($2, 'target@example.com')",
     [ownerId, targetId],
   );
 }, 60_000);
+
+afterAll(() => testDb?.close());
 
 beforeEach(async () => {
   await sql("DELETE FROM auth_sessions");
