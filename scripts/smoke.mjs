@@ -5,6 +5,7 @@
 //   pnpm smoke highscore            reuse whatever is already up, start the rest
 //   pnpm smoke all --reuse          only use running services; fail if one isn't ready
 //   pnpm smoke workshop --fresh     start backend + app here; ports must be free
+//   pnpm smoke all --install-browser   fetch Chromium while the servers start (CI)
 //   pnpm smoke all -- --headed      anything after `--` goes to `playwright test`
 //   pnpm e2e --fresh                the full suite; takes the same flags
 //   pnpm e2e -- list-flow           one spec from it
@@ -54,7 +55,7 @@ class SmokeError extends Error {}
 function usage(message) {
   if (message) console.error(`smoke: ${message}`);
   console.error(
-    "usage: pnpm smoke <workshop|highscore|all> | pnpm e2e  [--reuse | --fresh] [--keep-db] [-- <playwright args>]",
+    "usage: pnpm smoke <workshop|highscore|all> | pnpm e2e [--reuse | --fresh] [--keep-db] [--install-browser] [-- <playwright args>]",
   );
   process.exit(2);
 }
@@ -66,12 +67,14 @@ function parseArgs(argv) {
   let target = null;
   let mode = "auto";
   let keepDb = false;
+  let installBrowser = false;
   let e2e = false;
   for (const arg of own) {
     if (arg === "--reuse" || arg === "--fresh") {
       if (mode !== "auto") usage("--reuse and --fresh are exclusive");
       mode = arg.slice(2);
     } else if (arg === "--keep-db") keepDb = true;
+    else if (arg === "--install-browser") installBrowser = true;
     else if (arg === "--e2e") e2e = true;
     else if (arg === "-h" || arg === "--help") usage();
     else if (!target && (arg === "all" || Object.hasOwn(APPS, arg))) target = arg;
@@ -80,7 +83,7 @@ function parseArgs(argv) {
   if (!target) usage("name an app");
   if (e2e && target !== "all") usage("--e2e runs both apps");
   const apps = target === "all" ? Object.keys(APPS) : [target];
-  return { apps, mode, keepDb, e2e, passthrough };
+  return { apps, mode, keepDb, installBrowser, e2e, passthrough };
 }
 
 function log(message) {
@@ -177,7 +180,7 @@ async function waitReady(label, probe, child) {
       console.log(`  waiting for ${label}: ${result.why}`);
       last = result.why;
     }
-    await sleep(2000);
+    await sleep(500);
   }
   throw new SmokeError(
     `${label} not ready after ${READY_TIMEOUT_MS / 1000}s (last: ${last})${child ? `\n${tail(child.logPath)}` : ""}`,
@@ -236,8 +239,22 @@ function withDatabase(url, name) {
 
 async function createDatabase(adminUrl, name) {
   const db = postgresClient(withDatabase(adminUrl, "postgres"));
+  // CI starts Postgres in the background, so it may still be booting.
+  const deadline = Date.now() + 90_000;
   try {
-    await db.unsafe(`create database "${name}"`);
+    for (;;) {
+      try {
+        await db.unsafe(`create database "${name}"`);
+        return;
+      } catch (error) {
+        // 57P03: accepting connections, still starting up.
+        const booting = ["ECONNREFUSED", "ECONNRESET", "CONNECTION_CLOSED", "57P03"];
+        if (!booting.includes(error.code)) throw error;
+        if (Date.now() > deadline)
+          throw new SmokeError(`no Postgres server answered in 90s (${error.code})`);
+        await sleep(500);
+      }
+    }
   } finally {
     await db.end({ timeout: 5 });
   }
@@ -302,7 +319,7 @@ function verifyE2e({ tests, errors }) {
 // --- Main ---
 
 async function main() {
-  const { apps, mode, keepDb, e2e, passthrough } = parseArgs(process.argv.slice(2));
+  const { apps, mode, keepDb, installBrowser, e2e, passthrough } = parseArgs(process.argv.slice(2));
   const suite = e2e ? "e2e" : "smoke";
   const stamp = `${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}_${process.pid}`;
   const artifacts = resolve(
@@ -347,89 +364,108 @@ async function main() {
       item.reuse = open;
     }
 
-    const backend = plan[0];
-    if (backend.reuse) {
-      log("reusing backend on :8787");
-      await waitReady("backend", probeBackend);
-      if (!databaseUrl)
-        throw new SmokeError("set SMOKE_DATABASE_URL to the running backend's database");
-      requireLocalDatabase(databaseUrl);
-    } else {
-      adminUrl =
-        process.env.SMOKE_ADMIN_DATABASE_URL ?? dotenv.DATABASE_URL ?? process.env.DATABASE_URL;
-      if (!adminUrl)
-        throw new SmokeError(
-          "set SMOKE_ADMIN_DATABASE_URL (a Postgres server to create the smoke database on)",
-        );
-      requireLocalDatabase(adminUrl);
-      const name = `workshop_smoke_${stamp}_${randomBytes(4).toString("hex")}`;
-      databaseUrl = withDatabase(adminUrl, name);
-      await createDatabase(adminUrl, name);
-      freshDb = name;
-      log(`created database ${freshDb}`);
-      const backendEnv = {
-        ...process.env,
-        STAGE: "local",
-        PORT: String(BACKEND_PORT),
-        DATABASE_URL: databaseUrl,
-        DEV_AUTH_ENABLED: "1",
-        SESSION_SECRET: randomBytes(32).toString("hex"),
-        // Deterministic: no model calls. Posts use the seeded catalog parsers.
-        DISCORD_NOTIFY_WEBHOOK_URL: "",
-        DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL: "",
-        DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL: "",
-        EXPO_PUSH_URL: "http://127.0.0.1:9911/push",
-        OPENAI_API_KEY: "",
-        TYPESAFE_API_KEY: "",
-        LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
-      };
-      const migrate = spawnSync("pnpm", ["--filter", "@workshop/backend", "run", "db:migrate"], {
-        cwd: ROOT,
-        env: backendEnv,
-        encoding: "utf8",
-      });
-      if (migrate.status !== 0)
-        throw new SmokeError(`migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);
-      log("migrated");
+    // Everything slow starts now and is waited for together: both Metro
+    // builds, the browser download and the backend with its database.
+    const waits = [];
+    for (const item of plan.slice(1)) {
+      if (item.reuse) log(`reusing ${item.name} on :${item.port}`);
+      const child = item.reuse
+        ? undefined
+        : start(
+            item.name,
+            [
+              "--filter",
+              APPS[item.name].filter,
+              "exec",
+              "expo",
+              "start",
+              "--web",
+              "--port",
+              String(item.port),
+            ],
+            {
+              ...process.env,
+              // Same env as the supervised services, so Metro's cache stays valid.
+              EXPO_PUBLIC_DEV_AUTH: "1",
+              DEV_API_PROXY_PORT: String(BACKEND_PORT),
+              EXPO_NO_TELEMETRY: "1",
+              CI: "1",
+            },
+            join(artifacts, `${item.name}.log`),
+          );
+      waits.push(() => waitReady(item.name, () => probeApp(item.name), child));
+    }
+    if (installBrowser) {
       const child = start(
-        "backend",
-        ["--filter", "@workshop/backend", "exec", "tsx", "src/server.ts"],
-        backendEnv,
-        join(artifacts, "backend.log"),
+        "browser install",
+        ["exec", "playwright", "install", "--only-shell", "chromium"],
+        process.env,
+        join(artifacts, "browser.log"),
       );
-      await waitReady("backend", probeBackend, child);
+      const exited = new Promise((done) => child.once("close", done));
+      waits.push(async () => {
+        const code = await exited;
+        if (code !== 0)
+          throw new SmokeError(`browser install exited ${code}:\n${tail(child.logPath)}`);
+        log("browser ready");
+      });
     }
 
-    for (const item of plan.slice(1)) {
-      if (item.reuse) {
-        log(`reusing ${item.name} on :${item.port}`);
-        await waitReady(item.name, () => probeApp(item.name));
-        continue;
-      }
-      const child = start(
-        item.name,
-        [
-          "--filter",
-          APPS[item.name].filter,
-          "exec",
-          "expo",
-          "start",
-          "--web",
-          "--port",
-          String(item.port),
-        ],
-        {
+    const startBackend = async () => {
+      if (plan[0].reuse) {
+        log("reusing backend on :8787");
+        if (!databaseUrl)
+          throw new SmokeError("set SMOKE_DATABASE_URL to the running backend's database");
+        requireLocalDatabase(databaseUrl);
+        await waitReady("backend", probeBackend);
+      } else {
+        adminUrl =
+          process.env.SMOKE_ADMIN_DATABASE_URL ?? dotenv.DATABASE_URL ?? process.env.DATABASE_URL;
+        if (!adminUrl)
+          throw new SmokeError(
+            "set SMOKE_ADMIN_DATABASE_URL (a Postgres server to create the smoke database on)",
+          );
+        requireLocalDatabase(adminUrl);
+        const name = `workshop_smoke_${stamp}_${randomBytes(4).toString("hex")}`;
+        databaseUrl = withDatabase(adminUrl, name);
+        await createDatabase(adminUrl, name);
+        freshDb = name;
+        log(`created database ${freshDb}`);
+        const backendEnv = {
           ...process.env,
-          // Same env as the supervised services, so Metro's cache stays valid.
-          EXPO_PUBLIC_DEV_AUTH: "1",
-          DEV_API_PROXY_PORT: String(BACKEND_PORT),
-          EXPO_NO_TELEMETRY: "1",
-          CI: "1",
-        },
-        join(artifacts, `${item.name}.log`),
-      );
-      await waitReady(item.name, () => probeApp(item.name), child);
-    }
+          STAGE: "local",
+          PORT: String(BACKEND_PORT),
+          DATABASE_URL: databaseUrl,
+          DEV_AUTH_ENABLED: "1",
+          SESSION_SECRET: randomBytes(32).toString("hex"),
+          // Deterministic: no model calls. Posts use the seeded catalog parsers.
+          DISCORD_NOTIFY_WEBHOOK_URL: "",
+          DISCORD_HIGHSCORE_USAGE_WEBHOOK_URL: "",
+          DISCORD_HIGHSCORE_ALERTS_WEBHOOK_URL: "",
+          EXPO_PUSH_URL: "http://127.0.0.1:9911/push",
+          OPENAI_API_KEY: "",
+          TYPESAFE_API_KEY: "",
+          LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
+        };
+        const migrate = spawnSync("pnpm", ["--filter", "@workshop/backend", "run", "db:migrate"], {
+          cwd: ROOT,
+          env: backendEnv,
+          encoding: "utf8",
+        });
+        if (migrate.status !== 0)
+          throw new SmokeError(`migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);
+        log("migrated");
+        const child = start(
+          "backend",
+          ["--filter", "@workshop/backend", "exec", "tsx", "src/server.ts"],
+          backendEnv,
+          join(artifacts, "backend.log"),
+        );
+        await waitReady("backend", probeBackend, child);
+      }
+    };
+
+    await Promise.all([startBackend(), ...waits.map((wait) => wait())]);
 
     const report = join(artifacts, "results.json");
     const run = spawnSync(

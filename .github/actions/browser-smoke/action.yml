@@ -1,0 +1,47 @@
+name: Browser smoke
+description: |
+  Run `pnpm smoke all` against a throwaway Postgres, with Metro's web
+  transforms cached. PRs run it as a check. seed-metro.yml runs it on main so
+  that a new PR starts from a warm cache (servers ready in ~9s, not ~32s).
+  No credentials or production data reach it.
+runs:
+  using: composite
+  steps:
+    # Pulls and boots in the background while dependencies install.
+    - name: Start disposable Postgres
+      shell: bash
+      run: |
+        nohup docker run -d --rm --name smoke-db -e POSTGRES_HOST_AUTH_METHOD=trust \
+          -p 127.0.0.1:5432:5432 postgres:17 > "$RUNNER_TEMP/smoke-db.log" 2>&1 &
+
+    - uses: ./.github/actions/setup-pnpm
+
+    - id: runtime
+      shell: bash
+      run: echo "node=$(node -p 'process.versions.node.split(".")[0]')" >> "$GITHUB_OUTPUT"
+
+    # Same rules as metro-ios: an exact key that main seeds. Metro checks each
+    # source file itself. Web development transforms need their own entry.
+    - name: Restore Metro transforms
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /tmp/metro-cache
+        key: >-
+          metro-v2-web-${{ runner.os }}-node${{ steps.runtime.outputs.node }}-${{
+            hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.nvmrc', '.mise.toml',
+              'patches/**', 'package.json', 'packages/*/package.json',
+              'apps/*/package.json', 'apps/*/metro.config.*', 'apps/*/babel.config.*',
+              'apps/*/app.config.*', 'apps/*/dev-api-proxy.js',
+              '.github/actions/setup-pnpm/action.yml', '.github/actions/browser-smoke/action.yml') }}
+
+    # No `playwright install --with-deps`: the runner image already has every
+    # library Chromium needs. It only added fonts through apt, which took 15s
+    # on a good day and two minutes on a slow mirror.
+    - name: Exercise Workshop and HighScore
+      shell: bash
+      env:
+        SMOKE_ADMIN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+        SMOKE_ARTIFACTS_DIR: ${{ runner.temp }}/smoke
+        SMOKE_READY_TIMEOUT_S: 600
+        TMPDIR: /tmp
+      run: pnpm smoke all --fresh --install-browser || { cat "$RUNNER_TEMP/smoke-db.log"; exit 1; }

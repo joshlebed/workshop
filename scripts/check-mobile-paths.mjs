@@ -25,6 +25,25 @@ const inputs = [...cache.key.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 for (const input of inputs)
   assert(seed.on.push.paths.includes(input), `Seed the Metro cache when ${input} changes`);
 
+// Browser smoke keeps the same rules for its own web entry.
+const smokeAction = "./.github/actions/browser-smoke";
+const webCache = read(`${smokeAction}/action.yml`).runs.steps.find((step) =>
+  step.uses?.startsWith("actions/cache@"),
+).with;
+assert.equal(webCache.path, cache.path);
+assert.equal(webCache["restore-keys"], undefined, "Do not restore across configuration changes");
+assert.equal(
+  webCache.key.slice(webCache.key.indexOf("hashFiles")),
+  cache.key.slice(cache.key.indexOf("hashFiles")).replace("metro-ios", "browser-smoke"),
+  "Hash the same inputs for the web and iOS caches",
+);
+assert(seed.on.push.paths.includes(".github/actions/browser-smoke/action.yml"));
+assert(seed.jobs["seed-web"].steps.some((step) => step.uses === smokeAction));
+assert(ci.jobs["browser-smoke"].steps.some((step) => step.uses === smokeAction));
+// Smoke blocks merges only while the gate both needs it and reads its result.
+assert(ci.jobs.quality.needs.includes("browser-smoke"));
+assert.match(ci.jobs.quality.steps[0].env.SMOKE, /needs\.browser-smoke\.result/);
+
 // Releases skip Android, so this is the only proof its bundles still build.
 const android = read(".github/workflows/android-bundle.yml");
 
