@@ -567,11 +567,10 @@ function RankMark({ rank }: { rank: number | null }) {
         <Text style={styles.rankDot}>·</Text>
       ) : (
         // The slot is fixed, so large text stops growing where it would be cut.
+        // Two digits already fill it.
         <Text
           style={rank === 1 ? styles.rankFirstText : styles.rankText}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          maxFontSizeMultiplier={RANK_SLOT / RANK_LINE}
+          maxFontSizeMultiplier={rank < 10 ? RANK_SLOT / RANK_LINE : 1}
         >
           {rank}
         </Text>
