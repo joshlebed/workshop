@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   PRIVACY_EFFECTIVE_DATE,
@@ -199,5 +200,17 @@ describe("privacy page — score upload consent (Guideline 5.1.2)", () => {
     expect(privacyText).toContain("uploads it to highscore's server");
     expect(privacyText).toContain("no public or global leaderboard");
     expect(privacyText).toContain("blocks and reports");
+  });
+
+  // Apple rejected a build that did not say this before the upload.
+  it("says so where a person signs in and where they paste a score", () => {
+    const source = (path: string) =>
+      readFileSync(new URL(path, import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(source("../../app/sign-in.tsx")).toContain(
+      "Scores you post are shared with your friends on HighScore.",
+    );
+    expect(source("../games/screens/GameScorePasteSheet.tsx")).toContain(
+      "Posting uploads this result and shows it to your friends on HighScore.",
+    );
   });
 });

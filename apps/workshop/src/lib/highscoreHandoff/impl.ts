@@ -13,7 +13,7 @@ export const HANDOFF_PLATFORM: HandoffPlatform = "ios";
 /**
  * Open HighScore (native). Tries the custom scheme first — reliable whenever
  * the app is installed, unlike Universal Links (see `apps/workshop/CLAUDE.md`,
- * play links) — and falls back to the App Store listing when iOS rejects the
+ * "Games and friends live in HighScore") — and falls back to the App Store listing when iOS rejects the
  * open (not installed). `canOpenURL` is deliberately not used: it needs
  * `LSApplicationQueriesSchemes`, a native Info.plist change that would force a
  * TestFlight build for an OTA-only cutover.

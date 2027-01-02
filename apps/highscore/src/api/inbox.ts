@@ -1,4 +1,4 @@
-// The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"). The rows come
+// The inbox. The rows come
 // from `GET /v1/inbox`; the home badge rides on `GET /v1/games`
 // (`inboxUnread`), so it costs no request of its own.
 

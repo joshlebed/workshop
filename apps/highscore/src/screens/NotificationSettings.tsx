@@ -331,7 +331,7 @@ function ToggleRow({
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      // RNW drops `accessibilityState` (root CLAUDE.md); `aria-checked` reaches the DOM.
+      // RNW drops `accessibilityState`; `aria-checked` reaches the DOM.
       aria-checked={value}
       accessibilityLabel={label}
       testID={testID}

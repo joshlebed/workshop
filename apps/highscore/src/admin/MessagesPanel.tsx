@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.sm,
     backgroundColor: tokens.bg.elevated,
     color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    // ≥16px: iOS Safari zooms on smaller focused inputs.
     fontSize: tokens.font.size.md,
   },
   compose: { minHeight: 88, textAlignVertical: "top" },

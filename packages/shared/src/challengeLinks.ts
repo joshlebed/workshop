@@ -2,7 +2,7 @@
 // types for `POST /v1/games/:id/challenge-link`, `GET /v1/challenge-links/:token`
 // and `POST /v1/challenge-links/:token/join`. Imported by Metro: keep runtime
 // dependencies limited to Zod and import siblings as types only.
-// Product rules: root CLAUDE.md → "Challenge links".
+// Product rules: apps/backend/CLAUDE.md → "Friends and links".
 
 import { z } from "zod";
 import type { Game } from "./games.js";

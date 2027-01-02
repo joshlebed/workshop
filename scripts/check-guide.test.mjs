@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
-import { anchors, checkGuides, findAreaGuides, slug } from "./check-guide.mjs";
+import { anchors, checkGuides, findAreaGuides, sectionReferences, slug } from "./check-guide.mjs";
 import {
   APP_CONTEXT,
   contextDirFor,
@@ -104,6 +104,58 @@ test("missing and unlinked area guides fail", () => {
   ]);
   assert.deepEqual(errorsIn({ "CLAUDE.md": "[x](docs/missing.md)\n" }), [
     "CLAUDE.md links to missing docs/missing.md. Update the link or remove obsolete guidance.",
+  ]);
+});
+
+test("a guide over its word limit fails", () => {
+  const files = (words) => ({
+    "CLAUDE.md": "[a](apps/workshop/CLAUDE.md) [b](infra/CLAUDE.md)\n",
+    "apps/workshop/CLAUDE.md": "word ".repeat(words.workshop),
+    "infra/CLAUDE.md": "word ".repeat(words.infra),
+  });
+  assert.deepEqual(errorsIn(files({ workshop: 1_800, infra: 1_500 })), []);
+  assert.deepEqual(
+    errorsIn(files({ workshop: 1_801, infra: 1_501 })).map((error) => error.split(".md has ")[1]),
+    [1_801, 1_501].map(
+      (words) =>
+        `${words} words and its limit is ${words - 1}. Cut what the code shows or turn a rule into a check.`,
+    ),
+  );
+});
+
+test("section references are found in every form, wrapped or not", () => {
+  const sections = (source) => sectionReferences(source).map((found) => found.sections);
+  assert.deepEqual(sections('// root CLAUDE.md → "Links".'), [["Links"]]);
+  assert.deepEqual(sections('// (apps/a/CLAUDE.md →\n// "Pokes and\n// challenges").'), [
+    ["Pokes and challenges"],
+  ]);
+  assert.deepEqual(sections(' * see `apps/a/CLAUDE.md`,\n * "Links"'), [["Links"]]);
+  assert.deepEqual(sections('[guide](CLAUDE.md) "One", "Two" and\n"Three".'), [
+    ["One", "Two", "Three"],
+  ]);
+  assert.deepEqual(sections("`CLAUDE.md` → Theme"), [[]]);
+  assert.deepEqual(sections("See `CLAUDE.md`, or ask. (CLAUDE.md) says so."), []);
+});
+
+test("a reference to a missing guide section fails", () => {
+  const files = (comment) => ({
+    "CLAUDE.md": "[a](apps/a/CLAUDE.md)\n# Index\n",
+    "apps/a/CLAUDE.md": "# Setup for `web`, and iOS\n```\n# Fenced\n```\n",
+    "apps/a/src/file.ts": comment,
+  });
+  assert.deepEqual(errorsIn(files('// apps/a/CLAUDE.md → "Setup for web"\n')), []);
+  assert.deepEqual(errorsIn(files('// root CLAUDE.md → "Index"\n')), []);
+  assert.deepEqual(errorsIn(files('// root CLAUDE.md → "Setup"\n')), [
+    'apps/a/src/file.ts names "Setup" in root CLAUDE.md, which has no such heading. Match the heading or drop the reference.',
+  ]);
+  assert.deepEqual(errorsIn(files('// apps/a/CLAUDE.md → "Fenced"\n')), [
+    'apps/a/src/file.ts names "Fenced" in apps/a/CLAUDE.md, which has no such heading. Match the heading or drop the reference.',
+  ]);
+  assert.deepEqual(errorsIn(files('// apps/b/CLAUDE.md → "Setup"\n')), [
+    'apps/a/src/file.ts names "Setup" in apps/b/CLAUDE.md, which has no such heading. Match the heading or drop the reference.',
+  ]);
+  assert.deepEqual(errorsIn(files("// root CLAUDE.md → Index\n")), [
+    "apps/a/src/file.ts names an unquoted section of CLAUDE.md. Put the heading in quotes.",
   ]);
 });
 

@@ -1,5 +1,5 @@
-// The challenge menu's friends and the challenge link (root CLAUDE.md →
-// "Nudges" and "Challenge links").
+// The challenge menu's friends and the challenge link
+// (apps/highscore/CLAUDE.md → "Pokes and challenges client").
 
 import { apiRequest } from "@workshop/api-client/api";
 import type { ChallengeLinkResponse } from "@workshop/shared/challengeLinks";

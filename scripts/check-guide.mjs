@@ -1,5 +1,7 @@
 // Checks the agent guide index: AGENTS.md links to CLAUDE.md, every area
-// guide is linked from the root, and local links and heading anchors resolve.
+// guide is linked from the root, local links and heading anchors resolve, no
+// guide is over its word limit, and every section of a guide that code
+// or docs name by its heading exists.
 // The CI tarball has no .git or node_modules on docs-only PRs, so this uses
 // Node built-ins only.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -8,6 +10,18 @@ import { pathToFileURL } from "node:url";
 
 const GUIDE = "CLAUDE.md";
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage"]);
+
+/**
+ * Words each guide may hold. An agent reads the whole guide before it starts,
+ * so cut or move a rule to a check rather than raise a limit.
+ */
+const WORD_LIMITS = {
+  "CLAUDE.md": 1_400,
+  "apps/backend/CLAUDE.md": 3_300,
+  "apps/highscore/CLAUDE.md": 3_500,
+  "apps/workshop/CLAUDE.md": 1_800,
+};
+const DEFAULT_WORD_LIMIT = 1_500;
 
 /** GitHub's heading anchor: lowercase, punctuation dropped, each space a hyphen. */
 export function slug(heading) {
@@ -54,6 +68,85 @@ export function findAreaGuides(root, dir = root, depth = 0) {
   return found.map((file) => file.replaceAll("\\", "/")).sort();
 }
 
+/** Heading text outside fenced code, without backticks. */
+function headings(markdown) {
+  return markdown
+    .replace(/^\s*(```|~~~)[\s\S]*?^\s*\1.*$/gm, "")
+    .split("\n")
+    .flatMap((line) => line.match(/^#{1,6}\s+(.*?)\s*#*\s*$/)?.[1] ?? [])
+    .map((heading) => heading.replaceAll("`", ""));
+}
+
+// A reference may wrap, so allow one line break with its comment marker.
+const GAP = String.raw`[ \t]*(?:\r?\n[ \t]*(?:\/\/|\*|#|>)?[ \t]*)?`;
+const QUOTED = `"[^"]+"`;
+const REFERENCE = new RegExp(
+  String.raw`(root${GAP})?((?:[\w.-]+\/)*CLAUDE\.md)\b\x60?` +
+    // An arrow, a comma or the end of a link, then one or more quoted headings.
+    String.raw`(?:${GAP}(→)${GAP}|,${GAP}|\)${GAP})` +
+    `(${QUOTED}(?:(?:,|${GAP}and|,${GAP}and)?${GAP}${QUOTED})*)?`,
+  "g",
+);
+
+/** References from `source` to a guide section: `{ root, guide, sections }`. */
+export function sectionReferences(source) {
+  const found = [];
+  for (const [, root, guide, arrow, quoted] of source.matchAll(REFERENCE)) {
+    if (!quoted && !arrow) continue;
+    const sections = [...(quoted ?? "").matchAll(/"([^"]+)"/g)].map(([, text]) =>
+      text.replace(/\s*\r?\n\s*(?:\/\/|\*|#|>)?\s*/g, " ").replaceAll("`", ""),
+    );
+    found.push({ root: Boolean(root), guide, sections });
+  }
+  return found;
+}
+
+const REFERENCE_FILE = /\.(?:[cm]?[jt]sx?|md|ya?ml|tf|sh|jsonc?|sql|css)$/;
+
+function* referenceFiles(root, dir = root) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".") && entry.name !== ".github") continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) yield* referenceFiles(root, path);
+    } else if (entry.isFile() && REFERENCE_FILE.test(entry.name)) {
+      yield path;
+    }
+  }
+}
+
+/** Sections named in code and docs that no guide has. */
+function referenceErrors(root) {
+  const errors = [];
+  for (const path of referenceFiles(root)) {
+    const file = relative(root, path).replaceAll("\\", "/");
+    // The fixtures there are broken on purpose.
+    if (file === "scripts/check-guide.test.mjs") continue;
+    for (const { root: atRoot, guide, sections } of sectionReferences(readFileSync(path, "utf8"))) {
+      // A bare `CLAUDE.md` means the one beside the file, or the root guide.
+      const candidates = (
+        atRoot || guide.includes("/")
+          ? [join(root, guide), ...(atRoot ? [] : [resolve(dirname(path), guide)])]
+          : [join(dirname(path), guide), join(root, guide)]
+      ).filter((candidate) => existsSync(candidate));
+      if (sections.length === 0) {
+        errors.push(`${file} names an unquoted section of ${guide}. Put the heading in quotes.`);
+      }
+      for (const section of sections) {
+        const known = candidates.some((candidate) =>
+          headings(readFileSync(candidate, "utf8")).some((heading) => heading.startsWith(section)),
+        );
+        if (!known) {
+          errors.push(
+            `${file} names "${section}" in ${atRoot ? "root " : ""}${guide}, which has no such heading. Match the heading or drop the reference.`,
+          );
+        }
+      }
+    }
+  }
+  return errors;
+}
+
 function localLinks(source) {
   const links = [];
   let fence = null;
@@ -97,6 +190,13 @@ export function checkGuides(root = process.cwd()) {
   const anchorCache = new Map();
   for (const file of guides) {
     const source = readFileSync(at(file), "utf8");
+    const words = source.split(/\s+/).filter(Boolean).length;
+    const limit = WORD_LIMITS[file] ?? DEFAULT_WORD_LIMIT;
+    if (words > limit) {
+      errors.push(
+        `${file} has ${words} words and its limit is ${limit}. Cut what the code shows or turn a rule into a check.`,
+      );
+    }
     for (const { target, anchor } of localLinks(source)) {
       const path = target ? resolve(dirname(at(file)), target) : at(file);
       if (target && !existsSync(path)) {
@@ -115,6 +215,7 @@ export function checkGuides(root = process.cwd()) {
       }
     }
   }
+  errors.push(...referenceErrors(root));
   if (index.trim().split("\n").length > 150) {
     console.warn("Root guide exceeds 150 lines. Consider moving details into the owning runbook.");
   }
@@ -125,5 +226,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { guides, errors } = checkGuides();
   for (const error of errors) console.error(error);
   if (errors.length) process.exitCode = 1;
-  else console.log(`Checked local links and anchors in ${guides.length} agent guides.`);
+  else
+    console.log(
+      `Checked local links and anchors in ${guides.length} agent guides, their length and references to their sections.`,
+    );
 }

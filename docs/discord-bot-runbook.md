@@ -57,7 +57,7 @@ Threads and Send Messages in Threads in every task channel.
 
 ## What posts to the channel
 
-Instant: safety and abuse reports, blocks, vendor alarms, refresh-token replay, account
+Instant: safety and abuse reports, blocks, vendor alarms, account
 deletions, impersonation, sign-outs of every device, ownership transfers, signups, parser and
 direction changes, a feedback build (the operator sent feedback to a Niteshift task from the
 dashboard; `docs/feedback-build-runbook.md`), and in-app feedback (the sender, where they were, the text quoted on one

@@ -1,6 +1,6 @@
 // HighScore-owned Sheet: same keyboard/animation machinery as the shared
 // `@workshop/ui` Sheet (backdrop close target stays a sibling behind the
-// content — see the Sheet note in the root CLAUDE.md; `pointerEvents` must be
+// content, or iOS reads taps in a form as backdrop taps; `pointerEvents` must be
 // the prop, not a style key, or the host view swallows backdrop taps on web),
 // restyled to the
 // Neon Signage spec: surface.2 fill, sharp corners, 2px purple bezel.

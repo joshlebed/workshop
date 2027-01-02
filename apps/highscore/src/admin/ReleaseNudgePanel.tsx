@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.md,
     backgroundColor: tokens.bg.elevated,
     color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    // ≥16px: iOS Safari zooms on smaller focused inputs.
     fontSize: tokens.font.size.md,
   },
 });
