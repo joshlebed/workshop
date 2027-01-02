@@ -49,7 +49,7 @@ highscore.live            → CF Pages project "highscore"  → apps/highscore (
 workshop-a2v.pages.dev    → CF Pages project "workshop"   → apps/workshop (web)
 HighScore iOS (new)       → EAS project highscore         → apps/highscore
 Workshop.dev iOS (exists) → EAS project workshop          → apps/workshop
-                 all four → one Hono Lambda + Neon Postgres (apps/backend)
+                 all four → one Hono Lambda + Postgres (apps/backend)
 ```
 
 - **Feature split**: Games tab, score paste loop, standings, `/g/:token` play links,

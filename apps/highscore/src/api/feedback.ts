@@ -1,7 +1,8 @@
 // In-app feedback: the send (`POST /v1/feedback`), the player's threads with
 // the team (`/v1/feedback/mine`, `/v1/feedback/replies`), and the admin
-// dashboard's triage and message calls (`/v1/admin/feedback`,
-// `/v1/admin/messages`, 403 for everyone but the admin).
+// dashboard's build, reply and message calls (`/v1/admin/feedback/builds`,
+// `/v1/admin/feedback/:id/replies`, `/v1/admin/messages`, 403 for everyone but
+// the admin). The queue itself is admin/feedbackQuery.ts.
 
 import { apiRequest } from "@workshop/api-client/api";
 import type {

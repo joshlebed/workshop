@@ -1,6 +1,5 @@
 // Device push-token registration + "turn reminders on". Everything goes
-// through the `pushNotifications` facade, so on web and pre-1.2.0 binaries
-// each function is a cheap no-op.
+// through the `pushNotifications` facade, so on web each function is a cheap no-op.
 
 import type { NotificationPrefs } from "@workshop/shared";
 import type { PushPromptTrigger } from "@workshop/shared/constants";
@@ -142,7 +141,7 @@ export async function enablePlayReminder(
  * on it.
  * - `ready`: the token is posted.
  * - `denied` / `dismissed`: the OS said no / the dialog went away unanswered.
- * - `unsupported`: no push in this build (web, a binary before 1.2.0).
+ * - `unsupported`: no push in this build (web).
  * - `failed`: a build with push that could not read the permission or mint a
  *   token (permission granted, Expo gave none). Not an "update the app" case.
  * - `impersonating`: an admin is viewing someone else's account; nothing asked

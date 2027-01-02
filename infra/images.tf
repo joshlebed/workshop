@@ -1,14 +1,14 @@
 # User-uploaded images (profile pictures, list cover photos).
 #
 # They used to live in Postgres as base64 text, where every read counted
-# against Neon's network transfer allowance (4.25 of 5 GB by day 18 of
-# Nov 2026). An S3 object in the Lambda's own region costs nothing to read and
-# ~$0.023/GB-month to keep. Migration plan and runbook:
+# against the database's monthly download allowance (4.25 of 5 GB by day 18
+# of Nov 2026; Supabase allows 5 GB too). An S3 object in the Lambda's own
+# region costs nothing to read and ~$0.023/GB-month to keep. Migration plan and runbook:
 # the image storage migration (Nov 2026).
 #
 # The bucket also holds one small non-image object, `state/play-reminder-slots.json`
 # (apps/backend/src/lib/reminderSlots.ts): state the hourly reminder job reads
-# so it can skip waking the database.
+# so it can skip the database.
 # It also holds the backend's copy of every game's icon, `game-icons/*.json`
 # (apps/backend/src/lib/gameIcons.ts), rewritten when over a week old.
 #

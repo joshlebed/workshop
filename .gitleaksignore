@@ -1,3 +1,10 @@
 # Only the two synthetic feedback request IDs from the original PR #701 commit.
 e427ebfe0920924b997e584b64bd310abb91b44a:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:430
 e427ebfe0920924b997e584b64bd310abb91b44a:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:431
+# The same two synthetic request IDs in earlier, unmerged commits of PR #701.
+59a557c638c2f3c11723f7a3ca320a34df91118f:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:430
+59a557c638c2f3c11723f7a3ca320a34df91118f:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:431
+f5fbfcbcf39b021469f578067b67de215ff93ed6:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:430
+f5fbfcbcf39b021469f578067b67de215ff93ed6:apps/backend/src/routes/v1/feedback-build.test.ts:generic-api-key:431
+# A made-up invite token the test inserts into its own in-memory database.
+f741aa9bbd94da272e0825eb70f288ef10bea164:apps/backend/src/routes/v1/challengeLinks.test.ts:generic-api-key:628

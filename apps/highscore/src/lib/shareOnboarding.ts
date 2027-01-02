@@ -11,7 +11,6 @@
 // server-authored) ends both the auto-open and the card.
 
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
-import { compareReleaseVersions } from "./appRelease";
 
 /** Client-authored value of the `games.share-sheet-announcement` flag. */
 export interface ShareAnnouncementFlagValue {
@@ -51,31 +50,15 @@ export function completedFlagValue(now: Date): ShareAnnouncementFlagValue {
 }
 
 /**
- * The binary the share-setup surfaces (announcement card, Edit profile row)
- * ship to. They're JS-only, but the rollout is deliberately 1.2.0+: Store
- * users on 1.0.1 / 1.1.0 get the App Store update nudge first, and see this
- * once they're on 1.2.0. Every OTA still reaches those older runtimes
- * (`supported-runtimes.json`), so this gate is what holds them back.
- */
-const SHARE_SETUP_MIN_RUNTIME = "1.2.0";
-
-/**
  * Kill switch for the share-setup entry points (Games-home card, You → Account
  * row). The `/share-setup` route still renders when linked directly.
  */
 export const SHARE_SETUP_ENABLED = true;
 
-/** iOS only (the share sheet is native), and only on a 1.2.0+ binary. */
-export function runtimeHasShareSetup(os: string, runtimeVersion: string | null): boolean {
-  if (os !== "ios" || !runtimeVersion) return false;
-  const cmp = compareReleaseVersions(runtimeVersion, SHARE_SETUP_MIN_RUNTIME);
-  return cmp !== null && cmp >= 0;
-}
-
 export interface ShareSetupGateInput {
   /** `GET /v1/users/me/flags` payload; `undefined` until it resolves. */
   flags: Record<string, unknown> | undefined;
-  /** `runtimeHasShareSetup` for this binary. */
+  /** `SHARE_SETUP_SUPPORTED` (useShareAnnouncement): iOS, and the kill switch is on. */
   supported: boolean;
   /**
    * The home has at least one game. Both surfaces wait for this: there is

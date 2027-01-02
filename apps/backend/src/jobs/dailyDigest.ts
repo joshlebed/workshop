@@ -3,7 +3,7 @@
 // Routine growth and activity used to ping one event at a time (~30 messages a
 // day, most of them game adds in bursts). The digest counts the same events
 // from their own tables, so there is no event store to keep in step. Only
-// aggregates leave the database: one row, a few hundred bytes of Neon transfer.
+// aggregates leave the database: one row, a few hundred bytes.
 //
 // The window is the previous calendar day in US Eastern, computed by Postgres so
 // a 23- or 25-hour DST day has no gap or overlap. The message is sent last and

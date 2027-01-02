@@ -1,5 +1,6 @@
-import type { MiddlewareHandler } from "hono";
-import { routePath } from "hono/route";
+import type { Context, MiddlewareHandler } from "hono";
+import { matchedRoutes } from "hono/route";
+import { METHOD_NAME_ALL } from "hono/router";
 import { takeDbBytes } from "../db/egress.js";
 import { callerIp } from "../lib/clientIp.js";
 import { flushLogAlerts } from "../lib/logAlerts.js";
@@ -64,6 +65,23 @@ function detectPlatform(userAgent: string | undefined): string {
 }
 
 /**
+ * The route template a request was for, such as `/v1/games/:id/scores`.
+ *
+ * `routePath(c)` is no use here: since Hono 5 it names the layer that calls it,
+ * so after `next()` it is this middleware's own `/*`. `routePath(c, -1)` is the
+ * last match in registration order, which for `/v1/lists/:id` is the `/v1/lists/*`
+ * auth guard of a router mounted later. The handler that answers is the first
+ * match registered for a method, because `use()` registers for all of them.
+ *
+ * A request refused by middleware gets the route it asked for. With no handler
+ * to name (a 404 or a preflight) it is the last middleware pattern that matched.
+ */
+function requestRoute(c: Context): string | undefined {
+  const matched = matchedRoutes(c);
+  return (matched.find((r) => r.method !== METHOD_NAME_ALL) ?? matched.at(-1))?.path;
+}
+
+/**
  * Structured per-request log line. Mounted ahead of every other middleware so
  * the `userId`, `status`, and timing are all captured even when downstream
  * handlers throw and the global `onError` builds the response.
@@ -100,7 +118,7 @@ export const requestLog: MiddlewareHandler = async (c, next) => {
       method: c.req.method,
       // Challenge tokens are credentials: logged as `:token` (lib/logRedaction.ts).
       path: redactTokenUrl(c.req.path),
-      route: routePath(c),
+      route: requestRoute(c),
       status,
       duration_ms: Date.now() - start,
       db_bytes: takeDbBytes(),

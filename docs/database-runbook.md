@@ -1,7 +1,7 @@
 # Database runbook
 
 Workshop and HighScore share one PostgreSQL 17 database: `workshop` in the Supabase Free project
-`workshop-prod` (us-east-1). It moved from Neon on 2026-12-25.
+`workshop-prod` (us-east-1).
 
 ## Connections
 
@@ -60,11 +60,3 @@ To restore, download a dump and load it into a **new** database, never over the 
 ```bash
 pg_restore --no-owner --no-privileges --exit-on-error -d "$NEW_DATABASE_URL" db.dump
 ```
-
-## Neon
-
-The old Neon project is idle and holds the data as of 2026-12-25 14:32 UTC, under the schema
-`public_moved`. Its connection string is version 2 of `db/url` in SSM
-(`aws ssm get-parameter-history`). Going back means applying any newer migrations there, copying the
-data back, and renaming the schema to `public`. The scripts that did the move are in Git at `0db4001`.
-Deleting the project needs Josh's OK.

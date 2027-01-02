@@ -18,10 +18,9 @@ get the state in one pass; jump to a section heading to find the open work in yo
   columns + `game_scores` + `list_type` enum.
 - [#213](https://github.com/joshlebed/workshop/pull/213) — cleanup + tier-3 scaffolding.
   `ActivityEventType` union trimmed; `/v1/album-shelf/preview` and `POST /v1/lists/:id/refresh`
-  legacy aliases removed; `formatConfigWarning` pretty copy in the settings sheet;
-  per-source secrets envelope (`secrets jsonb` + AES-256-GCM); webhook inbound route
-  scaffolding (`webhook_slug` + signature verifier registry); scheduled-sync worker
-  (`sync_schedule` + `runScheduledSyncTick`); rebalance overflow trigger; lib unit tests for
+  legacy aliases removed; pretty warning copy in the settings sheet;
+  scaffolding for per-source secrets, inbound webhooks and scheduled sync (never used, its code
+  since removed, see §3.5); rebalance overflow trigger; lib unit tests for
   `positions` / `moduleGate` / `moduleManifests` / `permissions` / `modules`.
 
 **Quick links:** the design spec is at [`docs/list-data-model-redesign.md`](./list-data-model-redesign.md);
@@ -163,10 +162,8 @@ generalized the Spotify-only branches in `lists.ts` / `sources.ts`. Headline tes
 
 ### 3.2 ~~Module-removal warning UI on the client~~ — POLISHED in #213
 
-Backend ships the warning contract; the settings sheet now renders per-code pretty copy via
-`formatConfigWarning` in `@workshop/shared/modules`. The helper returns `{ headline, detail }`
-per code with proper pluralization; unknown codes fall back to the server-authored message
-(forward compatible). Test coverage in `packages/shared/src/modules.test.ts`.
+Backend ships the warning contract; the settings sheet renders per-code copy via
+`featureWarningCopy` in `apps/workshop/app/list/[id]/settings.tsx`.
 
 Still deferred: full i18n layer (we're solo-dev English-only today) and the inline
 "X completed items hidden" mini-banner on the list-detail screen when a module is re-enabled.
@@ -181,28 +178,12 @@ out of scope for v1"). Flag here only so it shows up in the inventory.
 Same — out of scope per the spec. A `[item_kind=movie]` list keeps its existing movie items
 even when the user changes `item_kind` to `null`; the new items can be anything.
 
-### 3.5 ~~Per-source secrets / OAuth-bearing sources~~ — SCAFFOLDED in #213
+### 3.5 to 3.7 Secrets, webhooks and scheduled sync for sources — REMOVED
 
-Migration 0016 adds `list_sources.secrets jsonb` (nullable). `lib/sources/secrets.ts` ships
-`sealSecrets` / `openSecrets` — an AES-256-GCM envelope whose key is HKDF-derived from
-`SESSION_SECRET` (domain-separated label). No source kind populates the column yet; the first
-OAuth-bearing kind lands on top of this primitive. Test coverage in `secrets.test.ts`.
-
-### 3.6 ~~Webhook / push-driven sources~~ — SCAFFOLDED in #213
-
-Migration 0016 adds `list_sources.webhook_slug text` with a partial unique index.
-`lib/sources/webhookSignature.ts` ships a generic HMAC-SHA-256 verifier and an empty
-`WEBHOOK_VERIFIERS` registry; `POST /v1/sources/webhooks/:slug` is mounted unauthenticated (the
-shared-secret signature is the auth) and dispatches to the kind's sync impl on verify. The
-first push-bearing source kind registers a verifier and writes a `webhookSharedSecret` into
-`secrets`.
-
-### 3.7 ~~Scheduled source sync~~ — SCAFFOLDED in #213
-
-Migration 0016 adds `list_sources.sync_schedule text` (interval encoded as seconds).
-`lib/sources/scheduler.ts` ships `runScheduledSyncTick()` which selects elapsed sources and
-re-syncs them via `dispatchFor`. Cron-rule wiring (Lambda EventBridge schedule + handler entry
-point) is deferred until the first source row opts in.
+#213 shipped scaffolding for OAuth-bearing, push-driven and scheduled sources. No source kind
+ever used it, so its code was deleted in January 2027. The columns from migration 0016
+(`list_sources.secrets`, `webhook_slug` and `sync_schedule`) remain, always NULL. A first real
+consumer should design its own path. The old code is in Git history before that change.
 
 ### 3.8 ~~Negative-position rebalance trigger~~ — WIRED in #213
 
@@ -210,14 +191,10 @@ point) is deferred until the first source row opts in.
 (-10⁹). The check is a single indexed MIN probe and amortizes across many moves before firing.
 Tested via `shouldRebalanceForOverflow` in `positions.test.ts`.
 
-### 3.9 ~~Per-item-kind dedup field declared in the registry~~ — PARTIALLY DONE in #211
+### 3.9 Per-item-kind dedup
 
-`ITEM_KIND_DEDUP_FIELD` in `@workshop/shared/itemKinds` now declares the dedup field per kind
-(`spotify_album → spotifyAlbumId`, `movie → tmdbId`). The partial unique indexes in
-`schema.ts` are still hand-written — both reference the same field name as the manifest, but
-they're not generated _from_ it. Lifting that last bit (a `schema.ts` factory that consumes
-`ITEM_KIND_DEDUP_FIELD` and produces one `uniqueIndex` per entry) is mechanical and worth
-~30 lines; do it when the third dedupping kind shows up.
+Each dedupping kind has a hand-written partial unique index in `schema.ts` (`spotify_album` on
+`spotifyAlbumId`, `movie` on `tmdbId`).
 
 ### 3.10 ~~Module set extensions~~ — REMOVED
 
@@ -288,22 +265,9 @@ columns), and #213 (cleanup + tier-3 scaffolding). Everything below is what's st
 items are grouped by **what triggers the work** (product PR vs. ops PR vs. one-off polish)
 rather than by spec section.
 
-### 5.1 Wire up the deferred scaffolding when a consumer needs it
+### 5.1 Deferred scaffolding — REMOVED
 
-#213 added scaffolding for three spec items but didn't ship a consumer for any of them. Each
-is **dead code** until the first feature pulls it in. **Don't activate them speculatively** —
-the goal of landing them now was so the first consumer doesn't also have to do the plumbing.
-
-| open item                                     | how to "finish" it                                                                                                                                                                                                                                           | trigger                                                                      |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Scheduled-sync cron handler (§3.7)            | New Lambda handler that calls `runScheduledSyncTick()` from `lib/sources/scheduler.ts`. EventBridge rule in `infra/` firing every 5min. Settings UI to toggle a schedule on a `list_sources` row.                                                            | A user asks "can my Spotify shelf auto-refresh hourly?"                      |
-| Webhook verifier + first push kind (§3.5–3.6) | Register an entry in `WEBHOOK_VERIFIERS` (`lib/sources/webhookSignature.ts`). Generate a `webhook_slug` at source-create time. Seal the shared secret via `sealSecrets` into `list_sources.secrets`. Hand the user the inbound URL.                          | A push-driven source kind shows up — RSS via WebSub, Trakt history, etc.     |
-| OAuth-bearing source kind (§3.5)              | Persist refresh tokens via `sealSecrets` into `list_sources.secrets`. The first real reader is the kind's sync impl — it `openSecrets(source.secrets)` to get the refresh token.                                                                             | The first source kind needs per-user auth (e.g. private Letterboxd / Trakt). |
-| Generalized dedup-index codegen (§3.9)        | `ITEM_KIND_DEDUP_FIELD` already declares the field per kind; the partial unique indexes in `schema.ts` are still hand-written. Replace with a factory that iterates the manifest. ~30 lines + a follow-up Drizzle migration when an additional kind opts in. | A third dedupping kind lands (e.g. `recipe`, `restaurant`).                  |
-
-None of these have hard deadlines. The data model has the columns; the dispatch table is
-ready; the helpers exist with tests. Each one is "wire a new consumer through plumbing that's
-already covered."
+See §3.5 to 3.7.
 
 ### 5.2 Small polish
 
@@ -311,9 +275,9 @@ These have no scaffolding waiting; they're standalone polish PRs against the shi
 
 - **Re-enable mini-banner on list detail.** Spec §6 mentions "re-enabling restores data and
   the activity-feed attribution"; today's UX only surfaces the _removal_ warning (the
-  `formatConfigWarning` sheet). Inline "3 completed items restored" toast or pill on the
+  settings sheet). Inline "3 completed items restored" toast or pill on the
   list-detail screen when a module is re-enabled would close that loop.
-- **i18n for warning copy.** `formatConfigWarning` is English-only. The redirect to a
+- **i18n for warning copy.** The warning copy is English-only. The redirect to a
   translation layer is one chunk if it ever ships; until the app has a non-English
   audience, defer.
 - **Section-label richness for `link` items (§4.1, §4.5).** A daily-game list (`link` +

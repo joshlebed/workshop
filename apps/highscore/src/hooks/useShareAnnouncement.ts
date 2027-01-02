@@ -1,7 +1,7 @@
 // The share-sheet onboarding on Games home — the walkthrough that opens itself
 // once after sign-in (`autoOpen` + `markOnboarded`) and the announcement card
 // that stays until dealt with (`visible` + `dismiss`) — plus whether this
-// binary gets the share-setup surfaces at all (rules: src/lib/shareOnboarding.ts).
+// platform gets the share-setup surfaces at all (rules: src/lib/shareOnboarding.ts).
 // Every marker is a `user_flags` row, never localStorage, so a reinstall or a
 // second device doesn't re-run it.
 
@@ -9,28 +9,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { USER_FLAG_KEYS } from "@workshop/shared/constants";
 import type { UserFlagsResponse } from "@workshop/shared/games";
-import Constants from "expo-constants";
-import * as Updates from "expo-updates";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import { fetchUserFlags, putUserFlag } from "../api/release";
 import {
   dismissedFlagValue,
   onboardedFlagValue,
-  runtimeHasShareSetup,
   SHARE_SETUP_ENABLED,
   shouldAutoOpenShareSetup,
   shouldShowShareAnnouncement,
 } from "../lib/shareOnboarding";
 import { useAuth } from "./useAuth";
 
-/** Kill switch on, iOS, 1.2.0+ binary. Fixed for the life of the JS bundle. */
-export const SHARE_SETUP_SUPPORTED =
-  SHARE_SETUP_ENABLED &&
-  runtimeHasShareSetup(
-    Platform.OS,
-    Updates.runtimeVersion ?? Constants.expoConfig?.version ?? null,
-  );
+/** iOS only: the walkthrough is about the iOS share sheet and its extension. */
+export const SHARE_SETUP_SUPPORTED = SHARE_SETUP_ENABLED && Platform.OS === "ios";
 
 export function useShareAnnouncement({ hasGames }: { hasGames: boolean | undefined }) {
   const { token, status, impersonation } = useAuth();

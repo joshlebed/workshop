@@ -1,4 +1,12 @@
-import { api, expect, mintScratchUser, type ScratchUser, seedSession, test } from "./helpers";
+import {
+  api,
+  expect,
+  mintScratchUser,
+  newLanedContext,
+  type ScratchUser,
+  seedSession,
+  test,
+} from "./helpers";
 
 const highscore = process.env.HIGHSCORE_E2E_URL;
 test.skip(!highscore, "Requires the HighScore dev server");
@@ -6,7 +14,7 @@ test.skip(!highscore, "Requires the HighScore dev server");
 test("one tap copies a friend invite that resumes through sign-in", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const users: ScratchUser[] = [];
-  const recipient = await browser.newContext();
+  const recipient = await newLanedContext(browser);
   try {
     const sender = await mintScratchUser("Inviter");
     users.push(sender);

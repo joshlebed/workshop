@@ -17,6 +17,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Platforms every update is published for, separated by spaces. No Android
+  # binary exists yet. When one does, make this "ios android".
+  OTA_PLATFORMS: ios
+
 jobs:
   ota:
     name: Publish HighScore EAS Update
@@ -42,26 +47,58 @@ jobs:
       # eas-cli is pinned in apps/highscore devDependencies so the OTA path
       # uses the same CLI version as the HighScore native-build workflow.
       #
-      # Runtime-version policy is `appVersion`, so an update only reaches the
-      # binaries whose app.json `version` matches. Users keep running older
-      # binaries for weeks after a native bump, so the same bundle is published
-      # once per entry in apps/highscore/supported-runtimes.json, rewriting
-      # `version` in a scratch copy of app.json for each. The JS must therefore
-      # stay compatible with the OLDEST listed runtime: the first PR that
-      # imports a native module an older binary lacks drops that runtime from
-      # the list (scripts/check-supported-runtimes.mjs keeps the list sane).
-      - name: Publish HighScore JS bundle via EAS Update (one update per supported runtime)
+      # This is the export `eas update --environment production` runs itself.
+      # `env:exec` adds the EAS server-side variables of that environment on top
+      # of the ones below, EXPO_NO_DOTENV ignores .env files, and --clear keeps
+      # cached transforms out of a release. --source-maps also moves debug info
+      # out of the bytecode, so the bundle is larger without it.
+      - name: Export the JS bundle once
         working-directory: apps/highscore
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_DOTENV: "1"
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
           EXPO_PUBLIC_ENABLE_GAMES: "1"
           EXPO_PUBLIC_APPLE_SERVICES_ID: live.highscore.web
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 267582241036-7vtcgkd594ldgimcu3dickj9u5ga951l.apps.googleusercontent.com
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 267582241036-vpbho0utb64bpvsjhkkk0cv14lp0dbie.apps.googleusercontent.com
+        run: |
+          : "${EXPO_PUBLIC_API_URL:?is not set}"
+          node ../../scripts/check-supported-runtimes.mjs
+          args="--output-dir dist --source-maps --dump-assetmap --clear"
+          for platform in $OTA_PLATFORMS; do args="$args --platform $platform"; done
+          if ! pnpm exec eas env:exec production "expo export $args" --non-interactive; then
+            echo "::error::Export failed, so nothing was published"
+            exit 1
+          fi
+          # Every runtime gets this export, so check it before publishing any.
+          for platform in $OTA_PLATFORMS; do
+            bundle="dist/$(jq -er --arg p "$platform" '.fileMetadata[$p].bundle' dist/metadata.json)"
+            for name in GITHUB_SHA EXPO_PUBLIC_API_URL; do
+              if ! grep -qaF -- "${!name}" "$bundle"; then
+                echo "::error::The $platform bundle does not contain the value of $name"
+                exit 1
+              fi
+            done
+          done
+
+      # Runtime-version policy is `appVersion`, so an update only reaches the
+      # binaries whose app.json `version` matches. Users keep running older
+      # binaries for weeks after a native bump, so the export is published once
+      # per entry in apps/highscore/supported-runtimes.json, rewriting `version`
+      # in a scratch copy of app.json for each. The version is update metadata
+      # and never reaches the bundle. The JS must stay compatible with the
+      # OLDEST listed runtime: the first PR that imports a native module an
+      # older binary lacks drops that runtime from the list
+      # (scripts/check-supported-runtimes.mjs keeps the list sane).
+      #
+      # `eas update` publishes the platforms it finds in dist.
+      - name: Publish the export via EAS Update (one update per supported runtime)
+        working-directory: apps/highscore
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          node ../../scripts/check-supported-runtimes.mjs
           cp app.json /tmp/app.json.orig
           trap 'cp /tmp/app.json.orig app.json' EXIT
           failed=0
@@ -69,6 +106,8 @@ jobs:
             echo "::group::Publish for runtime $runtime"
             jq --arg v "$runtime" '.expo.version = $v' /tmp/app.json.orig > app.json
             if pnpm exec eas update \
+                --skip-bundler \
+                --input-dir dist \
                 --channel production \
                 --environment production \
                 --non-interactive \

@@ -55,8 +55,8 @@ export async function checkSession(
 ): Promise<SessionCheck> {
   const db = getDb();
   // First DB touch on every authenticated request — wrapping it in the retry
-  // both rides out a Neon cold-start here and warms the pooled connection for
-  // the rest of the request, so the route's own queries don't re-race the wake.
+  // both rides out a failed connect here and warms the pooled connection for
+  // the rest of the request, so the route's own queries reuse it.
   const [row] = await withDbRetry(
     () =>
       db

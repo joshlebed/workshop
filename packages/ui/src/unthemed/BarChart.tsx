@@ -1,6 +1,6 @@
 // Daily/weekly bar chart for the admin analytics dashboards, optionally
 // stacked by a fixed set of segments. Pure react-native Views so it bundles
-// on web and iOS without a chart library.
+// on every platform without a chart library.
 //
 // Follows the dataviz mark spec: bars ≤ 24px with a 2px surface gap between
 // stacked segments, rounded data-end and square baseline, hairline recessive
@@ -10,16 +10,15 @@
 
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "./Text";
-import { tokens as theme } from "./theme";
+import type { ChartLook } from "./chartLook";
 
-export interface BarChartPoint {
+interface BarChartPoint {
   /** `YYYY-MM-DD` (UTC). */
   day: string;
   value: number;
 }
 
-export interface BarChartSegment {
+interface BarChartSegment {
   key: string;
   label: string;
   color: string;
@@ -42,7 +41,7 @@ export interface BarChartProps {
   stackMode?: "sum" | "overlap";
   /** Plot height in px, excluding the axis label row. */
   height?: number;
-  /** Single-series color; defaults to the theme accent. */
+  /** Single-series color; defaults to `look.colors.bar`. */
   color?: string;
   testID?: string;
 }
@@ -76,6 +75,7 @@ function shortDay(day: string): string {
 }
 
 export function BarChart({
+  look,
   points,
   bucket = "day",
   stack,
@@ -83,12 +83,13 @@ export function BarChart({
   height = PLOT_HEIGHT,
   color,
   testID,
-}: BarChartProps) {
+}: BarChartProps & { look: ChartLook }) {
+  const { Text, colors, radius } = look;
   const labelFor = (day: string) =>
     bucket === "week" ? `Week of ${shortDay(day)}` : shortDay(day);
-  // Static dark tokens, like `Text` and `Card`, so the tooltip surface and
-  // its text always come from the same palette.
-  const fill = color ?? theme.accent.default;
+  const fill = color ?? colors.bar;
+  const swatch = { borderRadius: radius.swatch };
+  const barTop = { borderTopLeftRadius: radius.bar, borderTopRightRadius: radius.bar };
   const [active, setActive] = useState<number | null>(null);
   const segments = stack && stack.length > 0 ? stack : null;
 
@@ -129,7 +130,7 @@ export function BarChart({
         <View style={styles.legend}>
           {segments.map((s) => (
             <View key={s.key} style={styles.legendItem}>
-              <View style={[styles.swatch, { backgroundColor: s.color }]} />
+              <View style={[styles.swatch, swatch, { backgroundColor: s.color }]} />
               <Text variant="caption" tone="secondary">
                 {s.label}
               </Text>
@@ -146,7 +147,7 @@ export function BarChart({
               pointerEvents="none"
               style={[
                 styles.gridline,
-                { top: height * (1 - fraction), borderTopColor: theme.border.subtle },
+                { top: height * (1 - fraction), borderTopColor: colors.gridline },
               ]}
             >
               <Text variant="caption" tone="muted" style={styles.gridLabel}>
@@ -157,7 +158,7 @@ export function BarChart({
         )}
         <View
           pointerEvents="none"
-          style={[styles.gridline, { top: height, borderTopColor: theme.border.default }]}
+          style={[styles.gridline, { top: height, borderTopColor: colors.border }]}
         />
         <View style={styles.bars}>
           {points.map((p, i) => {
@@ -170,6 +171,7 @@ export function BarChart({
                 <View
                   style={[
                     styles.bar,
+                    barTop,
                     {
                       height: Math.max(h, p.value > 0 ? 2 : 0),
                       backgroundColor: fill,
@@ -189,7 +191,7 @@ export function BarChart({
                       key={s.key}
                       style={[
                         styles.segment,
-                        idx === 0 ? styles.bar : null,
+                        idx === 0 ? [styles.bar, barTop] : null,
                         {
                           height: Math.max(px(s.points[i]?.value ?? 0), 2),
                           backgroundColor: s.color,
@@ -215,6 +217,7 @@ export function BarChart({
                       key={e.s.key}
                       style={[
                         styles.bar,
+                        barTop,
                         styles.overlapBar,
                         {
                           height: Math.max(px(e.v), 2),
@@ -233,7 +236,7 @@ export function BarChart({
                 // Each bar is a labelled image for screen readers, not a tab
                 // stop (a 90-day chart was 90 stops); hover shows the value.
                 role="img"
-                focusable={false}
+                tabIndex={-1}
                 accessibilityLabel={`${labelFor(p.day)}: ${p.value}`}
                 onHoverIn={() => setActive(i)}
                 onHoverOut={() => setActive((cur) => (cur === i ? null : cur))}
@@ -271,8 +274,9 @@ export function BarChart({
             style={[
               styles.tooltip,
               {
-                backgroundColor: theme.bg.elevated,
-                borderColor: theme.border.default,
+                backgroundColor: colors.raised,
+                borderRadius: radius.tooltip,
+                borderColor: colors.border,
                 left: `${((Number(active) + 0.5) / points.length) * 100}%`,
                 transform: [
                   { translateX: active !== null && active > points.length / 2 ? -140 : 0 },
@@ -289,7 +293,7 @@ export function BarChart({
             </Text>
             {segments?.map((s) => (
               <View key={s.key} style={styles.tooltipRow}>
-                <View style={[styles.swatch, { backgroundColor: s.color }]} />
+                <View style={[styles.swatch, swatch, { backgroundColor: s.color }]} />
                 <Text variant="caption" tone="secondary">
                   {s.label}: {(s.points[Number(active)]?.value ?? 0).toLocaleString()}
                 </Text>
@@ -317,7 +321,7 @@ const styles = StyleSheet.create({
   root: { width: "100%" },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 4 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  swatch: { width: 10, height: 10, borderRadius: 3 },
+  swatch: { width: 10, height: 10 },
   // Top margin leaves room for the peak label when the peak touches the ceiling.
   plot: { position: "relative", width: "100%", marginTop: 20 },
   gridline: {
@@ -347,8 +351,6 @@ const styles = StyleSheet.create({
   bar: {
     width: "100%",
     maxWidth: MAX_BAR,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
   },
   stackColumn: { width: "100%", maxWidth: MAX_BAR, justifyContent: "flex-end" },
   segment: { width: "100%" },
@@ -367,7 +369,6 @@ const styles = StyleSheet.create({
     top: 0,
     width: 140,
     padding: 6,
-    borderRadius: 8,
     borderWidth: 1,
     gap: 2,
   },

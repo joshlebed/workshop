@@ -331,8 +331,8 @@ publicListRoutes.get("/lists/:id/preview", async (c) => {
 
   const db = getDb();
   // Public, unauthenticated entry point — no requireAuth session check ran
-  // first, so this is the request's first DB touch. Retry it through a Neon
-  // cold-start (see db/retry.ts) and the warmed connection carries the rest.
+  // first, so this is the request's first DB touch. Retry a failed
+  // connect (see db/retry.ts) and the warmed connection carries the rest.
   const [list] = await withDbRetry(() =>
     db
       .select()
@@ -379,8 +379,8 @@ publicListRoutes.get("/lists/by-slug/:slug/items", async (c) => {
   if (!isValidShareSlug(slug)) return err(c, "NOT_FOUND", "list not found");
 
   const db = getDb();
-  // Public, unauthenticated entry point (first DB touch) — retry through a
-  // Neon cold-start; the warmed connection carries the rest of the handler.
+  // Public, unauthenticated entry point (first DB touch) — retry a
+  // failed connect; the warmed connection carries the rest of the handler.
   const [list] = await withDbRetry(() =>
     db
       .select()
@@ -427,8 +427,8 @@ publicListRoutes.get("/lists/by-slug/:slug/preview", async (c) => {
   }
 
   const db = getDb();
-  // Public, unauthenticated entry point (first DB touch) — retry through a
-  // Neon cold-start; the warmed connection carries the rest of the handler.
+  // Public, unauthenticated entry point (first DB touch) — retry a
+  // failed connect; the warmed connection carries the rest of the handler.
   const [list] = await withDbRetry(() =>
     db
       .select()

@@ -32,6 +32,15 @@ test("swipe anywhere on the challenge sheet without activating a button or frien
         writes.push(request.url());
     });
     const pull = async (target: Locator, distance: number) => {
+      // Measure only once the sheet has finished sliding in.
+      let last: number | undefined;
+      await expect
+        .poll(async () => {
+          const previous = last;
+          last = (await title.boundingBox())?.y;
+          return last !== undefined && last === previous;
+        })
+        .toBe(true);
       await target.hover();
       const box = await target.boundingBox();
       const start = await title.boundingBox();
@@ -64,7 +73,7 @@ test("swipe anywhere on the challenge sheet without activating a button or frien
   }
 });
 
-test("Play works by keyboard and the first pending Fermi score ranks lower first", async ({
+test("Play works by keyboard and a pending first Wordle score ranks lower first", async ({
   page,
   context,
 }) => {
@@ -78,30 +87,32 @@ test("Play works by keyboard and the first pending Fermi score ranks lower first
     await api(viewer, "POST", "/v1/friends/requests", { userId: friend.user.id });
     await api(friend, "POST", "/v1/friends/requests", { userId: viewer.user.id });
     const { game } = await api<{ game: { id: string } }>(friend, "POST", "/v1/games", {
-      url: "https://fermi.gg",
+      url: "https://www.nytimes.com/games/wordle/index.html",
     });
     const day = new Date().toISOString().slice(0, 10);
-    const share = (score: string) =>
-      `Fermi · No. 107\n01 ↓ 2.43×\n02 ↑ 2.00×\n03 ↑ 1.07×\n─────────\n${score}× score · top 5%\n<https://fermi.gg/s/daily>`;
+    const share = (guesses: number) =>
+      `Wordle 1,646 ${guesses}/6\n\n${"⬛🟨⬛⬛⬛\n".repeat(guesses - 1)}🟩🟩🟩🟩🟩`;
     await api(friend, "PUT", `/v1/games/${game.id}/scores`, {
       periodKey: day,
-      scoreRaw: share("4.36"),
+      scoreRaw: share(4),
     });
     await seedSession(page, viewer.token);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${highscore}/games/${game.id}?date=${day}`);
-    const play = page.getByRole("link", { name: "Play Fermi" });
+    const play = page.getByRole("link", { name: "Play Wordle" });
     await expect(play).toHaveAttribute("target", "_blank");
-    await context.route("https://fermi.gg/**", (route) => route.fulfill({ body: "Fermi" }));
+    await context.route("https://www.nytimes.com/games/wordle/**", (route) =>
+      route.fulfill({ body: "Wordle" }),
+    );
     const popup = page.waitForEvent("popup");
     await play.press("Enter");
     const gamePage = await popup;
-    await expect(gamePage).toHaveURL("https://fermi.gg/");
+    await expect(gamePage).toHaveURL(/^https:\/\/www\.nytimes\.com\/games\/wordle/);
     await gamePage.close();
     const add = page.getByTestId("game-board-add");
-    await expect(add).toHaveAccessibleName("Add to My Games, Fermi");
-    await page.getByTestId("game-board-paste-input").fill(share("1.73"));
-    await expect(add).toHaveAccessibleName("Add without posting, Fermi");
+    await expect(add).toHaveAccessibleName("Add to My Games, Wordle");
+    await page.getByTestId("game-board-paste-input").fill(share(2));
+    await expect(add).toHaveAccessibleName("Add without posting, Wordle");
     await expect(page.getByText("Not right?")).toBeVisible();
     await page.route(`**/games/${game.id}/scores`, async (route) => {
       if (route.request().method() === "PUT") await paused;

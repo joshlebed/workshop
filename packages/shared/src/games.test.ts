@@ -4,7 +4,6 @@ import {
   formatScoreValue,
   isReactionEmoji,
   normalizeGameUrl,
-  REACTION_QUICK_EMOJIS,
   shiftPeriodKey,
 } from "./games.js";
 
@@ -42,6 +41,10 @@ describe("normalizeGameUrl", () => {
     expect(normalizeGameUrl("https://www.wordle.com/")).toBe("nytimes.com/games/wordle");
     expect(normalizeGameUrl("https://www.alldle.net/game/dartle")).toBe("dartle.net");
     expect(normalizeGameUrl("https://perceptle.io/")).toBe("perceptle.com");
+    for (const url of ["https://pokedle.com/", "pokedle.com/fr", "pokedle.com/ja/classic"]) {
+      expect(normalizeGameUrl(url)).toBe("pokedle.com/classic");
+    }
+    expect(normalizeGameUrl("https://pokedle.com/silhouette")).toBe("pokedle.com/silhouette");
     expect(normalizeGameUrl("https://wafflegame.net/")).toBe("wafflegame.net/daily");
     expect(normalizeGameUrl("https://wafflegame.net/numberwaffle")).toBe(
       "wafflegame.net/numberwaffle",
@@ -164,8 +167,8 @@ describe("formatScoreValue", () => {
 });
 
 describe("isReactionEmoji", () => {
-  it("accepts every quick-bar emoji", () => {
-    for (const emoji of REACTION_QUICK_EMOJIS) {
+  it("accepts common emoji", () => {
+    for (const emoji of ["👍", "🔥", "😂", "😮", "👏", "🎉"]) {
       expect(isReactionEmoji(emoji)).toBe(true);
     }
   });

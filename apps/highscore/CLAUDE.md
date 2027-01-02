@@ -2,7 +2,9 @@
 
 HighScore owns its complete frontend under `app/` and `src/games/`. Style, layout, branding, and
 client behavior should be implemented locally so they cannot change Workshop users. Do not move
-presentation code back into a shared package.
+presentation code back into a shared package, with one exception the owner approved: the admin
+charts and pull-to-refresh (see "Theme" below). `Button`, `Sheet`, `Toast`, `EmptyState` and the
+link-preview images stay separate.
 
 Shared boundaries are contracts and primitives only: `@workshop/api-client`, `@workshop/shared`
 (`games`, `gameRegistry`, `gameRecognition`, `gameCodeSandbox`, `scoreParsing`, `summarySpec`), and
@@ -23,7 +25,17 @@ HighScore is dark-only and app-themed per `DESIGN.md`. Every visual import — `
 `@workshop/ui` (only its behaviour helpers may be imported: `haptics`, `confirm`,
 `openExternalUrl`, `formatRelative`, `goBack`, the reorder constants, `GoogleSignInButton`, and
 the `/clipboard` `/navigation` `/reorder` `/share` subpaths). `grep -rn "@workshop/ui" apps/highscore`
-should list only those. Gotchas:
+should list only those, plus the two theme files below.
+
+**The charts (`BarChart`, `StackedAreaChart`, `HorizontalBars`) and `PullToRefresh` run code shared
+with Workshop** from `@workshop/ui/charts` and `@workshop/ui/pull-to-refresh`
+(`packages/ui/src/unthemed`). That code has no color, corner, typeface or spinner timing of its own:
+`src/theme/charts.tsx` and `src/theme/PullToRefresh.tsx` pass HighScore's in as a `look`. Only those
+files may import the subpaths; screens import from `src/theme`. To restyle a chart here, edit the
+look. A change inside `unthemed` changes both apps on iOS, Android and web, so check both.
+`scripts/check-architecture.mjs` enforces the list and keeps `unthemed` from importing a theme.
+
+Gotchas:
 
 - **Never put `fontWeight` on a HighScore `Text`.** Each Space Grotesk weight is its own
   registered family (`SpaceGrotesk_700Bold` etc. with `fontWeight: "400"`), so a `fontWeight`
@@ -185,10 +197,8 @@ announcement card on the home as the reminder; only the card's X (`dismissedAt`)
 walkthrough (`completedAt`) retires the card. Rules in `src/lib/shareOnboarding.ts` (hidden while
 flags load, hidden once already-adopted via `games.share-extension-score`); the walkthrough is
 `src/screens/ShareSetupWalkthrough.tsx` and the persistent entry is the "Share sheet" row in
-Profile → Account. **Both entry points are runtime-gated to iOS
-1.2.0+** (`runtimeHasShareSetup`, `SHARE_SETUP_SUPPORTED`): the code is JS-only and reaches every
-supported runtime, but the rollout plan is 1.2.0 users first while 1.0.1/1.1.0 get the App Store
-nudge. Lower `SHARE_SETUP_MIN_RUNTIME` to widen it; the route itself renders on any binary.
+Profile → Account. **Both entry points are iOS only** (`SHARE_SETUP_SUPPORTED`); the route itself
+renders anywhere.
 `SHARE_SETUP_ENABLED` is the kill switch for both entry points. Each "how" step shows a screenshot of the real iOS 26 share sheet
 (`assets/share-setup/*.png`) with the control to tap ringed — rings are fractions of the image in
 `SHARE_WALKTHROUGH_STEPS`, so re-cropping an image means re-measuring its ring. **Capture them at
@@ -213,7 +223,7 @@ the real hand-off needs a device. 1.3.0+ also fixes the extension itself
 (`patches/expo-share-intent.patch`, see `apps/workshop/CLAUDE.md`).
 Dismiss/complete state is the server-side
 `games.share-sheet-announcement` user flag — never a local storage key, so reinstalls and second
-devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships ~60s after merge.
+devices don't re-blast. **Merging the announcement PR is the blast** — OTA ships about 2 minutes after merge.
 
 ## Public pages (`/support`, `/privacy`, `/terms`)
 
@@ -329,15 +339,14 @@ once a pre-1.3.0 runtime is re-added (it won't be). Rules:
 - **A `try/catch` around a lazy `require` does not make a native module optional.** Metro's
   `guardedLoadModule` catches a throwing module factory itself and calls
   `ErrorUtils.reportFatalError`, which kills a Release build before your `catch` runs (that is
-  how the MMKV attempt crashed on launch). Only a check made _before_ the `require` — the
-  binary-version gate in `pushNotifications.ts` — keeps a missing or broken native module from
-  loading. Prove a first use on a simulator build (`ns mobile build highscore`), not on web.
+  how the MMKV attempt crashed on launch). Only a check made _before_ the `require`,
+  such as `requireOptionalNativeModule` in `src/clipboard/preferences.ts`, keeps a missing or
+  broken native module from loading. Prove a first use on a simulator build (`ns mobile build highscore`), not on web.
 - **A feature PR that first imports one of these must drop every older runtime from
   `supported-runtimes.json` in the same PR** — an OTA that imports a native module crashes a
-  pre-1.2.0 binary (`Cannot find native module …`). The one alternative is a **runtime gate**
-  like `src/lib/pushNotifications.ts` (below): compare the binary version first, and only then
-  `require` lazily inside a function (the version check is the protection; see the `try/catch`
-  rule above). Then the older runtimes stay.
+  binary without it (`Cannot find native module …`). The one alternative is a **runtime gate**
+  like `clipboard` in `src/clipboard/preferences.ts`: ask `requireOptionalNativeModule`, and use
+  the module only when it answers. Then the older runtimes stay.
 - **Any further native dep, config-plugin option, entitlement, or Info.plist key is another
   `version` bump + TestFlight build + App Review.** Silent/background push
   (`enableBackgroundRemoteNotifications` → `remote-notification` mode), notification sounds, and
@@ -363,11 +372,10 @@ Data) or check Xcode Organizer → Crashes.
 ## Play reminders (push) — `src/lib/pushNotifications.ts` is the only door
 
 **`src/lib/pushNotifications.ts` is the only module that may load `expo-notifications`**, and it
-does so with one lazy `require` inside `loadExpoNotifications()`, only after
-`runtimeHasPush(Platform.OS, Updates.runtimeVersion ?? expoConfig.version)` says ≥ `1.2.0`, inside
-a try/catch (a throw = unsupported). Never add a top-level `import`/`import()` of it anywhere —
-Store users on 1.0.1 / 1.1.0 get every OTA and would crash. `import type` is fine.
-`pushNotifications.test.ts` pins this (spy loader never called below 1.2.0; a source scan fails if
+does so with one lazy `require` inside `loadExpoNotifications()`, only on iOS or Android, inside
+a try/catch (a throw = unsupported). Never add a top-level `import`/`import()` of it anywhere:
+web has no native module for it. `import type` is fine.
+`pushNotifications.test.ts` pins this (spy loader never called on web; a source scan fails if
 any other file under `src/` or `app/` mentions the package). Web is always unsupported;
 `__DEV__` web accepts `?fakePushSupported=1` (fake: permission undetermined → granted, no token).
 
@@ -478,9 +486,7 @@ days alongside it on wide screens. The catalog reads across each row before movi
 ## Photo uploads
 
 Expo's web picker ignores `allowsEditing` and `quality`. Keep the canvas resize in
-`src/lib/uploadImage.web.ts`. Native `uploadImage.ts` checks for `ExpoImageManipulator`
-**before** requiring it. The module ships in 1.3.1+, while 1.3.0 uses picker compression and
-the same size checks. UIKit can return a rectangle even after confirming a square crop, so
+`src/lib/uploadImage.web.ts`. Native `uploadImage.ts` resizes with `expo-image-manipulator`. UIKit can return a rectangle even after confirming a square crop, so
 check the rendered dimensions. Both platforms use `uploadPolicy.ts` for limits and retries.
 Run `HIGHSCORE_E2E_URL=http://localhost:8082 pnpm exec playwright test highscore-profile`
 from the repository root with the local API and HighScore running.
@@ -790,6 +796,9 @@ puts the download day in the address, and after a week shows the old icon while 
 Offer “Played together?” on today's draft and on the poster's saved result in the board
 or unchanged editor. The initial post is solo. Later invitations use the displayed
 revision and never re-post the score. Keep the picker actions outside the scrolling list.
+On a draft, each Add or Added tap is saved at once and survives every way of closing the
+picker. Nothing is sent until **Post & invite**. A posted score keeps its explicit Invite
+button, and closing its picker drops the selection.
 Keep Accept and Decline directly on the invited player’s copy of the ranked row in Home and
 on the board. A shared row has one owner (`entry.userId`), one note and one conversation.
 Use `scoreByline` for the names, avatar and profile link on Home, the board and the thread.

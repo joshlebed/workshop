@@ -8,16 +8,17 @@
 // makes `zz-ux-scratch-e2e-…`, and calls `cleanupScratchUser` afterwards, which
 // deletes every list the scratch user owns.
 //
-// Auth rate limit: `/v1/auth/*` allows 30 requests a minute per client IP, and
-// every page load spends one or two of them (the session upgrade or `/me`).
-// Locally every caller shares the "unknown" bucket, so a suite run (and other
-// agents or a developer in the same sandbox) would trip it. The suite's own
-// auth requests carry an `X-Forwarded-For` lane per spec/test so they count in
-// their own bucket; nothing else changes about the request.
+// Auth rate limit: `/v1/auth/*` allows 30 requests a minute per caller address,
+// and every page load spends one or two of them (the session upgrade or `/me`).
+// A suite run on one machine would trip it, so each test and scratch user sends
+// its auth requests from its own loopback address (127.x.y.z), which the backend
+// counts separately. macOS has only 127.0.0.1, so there everything shares a bucket.
 
+import { request as httpRequest } from "node:http";
 import {
   type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   test as base,
   expect,
   type Locator,
@@ -31,21 +32,80 @@ const API = process.env.WORKSHOP_E2E_API_URL ?? "http://localhost:8787";
 
 const AUTO_DEV_OPT_OUT_KEYS = ["workshop.disable-auto-dev", "highscore.disable-auto-dev"];
 const SESSION_TOKEN_KEY = "workshop.session.v1";
-const RUN_STAMP = Date.now().toString(36);
 
-let laneSeq = 0;
-/** A fresh rate-limit lane (an `X-Forwarded-For` value) for one spec or test. */
-function newAuthLane(name: string): string {
-  laneSeq += 1;
-  return `e2e-${name}-${RUN_STAMP}-${process.pid}-${laneSeq}`.replace(/[^\w.-]/g, "-");
+/** A loopback address of its own: one rate-limit bucket for a test or scratch user. */
+function newAuthLane(): string {
+  const part = () => 1 + Math.floor(Math.random() * 254);
+  return `127.${part()}.${part()}.${part()}`;
 }
 
-/** Route the context's `/v1/auth/*` requests through their own rate-limit lane. */
+interface LaneRequest {
+  method: string;
+  headers: Record<string, string>;
+  body?: string | null;
+}
+
+interface LaneResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+/** HTTP request to the backend, always on this machine, from the lane's address. */
+function laneFetch(
+  url: string,
+  lane: string | undefined,
+  init: LaneRequest,
+): Promise<LaneResponse> {
+  const { port, pathname, search } = new URL(url);
+  return new Promise<LaneResponse>((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: "127.0.0.1",
+        port,
+        path: pathname + search,
+        method: init.method,
+        headers: init.headers,
+        ...(lane ? { localAddress: lane } : {}),
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("error", reject);
+        res.on("end", () => {
+          const headers: Record<string, string> = {};
+          for (const [name, value] of Object.entries(res.headers)) {
+            if (value !== undefined) headers[name] = String(value);
+          }
+          resolve({
+            status: res.statusCode ?? 0,
+            headers,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      },
+    );
+    req.on("error", (error: NodeJS.ErrnoException) => {
+      if (lane && error.code === "EADDRNOTAVAIL") {
+        laneFetch(url, undefined, init).then(resolve, reject);
+      } else reject(error);
+    });
+    req.end(init.body ?? undefined);
+  });
+}
+
+/** Send the context's `/v1/auth/*` requests from the lane's address. */
 async function laneAuthRequests(context: BrowserContext, lane: string): Promise<void> {
   await context.route(`${API}/v1/auth/**`, async (route: Route) => {
-    await route.continue({
-      headers: { ...route.request().headers(), "x-forwarded-for": lane },
-    });
+    const request = route.request();
+    const { "accept-encoding": _, ...headers } = await request.allHeaders();
+    const reply = await laneFetch(request.url(), lane, {
+      method: request.method(),
+      headers,
+      body: request.postData(),
+    }).catch(() => null);
+    // The page may have closed or moved on while the request was out.
+    await (reply ? route.fulfill(reply) : route.abort()).catch(() => undefined);
   });
 }
 
@@ -55,8 +115,8 @@ async function laneAuthRequests(context: BrowserContext, lane: string): Promise<
  */
 export const test = base.extend<{ authLane: string }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright fixtures take a destructured first arg.
-  authLane: async ({}, use, testInfo) => {
-    await use(newAuthLane(testInfo.titlePath.join("-").slice(0, 40)));
+  authLane: async ({}, use) => {
+    await use(newAuthLane());
   },
   context: async ({ context, authLane }, use) => {
     await laneAuthRequests(context, authLane);
@@ -65,9 +125,12 @@ export const test = base.extend<{ authLane: string }>({
 });
 
 /** A second (or third) browser context, on its own auth lane. */
-export async function newLanedContext(browser: Browser, name: string): Promise<BrowserContext> {
-  const context = await browser.newContext();
-  await laneAuthRequests(context, newAuthLane(name));
+export async function newLanedContext(
+  browser: Browser,
+  options?: BrowserContextOptions,
+): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  await laneAuthRequests(context, newAuthLane());
   return context;
 }
 
@@ -142,8 +205,7 @@ async function sleep(ms: number): Promise<void> {
 /**
  * Mint a brand-new scratch user through the backend's dev backdoor. Pass
  * `displayName: null` for a user who still has to pick a display name.
- * Retries a 429 once the window has passed (other sandbox users may share
- * the lane's IP bucket only if they spoof the same lane, which they don't).
+ * Retries a 429 once the window has passed (only where lanes share a bucket).
  */
 export async function mintScratchUser(
   name: string,
@@ -151,15 +213,14 @@ export async function mintScratchUser(
 ): Promise<ScratchUser> {
   const email = opts.email ?? scratchEmail(name);
   const displayName = opts.displayName === undefined ? `E2E ${name}` : opts.displayName;
-  const lane = newAuthLane(name);
+  const lane = newAuthLane();
   const body: Record<string, string> = { email };
   if (displayName) body.displayName = displayName;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(`${API}/v1/auth/dev`, {
+    const res = await laneFetch(`${API}/v1/auth/dev`, lane, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-forwarded-for": lane,
         "x-workshop-client": opts.client ?? "workshop",
       },
       body: JSON.stringify(body),
@@ -168,8 +229,8 @@ export async function mintScratchUser(
       await sleep(61_000);
       continue;
     }
-    if (!res.ok) throw new Error(`/v1/auth/dev failed: ${res.status} ${await res.text()}`);
-    const auth = (await res.json()) as DevAuthResponse;
+    if (res.status >= 300) throw new Error(`/v1/auth/dev failed: ${res.status} ${res.body}`);
+    const auth = JSON.parse(res.body) as DevAuthResponse;
     return {
       ...auth,
       email,
@@ -188,19 +249,17 @@ export async function api<T = unknown>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await laneFetch(`${API}${path}`, user.lane, {
     method,
     headers: {
       ...user.headers,
       "x-workshop-client": user.client ?? "workshop",
-      "x-forwarded-for": user.lane,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
     body: body === undefined ? null : JSON.stringify(body),
   });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status} ${text}`);
-  return (text ? JSON.parse(text) : null) as T;
+  if (res.status >= 300) throw new Error(`${method} ${path} failed: ${res.status} ${res.body}`);
+  return (res.body ? JSON.parse(res.body) : null) as T;
 }
 
 export interface CreatedList {

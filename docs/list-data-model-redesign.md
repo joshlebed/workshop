@@ -679,11 +679,10 @@ branches. Trivial PR for the client.
 
 ### Rollback
 
-The migration is one-shot. Safety net is the standard Neon-branching
-workflow (CLAUDE.md "Spin a Neon branch for a risky migration"): branch
-immediately before, verify with the `Migrate smoke (fresh DB + idempotent
+The migration is one-shot. Safety net is a database branch taken
+immediately before. Verify with the `Migrate smoke (fresh DB + idempotent
 re-run)` CI gate, then merge to `main`. Post-deploy rollback is "restore
-from the Neon branch."
+from the branch."
 
 ## 5. Endpoint sketch
 
@@ -1348,7 +1347,7 @@ Only PR-A has a migration.
    helper that codifies §5.2 and gates every list-scoped handler. Adds
    `POST /v1/items/:id/move` (§3.4). Same external API shape — clients
    see `modules`/`itemKind`/`kind`/`content`/`position` appear,
-   `type`/`metadata` disappear. Protected by Neon-branch +
+   `type`/`metadata` disappear. Protected by a database branch +
    migrate-smoke.
 2. **PR-B: list_sources surface.** New endpoints + the `sources` module
    wired through. Album-shelf's Spotify integration moves onto the new

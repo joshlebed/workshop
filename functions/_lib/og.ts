@@ -364,11 +364,8 @@ export function buildFriendOgImageHtml(preview: FriendInvitePreview | null): str
 
 // --- Game-share "play with me" link previews (`/g/:token`) -----------------
 // The Games-tab copy-scores CTA. No list, no accept surface — just the sharer's
-// name and an invitation to play. Distinct 🎮 emoji + warm gradient from the
-// 👋 friend card so the two link types read differently in a chat.
+// name and an invitation to play.
 
-export const GAME_SHARE_OG_EMOJI = "🎮";
-export const GAME_SHARE_OG_GRADIENT = COLOR_GRADIENTS.sunset;
 export const GAME_SHARE_OG_FALLBACK_TITLE = "Play daily games on Workshop.dev";
 
 /** Minimal preview derived from `GET /v1/game-share/:token`. */
@@ -394,18 +391,6 @@ export function buildGameShareOgDescription(preview: GameSharePreview | null): s
     : "Join Workshop.dev to play daily games and compare scores with friends.";
 }
 
-/** Big title rendered inside the thumbnail image. */
-export function buildGameShareThumbnailTitle(preview: GameSharePreview | null): string {
-  return gameSharerName(preview) ?? "Play daily games";
-}
-
-/** Subtitle rendered inside the thumbnail image — the call to action. */
-export function buildGameShareThumbnailSubtitle(preview: GameSharePreview | null): string {
-  return gameSharerName(preview)
-    ? "Join me and play games on Workshop.dev"
-    : "Play daily games together on Workshop.dev";
-}
-
 /** Per-play-link preview meta tags (same belt-and-suspenders set). */
 export function buildGameShareMetaTags(
   preview: GameSharePreview | null,
@@ -416,16 +401,6 @@ export function buildGameShareMetaTags(
     description: buildGameShareOgDescription(preview),
     url: opts.pageUrl,
     image: opts.imageUrl,
-  });
-}
-
-/** The play-link thumbnail HTML passed to `workers-og`. */
-export function buildGameShareOgImageHtml(preview: GameSharePreview | null): string {
-  return renderImageHtml({
-    gradient: GAME_SHARE_OG_GRADIENT,
-    emoji: GAME_SHARE_OG_EMOJI,
-    title: buildGameShareThumbnailTitle(preview),
-    subtitle: buildGameShareThumbnailSubtitle(preview),
   });
 }
 

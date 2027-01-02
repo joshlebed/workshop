@@ -7,9 +7,7 @@ import {
   buildFriendOgTitle,
   buildGameShareMetaTags,
   buildGameShareOgDescription,
-  buildGameShareOgImageHtml,
   buildGameShareOgTitle,
-  buildGameShareThumbnailSubtitle,
   buildLockedListMetaTags,
   buildMetaTags,
   buildMetaTagsRaw,
@@ -26,9 +24,7 @@ import {
   extractListIdFromPath,
   FRIEND_OG_EMOJI,
   FRIEND_OG_FALLBACK_TITLE,
-  GAME_SHARE_OG_EMOJI,
   GAME_SHARE_OG_FALLBACK_TITLE,
-  GAME_SHARE_OG_GRADIENT,
   type InvitePreview,
   LOCKED_LIST_OG_SUBTITLE,
   OG_IMAGE_HEIGHT,
@@ -513,18 +509,6 @@ describe("play link previews", () => {
     });
   });
 
-  describe("buildGameShareThumbnailSubtitle", () => {
-    it("renders the 'join me' call to action when the sharer is named", () => {
-      expect(buildGameShareThumbnailSubtitle({ sharerName: "Natalie" })).toBe(
-        "Join me and play games on Workshop.dev",
-      );
-    });
-
-    it("renders a generic CTA with no name", () => {
-      expect(buildGameShareThumbnailSubtitle(null)).toContain("Workshop.dev");
-    });
-  });
-
   describe("buildGameShareMetaTags", () => {
     const tags = buildGameShareMetaTags(
       { sharerName: "Natalie" },
@@ -562,34 +546,6 @@ describe("play link previews", () => {
       expect(unsafe).toContain("A&lt;b&gt;");
       expect(unsafe).toContain("&quot;c&quot;");
       expect(unsafe).not.toContain('"c"');
-    });
-  });
-
-  describe("buildGameShareOgImageHtml", () => {
-    it("renders the game emoji, the sharer name, the CTA, and the warm gradient", () => {
-      const [start, end] = GAME_SHARE_OG_GRADIENT;
-      const html = buildGameShareOgImageHtml({ sharerName: "Natalie" });
-      expect(html).toContain(GAME_SHARE_OG_EMOJI);
-      expect(html).toContain("Natalie");
-      expect(html).toContain("Join me and play games on Workshop.dev");
-      expect(html).toContain(`linear-gradient(135deg, ${start} 0%, ${end} 100%)`);
-    });
-
-    it("renders a generic card when no name is available", () => {
-      const html = buildGameShareOgImageHtml(null);
-      expect(html).toContain(GAME_SHARE_OG_EMOJI);
-      expect(html).toContain("Play daily games");
-    });
-
-    it("sets the exact pixel dimensions the meta tags advertise", () => {
-      const html = buildGameShareOgImageHtml({ sharerName: "Natalie" });
-      expect(html).toContain(`width: ${OG_IMAGE_WIDTH}px`);
-      expect(html).toContain(`height: ${OG_IMAGE_HEIGHT}px`);
-    });
-
-    it("truncates a very long sharer name", () => {
-      const html = buildGameShareOgImageHtml({ sharerName: "x".repeat(40) });
-      expect(html).toMatch(/x{27}…/);
     });
   });
 });

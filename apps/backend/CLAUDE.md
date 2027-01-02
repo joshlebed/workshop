@@ -9,10 +9,10 @@ Hono app. Runs both as a Lambda handler (`src/lambda.ts`) and a local Node serve
 2. Mount in `src/app.ts` (`app.route("/area", areaRoutes)`).
 3. If auth is required, put `app.use("*", requireAuth)` at the top of the sub-router
    (see `routes/v1/inbox.ts`) — **only if the router is mounted under its own prefix**.
-   A router mounted at bare `/v1` (`moderationRoutes`, `publicListRoutes`, `webhookRoutes`,
+   A router mounted at bare `/v1` (`moderationRoutes`, `publicListRoutes`,
    `inviteRoutes`) shares that prefix with every router registered after it, so a blanket
    `use("*", requireAuth)` there 401s the anonymous crawler routes too (share-link previews,
-   `/v1/game-share/:token`, webhooks). Attach `requireAuth` per route on `/v1` routers;
+   `/v1/game-share/:token`). Attach `requireAuth` per route on `/v1` routers;
    `app.test.ts` ("anonymous /v1 routes") pins this.
 4. If request/response types are shared with the client, add them to
    `packages/shared/src/types.ts`.
@@ -30,7 +30,7 @@ pnpm run db:migrate                                # apply locally
 ```
 
 Commit the SQL file **and** the `drizzle/meta/` snapshot **and** `_journal.json`.
-Migrations run automatically in CI on merge to `main` (`deploy-backend.yml` → `migrate`).
+Migrations run automatically in CI on merge to `main` (`deploy-backend.yml`, on every deploy, before the code upload).
 
 ## Managed device sessions
 
@@ -73,13 +73,12 @@ that returns another one (`integer[]`) needs it added there, or it arrives as a 
 
 ## Database connects: wrap the first DB touch in `withDbRetry`
 
-A connection attempt can fail or time out, and postgres-js then rejects with
-`CONNECT_TIMEOUT`. On Neon, which slept when idle, that surfaced as a burst of
-10s-then-500 reads (the desktop app showed the logged-in shell but no data). The fix is
-`withDbRetry` (`src/db/retry.ts`): it retries **transient connection-establishment
-errors only** (never constraint/query errors) with bounded exponential backoff +
+A connection attempt can fail or time out (a network fault, or the Supabase pooler
+restarting), and postgres-js then rejects with `CONNECT_TIMEOUT`. Unretried, that is a
+slow 500 on every read a screen makes. `withDbRetry` (`src/db/retry.ts`) retries
+**transient connection-establishment errors only** (never constraint/query errors) with bounded exponential backoff +
 jitter, capped well under the 15s Lambda timeout. `connect_timeout` in
-`client.ts` was lowered to 5s so a second attempt fits the budget — keep the two
+`client.ts` is 5s so a second attempt fits the budget — keep the two
 in sync (`attemptCostMs`). Because the first successful connect warms the pooled
 connection for the rest of the request, you only need to wrap the **first** DB
 op on a path: authenticated routes are already covered (the `requireAuth`
@@ -246,7 +245,7 @@ stored code must satisfy, every limit, and the measured latency are in
   indistinguishably. `lib/gameCode/scoring.ts` (`scoreWithGameCode`) is the one function that
   turns sandbox results into those three values — use it, don't re-derive them.
 - **Re-check against real data before changing a game's code:**
-  `EVAL_DATABASE_URL=<read-only prod/branch url> pnpm --filter @workshop/backend exec tsx
+  `EVAL_DATABASE_URL=<read-only prod url> pnpm --filter @workshop/backend exec tsx
 scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs stored code
   and legacy display text vs new summary, with every class of difference. The sandbox's
   local Postgres is the dev seed (6 scores), not prod — use `--snapshot` / `--save-snapshot`
@@ -800,7 +799,7 @@ text names; examples = the 20 most recent distinct usable scores, any player's).
   don't swap in `@typesafe-ai/sdk` without overriding its 10s × 3-attempt default.
 - **Re-measure before changing a threshold, the prompt or the Jev model**
   (`JEV_MODEL` is pinned on purpose):
-  `EVAL_DATABASE_URL=<read-only prod/branch url> pnpm --filter @workshop/backend exec tsx scripts/eval-game-recognition.ts`.
+  `EVAL_DATABASE_URL=<read-only prod url> pnpm --filter @workshop/backend exec tsx scripts/eval-game-recognition.ts`.
   It opens the DB read-only, holds each stored score out, and prints precision/recall per method,
   the threshold curve, confusable pairs, and Jev latency/cost. `--save-snapshot` / `--snapshot`
   reuse one export; the snapshot is real users' score text — keep it out of the repo.
@@ -1080,12 +1079,11 @@ Lambda env refresh — not a code or Terraform change.
 `#workshop-admin` is for things a human may need to act on. **Instant pings:** `content_report`,
 `user_blocked`, `vendor-alarm`, `refresh_replay_revoked`, `account_deleted`, `impersonation`,
 `sessions_revoked`, `ownership_transferred`, `signup`, `parser_taught`, `score_spec_taught`,
-`direction_changed`, `source_webhook`, `discord_bot_health`, `feedback_build` (the admin sent
+`direction_changed`, `discord_bot_health`, `feedback_build` (the admin sent
 feedback to a Niteshift task), `feedback` (in-app feedback: the
 text is quoted with `quoteUserText`, which breaks `@` so user text cannot mention the channel;
 use it for any new ping that quotes what a user typed). **Everything routine is counted once
-a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, riding the 12:01 rollup wake,
-`infra/daily_digest.tf`) reads game adds, friendships, first scores, first friends after signup
+a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, `infra/daily_digest.tf`) reads game adds, friendships, first scores, first friends after signup
 and list activity from their own tables, feedback received and conversations due in the admin inbox, plus the signup funnel (signups, how many scored, and
 30-day signups that never scored) and HighScore active users. Its active-user query repeats the
 action set of `actionRows` in `lib/adminAnalytics.ts`, on the Eastern day: **a new user action
@@ -1095,8 +1093,8 @@ a ping for a routine event: add a count to the digest. **Every scheduled job goe
 `runJob`** (`jobs/runJob.ts`, wired in `lambda.ts`): a failure is one `job failed` log line, which
 `infra/backend_alarms.tf` turns into a ping, and it does not rethrow, because Lambda re-runs a
 failed async invocation up to twice. A job that swallows its own failure logs `job failed` itself.
-`{ "job": "neon-quota" }` (`jobs/neonQuota.ts`) warns at 70%, 90% and on pace to pass Neon's
-limits, once per period (`ops_alert_marks`). Returning sign-ins and friend requests
+`{ "job": "db-egress" }` (`jobs/dbEgress.ts`) warns when downloads near Supabase's monthly
+limit, deduplicated in `ops_alert_marks` (`docs/database-runbook.md`). Returning sign-ins and friend requests
 don't ping at all; they are the `sign-in` and `friend request sent` log lines.
 
 `notifyDiscord` (`src/lib/discord.ts`) logs **every** outcome and resolves `true` only when Discord
@@ -1146,7 +1144,7 @@ appends `describeRequestClient()` (`src/lib/requestContext.ts`), which reads
 `X-Workshop-Client` / `X-Workshop-Platform` / `X-Workshop-App-Version` off an
 `AsyncLocalStorage` store that the `requestLog` middleware enters for the lifetime of each
 request — so `notify*` wrappers deep in `opsNotifications.ts` need no `c` threaded through.
-A request with none of the three headers (inbound source webhooks, curl, crawlers) gets no
+A request with none of the three headers (curl, crawlers) gets no
 suffix; a pre-header client shows `unknown app`. Pass `withClient: false` for a message with
 no human client behind it. If you spawn work outside the request's async chain
 (`setTimeout`, a detached promise), the store is gone — resolve the label first.
