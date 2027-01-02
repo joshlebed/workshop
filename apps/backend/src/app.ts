@@ -36,7 +36,6 @@ import { sourcePreviewRoutes } from "./routes/v1/sources.js";
 import { telemetryRoutes } from "./routes/v1/telemetry.js";
 import { publicUserRoutes, userRoutes } from "./routes/v1/users.js";
 import { listViewRoutes } from "./routes/v1/views.js";
-import { webhookRoutes } from "./routes/v1/webhooks.js";
 
 // CORS allowlist. Native clients send no Origin and are unaffected; this only
 // constrains browsers. Cloudflare Pages branch previews and localhost dev are
@@ -185,9 +184,6 @@ export function buildApp() {
   app.route("/v1/client", clientRoutes);
   app.route("/v1/sources", sourcePreviewRoutes);
   app.route("/v1/telemetry", telemetryRoutes);
-  // Inbound webhooks for push-driven sources. No auth — signature
-  // verification on a per-source shared secret is the auth (§3.6).
-  app.route("/v1", webhookRoutes);
   app.route("/v1", publicInviteRoutes);
   app.route("/v1", inviteRoutes);
 

@@ -1,20 +1,18 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Any ESM load of the package fails the test outright.
 vi.mock("expo-notifications", () => {
-  throw new Error("expo-notifications must not be loaded on this runtime");
+  throw new Error("expo-notifications must not be loaded on web");
 });
-const updates = vi.hoisted(() => {
+vi.hoisted(() => {
   (globalThis as { __DEV__?: boolean }).__DEV__ = false;
-  return { runtimeVersion: "1.1.0" as string | null };
 });
-vi.mock("expo-updates", () => updates);
 vi.mock("expo-constants", () => ({
-  default: { expoConfig: { version: "1.1.0", extra: { eas: { projectId: "p" } } } },
+  default: { expoConfig: { extra: { eas: { projectId: "p" } } } },
 }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
 
 import {
   createPushNotifications,
@@ -23,7 +21,6 @@ import {
   notificationPath,
   type PushEnv,
   requestPermissionAndToken,
-  runtimeHasPush,
 } from "./pushNotifications";
 
 type Mod = ReturnType<PushEnv["load"]>;
@@ -45,26 +42,14 @@ function fakeModule(permission: { granted: boolean; status: string }) {
   } as unknown as Mod;
 }
 
-function env(runtimeVersion: string | null, load: () => Mod, os = "ios"): PushEnv {
-  return { os, runtimeVersion, projectId: "proj", load };
+function env(load: () => Mod, os = "ios"): PushEnv {
+  return { os, projectId: "proj", load };
 }
 
-describe("runtime gate", () => {
-  it("only 1.2.0+ native binaries have push", () => {
-    expect(runtimeHasPush("ios", "1.0.1")).toBe(false);
-    expect(runtimeHasPush("ios", "1.1.0")).toBe(false);
-    expect(runtimeHasPush("ios", "1.2.0")).toBe(true);
-    expect(runtimeHasPush("ios", "1.10.0")).toBe(true);
-    expect(runtimeHasPush("ios", null)).toBe(false);
-    expect(runtimeHasPush("ios", "garbage")).toBe(false);
-    expect(runtimeHasPush("web", "9.9.9")).toBe(false);
-  });
-
-  it.each(["1.0.1", "1.1.0", null])("never loads expo-notifications on runtime %s", async (rv) => {
-    const load = vi.fn(() => {
-      throw new Error("must not load");
-    });
-    const push = createPushNotifications(env(rv, load));
+describe("platform gate", () => {
+  it("never loads expo-notifications on web, and every call is a no-op", async () => {
+    const load = vi.fn(() => fakeModule({ granted: true, status: "granted" }));
+    const push = createPushNotifications(env(load, "web"));
     expect(push.isPushSupported()).toBe(false);
     expect(await push.getPermissionStatus()).toBe("unsupported");
     expect(await push.requestPermissionAndToken()).toEqual({ status: "unsupported", token: null });
@@ -75,26 +60,26 @@ describe("runtime gate", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("never loads it on web, whatever the version", () => {
+  it.each(["ios", "android"])("supports %s", (os) => {
     const load = vi.fn(() => fakeModule({ granted: true, status: "granted" }));
-    expect(createPushNotifications(env("9.0.0", load, "web")).isPushSupported()).toBe(false);
-    expect(load).not.toHaveBeenCalled();
+    expect(createPushNotifications(env(load, os)).isPushSupported()).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("treats a throwing require as unsupported, and tries only once", async () => {
     const load = vi.fn(() => {
       throw new Error("Cannot find native module 'ExpoPushTokenManager'");
     });
-    const push = createPushNotifications(env("1.2.0", load));
+    const push = createPushNotifications(env(load));
     expect(push.isPushSupported()).toBe(false);
     expect(await push.getPermissionStatus()).toBe("unsupported");
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("loads lazily on 1.2.0, sets the foreground handler, mints a token", async () => {
+  it("loads lazily, sets the foreground handler, mints a token", async () => {
     const m = fakeModule({ granted: false, status: "undetermined" });
     const load = vi.fn(() => m);
-    const push = createPushNotifications(env("1.2.0", load));
+    const push = createPushNotifications(env(load));
     expect(load).not.toHaveBeenCalled();
     expect(await push.getPermissionStatus()).toBe("undetermined");
     expect(m.setNotificationHandler).toHaveBeenCalledTimes(1);
@@ -108,7 +93,7 @@ describe("runtime gate", () => {
 
   it("getPushToken is null until permission is granted", async () => {
     const push = createPushNotifications(
-      env("1.2.0", () => fakeModule({ granted: false, status: "denied" })),
+      env(() => fakeModule({ granted: false, status: "denied" })),
     );
     expect(await push.getPermissionStatus()).toBe("denied");
     expect(await push.getPushToken()).toBeNull();
@@ -129,7 +114,7 @@ describe("tapped notifications", () => {
       return { remove: vi.fn() };
     });
     const push = createPushNotifications({
-      ...env("1.2.0", () => m),
+      ...env(() => m),
       today: () => "2026-12-08",
     });
     const urls: (string | null)[] = [];
@@ -160,7 +145,7 @@ describe("tapped notifications", () => {
 describe("delivered notifications", () => {
   it("lists presented notifications with their data, dropping ones without an id", async () => {
     const push = createPushNotifications(
-      env("1.3.0", () => fakeModule({ granted: true, status: "granted" })),
+      env(() => fakeModule({ granted: true, status: "granted" })),
     );
     expect(await push.getPresentedNotifications()).toEqual([
       { id: "a", data: { kind: "nudge", gameId: "g1" } },
@@ -176,7 +161,7 @@ describe("delivered notifications", () => {
         return Promise.reject(new Error("async reject"));
       },
     );
-    const push = createPushNotifications(env("1.3.0", () => m));
+    const push = createPushNotifications(env(() => m));
     await expect(push.dismissNotifications(["boom", "x"])).resolves.toBeUndefined();
     expect(m.dismissNotificationAsync).toHaveBeenCalledTimes(2);
   });
@@ -186,15 +171,12 @@ describe("delivered notifications", () => {
     (m.getPresentedNotificationsAsync as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error("nope"),
     );
-    const push = createPushNotifications(env("1.3.0", () => m));
+    const push = createPushNotifications(env(() => m));
     expect(await push.getPresentedNotifications()).toEqual([]);
   });
 });
 
-describe("the app instance (mocked expo-updates runtime 1.1.0)", () => {
-  beforeEach(() => {
-    updates.runtimeVersion = "1.1.0";
-  });
+describe("the app instance on web", () => {
   it("is unsupported and never throws", async () => {
     expect(isPushSupported()).toBe(false);
     expect(await getPermissionStatus()).toBe("unsupported");

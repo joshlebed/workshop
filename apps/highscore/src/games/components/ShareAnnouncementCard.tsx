@@ -1,5 +1,5 @@
 // "Post scores from the share sheet" on Games home. Two jobs, one hook
-// (useShareAnnouncement — iOS, 1.2.0+ binary, flags loaded):
+// (useShareAnnouncement — iOS, flags loaded):
 //   1. Onboarding: the first time a signed-in account lands here with at
 //      least one game and no share-setup history, push the /share-setup
 //      walkthrough itself. Once per account (`onboardedAt`), only while this

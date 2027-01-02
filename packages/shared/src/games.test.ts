@@ -4,7 +4,6 @@ import {
   formatScoreValue,
   isReactionEmoji,
   normalizeGameUrl,
-  REACTION_QUICK_EMOJIS,
   shiftPeriodKey,
 } from "./games.js";
 
@@ -168,8 +167,8 @@ describe("formatScoreValue", () => {
 });
 
 describe("isReactionEmoji", () => {
-  it("accepts every quick-bar emoji", () => {
-    for (const emoji of REACTION_QUICK_EMOJIS) {
+  it("accepts common emoji", () => {
+    for (const emoji of ["👍", "🔥", "😂", "😮", "👏", "🎉"]) {
       expect(isReactionEmoji(emoji)).toBe(true);
     }
   });

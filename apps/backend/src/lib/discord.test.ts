@@ -48,7 +48,7 @@ describe("notifyDiscord", () => {
     const opts = { fetcher: fetcher as unknown as typeof fetch };
     await notifyDiscord("a", { ...opts, kind: "nudge" });
     await notifyDiscord("b", { ...opts, kind: "content_report" });
-    await notifyDiscord("c", { ...opts, kind: "source_webhook" });
+    await notifyDiscord("c", { ...opts, kind: "ownership_transferred" });
     await runWithRequestClientContext(
       { client: "workshop", platform: "web", appVersion: "1.0.0" },
       () => notifyDiscord("d", { ...opts, kind: "signup" }),

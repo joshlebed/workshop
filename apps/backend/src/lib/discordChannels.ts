@@ -57,7 +57,6 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
 
   // Workshop only.
   ownership_transferred: "workshop",
-  source_webhook: "workshop",
 };
 
 export function channelForKind(kind: string, client: WorkshopClient | null): DiscordChannel {
