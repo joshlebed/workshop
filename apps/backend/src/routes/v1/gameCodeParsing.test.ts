@@ -19,6 +19,7 @@ import { GAME_CODE_BUDGET_MS, scoreShareWithinBudget } from "../../lib/gameCodeS
 import { logger } from "../../lib/logger.js";
 import type { DbClient } from "../../lib/sql.js";
 import { authHeaders } from "../../test/authHeaders.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -32,6 +33,8 @@ vi.mock("./link-preview.js", () => ({
 
 import { friendRoutes } from "./friends.js";
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 const userId = "00000000-0000-4000-8000-0000000000c1";
 const friendId = "00000000-0000-4000-8000-0000000000c2";

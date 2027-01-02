@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { resetConfigForTesting } from "../../lib/config.js";
 import { persistScore, ScoreConflictError } from "../../lib/scoreWrite.js";
 import { signSession } from "../../lib/session.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -26,6 +27,8 @@ vi.mock("../../lib/discord.js", () => ({
 }));
 
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 const today = new Date().toISOString().slice(0, 10);
 const day = (ago: number) => shiftPeriodKey(today, -ago);

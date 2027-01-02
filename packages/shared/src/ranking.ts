@@ -23,10 +23,9 @@
  *
  * (Order and copy: docs/highscore-score-validation-spec.md, "Standings order".)
  */
-export function rankEntries<T extends { scoreValue: number | null; parseStatus?: string }>(
-  entries: readonly T[],
-  direction: "asc" | "desc",
-): (T & { rank: number | null })[] {
+export function rankEntries<
+  T extends { scoreValue: number | null; parseStatus?: string | undefined },
+>(entries: readonly T[], direction: "asc" | "desc"): (T & { rank: number | null })[] {
   const hasScore = (e: T) => typeof e.scoreValue === "number" && Number.isFinite(e.scoreValue);
   const isLoss = (e: T) => !hasScore(e) && e.parseStatus === "no_result";
   const played = entries.filter(hasScore);

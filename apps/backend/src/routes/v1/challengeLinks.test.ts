@@ -10,12 +10,16 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { joinChallengeLinkResponseSchema } from "@workshop/shared/challengeLinks";
+import {
+  challengeLinkPreviewSchema,
+  joinChallengeLinkResponseSchema,
+} from "@workshop/shared/challengeLinks";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTesting } from "../../lib/config.js";
 import { todayPeriodKey } from "../../lib/gameShapes.js";
 import { findOrCreateGameShareLink } from "../../lib/gameShareLinks.js";
 import { signSession } from "../../lib/session.js";
+import { expectContract } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -82,7 +86,15 @@ async function call(method: string, path: string, asUser?: string, body?: unknow
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await res.text();
-  return { status: res.status, body: (text ? JSON.parse(text) : {}) as Body };
+  const parsed: unknown = text ? JSON.parse(text) : {};
+  if (
+    method === "GET" &&
+    res.ok &&
+    /^\/v1\/challenge-links\/[^/]+$/.test(path.split("?")[0] ?? "")
+  ) {
+    expectContract(challengeLinkPreviewSchema, parsed);
+  }
+  return { status: res.status, body: parsed as Body };
 }
 
 /** A fresh user with a push token, so every push has somewhere to go. */

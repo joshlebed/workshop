@@ -3,17 +3,14 @@ import { ApiError, errorMessage } from "@workshop/api-client/api";
 import { fetchFriendProfile } from "@workshop/api-client/friends";
 import { queryKeys } from "@workshop/api-client/queryKeys";
 import { removeItem, setItem } from "@workshop/api-client/storage";
+import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
 import { haptics } from "@workshop/ui";
 import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { Button, Text, tokens, useToast } from "../../../theme";
 import { joinChallengeLink } from "../../api/challengeLinkJoin";
-import {
-  type ChallengeLinkLanding,
-  challengeLinkQueryKey,
-  fetchChallengeLink,
-} from "../../api/challengeLinkLanding";
+import { challengeLinkQueryKey, fetchChallengeLink } from "../../api/challengeLinkLanding";
 import { OpenInAppCard } from "../../components/OpenInAppCard";
 import { useInAppBrowserPrompt } from "../../hooks/useInAppBrowserPrompt";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
@@ -107,7 +104,7 @@ export default function ChallengeLinkScreen() {
   // Once a signed-in landing is decided it holds (`currentChallengeLanding`):
   // a later read that says "friends now" must not swap the stranger landing
   // (and its friends step after Add) for the friend redirect.
-  const [decided, setDecided] = useState<DecidedChallengeLanding<ChallengeLinkLanding> | null>(
+  const [decided, setDecided] = useState<DecidedChallengeLanding<ChallengeLinkPreview> | null>(
     null,
   );
   const data = resolveQuery.data;
@@ -235,7 +232,7 @@ function PublicPreview({
   preview,
   onSignIn,
 }: {
-  preview: ChallengeLinkLanding;
+  preview: ChallengeLinkPreview;
   onSignIn: () => void;
 }) {
   const { title } = challengeHeadline(preview);
@@ -267,7 +264,7 @@ function StrangerLanding({
   authToken,
   newAccount,
 }: {
-  preview: ChallengeLinkLanding;
+  preview: ChallengeLinkPreview;
   today: string;
   linkToken: string;
   authToken: string | null;

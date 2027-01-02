@@ -8,6 +8,7 @@
 import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { authHeaders } from "../../test/authHeaders.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -29,6 +30,8 @@ vi.mock("../../lib/expoPush.js", () => ({ sendExpoPushMessages }));
 
 import { isNudgeablePeriod } from "../../lib/nudges.js";
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 const uid = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
 const me = uid(1);

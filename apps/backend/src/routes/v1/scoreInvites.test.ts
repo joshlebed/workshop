@@ -3,8 +3,11 @@ import { type GamesResponse, MAX_SCORE_INVITEES } from "@workshop/shared/games";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadHeadToHead } from "../../lib/headToHead.js";
 import { signSession } from "../../lib/session.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 let db: TestDb;
 vi.mock("../../db/client.js", () => ({ getDb: () => db.db }));

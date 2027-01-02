@@ -6,6 +6,7 @@
 import type { GameLeaderboardResponse, GamesResponse } from "@workshop/shared/games";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signSession } from "../../lib/session.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -20,6 +21,8 @@ vi.mock("./link-preview.js", () => ({
 import { resetConfigForTesting } from "../../lib/config.js";
 import { cleanScoreNote, validateScoreNote } from "../../lib/scoreNotes.js";
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 const me = "00000000-0000-4000-8000-0000000000c1";
 const friend = "00000000-0000-4000-8000-0000000000c2";

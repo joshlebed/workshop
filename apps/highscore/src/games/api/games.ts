@@ -12,7 +12,6 @@ import type {
   GameScoreDirection,
   GameScorePreview,
   GameShareLinkPreview,
-  GameStandingsEntry,
   GamesResponse,
   PokesPerson,
   SendGameNudgeResponse,
@@ -23,6 +22,7 @@ import type {
   UpsertGameScoreRequest,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
+import { gameLeaderboardResponseSchema, gamesResponseSchema } from "@workshop/shared/games";
 import type { ScoreSpec } from "@workshop/shared/scoreParsing";
 import type { SummarySpec } from "@workshop/shared/summarySpec";
 import { z } from "zod";
@@ -51,69 +51,27 @@ export async function fetchGameShareLink(
   return gameShareLinkPreviewSchema.parse(raw);
 }
 
-// Absent on older servers. A value of the wrong shape is read as absent too: a
-// bad count must not cost the player their list.
-const gameActivitySchema = z
-  .object({
-    recentScoreCount: z.number().int().nonnegative(),
-    lastPlayedOn: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .nullable(),
-  })
-  .or(z.unknown().transform(() => ({})));
-
-const invitedGameSchema = z.object({
-  gameId: z.string().uuid(),
-  game: z.object({ id: z.string().uuid(), title: z.string(), url: z.string() }),
-  standings: z.object({
-    periodKey: z.string(),
-    viewerHasPlayed: z.literal(false),
-    entries: z.array(
-      z.object({
-        userId: z.string().uuid(),
-        displayName: z.string().nullable(),
-        scoreValue: z.number().nullable(),
-        scoreRaw: z.string().nullable(),
-        inviteId: z.string().uuid().optional(),
-      }),
-    ),
-  }),
-});
-
-// Only a validated ID on the row being shown can become an answer URL.
-const inviteId = z.string().uuid();
-function parseInvitation(entry: GameStandingsEntry) {
-  if (entry.inviteId === undefined || inviteId.safeParse(entry.inviteId).success) return entry;
-  return { ...entry, inviteId: undefined };
-}
-
 export async function fetchMyGames(
   periodKey: string,
   token: string | null,
 ): Promise<GamesResponse> {
   const params = new URLSearchParams({ period: periodKey });
-  const response = await apiRequest<GamesResponse>({
+  const response = await apiRequestParsed({
     method: "GET",
     path: `/v1/games?${params.toString()}`,
     token,
+    schema: gamesResponseSchema,
   });
   return {
     ...response,
-    invitedGames: Array.isArray(response.invitedGames)
-      ? response.invitedGames.filter(
-          (g) =>
-            invitedGameSchema.safeParse(g).success &&
-            g.gameId === g.game.id &&
-            g.standings.periodKey === periodKey &&
-            g.standings.entries.some((e) => e.inviteId),
-        )
-      : undefined,
-    games: response.games.map(({ recentScoreCount, lastPlayedOn, ...game }) => ({
-      ...game,
-      standings: { ...game.standings, entries: game.standings.entries.map(parseInvitation) },
-      ...gameActivitySchema.parse({ recentScoreCount, lastPlayedOn }),
-    })),
+    // An invitation shows outside My Games only as an unanswered row of this day.
+    invitedGames: response.invitedGames?.filter(
+      (g) =>
+        g.gameId === g.game.id &&
+        g.standings.periodKey === periodKey &&
+        !g.standings.viewerHasPlayed &&
+        g.standings.entries.some((e) => e.inviteId),
+    ),
   };
 }
 
@@ -347,18 +305,18 @@ export async function fetchGameCatalog(token: string | null): Promise<GameCatalo
   return playedBefore ? { ...catalog, playedBefore } : catalog;
 }
 
-export async function fetchGameLeaderboard(
+export function fetchGameLeaderboard(
   gameId: string,
   periodKey: string,
   token: string | null,
 ): Promise<GameLeaderboardResponse> {
   const params = new URLSearchParams({ period: periodKey });
-  const board = await apiRequest<GameLeaderboardResponse>({
+  return apiRequestParsed({
     method: "GET",
     path: `/v1/games/${gameId}/leaderboard?${params.toString()}`,
     token,
+    schema: gameLeaderboardResponseSchema,
   });
-  return { ...board, entries: board.entries.map(parseInvitation) };
 }
 
 export function answerScoreInvite(

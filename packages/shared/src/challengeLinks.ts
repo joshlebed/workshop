@@ -1,11 +1,12 @@
 // Challenge links (`/c/:token`, pokes v2) and friend-request news: shared
 // types for `POST /v1/games/:id/challenge-link`, `GET /v1/challenge-links/:token`
 // and `POST /v1/challenge-links/:token/join`. Imported by Metro: keep runtime
-// dependencies limited to Zod and import siblings as types only.
+// dependencies limited to Zod and import siblings by package subpath.
 // Product rules: root CLAUDE.md → "Challenge links".
 
+import { gameSchema } from "@workshop/shared/games";
+import { optional, orElse } from "@workshop/shared/lenient";
 import { z } from "zod";
-import type { Game } from "./games.js";
 
 /**
  * How a friendship formed (`friendships.source`): a directed friend request
@@ -35,35 +36,37 @@ export interface ChallengeLinkResponse {
 }
 
 /** The challenger's score for the link's day, read live, while that day is current. */
-export interface ChallengeLinkScore {
+const challengeLinkScoreSchema = z.object({
   /** Raw numeric value (seconds for a time game). */
-  value: number;
+  value: z.number(),
   /** Server-formatted for display (`formatScoreValue`): `937`, `0:42`, `23h 00m`. */
-  display: string;
-}
+  display: z.string(),
+});
+export type ChallengeLinkScore = z.infer<typeof challengeLinkScoreSchema>;
 
 /** Viewer-relative part of a resolve, present only for a signed-in viewer. */
-export interface ChallengeLinkViewer {
-  isSelf: boolean;
-  isFriend: boolean;
+const challengeLinkViewerSchema = z.object({
+  isSelf: z.boolean(),
+  isFriend: z.boolean(),
   /** The game is in the viewer's My Games. */
-  hasGame: boolean;
+  hasGame: orElse(z.boolean().default(false), false),
   /** The viewer has a pending friend request out to the challenger ("Requested"). */
-  requestPending: boolean;
-}
+  requestPending: z.boolean(),
+});
+export type ChallengeLinkViewer = z.infer<typeof challengeLinkViewerSchema>;
 
 /** `GET /v1/challenge-links/:token` (optional auth). */
-export interface ChallengeLinkPreview {
-  token: string;
-  challenger: {
-    userId: string;
-    displayName: string | null;
+export const challengeLinkPreviewSchema = z.object({
+  token: z.string(),
+  challenger: z.object({
+    userId: z.string(),
+    displayName: z.string().nullable(),
     /** Build the picture URL with `userAvatarImageUrl(userId, avatarVersion)`; null = no picture. */
-    avatarVersion: string | null;
-  };
-  game: Game;
+    avatarVersion: orElse(z.string().nullable().default(null), null),
+  }),
+  game: gameSchema,
   /** The day the link was minted for (the challenger's local date). */
-  periodKey: string;
+  periodKey: z.string(),
   /**
    * Whether that day is still the day to play. With `?today=<YYYY-MM-DD>` (the
    * viewer's local date) it is `isChallengeDayCurrent(periodKey, today)`;
@@ -71,26 +74,27 @@ export interface ChallengeLinkPreview {
    * Once false the link still opens; it just shows the game on the viewer's
    * current day, with no score.
    */
-  current: boolean;
+  current: z.boolean(),
   /** The challenger's readable score for that day, only while `current`. */
-  score: ChallengeLinkScore | null;
+  score: orElse(challengeLinkScoreSchema.nullable(), null),
   /** The challenger posted that game that day (a loss or unread text has no `score`). Only while `current`. */
-  challengerPlayed: boolean;
+  challengerPlayed: orElse(z.boolean().default(false), false),
   /**
    * Add would make the friendship at once right now: inside
    * `CHALLENGE_LINK_INSTANT_DAYS` of minting and fewer than
    * `CHALLENGE_LINK_INSTANT_USES` instant joins so far. Otherwise Add sends an
    * ordinary friend request.
    */
-  instant: boolean;
-  viewer?: ChallengeLinkViewer;
+  instant: z.boolean(),
+  viewer: challengeLinkViewerSchema.optional(),
   /**
    * Changes whenever what the preview card draws changes (the day, whether it
    * is current, the score). The `/c` page puts it on `og:image` as `?v=` so a
    * cached card is never shown for a newer state. Optional: older servers omit it.
    */
-  cardVersion?: string;
-}
+  cardVersion: optional(z.string()),
+});
+export type ChallengeLinkPreview = z.infer<typeof challengeLinkPreviewSchema>;
 
 /**
  * The one rule for "is this challenge's day still the day to play" (pokes v2,

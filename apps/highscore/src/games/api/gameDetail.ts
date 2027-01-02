@@ -4,9 +4,12 @@
 // Query keys sit under "games" so a broad `["games"]` invalidation refreshes
 // them too.
 
-import { apiRequest } from "@workshop/api-client/api";
-import type { ChallengeLinkPreview } from "@workshop/shared/challengeLinks";
-import type { GameDetailResponse } from "@workshop/shared/games";
+import { apiRequestParsed } from "@workshop/api-client/api";
+import {
+  type ChallengeLinkPreview,
+  challengeLinkPreviewSchema,
+} from "@workshop/shared/challengeLinks";
+import { type GameDetailResponse, gameDetailResponseSchema } from "@workshop/shared/games";
 
 /**
  * What a list row already knows about a game (inbox, profile rows): enough for
@@ -31,10 +34,11 @@ export const gameDetailKeys = {
 
 /** `GET /v1/games/:id` — any game, with `inLibrary` and the friends who have it. 404 = no such game. */
 export function fetchGameDetail(gameId: string, token: string | null): Promise<GameDetailResponse> {
-  return apiRequest<GameDetailResponse>({
+  return apiRequestParsed({
     method: "GET",
     path: `/v1/games/${encodeURIComponent(gameId)}`,
     token,
+    schema: gameDetailResponseSchema,
   });
 }
 
@@ -48,9 +52,11 @@ export function fetchChallengeLinkPreview(
   today: string,
 ): Promise<ChallengeLinkPreview> {
   const params = new URLSearchParams({ today });
-  return apiRequest<ChallengeLinkPreview>({
+  return apiRequestParsed({
     method: "GET",
     path: `/v1/challenge-links/${encodeURIComponent(linkToken)}?${params.toString()}`,
+    errorPath: "/v1/challenge-links/:token",
     token,
+    schema: challengeLinkPreviewSchema,
   });
 }
