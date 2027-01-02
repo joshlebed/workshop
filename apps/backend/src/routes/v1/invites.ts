@@ -10,6 +10,7 @@ import type { ModuleName } from "@workshop/shared/modules";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { getDb } from "../../db/client.js";
+import { withDbRetry } from "../../db/retry.js";
 import { type DbList, listInvites, listMembers, lists, users } from "../../db/schema.js";
 import { recordEvent } from "../../lib/events.js";
 import { imageUrlForClient } from "../../lib/images.js";
@@ -158,7 +159,9 @@ publicInviteRoutes.get("/invites/:token/preview", async (c) => {
   }
 
   const db = getDb();
-  const [invite] = await db.select().from(listInvites).where(eq(listInvites.token, token)).limit(1);
+  const [invite] = await withDbRetry(() =>
+    db.select().from(listInvites).where(eq(listInvites.token, token)).limit(1),
+  );
   if (!invite || invite.revokedAt) {
     return err(c, "NOT_FOUND", "invite not found");
   }

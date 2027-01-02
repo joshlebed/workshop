@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.surface,
   },
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
-  coverGlyph: { fontSize: 22 },
+  coverGlyph: { fontSize: 22, lineHeight: 29 },
   text: { flex: 1, minWidth: 0, gap: 2 },
   title: { color: tokens.text.primary },
 });

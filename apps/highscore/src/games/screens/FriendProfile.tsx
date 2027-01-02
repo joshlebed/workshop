@@ -763,7 +763,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   gameCoverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
-  gameCoverGlyph: { fontSize: 18 },
+  gameCoverGlyph: { fontSize: 18, lineHeight: 24 },
   gameTitle: { flex: 1, minWidth: 0, color: tokens.text.primary },
   // Today's score, boxed like the board's so the number reads at a glance.
   scoreBox: {

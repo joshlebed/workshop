@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   gameIconImage: { width: 48, height: 48, borderRadius: tokens.radius.sm },
-  gameGlyph: { fontSize: 24 },
+  gameGlyph: { fontSize: 24, lineHeight: 32 },
   gameText: { flex: 1, gap: tokens.space.sm },
   scoreLine: { flexDirection: "row", alignItems: "baseline", gap: tokens.space.sm },
 });

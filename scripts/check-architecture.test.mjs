@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parityErrors } from "./architecture-parity.mjs";
 import { checkSource, inspectSource } from "./check-architecture.mjs";
 import { findings } from "./review-changes.mjs";
 
@@ -314,4 +315,142 @@ test("review only added code and use right-side lines across hunks", () => {
     findings(files).map((x) => x.line),
     [2, 31, 32],
   );
+});
+
+test("HighScore takes corners and weights from its theme", () => {
+  const screen = "apps/highscore/src/games/screens/Board.tsx";
+  fails(screen, "const s = { box: {\n borderRadius: 8 } }", /Board.tsx:2 .*tokens\.radius/);
+  fails(screen, "const s = { borderTopLeftRadius: 2 }", /tokens\.radius/);
+  passes(screen, "const s = { borderRadius: tokens.radius.sm, borderTopWidth: 2 }");
+  passes(screen, "const s = { borderRadius: 0 }");
+  passes("apps/highscore/src/theme/Avatar.tsx", "const s = { borderRadius: 999 }");
+  passes("apps/workshop/src/screens/Lab.tsx", "const s = { borderRadius: 5 }");
+
+  fails(screen, 'const s = { name: { fontWeight: "700" } }', /bodyType/);
+  passes("apps/highscore/src/theme/type.ts", 'const s = { fontWeight: "400" }');
+  passes("apps/workshop/src/screens/Lab.tsx", 'const s = { fontWeight: "700" }');
+});
+
+test("large text pins its line height on iOS", () => {
+  for (const file of ["apps/workshop/src/Row.tsx", "apps/highscore/app/x.tsx"]) {
+    fails(file, "const s = { glyph: { fontSize: 24 } }", /lineHeight.*about 32/);
+    passes(file, "const s = { glyph: { fontSize: 24, lineHeight: 32 } }");
+    // Body-sized text fits the default line box, and an input sets its own height.
+    passes(file, "const s = { input: { fontSize: 16 } }");
+  }
+  passes("apps/highscore/src/admin/Graph.web.tsx", "const s = { fontSize: 24 }");
+  passes("apps/workshop/src/Row.test.tsx", "const s = { fontSize: 24 }");
+});
+
+test("animation wraps a plain Pressable and themed text", () => {
+  const file = "apps/workshop/src/Row.tsx";
+  fails(file, "const P = Animated.createAnimatedComponent(Pressable)", /Wrap a plain Pressable/);
+  fails(file, "const P = createAnimatedComponent(Pressable)", /Wrap a plain Pressable/);
+  passes(file, "const V = Animated.createAnimatedComponent(View)");
+  fails(file, "const x = <Animated.Text>Hi</Animated.Text>", /AnimatedText from @workshop\/ui/);
+  fails("apps/highscore/src/Row.tsx", "const x = <Animated.Text />", /@\/theme/);
+  passes(file, "const x = <Animated.View><AnimatedText>Hi</AnimatedText></Animated.View>");
+});
+
+test("a transaction never opens a second connection", () => {
+  const file = "apps/backend/src/lib/join.ts";
+  fails(
+    file,
+    "await db.transaction(async (tx) => {\n await getDb().select(); })",
+    /join.ts:2 .*one connection/,
+  );
+  fails(
+    file,
+    "await db.transaction(async (tx) => { await db.insert(rows); })",
+    /transaction's own handle/,
+  );
+  fails(file, "await getDb().transaction(async (tx) => { await save(getDb()); })", /own handle/);
+  passes(file, "await db.transaction(async (tx) => { await recordEvent({ db: tx }); })");
+  passes(file, "await db.transaction(async (db) => { await db.insert(rows); })");
+  passes(file, "await getDb().transaction(read); await getDb().select()");
+  passes("apps/backend/src/lib/join.test.ts", "db.transaction(async () => { getDb(); })");
+});
+
+test("backend rules name the function that owns the decision", () => {
+  const file = "apps/backend/src/routes/v1/thing.ts";
+  fails(file, "await tx.insert(friendships).values(row)", /only writer of friendships/);
+  fails(file, "await db.delete(friendships)", /only writer/);
+  passes(file, "await db.select().from(friendships)");
+  passes("apps/backend/src/lib/friends.ts", "await db.insert(friendships)");
+
+  fails(file, 'if (getConfig().gameTeach === "on") run()', /teachModeFor/);
+  fails(file, "const mode = config.gameRecognition", /recognitionModeFor/);
+  passes(file, "const mode = recognitionModeFor(userId)");
+  passes("apps/backend/src/lib/gameCodeService.ts", "const mode = getConfig().gameCodeParsing");
+
+  fails(file, 'logger.error("failed", { error: error.message })', /whole error/);
+  passes(file, 'logger.error("failed", { error }); report({ error: error.message })');
+});
+
+const api = (methods) => `interface ApiRequest { method: ${methods}; }`;
+const cors = (methods) => `cors({ allowMethods: [${methods}] })`;
+const proxy = (pattern, cached = "true") =>
+  `const PUBLIC_IMAGE_PATHS = [${pattern}];\nfunction keepsUpstreamCaching() { return ${cached}; }`;
+const aasa = (...paths) => `const AASA = { components: [${paths.map((p) => `{ "/": "${p}" }`)}] }`;
+
+/** A small repo whose two-file facts agree, with any file replaced. */
+function repo({ files = {}, routes, dirs } = {}) {
+  const all = {
+    "packages/api-client/src/api.ts": api('"GET" | "PUT"'),
+    "apps/backend/src/app.ts": cors('"GET", "PUT", "OPTIONS"'),
+    "functions/api/[[path]].ts": proxy("/^a$/"),
+    "apps/highscore/functions/api/[[path]].ts": proxy("/^a$/"),
+    "functions/.well-known/apple-app-site-association.ts": aasa("/l/*", "/list/*"),
+    ...files,
+  };
+  return {
+    read: (file) => all[file],
+    workshopRoutes: () =>
+      routes ?? ["l/[slug].tsx", "sign-in.tsx", "(tabs)/(lists)/list/[id]/add.tsx"],
+    functionDirs: () => dirs ?? [".well-known", "_lib", "api", "og", "l", "list"],
+  };
+}
+const disagrees = (changes, pattern) => {
+  const errors = parityErrors(repo(changes));
+  assert.equal(errors.length, 1, errors.join("\n"));
+  assert.match(errors[0], pattern);
+};
+
+test("the API client and CORS allow the same methods", () => {
+  assert.deepEqual(parityErrors(repo()), []);
+  disagrees(
+    { files: { "packages/api-client/src/api.ts": api('"GET" | "PUT" | "PATCH"') } },
+    /allowMethods lacks PATCH/,
+  );
+  disagrees(
+    { files: { "apps/backend/src/app.ts": cors('"GET", "PUT", "DELETE", "OPTIONS"') } },
+    /cannot send DELETE/,
+  );
+  disagrees(
+    { files: { "apps/backend/src/app.ts": "cors({})" } },
+    /no longer declares allowMethods/,
+  );
+});
+
+test("both API proxies cache the same public pictures", () => {
+  const file = "apps/highscore/functions/api/[[path]].ts";
+  disagrees({ files: { [file]: proxy("/^a$/, /^b$/") } }, /PUBLIC_IMAGE_PATHS differs/);
+  disagrees({ files: { [file]: proxy("/^a$/", "false") } }, /keepsUpstreamCaching differs/);
+});
+
+test("Workshop's universal links match its link routes", () => {
+  disagrees({ routes: ["l/[slug].tsx", "list/[id].tsx", "x/y/[token].tsx"] }, /claim \/x\/y\/\*/);
+  disagrees({ routes: ["l/[slug].tsx"] }, /claims \/list\/\*, but/);
+  // A tab route becomes a link once a Pages Function serves its preview.
+  const routes = [
+    "l/[slug].tsx",
+    "(tabs)/(lists)/list/[id]/index.tsx",
+    "(tabs)/(lists)/tag/[id].tsx",
+  ];
+  assert.deepEqual(parityErrors(repo({ routes })), []);
+  disagrees({ routes, dirs: ["l", "list", "tag"] }, /does not claim \/tag\/\*/);
+});
+
+test("the repository's two-file facts agree", () => {
+  assert.deepEqual(parityErrors(), []);
 });

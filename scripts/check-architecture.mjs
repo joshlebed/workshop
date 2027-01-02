@@ -7,6 +7,8 @@ import { globSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { checkConventions } from "./architecture-conventions.mjs";
+import { parityErrors } from "./architecture-parity.mjs";
 
 const packageFiles = globSync("{apps,packages}/*/package.json").map((file) => ({
   root: path.dirname(file.replaceAll("\\", "/")),
@@ -438,6 +440,7 @@ export function inspectSource(file, text) {
   }
 
   visit(source);
+  checkConventions(file, source, fail);
 
   if (handBuiltPglite.has(file) && !buildsPglite) {
     notes.push(
@@ -478,6 +481,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const issue of errors) console.error(issue);
     for (const note of notes) console.log(`note: ${note}`);
     if (errors.length) process.exitCode = 1;
+  }
+  for (const issue of parityErrors()) {
+    console.error(issue);
+    process.exitCode = 1;
   }
   console.log(`Checked workspace boundaries in ${files.length} files.`);
 }
