@@ -167,3 +167,25 @@ export function postToOtherScoreWrite(input: {
     },
   };
 }
+
+/** What "Clear score" asks first. A shared score goes for everyone who has credit for it. */
+export function clearScoreConfirm(input: {
+  entry: Pick<GameStandingsEntry, "playedWith" | "commentCount"> | undefined;
+  isToday: boolean;
+  /** "Yesterday", "Sep 4": the day being cleared, when it is not today. */
+  dateLabel: string;
+}): { title: string; message: string } {
+  const { entry, isToday, dateLabel } = input;
+  if (entry?.playedWith?.length) {
+    return {
+      title: "Clear the score for everyone?",
+      message: "Everyone loses credit for this play. The score and all replies will be deleted.",
+    };
+  }
+  return {
+    title: isToday ? "Clear your score for today?" : `Clear your score for ${dateLabel}?`,
+    message: entry?.commentCount
+      ? "Your score and its replies will be removed. Other days are kept."
+      : "Your result is removed. Scores on other days are kept.",
+  };
+}

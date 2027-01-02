@@ -1,4 +1,3 @@
-import { hasScoreCredit } from "@workshop/shared/games";
 // The game detail's extras (`/games/:id`), kept out of GameBoard
 // so that screen only places them: the game read for a game outside My Games
 // (with its Add), the `?challenge=<token>` banner and the pinned score with
@@ -15,6 +14,7 @@ import { useToast } from "../../../theme";
 import { joinChallengeLink } from "../../api/challengeLinkJoin";
 import { fetchChallengeLinkPreview, fetchGameDetail, gameDetailKeys } from "../../api/gameDetail";
 import { addGame } from "../../api/games";
+import { viewerScore } from "../../lib/boardEntries";
 import {
   alsoPlayLine,
   challengeBannerText,
@@ -98,9 +98,7 @@ export function useGameDetailExtras({
   }, [challengeData, refetchChallenge]);
   const challenge = challengeForGame(challengeData, gameId ?? "", viewerId);
 
-  const viewerPosted = entries.some(
-    (e) => hasScoreCredit(e, viewerId) && e.scoreRaw != null && e.scoreRaw.length > 0,
-  );
+  const viewerPosted = !!viewerScore(entries, viewerId).myScore;
   const boardIds = useMemo(
     () => new Set(entries.flatMap((e) => [e.userId, ...(e.playedWith ?? []).map((p) => p.userId)])),
     [entries],
