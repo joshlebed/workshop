@@ -142,7 +142,7 @@ In repo settings → **Branches** → Branch protection rules → Add rule for `
 
 ## 8. First deploy
 
-- [ ] Push to main. `deploy-backend.yml` runs → terraform → migrate → bundle → upload → smoke test
+- [ ] Push to main. `deploy-backend.yml` runs → bundle → migrate → upload → smoke test
       `/health`.
 - [ ] `deploy-mobile.yml` runs → EAS Update → your phone picks it up next Expo Go launch.
 
@@ -337,7 +337,7 @@ TestFlight processing takes ~10 min after upload.
 - **"Lambda returns 503 'not deployed yet'"**: the placeholder zip is still there. CI didn't run
   or failed — check Actions tab.
 - **"Health check timed out during deploy"**: Lambda is cold-starting against an empty DB. The
-  `migrate` job should have run first. Check that job's logs.
+  `Apply migrations` step runs first on every deploy. Check its log.
 - **"SES SendEmail returns MessageRejected"**: either (a) you didn't verify the sender email, or
   (b) you're in sandbox mode trying to send to an unverified recipient.
 - **"terraform apply fails on aws_budgets_budget"**: Budgets service isn't enabled on a brand-new
