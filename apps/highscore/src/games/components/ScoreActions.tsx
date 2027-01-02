@@ -4,6 +4,9 @@ import { Button, tokens } from "../../theme";
 import { NoteField, type NoteFieldProps } from "./NoteField";
 import type { useDraftInvites } from "./ScoreInvites";
 
+/** The icon and the whole of "Add a note for friends" on one line. */
+const NOTE_MIN_WIDTH = 204;
+
 // Leave the invite action above the keyboard when pasting today's score.
 // On narrower screens Post can also wrap onto its own row.
 export function useScoreActionsClearance(longLabel = false, showInvites = true) {
@@ -45,6 +48,9 @@ export function ScoreActions({
   testID,
   wrongGame,
 }: ScoreActionsProps) {
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const [rowWidth, setRowWidth] = useState(0);
+  const [submitWidth, setSubmitWidth] = useState(0);
   if (!note && wrongGame) return null;
   const label = addsGame
     ? invites?.inviteeIds
@@ -53,23 +59,37 @@ export function ScoreActions({
     : invites?.inviteeIds
       ? "Post & invite"
       : "Post score";
+  // Measured, because iOS squeezes the note into three lines instead of wrapping the row.
+  // Until then, guess from the label. Stacking never changes the button's own width.
+  const stacked =
+    rowWidth && submitWidth
+      ? rowWidth - tokens.space.sm - submitWidth < NOTE_MIN_WIDTH * fontScale
+      : !!addsGame && windowWidth < 560;
   return (
     <View>
-      <View style={styles.actions}>
+      <View
+        style={[styles.actions, stacked && styles.stacked]}
+        onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
+      >
         {note ? (
-          <View style={styles.note}>
+          <View style={stacked ? styles.noteRow : styles.note}>
             <NoteField {...note} onSubmit={onSubmit} />
           </View>
         ) : null}
         {wrongGame ? null : (
-          <Button
-            label={editing ? "Save" : label}
-            variant="filled"
-            disabled={disabled}
-            onPress={onSubmit}
-            testID={testID}
-            style={styles.submit}
-          />
+          <View
+            style={styles.submitBox}
+            onLayout={({ nativeEvent }) => setSubmitWidth(nativeEvent.layout.width)}
+          >
+            <Button
+              label={editing ? "Save" : label}
+              variant="filled"
+              disabled={disabled}
+              onPress={onSubmit}
+              testID={testID}
+              style={styles.submit}
+            />
+          </View>
         )}
       </View>
       {!wrongGame && invites?.control}
@@ -80,12 +100,13 @@ export function ScoreActions({
 const styles = StyleSheet.create({
   actions: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "flex-end",
     alignItems: "flex-start",
     gap: tokens.space.sm,
   },
-  // Reserve the full placeholder. On narrower surfaces Post wraps to the right below it.
-  note: { flexGrow: 1, flexShrink: 1, flexBasis: 204, minWidth: 0 },
-  submit: { paddingHorizontal: tokens.space.md, maxWidth: "100%" },
+  stacked: { flexDirection: "column", alignItems: "flex-end" },
+  note: { flex: 1, minWidth: 0 },
+  noteRow: { alignSelf: "stretch" },
+  submitBox: { flexShrink: 0, maxWidth: "100%" },
+  submit: { paddingHorizontal: tokens.space.md },
 });

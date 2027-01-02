@@ -146,8 +146,13 @@ route params, so a share the iOS sheet stripped to a bare referral URL (`isResul
 return-from-play `GameScorePasteSheet`):
 `ResultField`, `ScoreCheckPanel` and `ScoreActions`, with `ScoreReading` top right. The result stays in
 a sunken editable field. The unboxed note input sits beside a compact filled Post or Save button.
-Keep both above the keyboard. Allow the button to wrap on narrow screens or with a long label.
-Reserve speech bubbles for posted notes. On Add score,
+Keep both above the keyboard. `ScoreActions` measures the row and gives the button its own when
+the note's hint would not fit on one line (iOS does not wrap the row by itself).
+Reserve speech bubbles for posted notes. The return-from-play sheet starts as the game, a close
+button and a one-line `compact` field. Note, Post, invite and the sharing disclosure arrive with a
+result and stay pinned under it while the result scrolls. On a short screen the disclosure comes
+before Post and a long note scrolls the footer. Its swipe starts above the result
+(`listKeepsTouches`), so scrolling or selecting text never closes it. On Add score,
 tapping a game only says which game the text is from (so it still gets its score check); Post posts.
 
 **A share is recognized and read on the device; the server confirms and stores.** The server
@@ -244,7 +249,7 @@ so iOS leaves these in the browser where a reviewer expects them.
   `AppleAuthenticationButton` in `src/components/AppleSignInButton/impl.tsx` (web variant beside
   it). Never swap it back to the styled `Button` — Apple checks the logo is theirs.
 - **Guideline 5.1.2 (consent before uploading scores):** the sign-in legal line and the paste
-  sheet caption both say scores are uploaded and shown to friends; the privacy page says the same
+  sheet caption (shown whenever it has something to post) both say scores are uploaded and shown to friends; the privacy page says the same
   and that there is no global leaderboard. `legal.test.ts` pins those sentences.
 - **Guideline 1.2 (UGC):** `/terms` EULA, Report (profile page + long-press a friend's score on
   the per-game board → `ReportSheet`), Block (profile page; unblock on the You page → Blocked
