@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.md,
     paddingVertical: tokens.space.sm,
     color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    // ≥16px: iOS Safari zooms on smaller focused inputs.
     fontSize: tokens.font.size.md,
     backgroundColor: tokens.bg.surface,
     ...(Platform.OS === "web" ? { outlineColor: tokens.neon.pink } : {}),

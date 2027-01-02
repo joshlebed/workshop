@@ -52,7 +52,7 @@ Source: [design brief](DESIGN.md) "Identity in one line" and "Typography".
   sender's notifications; the inbox offers them in one dismissible line when a new poke
   or challenge is on screen.
 
-Sources: [app guide](CLAUDE.md) "App Review 1.0 (9) rejection fixes" and "Play
+Sources: [app guide](CLAUDE.md) "App Review rules" and "Play
 reminders", [design brief](DESIGN.md) "Do / don't quick check".
 
 ## Design Principles
@@ -64,13 +64,14 @@ reminders", [design brief](DESIGN.md) "Do / don't quick check".
    reachable.
 3. **Celebration is earned.** Chartreuse marks something good that happened,
    yellow spotlights the leader or today, pink marks what you can tap.
-4. **Links land in one step.** A play link or friend link previews the sender,
-   forms the friendship and hands off home without a pending request.
+4. **Links land in one step.** A friend link or challenge link previews the sender,
+   forms the friendship while it is fresh and hands off home. A play link opens the
+   sender's profile, where Add sends a request.
 5. **Old binaries keep working.** Installed apps get every OTA, so new behavior
    degrades on older runtimes instead of crashing them.
 
 Sources: [app guide](CLAUDE.md) "Posting a score never waits on a round trip",
-"Share flow", "Supported OTA runtimes" and "App Review 1.0 (9) rejection fixes",
+"Share flow", "Supported OTA runtimes" and "App Review rules",
 [design brief](DESIGN.md) "Palette".
 
 ## Accessibility & Inclusion

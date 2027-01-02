@@ -1,5 +1,5 @@
 # Amp (ampcode.com) orbs: an experimental second cloud dev environment beside
-# Niteshift (see CLAUDE.md → "Amp orbs"). Orbs get AWS credentials the same
+# Niteshift. Orbs get AWS credentials the same
 # way GitHub Actions does — OIDC, no stored keys: inside an orb,
 # `amp orb id-token --audience workshop-prod-aws --subject-scope project`
 # mints a short-lived JWT, and scripts/amp-aws-credentials.sh trades it for

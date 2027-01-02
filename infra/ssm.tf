@@ -160,7 +160,7 @@ resource "aws_ssm_parameter" "google_books_api_key" {
 
 # Sign in with Apple revocation key (account-deletion token revocation). All
 # three were created out of band with `aws ssm put-parameter` (SSM rejects an
-# empty value on create — see CLAUDE.md), so Terraform adopts them via import.
+# empty value on create), so Terraform adopts them via import.
 import {
   to = aws_ssm_parameter.apple_team_id
   id = "/workshop-prod/apple_team_id"

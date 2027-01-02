@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: tokens.bezel,
     borderBottomColor: "transparent",
     color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    // ≥16px: iOS Safari zooms on smaller focused inputs.
     fontSize: tokens.font.size.md,
     lineHeight: 22,
     textAlignVertical: "top",

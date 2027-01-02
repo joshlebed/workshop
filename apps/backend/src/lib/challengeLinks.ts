@@ -1,5 +1,6 @@
 // Challenge links (`/c/:token`): one per (challenger, game, day), minted with
-// or without a score. Product rules: root CLAUDE.md → "Challenge links". Routes: `routes/v1/challengeLinks.ts`.
+// or without a score. See also apps/backend/CLAUDE.md → "Friends and links".
+// Routes: `routes/v1/challengeLinks.ts`.
 //
 // - The score is never stored: a resolve reads the challenger's score for the
 //   link's day live, and shows it only while that day is current.

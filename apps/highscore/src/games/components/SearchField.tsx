@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingVertical: tokens.space.sm,
     color: tokens.text.primary,
-    // ≥16px: iOS Safari zooms on smaller focused inputs (root CLAUDE.md).
+    // ≥16px: iOS Safari zooms on smaller focused inputs.
     fontSize: tokens.font.size.md,
     // The box's own border is the focus ring; the browser's would box it.
     outlineStyle: "solid",

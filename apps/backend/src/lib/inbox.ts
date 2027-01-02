@@ -1,4 +1,4 @@
-// The inbox (root CLAUDE.md → "The pokes v2 inbox is a read"). No table stores
+// The inbox. No table stores
 // inbox rows: it is a read over several sources, received only, for the last
 // `INBOX_DAYS`:
 //

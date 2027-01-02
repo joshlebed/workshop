@@ -1,5 +1,5 @@
 // Challenge links (`/c/:token`) — see `lib/challengeLinks.ts` for the
-// model and root CLAUDE.md → "Challenge links" for the product.
+// model and the rules.
 //
 //   POST /v1/games/:id/challenge-link   mint/reuse mine for (game, day).
 //        `challengeLinkMintRoutes`, mounted on `/v1/games` AFTER `gameRoutes`,
