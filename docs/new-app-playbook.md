@@ -664,7 +664,7 @@ Keep backend deployment independent of Terraform by recording the Lambda
 name, API endpoint and parameter names in the workflow. See
 [the deployment workflow](../.github/workflows/deploy-backend.yml).
 
-The `migrate` job's dummy SESSION_SECRET must be **32+ chars**:
+The migration step's dummy SESSION_SECRET must be **32+ chars**:
 
 ```yaml
 env:

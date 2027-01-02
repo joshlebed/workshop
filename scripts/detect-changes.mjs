@@ -11,7 +11,7 @@ const filters = {
   mobile: /^apps\/workshop\//,
   highscore_mobile: /^apps\/highscore\//,
   smoke:
-    /^(apps\/|packages\/|tests\/|playwright.*\.ts$|scripts\/smoke\.mjs$|pnpm-lock\.yaml$|package\.json$|\.github\/workflows\/ci\.yml$)/,
+    /^(apps\/|packages\/|tests\/|playwright.*\.ts$|scripts\/smoke\.mjs$|pnpm-lock\.yaml$|package\.json$|\.github\/(workflows\/ci\.yml$|actions\/(browser-smoke|setup-pnpm)\/))/,
   migrations: /^(apps\/backend\/drizzle\/|apps\/backend\/src\/db\/|pnpm-lock\.yaml$)/,
   infra: /^infra\//,
   workflows: /^\.github\//,

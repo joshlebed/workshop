@@ -6,13 +6,24 @@ Per-symptom incident recovery for TestFlight / EAS lives in `docs/recovery-runbo
 
 ## How iOS code reaches phones
 
-- **JS-only changes** → `eas update` (EAS Update OTA) ~60s after merge to `main`. Workshop
-  publishes through `deploy-mobile.yml`; HighScore publishes independently through
+- **JS-only changes** → `eas update` (EAS Update OTA) 1–2 minutes after merge to `main`.
+  Workshop publishes through `deploy-mobile.yml`; HighScore publishes independently through
   `deploy-mobile-highscore.yml`. Phones pick the matching update up on next launch.
+  HighScore exports one bundle, then publishes it once per entry in
+  `apps/highscore/supported-runtimes.json`. If one runtime fails, the others still publish
+  and the run goes red.
 - **Native changes** → `testflight.yml` (Workshop) and `testflight-highscore.yml`
   (HighScore) run `eas build --auto-submit` and **await the build** so CI red/green matches
   the EAS outcome. Last-built fingerprints use `ios-fp-<hash>` and `hs-ios-fp-<hash>`,
   respectively, and are written only on success.
+
+Both OTA workflows publish iOS only, because no Android binary exists. To add Android, set
+`OTA_PLATFORMS` in the HighScore workflow to `ios android`, or `--platform` in the Workshop
+workflow to `all`. Until then `android-bundle.yml` bundles both apps for Android after each
+merge. If that run is red, the Android bundle is broken but iOS still shipped.
+
+To roll back a bad update, revert the commit on `main`. That publishes the previous JS to
+every supported runtime.
 
 ## First diagnostic: "feature shipped on web but missing on iOS"
 

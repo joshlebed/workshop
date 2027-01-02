@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/seed-metro.yml
       - .github/actions/metro-ios/action.yml
+      - .github/actions/browser-smoke/action.yml
       - .github/actions/setup-pnpm/action.yml
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -42,3 +43,14 @@ jobs:
       - uses: ./.github/actions/metro-ios
         with:
           app: ${{ matrix.app }}
+
+  # The web transforms come from the dev servers the smoke run starts.
+  seed-web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/browser-smoke

@@ -1,4 +1,10 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  usePrefetchQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { errorMessage } from "@workshop/api-client/api";
 import {
   type GameStandingsEntry,
@@ -6,18 +12,22 @@ import {
   normalizeGameUrl,
   type PokesPerson,
 } from "@workshop/shared/games";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Gesture } from "react-native-gesture-handler";
+import { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, PixelIcon, Sheet, Text, tokens, useToast } from "../../theme";
+import { Button, PixelIcon, Sheet, SheetListGesture, Text, tokens, useToast } from "../../theme";
 import {
   answerScoreInvite,
   fetchScoreInviteCandidates,
@@ -212,8 +222,8 @@ type DraftTarget = {
 };
 
 // Never carry a selection into a different game, day, or a fresh paste.
-// Changes inside the picker are tentative until Done. Nothing goes over
-// the wire until the score write succeeds.
+// Each Add or removal is saved here at once, so every way of closing the picker
+// keeps it. Invitations are only sent when the score write succeeds.
 export function useDraftInvites(target: DraftTarget | null) {
   // Recognition can fill in a catalog ID after the first URL match.
   const scope = target?.url ? normalizeGameUrl(target.url) : target?.gameId;
@@ -239,7 +249,7 @@ export function useDraftInvites(target: DraftTarget | null) {
           accessibilityHint="Choose friends to invite when you post"
           onPress={() => {
             Keyboard.dismiss();
-            setDraft({ ...draft, open: true });
+            setDraft((current) => ({ ...current, open: true }));
           }}
           style={styles.choose}
           testID="score-choose-teammates"
@@ -249,14 +259,14 @@ export function useDraftInvites(target: DraftTarget | null) {
             {label}
           </Text>
         </Pressable>
-        {draft.open && (
-          <InviteSheet
-            target={target}
-            selected={selected}
-            onClose={() => setDraft({ ...draft, open: false })}
-            onDone={(people) => setDraft({ key, people, open: false })}
-          />
-        )}
+        <InvitePicker
+          key={key}
+          open={draft.open}
+          target={target}
+          selected={selected}
+          onClose={() => setDraft((current) => ({ ...current, open: false }))}
+          onChange={(people) => setDraft((current) => ({ ...current, people }))}
+        />
       </>
     ),
   };
@@ -269,7 +279,10 @@ type InviteSheetProps = {
   sending?: boolean;
   problem?: string;
   onClose: () => void;
-  onDone: (people: PokesPerson[]) => void;
+  /** Draft score: keep each selection as it is made. */
+  onChange?: (people: PokesPerson[]) => void;
+  /** Posted score: send the selection from an explicit Invite button. */
+  onInvite?: (people: PokesPerson[]) => void;
 };
 
 /** Invite against the displayed revision, without parsing or reposting it. */
@@ -324,62 +337,94 @@ export function PostedScoreInvites({
           {excluded.length ? "Invite more friends" : "Played together?"}
         </Text>
       </Pressable>
-      {open && (
-        <InviteSheet
-          key={updatedAt}
-          target={{ gameId, periodKey, title }}
-          selected={[]}
-          onClose={() => setOpen(false)}
-          excluded={excluded}
-          sending={send.isPending}
-          problem={send.error ? errorMessage(send.error) : undefined}
-          onDone={(people) => send.mutate({ people, updatedAt })}
-        />
-      )}
+      <InvitePicker
+        open={open}
+        key={updatedAt}
+        target={{ gameId, periodKey, title }}
+        selected={[]}
+        onClose={() => setOpen(false)}
+        excluded={excluded}
+        sending={send.isPending}
+        problem={send.error ? errorMessage(send.error) : undefined}
+        onInvite={(people) => send.mutate({ people, updatedAt })}
+      />
     </>
   );
 }
 
+function useCandidateOptions({ gameId, periodKey }: DraftTarget) {
+  const { token, user } = useGamesRuntime();
+  return {
+    queryKey: ["games", "score-invite-candidates", user?.id, gameId, periodKey],
+    queryFn: () => fetchScoreInviteCandidates(gameId, periodKey, token),
+  };
+}
+
+// Warm the list as soon as the invitation control appears. Mount the sheet
+// only until it has slid away, so closing discards the search and, on a posted
+// score, any selection that was never sent.
+function InvitePicker({ open, ...props }: InviteSheetProps & { open: boolean }) {
+  usePrefetchQuery(useCandidateOptions(props.target));
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  return mounted ? (
+    <InviteSheet {...props} visible={open} onClosed={() => setMounted(false)} />
+  ) : null;
+}
+
 function InviteSheet({
   target,
+  visible,
   onClose,
+  onClosed,
   selected,
-  onDone,
+  onChange,
+  onInvite,
   excluded,
   sending,
   problem,
-}: InviteSheetProps) {
+}: InviteSheetProps & { visible: boolean; onClosed: () => void }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const posted = !!excluded;
+  const listRef = useAnimatedRef<ScrollViewInstance>();
+  const [listGesture] = useState(() => Gesture.Native());
+  const [listAtTop, setListAtTop] = useState(true);
   const limit = MAX_SCORE_INVITEES - (excluded?.length ?? 0);
 
-  const { token, user } = useGamesRuntime();
   const openProfile = useOpenProfile();
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const dismiss = (next?: () => void) => {
+    Keyboard.dismiss();
+    afterClose.current = next;
+    onClose();
+  };
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState(selected);
-  const { gameId, periodKey } = target;
-  const candidates = useQuery({
-    queryKey: ["games", "score-invite-candidates", user?.id, gameId, periodKey],
-    queryFn: () => fetchScoreInviteCandidates(gameId, periodKey, token),
-    staleTime: 0,
-  });
+  const candidates = useQuery(useCandidateOptions(target));
   const skip = new Set(excluded?.map((p) => p.userId));
   const friends = (candidates.data ?? []).filter((p) => !skip.has(p.id));
-  // Someone may have posted since they were chosen. Keep their Remove
-  // button available when reopening the picker.
+  // Someone may have posted since they were chosen. Keep their row so they
+  // can still be removed when reopening the picker.
   const eligible = new Set(friends.map((person) => person.id));
   const unavailable = chosen.filter((person) => !eligible.has(person.id));
   const people = challengeMenuSearchRows(unavailable, friends, search) ?? [
     ...unavailable,
     ...friends,
   ];
+  const choose = (next: PokesPerson[]) => {
+    setChosen(next);
+    onChange?.(next);
+  };
   return (
     <Sheet
-      visible
-      onRequestClose={onClose}
+      visible={visible}
+      onRequestClose={() => dismiss()}
+      onClosed={() => {
+        onClosed();
+        afterClose.current?.();
+      }}
       testID="invite-teammates"
-      scrollable={false}
+      swipeToDismiss={{ listRef, listGesture }}
       topInset={insets.top + tokens.space.sm}
       contentStyle={{
         gap: tokens.space.md,
@@ -391,35 +436,42 @@ function InviteSheet({
       <View style={styles.pickerHeader}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cancel invitations"
+          accessibilityLabel={onInvite ? "Cancel invitations" : "Close picker"}
           style={styles.close}
-          onPress={onClose}
+          onPress={() => dismiss()}
         >
           <PixelIcon name="close" size={16} color={tokens.text.secondary} />
         </Pressable>
         <Text variant="heading" accessibilityRole="header" style={styles.pickerTitle}>
           Played together?
         </Text>
-        <Button
-          label={posted ? "Invite" : "Done"}
-          testID="invite-confirm"
-          variant="filled"
-          loading={sending}
-          disabled={posted && chosen.length === 0}
-          onPress={() => {
-            Keyboard.dismiss();
-            onDone(chosen);
-          }}
-        />
+        {onInvite && (
+          <Button
+            label="Invite"
+            testID="invite-confirm"
+            variant="filled"
+            loading={sending}
+            disabled={chosen.length === 0}
+            onPress={() => {
+              Keyboard.dismiss();
+              onInvite(chosen);
+            }}
+          />
+        )}
       </View>
       <Text variant="label" tone="secondary">
-        {posted ? "" : "Your score posts right away. "}Once friends accept, everyone’s friends see
+        {onInvite ? "" : "Your score posts right away. "}Once friends accept, everyone’s friends see
         the score, your note and shared replies. Only you can edit or delete it.
       </Text>
       {challengeMenuSearchShown(friends.length) && (
         <SearchField
           value={search}
-          onChange={setSearch}
+          onChange={(text) => {
+            setSearch(text);
+            // The list remounts at the top after "No matching friends."
+            setListAtTop(true);
+            listRef.current?.scrollTo({ y: 0, animated: false });
+          }}
           placeholder="Search friends"
           testID="teammate-search"
         />
@@ -433,7 +485,7 @@ function InviteSheet({
       )}
       {candidates.isPending ? (
         <ActivityIndicator color={tokens.neon.pink} />
-      ) : candidates.isError ? (
+      ) : candidates.isLoadingError ? (
         <Button
           label="Retry loading friends"
           variant="secondary"
@@ -446,45 +498,55 @@ function InviteSheet({
             : "Only friends who haven’t posted this game today can join."}
         </Text>
       ) : (
-        <ScrollView
-          style={[styles.list, { maxHeight: height * 0.55 }]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          bounces={false}
-          testID="invite-friends-list"
-        >
-          {people.map((person) => {
-            const added = chosen.some((p) => p.id === person.id);
-            const label = added ? "Remove" : "Add";
-            return (
-              <FriendRow
-                key={person.id}
-                person={{
-                  userId: person.id,
-                  displayName: person.displayName,
-                  avatarVersion: person.avatarVersion,
-                }}
-                onPress={() => {
-                  onClose();
-                  openProfile(person.id);
-                }}
-                action={
-                  <FriendAction
-                    label={label}
-                    accessibilityLabel={`${label} ${friendName(person.displayName)}`}
-                    disabled={sending || (!added && chosen.length >= limit)}
-                    quiet={added}
-                    onPress={() => {
-                      setChosen(
-                        added ? chosen.filter((p) => p.id !== person.id) : [...chosen, person],
-                      );
-                    }}
-                  />
-                }
-              />
-            );
-          })}
-        </ScrollView>
+        <SheetListGesture gesture={listGesture}>
+          <ScrollView
+            ref={listRef}
+            onScroll={
+              Platform.OS === "web"
+                ? (e) => setListAtTop(e.nativeEvent.contentOffset.y <= 0)
+                : undefined
+            }
+            scrollEventThrottle={16}
+            style={[
+              styles.list,
+              { maxHeight: height * 0.55 },
+              Platform.OS === "web" ? { touchAction: listAtTop ? "pan-down" : "pan-y" } : null,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            bounces={false}
+            testID="invite-friends-list"
+          >
+            {people.map((person) => {
+              const added = chosen.some((p) => p.id === person.id);
+              const name = friendName(person.displayName);
+              return (
+                <FriendRow
+                  key={person.id}
+                  person={{
+                    userId: person.id,
+                    displayName: person.displayName,
+                    avatarVersion: person.avatarVersion,
+                  }}
+                  onPress={() => dismiss(() => openProfile(person.id))}
+                  action={
+                    <FriendAction
+                      label={added ? "Added" : "Add"}
+                      accessibilityLabel={added ? `Added. Remove ${name}` : `Add ${name}`}
+                      disabled={sending || (!added && chosen.length >= limit)}
+                      selected={added}
+                      onPress={() =>
+                        choose(
+                          added ? chosen.filter((p) => p.id !== person.id) : [...chosen, person],
+                        )
+                      }
+                    />
+                  }
+                />
+              );
+            })}
+          </ScrollView>
+        </SheetListGesture>
       )}
     </Sheet>
   );

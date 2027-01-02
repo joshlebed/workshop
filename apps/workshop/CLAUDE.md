@@ -43,7 +43,7 @@ hand-off routes live OUTSIDE `(tabs)` in the root stack — add new tab-content 
 `(lists)` stack layout. Use the static `tokens` (not `useTheme()`) for navigator backgrounds,
 matching the root layout, or light-preferring browsers get a light scene behind dark screen
 content. Metro does NOT invalidate its cache when an `EXPO_PUBLIC_*` value changes — restart
-with `expo start --clear` after changing one (`scripts/e2e.sh` always clears for this reason).
+with `expo start --clear` after changing one.
 
 ## Friends were removed on 2026-11-11 — only the `/friends/accept/:token` hand-off remains
 
