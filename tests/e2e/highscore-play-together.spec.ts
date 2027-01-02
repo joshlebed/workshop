@@ -12,8 +12,8 @@ test("a friend can accept on the score in one tap from an empty home", async ({
   const maya = await mintScratchUser("Sender", { client: "highscore", displayName: "Maya" });
   const alex = await mintScratchUser("Recipient", { client: "highscore", displayName: "Alex" });
   const viewer = await mintScratchUser("Viewer", { client: "highscore", displayName: "Quinn" });
-  const audience = await newLanedContext(browser, "audience");
-  const second = await newLanedContext(browser, "recipient");
+  const audience = await newLanedContext(browser);
+  const second = await newLanedContext(browser);
   try {
     await api(maya, "POST", "/v1/friends/requests", { userId: alex.user.id });
     await api(alex, "POST", "/v1/friends/requests", { userId: maya.user.id });
@@ -106,7 +106,10 @@ test("a friend can accept on the score in one tap from an empty home", async ({
     await expect(observer.getByText("That was close!")).toBeVisible();
     await observer.getByRole("button", { name: "Close replies" }).click();
     await observer.getByRole("button", { name: "Open Wordle board" }).click();
-    await expect(observer.getByTestId("crosspost-names")).toHaveText("Alex & Maya");
+    // The home stays mounted under the board, so look in the board's own row.
+    await expect(
+      observer.getByTestId(`game-board-row-${maya.user.id}`).getByTestId("crosspost-names"),
+    ).toHaveText("Alex & Maya");
     await expect(observer.getByTestId("game-board-edit-score")).toHaveCount(0);
     await observer.getByRole("button", { name: "View Alex's profile" }).click();
     await expect(observer).toHaveURL(`${highscore}/friends/${alex.user.id}`);

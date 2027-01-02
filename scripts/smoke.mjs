@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// Browser smoke for the web apps: `pnpm smoke <workshop|highscore|all>`.
+// Browser tests for the web apps: `pnpm smoke <workshop|highscore|all>`, or
+// `pnpm e2e` for the whole tests/e2e suite (the same runner with --e2e).
 //
 //   pnpm smoke highscore            reuse whatever is already up, start the rest
 //   pnpm smoke all --reuse          only use running services; fail if one isn't ready
 //   pnpm smoke workshop --fresh     start backend + app here; ports must be free
 //   pnpm smoke all -- --headed      anything after `--` goes to `playwright test`
+//   pnpm e2e --fresh                the full suite; takes the same flags
+//   pnpm e2e -- list-flow           one spec from it
 //
 // What it guarantees before Playwright runs:
 //   • backend :8787 answers /health, reaches its database (/health/db) and has
@@ -15,7 +18,8 @@
 //     (`workshop_smoke_<stamp>`, dropped afterwards unless --keep-db), no
 //     model keys, and synthetic data only: the specs mint scratch users.
 // And after: every expected test ran and passed. A skipped, flaky, failed or
-// missing test fails the command.
+// missing test fails the command. The full suite retries on CI, so there a flaky
+// test is listed and passes; a skipped one fails on CI and is listed elsewhere.
 //
 // The apps derive the API from the page's host (localhost → :8787) and the
 // backend allows only the dev origins, so the ports are fixed: backend :8787,
@@ -50,7 +54,7 @@ class SmokeError extends Error {}
 function usage(message) {
   if (message) console.error(`smoke: ${message}`);
   console.error(
-    "usage: pnpm smoke <workshop|highscore|all> [--reuse | --fresh] [--keep-db] [-- <playwright args>]",
+    "usage: pnpm smoke <workshop|highscore|all> | pnpm e2e  [--reuse | --fresh] [--keep-db] [-- <playwright args>]",
   );
   process.exit(2);
 }
@@ -62,18 +66,21 @@ function parseArgs(argv) {
   let target = null;
   let mode = "auto";
   let keepDb = false;
+  let e2e = false;
   for (const arg of own) {
     if (arg === "--reuse" || arg === "--fresh") {
       if (mode !== "auto") usage("--reuse and --fresh are exclusive");
       mode = arg.slice(2);
     } else if (arg === "--keep-db") keepDb = true;
+    else if (arg === "--e2e") e2e = true;
     else if (arg === "-h" || arg === "--help") usage();
     else if (!target && (arg === "all" || Object.hasOwn(APPS, arg))) target = arg;
     else usage(`unknown argument: ${arg}`);
   }
   if (!target) usage("name an app");
+  if (e2e && target !== "all") usage("--e2e runs both apps");
   const apps = target === "all" ? Object.keys(APPS) : [target];
-  return { apps, mode, keepDb, passthrough };
+  return { apps, mode, keepDb, e2e, passthrough };
 }
 
 function log(message) {
@@ -280,13 +287,26 @@ function verifyResults({ tests, errors }, apps, filtered) {
   return problems;
 }
 
+function verifyE2e({ tests, errors }) {
+  const problems = errors.map((e) => `error: ${e.message?.split("\n")[0] ?? String(e)}`);
+  if (!tests.length) problems.push("missing: no test ran");
+  for (const t of tests) {
+    if (t.status === "expected") continue;
+    const line = `${t.status}: ${t.title}`;
+    if (t.status === "flaky" || (t.status === "skipped" && !process.env.CI)) log(line);
+    else problems.push(line);
+  }
+  return problems;
+}
+
 // --- Main ---
 
 async function main() {
-  const { apps, mode, keepDb, passthrough } = parseArgs(process.argv.slice(2));
+  const { apps, mode, keepDb, e2e, passthrough } = parseArgs(process.argv.slice(2));
+  const suite = e2e ? "e2e" : "smoke";
   const stamp = `${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}_${process.pid}`;
   const artifacts = resolve(
-    process.env.SMOKE_ARTIFACTS_DIR ?? join(ROOT, "test-results/smoke", stamp),
+    process.env.SMOKE_ARTIFACTS_DIR ?? join(ROOT, "test-results", suite, stamp),
   );
   mkdirSync(artifacts, { recursive: true });
   const envPath = join(ROOT, "apps/backend/.env");
@@ -418,9 +438,7 @@ async function main() {
         "exec",
         "playwright",
         "test",
-        "-c",
-        "playwright.smoke.config.ts",
-        ...apps.map((a) => `--project=${a}`),
+        ...(e2e ? [] : ["-c", "playwright.smoke.config.ts", ...apps.map((a) => `--project=${a}`)]),
         ...passthrough,
       ],
       {
@@ -429,6 +447,7 @@ async function main() {
         env: {
           ...process.env,
           WORKSHOP_E2E_API_URL: `http://localhost:${BACKEND_PORT}`,
+          HIGHSCORE_E2E_URL: `http://localhost:${APPS.highscore.port}`,
           SMOKE_DATABASE_URL: databaseUrl,
           SMOKE_FRESH: freshDb ? "1" : "0",
           SMOKE_OUTPUT_DIR: join(artifacts, "playwright"),
@@ -436,12 +455,15 @@ async function main() {
         },
       },
     );
-    const problems = verifyResults(collectResults(report), apps, passthrough.length > 0);
+    const results = collectResults(report);
+    const problems = e2e
+      ? verifyE2e(results)
+      : verifyResults(results, apps, passthrough.length > 0);
     if (run.status !== 0 && problems.length === 0) problems.push(`playwright exited ${run.status}`);
     if (problems.length) {
-      throw new SmokeError(`smoke failed:\n  ${problems.join("\n  ")}\nartifacts: ${artifacts}`);
+      throw new SmokeError(`${suite} failed:\n  ${problems.join("\n  ")}\nartifacts: ${artifacts}`);
     }
-    log(`smoke passed (${apps.join(", ")}); artifacts: ${artifacts}`);
+    log(`${suite} passed (${apps.join(", ")}); artifacts: ${artifacts}`);
   } finally {
     await cleanup();
   }
