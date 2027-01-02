@@ -2,10 +2,14 @@
 // servers older and newer than it, and with a broken row or value in them.
 import { describe, expect, it } from "vitest";
 import {
+  applyScorePickResponseSchema,
+  clearGameScoreResponseSchema,
   type GameStandingsEntry,
   gameDetailResponseSchema,
   gameLeaderboardResponseSchema,
   gamesResponseSchema,
+  sendGameNudgeResponseSchema,
+  upsertGameScoreResponseSchema,
 } from "./games";
 import { parseLeniently } from "./lenient";
 
@@ -191,5 +195,65 @@ describe("a broken row or value", () => {
     expect(read({ periodKey: DAY, games: [] }).data.games).toEqual([]);
     const board = { gameId: "g", periodKey: DAY, entries: [] };
     expect(gameLeaderboardResponseSchema.parse(board)).toEqual(board);
+  });
+});
+
+describe("writes", () => {
+  // `PUT /v1/games/:id/scores` as the first server answered it.
+  const score = {
+    gameId: "game-1",
+    userId: "user-1",
+    periodKey: DAY,
+    scoreValue: 3,
+    scoreRaw: "Example 3/6",
+    createdAt: AT,
+    updatedAt: AT,
+  };
+
+  it("reads a post and a clear from the first server", () => {
+    const posted = parseLeniently(upsertGameScoreResponseSchema, { score });
+    // Exactly that: an absent note tells the client to keep the one it shows.
+    expect(posted).toMatchObject({ repairs: 0, result: { data: { score } } });
+    expect(Object.keys(posted.result.data?.score ?? {}).sort()).toEqual(Object.keys(score).sort());
+    expect(clearGameScoreResponseSchema.parse({ ok: true })).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["standings", { periodKey: DAY }],
+    ["added", { game: firstGame }],
+    ["teach", { eligible: "yes", suggestedDirection: null }],
+    ["check", 1],
+  ])("still reports a saved post when %s can't be read", (field, value) => {
+    const { result, repairs } = parseLeniently(upsertGameScoreResponseSchema, {
+      score,
+      [field]: value,
+    });
+    expect(result.data).toEqual({ score, [field]: undefined });
+    expect(repairs).toBe(1);
+  });
+
+  it("offers no teach after a pick whose hint can't be read", () => {
+    const picked = applyScorePickResponseSchema.parse({ score, teach: null });
+    expect(picked.teach.eligible).toBe(false);
+  });
+
+  it("fails without the score, or without the revision the next post names", () => {
+    for (const body of [{}, { score: { ...score, updatedAt: null } }]) {
+      expect(upsertGameScoreResponseSchema.safeParse(body).success).toBe(false);
+    }
+  });
+
+  it("reads a send whose kind it doesn't know as one without a kind", () => {
+    const nudges = {
+      limit: null,
+      remaining: null,
+      nudgedUserIds: ["user-2"],
+      reachableUserIds: [],
+      canSend: true,
+    };
+    expect(sendGameNudgeResponseSchema.parse({ nudges, kind: "cheer" })).toEqual({
+      nudges,
+      kind: undefined,
+    });
   });
 });

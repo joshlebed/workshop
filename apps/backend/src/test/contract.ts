@@ -8,9 +8,16 @@
 // the server sends and the schema doesn't name.
 
 import {
+  addGameResponseSchema,
+  applyScorePickResponseSchema,
+  clearGameScoreResponseSchema,
   gameDetailResponseSchema,
   gameLeaderboardResponseSchema,
   gamesResponseSchema,
+  sendGameNudgeResponseSchema,
+  setGameScoreSpecResponseSchema,
+  setScoreNoteResponseSchema,
+  upsertGameScoreResponseSchema,
 } from "@workshop/shared/games";
 import type { Hono } from "hono";
 import { expect } from "vitest";
@@ -28,6 +35,14 @@ const GAME_CONTRACTS: ReadonlyArray<[method: string, path: RegExp, schema: z.Zod
   ["GET", /^\/$/, gamesResponseSchema],
   ["GET", new RegExp(`^/${ID}$`), gameDetailResponseSchema],
   ["GET", new RegExp(`^/${ID}/leaderboard$`), gameLeaderboardResponseSchema],
+  ["POST", /^\/$/, addGameResponseSchema],
+  ["POST", new RegExp(`^/${ID}/restore$`), addGameResponseSchema],
+  ["POST", new RegExp(`^/${ID}/nudges$`), sendGameNudgeResponseSchema],
+  ["PUT", new RegExp(`^/${ID}/score-spec$`), setGameScoreSpecResponseSchema],
+  ["PUT", new RegExp(`^/${ID}/scores$`), upsertGameScoreResponseSchema],
+  ["DELETE", new RegExp(`^/${ID}/scores/[^/]+$`), clearGameScoreResponseSchema],
+  ["PUT", new RegExp(`^/${ID}/scores/[^/]+/note$`), setScoreNoteResponseSchema],
+  ["POST", new RegExp(`^/${ID}/scores/[^/]+/pick$`), applyScorePickResponseSchema],
 ];
 
 /** Every 2xx answer these routes give in this file must match its schema. */
