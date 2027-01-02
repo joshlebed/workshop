@@ -60,6 +60,7 @@ import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
+const RANK_LINE = 15;
 const AVATAR_SM = 24;
 const COVER = 36;
 // Under the name, a control that does not fit beside this much of it wraps.
@@ -560,23 +561,21 @@ function PokeHand({
 }
 
 function RankMark({ rank }: { rank: number | null }) {
-  if (rank == null) {
-    return (
-      <View style={styles.rankSlot}>
-        <Text style={styles.rankDot}>·</Text>
-      </View>
-    );
-  }
-  if (rank === 1) {
-    return (
-      <View style={styles.rankSlot}>
-        <Text style={styles.rankFirstText}>1</Text>
-      </View>
-    );
-  }
   return (
     <View style={styles.rankSlot}>
-      <Text style={styles.rankText}>{rank}</Text>
+      {rank == null ? (
+        <Text style={styles.rankDot}>·</Text>
+      ) : (
+        // The slot is fixed, so large text stops growing where it would be cut.
+        <Text
+          style={rank === 1 ? styles.rankFirstText : styles.rankText}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={RANK_SLOT / RANK_LINE}
+        >
+          {rank}
+        </Text>
+      )}
     </View>
   );
 }
@@ -769,12 +768,14 @@ const styles = StyleSheet.create({
   // Rank numbers are score numerals (pixel face).
   rankText: {
     ...scoreType(10),
+    lineHeight: RANK_LINE,
     color: tokens.text.muted,
   },
   rankDot: { color: tokens.text.muted, fontSize: tokens.font.size.md },
   // Rank 1 is the spotlight: neon yellow numeral, no box (matches GameBoard).
   rankFirstText: {
     ...scoreType(10),
+    lineHeight: RANK_LINE,
     color: tokens.neon.yellow,
   },
   scoreBody: {

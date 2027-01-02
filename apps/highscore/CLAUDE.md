@@ -848,6 +848,15 @@ game new to the library waits for its real card, which joins at the end. `tests/
 covers each entry point on web; the native list is virtualized, so check changes to
 `GameCardList.tsx` on a simulator with 30 or more games.
 
+## Home leaderboard rows
+
+`StandingsCard` picks one layout for all of a card's rows, from `src/games/lib/standingsRowLayout.ts`.
+A recap whose every line fits between the avatar and the score box sits there, with no name. If any
+row's does not fit, every row in the card shows the name there and its recap below at full width.
+Never put a label or control on the recap's line: what it takes, a long share loses. A row shows its
+number once, in the box, so "Score: N" stays off the home ("Didn't finish" and "adjusted" stay). The
+home previews a share of more than eight lines; the board shows all of it.
+
 ## Pokes and challenges client
 
 There is one nudge client (the v1 board, its `unreachable` toast and the header's Copy are
