@@ -3,6 +3,7 @@ import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
+import { withDbRetry } from "../../db/retry.js";
 import {
   type DbUser,
   feedback,
@@ -126,11 +127,13 @@ publicUserRoutes.get("/:id/avatar", async (c) => {
   const userId = parsed.data;
 
   const db = getDb();
-  const [meta] = await db
-    .select({ version: avatarVersionSql, key: users.avatarKey })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
+  const [meta] = await withDbRetry(() =>
+    db
+      .select({ version: avatarVersionSql, key: users.avatarKey })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1),
+  );
   const version = meta?.version;
   if (!version || !meta.key || !isImageKeyOf(meta.key, "avatars", userId.toLowerCase())) {
     return err(c, "NOT_FOUND", "profile picture not found");

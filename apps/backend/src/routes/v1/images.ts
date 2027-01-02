@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getDb } from "../../db/client.js";
+import { withDbRetry } from "../../db/retry.js";
 import { playerMessages } from "../../db/schema.js";
 import { isImageKeyOf, readAvatar, readImage } from "../../lib/images.js";
 import { err } from "../../lib/response.js";
@@ -23,10 +24,12 @@ imageRoutes.get("/replies/:id/:index", async (c) => {
   const { id, index } = c.req.param();
   if (!z.string().uuid().safeParse(id).success || !/^\d$/.test(index))
     return err(c, "NOT_FOUND", "image not found");
-  const [row] = await getDb()
-    .select({ keys: playerMessages.imageKeys, author: playerMessages.authorId })
-    .from(playerMessages)
-    .where(eq(playerMessages.id, id));
+  const [row] = await withDbRetry(() =>
+    getDb()
+      .select({ keys: playerMessages.imageKeys, author: playerMessages.authorId })
+      .from(playerMessages)
+      .where(eq(playerMessages.id, id)),
+  );
   const key = row?.keys[Number(index)];
   if (!key || !row?.author || !isImageKeyOf(key, "feedback", row.author))
     return err(c, "NOT_FOUND", "image not found");

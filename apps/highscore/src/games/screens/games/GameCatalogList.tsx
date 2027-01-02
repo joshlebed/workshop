@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.surface,
   },
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
-  coverGlyph: { fontSize: 22 },
+  coverGlyph: { fontSize: 22, lineHeight: 29 },
   // The same slot as a cover, with no tile: this row is not a game.
   linkGlyph: { width: COVER, height: COVER, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },

@@ -6,6 +6,7 @@ import { getDb } from "../../db/client.js";
 import { type DbListSavedView, listSavedViews } from "../../db/schema.js";
 import { parseJsonBody } from "../../lib/request.js";
 import { err, ok } from "../../lib/response.js";
+import { tagListSchema } from "../../lib/tagListSchema.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { requireListMember } from "../../middleware/authorize.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
@@ -34,15 +35,6 @@ const nameSchema = z
   .pipe(z.string().min(1, "name required").max(60, "name too long"))
   .refine((s) => !/[\r\n]/.test(s), "name must be a single line");
 
-// Tags inside a view config mirror item-tag normalization (see `tagSchema` in
-// items.ts): trim, lowercase, collapse internal whitespace, 1–40 chars. The
-// set is deduped + sorted so a stored view's tags are canonical and directly
-// comparable to the live filter-chip selection on the client.
-const tagSchema = z
-  .string()
-  .transform((s) => s.trim().toLowerCase().replace(/\s+/g, " "))
-  .pipe(z.string().min(1, "tag required").max(40, "tag too long"));
-
 // Reserved for a future sort control; round-tripped untouched today.
 const sortSchema = z
   .string()
@@ -51,13 +43,10 @@ const sortSchema = z
 
 const configSchema = z
   .object({
-    tags: z.array(tagSchema).max(20, "too many tags"),
+    tags: tagListSchema,
     sort: sortSchema.optional(),
   })
-  .transform((v) => {
-    const tags = [...new Set(v.tags)].sort();
-    return v.sort ? { tags, sort: v.sort } : { tags };
-  });
+  .transform(({ tags, sort }) => (sort ? { tags, sort } : { tags }));
 
 const createViewSchema = z.object({
   name: nameSchema,

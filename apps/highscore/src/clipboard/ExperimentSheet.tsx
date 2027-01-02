@@ -232,7 +232,12 @@ const styles = StyleSheet.create({
     borderColor: tokens.accent.default,
   },
   step: { flex: 1, gap: 6, alignSelf: "flex-start" },
-  crop: { width: "100%", aspectRatio: 1 / 1.08, overflow: "hidden", borderRadius: 4 },
+  crop: {
+    width: "100%",
+    aspectRatio: 1 / 1.08,
+    overflow: "hidden",
+    borderRadius: tokens.radius.md,
+  },
   ring: {
     position: "absolute",
     left: "3%",

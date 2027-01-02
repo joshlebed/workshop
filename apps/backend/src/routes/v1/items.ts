@@ -34,6 +34,7 @@ import { requestOriginColumns } from "../../lib/requestContext.js";
 import { err, ok } from "../../lib/response.js";
 import { type DbClient, executeRows } from "../../lib/sql.js";
 import { parseAndValidateUrl } from "../../lib/ssrf-guard.js";
+import { tagListSchema } from "../../lib/tagListSchema.js";
 import { requireAuth } from "../../middleware/auth.js";
 import {
   requireItemMember,
@@ -67,18 +68,6 @@ const noteSchema = z
 const contentSchema = z.record(z.string(), z.unknown());
 
 const kindSchema = z.enum(ITEM_KIND_NAMES);
-
-// Declared before `createItemSchema` so item create can seed tags in the same
-// transaction as the insert (see `tagSchema` below for the normalization).
-const tagListSchema = z
-  .array(
-    z
-      .string()
-      .transform((s) => s.trim().toLowerCase().replace(/\s+/g, " "))
-      .pipe(z.string().min(1, "tag required").max(40, "tag too long")),
-  )
-  .max(20, "too many tags")
-  .transform((tags) => [...new Set(tags)].sort());
 
 export const createItemSchema = z.object({
   kind: kindSchema.optional(),

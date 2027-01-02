@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   coverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
-  coverGlyph: { fontSize: 20 },
+  coverGlyph: { fontSize: 20, lineHeight: 26 },
   text: { flex: 1, minWidth: 0, gap: 2 },
   title: { color: tokens.text.primary },
   addBtn: {

@@ -572,7 +572,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.sm,
   },
   coverPlaceholder: { alignItems: "center", justifyContent: "center" },
-  coverGlyph: { fontSize: 18 },
+  coverGlyph: { fontSize: 18, lineHeight: 24 },
   headerText: { flex: 1, minWidth: 0 },
   titleRow: {
     flexDirection: "row",

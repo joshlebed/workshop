@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   gameCoverImage: { width: COVER, height: COVER, borderRadius: tokens.radius.sm },
-  gameCoverGlyph: { fontSize: 20 },
+  gameCoverGlyph: { fontSize: 20, lineHeight: 26 },
   gameHeadText: { flex: 1, minWidth: 0, gap: 2 },
   gameRecord: { alignItems: "flex-end", gap: 2 },
   gameRecordValue: { ...scoreType(14), color: tokens.text.primary },
