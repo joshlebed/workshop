@@ -360,7 +360,8 @@ export default function Activity() {
               }
               onEndReached={() => {
                 if (feedQuery.hasNextPage && !feedQuery.isFetchingNextPage) {
-                  feedQuery.fetchNextPage();
+                  // Never rejects: a failed page is reported on `feedQuery`.
+                  void feedQuery.fetchNextPage();
                 }
               }}
               onEndReachedThreshold={0.5}

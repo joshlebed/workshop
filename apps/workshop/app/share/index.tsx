@@ -23,7 +23,8 @@ export default function ShareHome() {
 
   useEffect(() => {
     if (!signedOut) return;
-    (async () => {
+    // Cannot reject: `stashPendingShare` catches, so sign-in always opens.
+    void (async () => {
       if (payload) await stashPendingShare(payload);
       router.replace("/sign-in");
     })();

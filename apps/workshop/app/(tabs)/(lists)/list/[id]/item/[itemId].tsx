@@ -230,8 +230,9 @@ export default function ItemDetail() {
   // drops the row, and the toast offers Undo.
   const refreshList = () => {
     if (!listId) return;
-    queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(listId) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+    // Not awaited: this screen has closed, and the toasts don't depend on it.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(listId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
   };
   const archiveMutation = useMutation({
     mutationFn: (title: string) => archiveItem(itemId ?? "", token).then(() => title),

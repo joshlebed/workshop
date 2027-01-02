@@ -156,9 +156,12 @@ export default function AddItem() {
       queryClient.setQueryData<ListRowsResponse>(itemsKey, (d) =>
         d && !d.open.some((i) => i.id === item.id) ? { ...d, open: [item, ...d.open] } : d,
       );
-      queryClient.invalidateQueries({ queryKey: itemsKey });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
-      if (body.tags?.length) queryClient.invalidateQueries({ queryKey: queryKeys.tags.byList(id) });
+      // Not returned: the row's spinner ends with the save, not the refetch.
+      void queryClient.invalidateQueries({ queryKey: itemsKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+      if (body.tags?.length) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tags.byList(id) });
+      }
       if (fromShare) goBack(`/list/${id}`);
     },
     onError: (e) => {
@@ -191,8 +194,9 @@ export default function AddItem() {
       });
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: itemsKey });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+      // The cache already shows the result; this only confirms it.
+      void queryClient.invalidateQueries({ queryKey: itemsKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
     },
   });
 

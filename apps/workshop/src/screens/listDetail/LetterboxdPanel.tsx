@@ -72,7 +72,8 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
         message: `Letterboxd connected. ${filmCount} ${filmCount === 1 ? "film" : "films"} on your watchlist.`,
         tone: "success",
       });
-      queryClient.invalidateQueries({ queryKey: queryKeys.letterboxd.status(list.id) });
+      // Not returned: Connect stops loading when the account is connected.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.letterboxd.status(list.id) });
       // Re-run the match now that a new watchlist participates.
       onRequestSync();
     },
@@ -93,7 +94,8 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
     onSuccess: () => {
       setSuggestUrl("");
       setSuggestOpen(false);
-      queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(list.id) });
+      // The form has closed; the suggestion appears when the refetch lands.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(list.id) });
       showToast({
         message: "Suggested. It joins the list when someone accepts it.",
         tone: "success",
@@ -115,7 +117,11 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
     mutationFn: (item: Item) => acceptItem(item.id, token),
     onMutate: () => haptics.light(),
     onSuccess: async (_res, item) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.items.byList(list.id) });
+      // Ask about Letterboxd right away, but stay pending until the row says
+      // "You're in": its "I'm in" button takes another tap before then.
+      const refreshed = queryClient.invalidateQueries({
+        queryKey: queryKeys.items.byList(list.id),
+      });
       const c = item.content as { letterboxdUrl?: string };
       if (c.letterboxdUrl) {
         const open = await confirm({
@@ -125,6 +131,7 @@ export function LetterboxdPanel({ list, members, suggested, token, accent, onReq
         });
         if (open) openExternalUrl(c.letterboxdUrl);
       }
+      await refreshed;
     },
     onError: (e) => {
       showToast({

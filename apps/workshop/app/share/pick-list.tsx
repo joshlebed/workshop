@@ -79,7 +79,8 @@ export default function PickList() {
   // Signed out (a link straight here): keep the share through sign-in.
   useEffect(() => {
     if (status !== "signed-out") return;
-    (async () => {
+    // Cannot reject: `stashPendingShare` catches, so sign-in always opens.
+    void (async () => {
       if (payload) await stashPendingShare(payload);
       router.replace("/sign-in");
     })();

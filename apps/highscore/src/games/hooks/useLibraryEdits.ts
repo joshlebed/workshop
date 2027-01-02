@@ -81,13 +81,15 @@ export function useLibraryEdits(inMyOrder: boolean) {
   const settle = () => {
     // This edit still counts as pending while its callbacks run.
     if (queryClient.isMutating({ mutationKey: EDIT_KEY }) > 1) return;
-    // Other days' lists follow the library's order too.
-    queryClient.invalidateQueries({ queryKey: ["games", "mine"] });
+    // Other days' lists follow the library's order too. Not returned to
+    // `onSettled`: the edit would stay pending until the read ended, and hold
+    // back the next one in this scope.
+    void queryClient.invalidateQueries({ queryKey: ["games", "mine"] });
     if (!membershipChanged.current) return;
     membershipChanged.current = false;
     // So do the catalog's "in My Games" marks.
-    queryClient.invalidateQueries({ queryKey: queryKeys.games.discovery() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.games.catalog });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.games.discovery() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.games.catalog });
   };
 
   const moveMutation = useMutation<unknown, Error, LibraryMove, { previous?: GamesResponse }>({

@@ -87,3 +87,47 @@ test("save filter as a view → reload → apply → delete", async ({ page }) =
   if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) await confirm.click();
   await expect(page.getByTestId("saved-view-burgers")).toHaveCount(0);
 });
+
+test("a slow refetch can't save or delete the same view twice", async ({ page }) => {
+  if (!user) throw new Error("no scratch user");
+  await seedSession(page, user.token);
+
+  // Hold every read of the views until the test lets it through.
+  let release = () => {};
+  let hold: Promise<void> | null = null;
+  const holdReads = () => {
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+  };
+  const writes: string[] = [];
+  await page.route(/\/v1\/lists\/[^/]+\/views(\/|$)/, async (route) => {
+    const method = route.request().method();
+    if (method === "GET") await hold;
+    else if (method !== "OPTIONS") writes.push(method);
+    await route.continue();
+  });
+
+  await page.goto(`/list/${listId}`);
+  await page.getByTestId("tag-filter-burgers").click();
+
+  holdReads();
+  await page.getByTestId("saved-view-save").click();
+  await page.getByTestId("saved-view-name-input").fill("Once");
+  await page.getByTestId("saved-view-save-submit").click();
+  await expect(page.getByText("View saved")).toBeVisible();
+  await expect(page.getByTestId("saved-view-save")).toBeDisabled();
+  release();
+  await expect(page.getByTestId("saved-view-once")).toBeVisible();
+  await expect(page.getByTestId("saved-view-delete")).toBeEnabled();
+
+  holdReads();
+  await page.getByTestId("saved-view-delete").click();
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE");
+  await page.getByTestId("confirm-dialog-confirm").click();
+  await deleted;
+  await expect(page.getByTestId("saved-view-delete")).toBeDisabled();
+  release();
+  await expect(page.getByTestId("saved-view-once")).toHaveCount(0);
+  expect(writes).toEqual(["POST", "DELETE"]);
+});

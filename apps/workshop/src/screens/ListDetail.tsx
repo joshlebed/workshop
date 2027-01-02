@@ -273,8 +273,9 @@ export function ListDetail({ list, members, sources, token }: Props) {
         ordered: res.ordered,
         unordered: res.unordered,
       });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.detail(list.id) });
+      // The rows are already in the cache; only the header and home refetch.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.detail(list.id) });
       const added = res.addedCount;
       const before = beforeRefreshIdsRef.current ?? new Set<string>();
       // New arrivals wait in the inbox below the list: show them.
@@ -311,11 +312,13 @@ export function ListDetail({ list, members, sources, token }: Props) {
     [queryClient, itemsKey],
   );
   // Refetch the server's truth once the last in-flight write settles; doing it
-  // after every write would briefly show the list without the others.
+  // after every write would briefly show the list without the others. Not
+  // returned to `onSettled`: a write that stayed pending through the refetch
+  // would be counted by the next one's `isMutating` check.
   const settleWrites = useCallback(() => {
     if (queryClient.isMutating({ mutationKey: writeKey }) <= 1) {
-      queryClient.invalidateQueries({ queryKey: itemsKey });
-      queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
+      void queryClient.invalidateQueries({ queryKey: itemsKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
     }
   }, [queryClient, itemsKey, writeKey]);
 
@@ -524,9 +527,12 @@ export function ListDetail({ list, members, sources, token }: Props) {
       const res = await createSavedView(list.id, { name, config: { tags } }, token);
       return res.view;
     },
+    // Both view writes stay pending until the bar shows the result: it still
+    // offers Save (or the deleted view) before then, so a second tap saved a
+    // duplicate or failed on a view already gone.
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.views.byList(list.id) });
       showToast({ message: "View saved", tone: "success" });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.views.byList(list.id) });
     },
     onError: (e) => {
       showToast({
@@ -539,9 +545,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
 
   const deleteViewMutation = useMutation<{ ok: true }, Error, { viewId: string }>({
     mutationFn: ({ viewId }) => deleteSavedView(list.id, viewId, token),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.views.byList(list.id) });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.views.byList(list.id) }),
     onError: (e) => {
       showToast({
         key: FAILURE_TOAST_KEY,

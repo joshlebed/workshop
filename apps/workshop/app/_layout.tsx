@@ -242,8 +242,9 @@ function AuthGate() {
 
     // Where a new session goes, first match wins: a legacy invite's landing,
     // the share link the visitor signed in from, a share that arrived signed
-    // out, else home.
-    (async () => {
+    // out, else home. Cannot reject: every storage call catches, so a failed
+    // read falls through to home instead of leaving sign-in on screen.
+    void (async () => {
       // A legacy invite link's landing: it shows the list and asks
       // before joining; the landing clears the stash on join or not-found.
       const stashed = await getItem(PENDING_INVITE_TOKEN_KEY).catch(() => null);

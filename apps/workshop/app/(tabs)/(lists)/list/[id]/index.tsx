@@ -103,9 +103,7 @@ export default function ListDetailRoute() {
   useEffect(() => {
     if (!id || !token) return;
     markListRead(id, token)
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: queryKeys.lists.all });
-      })
+      .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.lists.all }))
       .catch(() => {});
   }, [id, token, queryClient]);
 
