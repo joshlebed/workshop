@@ -25,7 +25,7 @@ const report = {
   client: "highscore",
   platform: "ios",
   appVersion: "1.4.0",
-  counts: { stale_request: 3, invalid_response: 1 },
+  counts: { stale_request: 3, invalid_response: 1, repaired_response: 2 },
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -45,6 +45,7 @@ describe("POST /v1/client/diagnostics", () => {
         app_version: "1.4.0",
         stale_request: 3,
         invalid_response: 1,
+        repaired_response: 2,
       },
     ]);
   });
@@ -60,6 +61,7 @@ describe("POST /v1/client/diagnostics", () => {
       client: null,
       stale_request: 0,
       invalid_response: 2,
+      repaired_response: 0,
     });
   });
 
@@ -85,7 +87,15 @@ describe("POST /v1/client/diagnostics", () => {
     expect(res.status).toBe(200);
     const fields = info.mock.calls[0]?.[1] ?? {};
     expect(Object.keys(fields).sort()).toEqual(
-      ["app_version", "client", "invalid_response", "kind", "platform", "stale_request"].sort(),
+      [
+        "app_version",
+        "client",
+        "invalid_response",
+        "kind",
+        "platform",
+        "repaired_response",
+        "stale_request",
+      ].sort(),
     );
     expect(fields).toMatchObject({ app_version: null, stale_request: 1, invalid_response: 0 });
     expect(JSON.stringify(info.mock.calls)).not.toMatch(/evil|u_123|secret|token|future_kind/);

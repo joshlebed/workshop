@@ -250,7 +250,7 @@ test("auth endpoints need a parsed response in every client module", () => {
     'import { apiRequestParsed as parsed } from "./api";\nawait parsed({ schema: authResponseSchema, path: "/v1/auth/refresh" })',
   );
   passes(
-    "apps/workshop/src/api/profile.ts",
+    "apps/workshop/src/api/members.ts",
     'apiRequest<{ ok: true }>({ path: "/v1/users/me/settings" }); fetch(url)',
   );
   // Transport tests and the backend address auth paths directly.
@@ -258,18 +258,19 @@ test("auth endpoints need a parsed response in every client module", () => {
   passes("apps/backend/src/routes/v1/auth.ts", 'apiRequest<AuthResponse>({ path: "/v1/auth/me" })');
 });
 
-test("migrated modules cannot gain concrete apiRequest claims", () => {
-  const detail = "apps/highscore/src/games/api/gameDetail.ts";
+test("no module can gain an unchecked apiRequest response", () => {
+  const release = "apps/highscore/src/api/release.ts";
   const claim = (type) => `apiRequest<${type}>({ path: "/v1/x" });`;
-  const four = ["A", "B", "C", "D"].map(claim).join("\n");
-  fails(detail, four, /gameDetail.ts:4 .*allows 3 concrete.*apiRequestParsed/);
-  const shrunk = inspectSource(detail, [claim("A"), claim("unknown"), claim("B")].join("\n"));
+  const five = ["A", "B", "C", "D", "E"].map(claim).join("\n");
+  fails(release, five, /release.ts:5 .*allows 4 unchecked.*apiRequestParsed/);
+  const shrunk = inspectSource(release, [claim("A"), claim("unknown"), claim("B")].join("\n"));
   assert.deepEqual(shrunk.errors, []);
-  assert.match(shrunk.notes[0], /from 3 to 2/);
-  const landing = "apps/highscore/src/games/api/challengeLinkLanding.ts";
-  fails(landing, claim("ChallengeLanding"), /allows 0 concrete apiRequest<T> claims/);
-  passes(landing, claim("unknown"));
-  passes("apps/highscore/src/games/api/games.ts", four);
+  assert.match(shrunk.notes[0], /from 4 to 2/);
+  // A module that isn't listed, new ones included, may have none.
+  const added = "apps/highscore/src/games/api/brandNew.ts";
+  fails(added, claim("Thing"), /allows 0 unchecked apiRequest responses/);
+  fails(added, 'const t: Thing = await apiRequest({ path: "/v1/x" });', /allows 0 unchecked/);
+  passes(added, claim("unknown"));
 });
 
 test("tests get PGlite from createTestDb, apart from the named migration tests", () => {

@@ -1,6 +1,8 @@
 import { authResponseSchema, meSchema } from "@workshop/shared/auth";
 import { joinChallengeLinkResponseSchema } from "@workshop/shared/challengeLinks";
+import { rows } from "@workshop/shared/lenient";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { ApiError, ApiResponseShapeError, INVALID_RESPONSE_CODE } from "./apiError";
 import { recordClientDiagnostic } from "./clientDiagnostics";
 import { installSession, RequestSession } from "./requestSession";
@@ -240,6 +242,20 @@ describe("apiRequestParsed", () => {
       },
     });
     expect(JSON.stringify((error as ApiError).details)).not.toContain("secret-refresh");
+  });
+
+  it("keeps a body with a bad row and counts the repair once", async () => {
+    const schema = z.object({ games: rows(z.object({ id: z.string() })) });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () => json({ games: [{ id: "a" }, { id: 1 }, null] })),
+    );
+    await expect(apiRequestParsed({ schema, method: "GET", path: "/v1/games" })).resolves.toEqual({
+      games: [{ id: "a" }],
+    });
+    expect(recordClientDiagnostic).toHaveBeenCalledExactlyOnceWith("repaired_response", "workshop");
   });
 
   it("names errorPath, not a token-bearing path, and sends the POST once", async () => {

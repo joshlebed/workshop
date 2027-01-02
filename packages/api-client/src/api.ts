@@ -1,5 +1,6 @@
 import type { ApiErrorResponse } from "@workshop/shared";
 import type { WorkshopClient } from "@workshop/shared/constants";
+import { parseLeniently } from "@workshop/shared/lenient";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import type { z } from "zod";
@@ -165,7 +166,9 @@ export async function apiRequest<T>(request: ApiRequest): Promise<T> {
  * schema's output type, so no cast is involved. A body that doesn't match
  * throws `ApiResponseShapeError` (an `ApiError` carrying the 2xx status, so a
  * caller that treats only 401/404 as "signed out" keeps the credentials).
- * Error responses throw `ApiError` exactly as `apiRequest` does.
+ * Error responses throw `ApiError` exactly as `apiRequest` does. A schema built
+ * with `@workshop/shared/lenient` keeps the rest of a body with a bad row or
+ * value in it; that is counted as `repaired_response`, once per response.
  *
  * `errorPath` replaces `path` in the shape error's details. Pass the route
  * pattern (`/v1/challenge-links/:token/join`) when the path carries a secret.
@@ -176,7 +179,8 @@ export async function apiRequestParsed<Schema extends z.ZodType>({
   ...request
 }: ApiRequest & { schema: Schema; errorPath?: string }): Promise<z.output<Schema>> {
   const { status, body } = await requestBody(request);
-  const result = schema.safeParse(body);
+  const { result, repairs } = parseLeniently(schema, body);
+  if (result.success && repairs > 0) recordClientDiagnostic("repaired_response", clientIdentity);
   if (!result.success) {
     recordClientDiagnostic("invalid_response", clientIdentity);
     throw new ApiResponseShapeError(errorPath ?? request.path, status, result.error.issues);
