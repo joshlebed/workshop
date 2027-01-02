@@ -4,13 +4,49 @@
 // re-exports, so the client must import this file directly —
 // `import { normalizeGameUrl } from "@workshop/shared/games"`.
 
+import { optional, orElse, rows } from "@workshop/shared/lenient";
+import { z } from "zod";
 import type { GameScoreEntrySource } from "./constants.js";
 import type { GameRecognizer } from "./gameRecognition.js";
 import type { ScoreFeature, ScoreFeatureRole, ScorePick } from "./scoreCandidates.js";
 import type { ScoreSpec } from "./scoreParsing.js";
 import type { SummarySpec } from "./summarySpec.js";
 
-export type GameScoreDirection = "asc" | "desc";
+// Response schemas
+//
+// Shapes the clients read through `apiRequestParsed` are schemas here, and
+// their types are inferred. Rules for a new or changed field:
+//
+// - Required only when the row means nothing without it (ids, title, day).
+// - Otherwise give it a neutral fallback (`orElse`, `optional`), so a value
+//   from a newer server costs that field, not the row or the screen.
+// - `.default(x)` marks a field older servers left out.
+// - A new field is `optional(...)`. Fields a schema doesn't name are dropped.
+//
+// Backend route tests read real responses with `expectContract`, which fails
+// on any field these schemas drop, replace or fill in.
+
+const GAME_SCORE_DIRECTIONS = ["asc", "desc"] as const;
+export type GameScoreDirection = (typeof GAME_SCORE_DIRECTIONS)[number];
+
+const nullableText = orElse(z.string().nullable().default(null), null);
+const nullableNumber = orElse(z.number().nullable().default(null), null);
+const flag = orElse(z.boolean().default(false), false);
+
+/**
+ * A stored spec, checked only as far as its interpreter needs: that skips a
+ * rule it doesn't know. The full schemas compile every pattern, which is too
+ * slow for each game of each response.
+ */
+function specSchema<Spec extends ScoreSpec | SummarySpec>() {
+  const isSpec = (value: unknown): value is Spec =>
+    typeof value === "object" &&
+    value !== null &&
+    "rules" in value &&
+    Array.isArray(value.rules) &&
+    value.rules.every((rule) => typeof rule === "object" && rule !== null);
+  return orElse(z.custom<Spec>(isSpec).nullable().default(null), null);
+}
 
 /**
  * What a game's numeric score measures, when it is not a plain number. Set
@@ -36,64 +72,68 @@ export function formatScoreValue(value: number, unit: GameScoreUnit | null | und
 }
 
 /** A row in the global game catalog, deduped by `normalizedUrl`. */
-export interface Game {
-  id: string;
+export const gameSchema = z.object({
+  id: z.string(),
   /** Canonical display/link URL (original scheme preserved). */
-  url: string;
+  url: z.string(),
   /** Dedup key — see `normalizeGameUrl`. */
-  normalizedUrl: string;
-  title: string;
-  iconUrl: string | null;
+  normalizedUrl: z.string(),
+  title: z.string(),
+  iconUrl: nullableText,
   /** Key into the shared game registry; null for unknown games. */
-  gameKey: string | null;
-  scoreDirection: GameScoreDirection;
+  gameKey: nullableText,
+  /** The fallback is what the server stores for a direction it doesn't know. */
+  scoreDirection: orElse(z.enum(GAME_SCORE_DIRECTIONS), "desc"),
   /**
    * Set when the score is a time in seconds (an accepted teach from a time
    * pick, or the registry); null for a plain number. Absent from older servers.
    */
-  scoreUnit?: GameScoreUnit | null;
+  scoreUnit: optional(z.enum(GAME_SCORE_UNITS).nullable()),
   /**
    * User-taught parser spec (games the registry doesn't know). Null when
    * unset — and always null for registry games, whose specs live in code.
    */
-  scoreSpec: ScoreSpec | null;
+  scoreSpec: specSchema<ScoreSpec>(),
   /**
    * User-taught recap formatter (the display-side twin of `scoreSpec`) —
    * which share lines the leaderboard rows / clipboard recaps keep. Null when
    * unset (full-text fallback); always null for registry games, whose
    * `formatShareBody` formatters live in code.
    */
-  summarySpec: SummarySpec | null;
+  summarySpec: specSchema<SummarySpec>(),
   /**
    * The game has stored parse code — from the registry seed, a taught spec,
    * an operator, or teach v2. A client must not offer the old first-teach
    * flow for such a game even when `scoreSpec` is null: the server refuses a
    * non-admin teach over existing code. Absent from older servers.
    */
-  hasParser?: boolean;
+  hasParser: optional(z.boolean()),
   /**
    * The game has stored format code, so a row's `scoreSummary` is a recap
    * written for display and carries the score itself. Without one the summary
    * is just the cleaned share text — the client then says "Score: N" on the
    * row, for every player alike. Absent from older servers.
    */
-  hasFormatter?: boolean;
-  createdAt: string;
-}
+  hasFormatter: optional(z.boolean()),
+  createdAt: z.string(),
+});
+export type Game = z.infer<typeof gameSchema>;
 
 /** Per-user membership of a game in "My Games" (ordered selection). */
-export interface UserGame {
-  gameId: string;
-  position: number | null;
-  addedAt: string;
-}
+const userGameSchema = z.object({
+  gameId: z.string(),
+  position: nullableNumber,
+  addedAt: z.string(),
+});
+export type UserGame = z.infer<typeof userGameSchema>;
 
 /**
  * What a game's stored parse code made of a score's text: a number
  * (`scoreValue`), a real share with no score — a loss (`no_result`), or text
  * the code could not read (`failed`; the row is unranked).
  */
-export type ScoreParseStatus = "score" | "no_result" | "failed";
+const SCORE_PARSE_STATUSES = ["score", "no_result", "failed"] as const;
+export type ScoreParseStatus = (typeof SCORE_PARSE_STATUSES)[number];
 
 /**
  * The server-computed reading of a score. Present only on scores the server
@@ -101,28 +141,32 @@ export type ScoreParseStatus = "score" | "no_result" | "failed";
  * wrote, where a null `scoreValue` can mean a loss or an unread share and
  * the client still formats `scoreRaw` itself.
  */
-export interface ScoreCodeFields {
-  parseStatus?: ScoreParseStatus;
+const scoreCodeFieldsSchema = z.object({
+  /** One this client doesn't know reads as absent: it formats `scoreRaw` itself. */
+  parseStatus: optional(z.enum(SCORE_PARSE_STATUSES)),
   /**
    * The text to show for this score — the game's formatter output, or the
    * cleaned raw text when it has none. Null = nothing worth showing (a
    * URL-only share). Only meaningful when `parseStatus` is present.
    */
-  scoreSummary?: string | null;
-}
+  scoreSummary: optional(z.string().nullable()),
+});
+export type ScoreCodeFields = z.infer<typeof scoreCodeFieldsSchema>;
 
 /** Where a score's value came from: the game's parser, or the player's own pick. */
-export type ScoreSource = "parsed" | "picked";
+const SCORE_SOURCES = ["parsed", "picked"] as const;
+export type ScoreSource = (typeof SCORE_SOURCES)[number];
 
 /**
  * Teach v2's additions to a score, present only for a caller it is on for.
  * `parseStatus: "failed"` is what the product calls *unread*.
  */
-export interface ScorePickFields {
-  scoreSource?: ScoreSource;
+const scorePickFieldsSchema = z.object({
+  scoreSource: optional(z.enum(SCORE_SOURCES)),
   /** The player picked this score and the game's parser reads the text differently. */
-  adjusted?: boolean;
-}
+  adjusted: optional(z.boolean()),
+});
+export type ScorePickFields = z.infer<typeof scorePickFieldsSchema>;
 
 /** One posted score: `(gameId, userId, periodKey)` is the identity. */
 export interface GameScore extends ScoreCodeFields, ScorePickFields {
@@ -138,24 +182,19 @@ export interface GameScore extends ScoreCodeFields, ScorePickFields {
   updatedAt: string;
 }
 
-/** One friend who reacted to a score (identity stays inside the friend graph). */
-export interface ScoreReactionReactor {
-  userId: string;
-  displayName: string | null;
-}
-
 /**
  * One emoji's worth of reactions on a single score, aggregated for display.
  * Reactions are one-per-reactor (tapback model), so a given reactor appears in
  * at most one summary per score, and `viewerReacted` flags the summary holding
- * the viewer's own current reaction.
+ * the viewer's own current reaction. Reactors stay inside the friend graph.
  */
-export interface ScoreReactionSummary {
-  emoji: string;
-  count: number;
-  reactors: ScoreReactionReactor[];
-  viewerReacted: boolean;
-}
+const scoreReactionSummarySchema = z.object({
+  emoji: z.string(),
+  count: z.number(),
+  reactors: rows(z.object({ userId: z.string(), displayName: nullableText })),
+  viewerReacted: flag,
+});
+export type ScoreReactionSummary = z.infer<typeof scoreReactionSummarySchema>;
 
 /** Credit includes teammates. Only entry.userId owns the result. */
 export function hasScoreCredit(
@@ -169,18 +208,39 @@ export function hasScoreCredit(
  * One row of a game's standings for a period. Covers the viewer and their
  * friends (G2a); the entry shape is the same either way.
  */
-export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
+const gameStandingsEntrySchema = z.object({
+  ...scoreCodeFieldsSchema.shape,
+  ...scorePickFieldsSchema.shape,
   /** When true, the first visible teammate leads the byline. Ownership stays with userId. */
-  viaTeammate?: boolean;
-  /** Only this viewer can answer this invitation on the original score. */
-  inviteId?: string;
+  viaTeammate: optional(z.boolean()),
+  /**
+   * Only this viewer can answer this invitation on the original score. Goes
+   * into the answer's URL, so anything but an id reads as absent.
+   */
+  inviteId: optional(z.uuid()),
   /** Only the original poster can see unanswered invitations. */
-  pendingInvites?: { userId: string; displayName: string | null; invitedAt?: string }[];
+  pendingInvites: optional(
+    rows(
+      z.object({
+        userId: z.string(),
+        displayName: nullableText,
+        invitedAt: optional(z.string()),
+      }),
+    ),
+  ),
   /** Accepted players, with the viewer's connections first. Older responses omit avatarVersion. */
-  playedWith?: { userId: string; displayName: string | null; avatarVersion?: string | null }[];
+  playedWith: optional(
+    rows(
+      z.object({
+        userId: z.string(),
+        displayName: nullableText,
+        avatarVersion: optional(z.string().nullable()),
+      }),
+    ),
+  ),
   /** The owner alone may change or delete this score. */
-  userId: string;
-  displayName: string | null;
+  userId: z.string(),
+  displayName: nullableText,
   /**
    * Short content hash of the player's profile picture, or null when they have
    * none. Clients build the avatar image URL from it (`userAvatarImageUrl`):
@@ -188,70 +248,79 @@ export interface GameStandingsEntry extends ScoreCodeFields, ScorePickFields {
    * new URL so every already-mounted row re-fetches instead of keeping the
    * cached/failed image for the old one.
    */
-  avatarVersion: string | null;
-  scoreRaw: string | null;
-  scoreValue: number | null;
+  avatarVersion: nullableText,
+  scoreRaw: nullableText,
+  scoreValue: nullableNumber,
   /**
    * Standard competition rank (1, 2, 2, 4); null when no numeric score. With
    * teach v2 on for the viewer, a `no_result` row ranks in last place and only
    * a `failed` (unread) row has no rank.
    */
-  rank: number | null;
-  updatedAt: string | null;
+  rank: nullableNumber,
+  updatedAt: nullableText,
   /**
    * Emoji reactions on this score from people inside the viewer's friend
    * graph (G2c). Always present; empty when nobody has reacted.
    */
-  reactions: ScoreReactionSummary[];
+  reactions: orElse(rows(scoreReactionSummarySchema).default([]), []),
   /** Replies visible to this viewer, excluding the player's note. Absent on older servers. */
-  commentCount?: number;
+  commentCount: optional(z.number()),
   /**
    * The player's own note on this score — "no hints", "played together",
    * "left hand only". Context for friends; it never changes the score or the
    * rank. Null when there is none; absent from older servers.
    */
-  note?: string | null;
-  noteSpoiler?: boolean;
-}
+  note: optional(z.string().nullable()),
+  noteSpoiler: optional(z.boolean()),
+});
+export type GameStandingsEntry = z.infer<typeof gameStandingsEntrySchema>;
 
 /** A period's standings block for one game — drives the leaderboard card. */
-export interface GameStandings {
-  periodKey: string;
-  entries: GameStandingsEntry[];
-  viewerHasPlayed: boolean;
+const gameStandingsSchema = z.object({
+  periodKey: z.string(),
+  entries: rows(gameStandingsEntrySchema),
+  viewerHasPlayed: flag,
   /**
    * The viewer's current consecutive-day play streak for this game, as of
    * `periodKey` (see `computeGameStreak`). 0 when the run has lapsed (last play
    * older than the day before `periodKey`) or they've never played. Drives the
    * Games-home streak flame next to the title — a "play today to keep it" CTA.
    */
-  viewerStreak: number;
-}
+  viewerStreak: orElse(z.number().default(0), 0),
+});
+export type GameStandings = z.infer<typeof gameStandingsSchema>;
 
 /** `GET /v1/games` — one element per game in My Games, in my order. */
-export interface MyGame extends UserGame {
-  game: Game;
-  standings: GameStandings;
+const myGameSchema = z.object({
+  ...userGameSchema.shape,
+  game: gameSchema,
+  standings: gameStandingsSchema,
   /**
    * Friends the viewer already poked or challenged in this game on
    * `periodKey` (the home row hands' "sent" state). Present exactly when
    * `GamesResponse.nudges` is.
    */
-  nudgedUserIds?: string[];
+  nudgedUserIds: optional(rows(z.string())),
   /**
    * The subset of `nudgedUserIds` that were challenges (the rest were
    * pokes), so a lit hand can say which it was. Absent on older servers: read
    * as pokes.
    */
-  challengedUserIds?: string[];
+  challengedUserIds: optional(rows(z.string())),
   /**
    * How many days of this game the viewer has posted a score for in the last
    * `RECENT_SCORE_DAYS`, counting `periodKey` itself. Absent on older servers.
    */
-  recentScoreCount?: number;
+  recentScoreCount: optional(z.int().nonnegative()),
   /** The day (`YYYY-MM-DD`) of the viewer's latest score; null = none. Absent on older servers. */
-  lastPlayedOn?: string | null;
-}
+  lastPlayedOn: optional(
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+  ),
+});
+export type MyGame = z.infer<typeof myGameSchema>;
 
 /** The window `MyGame.recentScoreCount` counts. */
 export const RECENT_SCORE_DAYS = 30;
@@ -276,53 +345,104 @@ export interface SetGameOrderResponse {
  * reads these before using a feature's endpoints, so a caller without one
  * never requests it (and never sees its 404).
  */
-export interface GamesCapabilities {
+const gamesCapabilitiesSchema = z.object({
   /** `POST /v1/games/recognize` answers for this caller. */
-  recognition: boolean;
+  recognition: flag,
   /**
    * The server parses this caller's scores with stored game code, and
    * `POST /v1/games/:id/scores/preview` answers. Absent from servers that
    * predate it — treat that as off.
    */
-  codeParsing?: boolean;
+  codeParsing: optional(z.boolean()),
   /**
    * Teach v2 is on for this caller: score previews with candidates, the
    * picker, "Fix score" and the teach endpoints. Absent from older servers.
    */
-  teach?: boolean;
-}
+  teach: optional(z.boolean()),
+});
+export type GamesCapabilities = z.infer<typeof gamesCapabilitiesSchema>;
+
+/**
+ * The viewer's poke and challenge allowance for the day on the Games home,
+ * present on a current day. Which friends were already nudged is per game
+ * (`MyGame.nudgedUserIds`). Null means unlimited, so neither count has a
+ * fallback: an allowance that can't be read is absent.
+ */
+const gamesNudgeAllowanceSchema = z.object({
+  /** Daily allowance, pokes and challenges combined; null = unlimited (admin). */
+  limit: z.number().nullable(),
+  /** Left today across every game; null = unlimited. */
+  remaining: z.number().nullable(),
+  /** Always true; kept for apps on older JS (`GameNudgeState.canSend`). */
+  canSend: orElse(z.boolean().default(true), true),
+});
+export type GamesNudgeAllowance = z.infer<typeof gamesNudgeAllowanceSchema>;
 
 /** A leaderboard can appear on Home without a saved library membership. */
-export type HomeGame = Omit<MyGame, "position" | "addedAt">;
+const homeGameSchema = myGameSchema.omit({ position: true, addedAt: true });
+export type HomeGame = z.infer<typeof homeGameSchema>;
 
-export interface GamesResponse {
+export const gamesResponseSchema = z.object({
   /** Today's invitations for games outside My Games, removed on answer. */
-  invitedGames?: HomeGame[];
-  periodKey: string;
-  games: MyGame[];
+  invitedGames: optional(rows(homeGameSchema)),
+  periodKey: z.string(),
+  games: rows(myGameSchema, { failWhenNoneRead: true }),
   /** Absent from servers that predate capabilities — treat that as all off. */
-  capabilities?: GamesCapabilities;
+  capabilities: optional(gamesCapabilitiesSchema),
   /**
    * On a current day: the viewer's poke and challenge allowance. Absent
    * otherwise (older servers, past days).
    */
-  nudges?: GamesNudgeAllowance;
+  nudges: optional(gamesNudgeAllowanceSchema),
   /** The inbox badge (`InboxResponse.unreadCount`), so home needs no second request. */
-  inboxUnread?: number;
-}
+  inboxUnread: optional(z.number()),
+});
+export type GamesResponse = z.infer<typeof gamesResponseSchema>;
+
+/**
+ * The viewer's nudge allowance and what they can still do on one board. As in
+ * `GamesNudgeAllowance`, neither count has a fallback.
+ */
+const gameNudgeStateSchema = z.object({
+  /** Daily allowance; null = unlimited (admin). */
+  limit: z.number().nullable(),
+  /** Nudges left today across every game; null = unlimited. */
+  remaining: z.number().nullable(),
+  /** Friends on this board the viewer has already nudged today. */
+  nudgedUserIds: rows(z.string()),
+  /**
+   * The subset of `nudgedUserIds` that were challenges (the rest were pokes).
+   * Absent on older servers.
+   */
+  challengedUserIds: optional(rows(z.string())),
+  /**
+   * Friends on this board who can be nudged: every one of them (the recipient
+   * needs nothing). Kept for JS that still reads it to light a hand.
+   */
+  reachableUserIds: orElse(rows(z.string()).default([]), []),
+  /**
+   * Always true. Until Dec 2026 this said whether the viewer had a device
+   * registered for notifications, which sending then required. Apps still on
+   * that JS hold the send when it is false, so the server keeps sending it
+   * (as true); nothing current reads it.
+   */
+  canSend: orElse(z.boolean().default(true), true),
+});
+export type GameNudgeState = z.infer<typeof gameNudgeStateSchema>;
 
 /** `GET /v1/games/:id/leaderboard?period=` */
-export interface GameLeaderboardResponse {
-  gameId: string;
-  periodKey: string;
-  entries: GameStandingsEntry[];
+export const gameLeaderboardResponseSchema = z.object({
+  gameId: z.string(),
+  periodKey: z.string(),
+  entries: rows(gameStandingsEntrySchema, { failWhenNoneRead: true }),
   /**
    * Present only when the viewer may nudge on this board: they have played
    * this game on `periodKey` and the day is still current. Absent on older
    * servers and on past days — treat that as "no nudging".
    */
-  nudges?: GameNudgeState;
-}
+  nudges: optional(gameNudgeStateSchema),
+});
+export type GameLeaderboardResponse = z.infer<typeof gameLeaderboardResponseSchema>;
 
 /** Longest player note on a score, in characters (code points). */
 export const SCORE_NOTE_MAX_LENGTH = 80;
@@ -356,33 +476,6 @@ export interface SetScoreNoteResponse {
   noteSpoiler?: boolean;
 }
 
-/** The viewer's nudge allowance and what they can still do on one board. */
-export interface GameNudgeState {
-  /** Daily allowance; null = unlimited (admin). */
-  limit: number | null;
-  /** Nudges left today across every game; null = unlimited. */
-  remaining: number | null;
-  /** Friends on this board the viewer has already nudged today. */
-  nudgedUserIds: string[];
-  /**
-   * The subset of `nudgedUserIds` that were challenges (the rest were pokes).
-   * Absent on older servers.
-   */
-  challengedUserIds?: string[];
-  /**
-   * Friends on this board who can be nudged: every one of them (the recipient
-   * needs nothing). Kept for JS that still reads it to light a hand.
-   */
-  reachableUserIds: string[];
-  /**
-   * Always true. Until Dec 2026 this said whether the viewer had a device
-   * registered for notifications, which sending then required. Apps still on
-   * that JS hold the send when it is false, so the server keeps sending it
-   * (as true); nothing current reads it.
-   */
-  canSend: boolean;
-}
-
 /** `POST /v1/games/:id/nudges` */
 export interface SendGameNudgeRequest {
   userId: string;
@@ -405,27 +498,14 @@ export interface SendGameNudgeResponse {
 /** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
 export type GameNudgeKind = "poke" | "challenge";
 
-/**
- * The viewer's poke and challenge allowance for the day on the Games home,
- * present on a current day. Which friends were already nudged is per game
- * (`MyGame.nudgedUserIds`).
- */
-export interface GamesNudgeAllowance {
-  /** Daily allowance, pokes and challenges combined; null = unlimited (admin). */
-  limit: number | null;
-  /** Left today across every game; null = unlimited. */
-  remaining: number | null;
-  /** Always true; kept for apps on older JS (`GameNudgeState.canSend`). */
-  canSend: boolean;
-}
-
 /** A person as the pokes v2 surfaces list them. */
-export interface PokesPerson {
-  id: string;
-  displayName: string | null;
+const pokesPersonSchema = z.object({
+  id: z.string(),
+  displayName: nullableText,
   /** Build the picture URL with `userAvatarImageUrl(id, avatarVersion)`; null = no picture. */
-  avatarVersion: string | null;
-}
+  avatarVersion: nullableText,
+});
+export type PokesPerson = z.infer<typeof pokesPersonSchema>;
 
 /** `GET /v1/games/:id/challenge-candidates?periodKey=` row. */
 export interface ChallengeCandidate extends PokesPerson {
@@ -453,12 +533,13 @@ export interface ChallengeCandidatesResponse {
  * `GET /v1/games/:id`: one game whether or not it is in the viewer's My
  * Games, for the game detail's "not in My Games" state.
  */
-export interface GameDetailResponse {
-  game: Game;
-  inLibrary: boolean;
+export const gameDetailResponseSchema = z.object({
+  game: gameSchema,
+  inLibrary: flag,
   /** The viewer's friends who have it in My Games (blocks excluded), by name. */
-  friendsWithGame: PokesPerson[];
-}
+  friendsWithGame: orElse(rows(pokesPersonSchema).default([]), []),
+});
+export type GameDetailResponse = z.infer<typeof gameDetailResponseSchema>;
 
 /** The game an inbox row is about. */
 export interface InboxGame {

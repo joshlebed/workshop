@@ -15,6 +15,7 @@ import type {
 import { shiftPeriodKey } from "@workshop/shared/games";
 import type { ScorePick } from "@workshop/shared/scoreCandidates";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 // Must run before the route module is imported (the budget is read at import).
@@ -38,6 +39,8 @@ vi.mock("../../lib/discord.js", () => ({
 }));
 
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 // The three Games beta accounts (lib/gamesBeta.ts) — teach is on for them
 // whatever the flag says — and one account outside the beta.

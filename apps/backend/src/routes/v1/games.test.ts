@@ -11,6 +11,7 @@ import type { GameStandingsEntry, MyGame } from "@workshop/shared/games";
 import { normalizeGameUrl } from "@workshop/shared/games";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { authHeaders } from "../../test/authHeaders.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -32,6 +33,8 @@ vi.mock("./link-preview.js", () => ({
 
 // Imported after the mock so the router's `getDb` resolves to PGlite.
 import { gameRoutes } from "./games.js";
+
+holdToGameContracts(gameRoutes);
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000002";

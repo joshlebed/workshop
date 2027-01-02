@@ -8,6 +8,7 @@ import { POKES_V2_DAILY_LIMIT } from "@workshop/shared/constants";
 import { shiftPeriodKey } from "@workshop/shared/games";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { authHeaders } from "../../test/authHeaders.js";
+import { holdToGameContracts } from "../../test/contract.js";
 import { createTestDb, type TestDb } from "../../test/createTestDb.js";
 
 let testDb: TestDb;
@@ -49,6 +50,8 @@ vi.mock("../../lib/reminderSlots.js", () => ({ refreshReminderSlotsQuietly }));
 import { gameRoutes } from "./games.js";
 import { inboxRoutes } from "./inbox.js";
 import { meRoutes } from "./me.js";
+
+holdToGameContracts(gameRoutes);
 
 let n = 0;
 const nextId = () => `00000000-0000-4000-8000-0000000002${String(n++).padStart(2, "0")}`;
