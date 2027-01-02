@@ -5,10 +5,9 @@ import { logger } from "../lib/logger.js";
  * finished opening — so no statement was ever sent to Postgres. Safe to retry
  * even for writes: a failed *connect* can't have partially applied anything.
  *
- * The headline case is Neon's serverless compute scaling to zero after idle
- * (~5min default). The first request back races Neon's wake-up; if it loses,
- * postgres-js rejects with `CONNECT_TIMEOUT`. A second attempt a beat later —
- * once Neon has had a moment to resume — usually connects fine.
+ * Production connects through Supabase's pooler, over the public network. A
+ * dropped packet, a DNS hiccup or a pooler restart fails one attempt, and a
+ * second a beat later usually connects.
  */
 const TRANSIENT_CONNECT_CODES = new Set([
   "CONNECT_TIMEOUT",
@@ -72,7 +71,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /**
  * Run a DB operation, retrying transient connection failures with exponential
  * backoff + full jitter. Non-connection errors (constraint violations, query
- * errors, etc.) are re-thrown immediately — we only paper over Neon cold-starts,
+ * errors, etc.) are re-thrown immediately — we only ride out failed connects,
  * never real failures. Transparent on success, so it's a no-op overhead on the
  * warm path and safe to wrap any read or (idempotent-on-connect-failure) write.
  *

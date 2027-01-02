@@ -37,7 +37,7 @@ for entry in "apps/backend/.env" ".claude/"; do
   fi
 done
 
-# 3) Database: always the local `workshop-pg` container (any injected Neon
+# 3) Database: always the local `workshop-pg` container (any injected
 #    DATABASE_URL is ignored — see db.sh), in the active profile's database.
 # shellcheck disable=SC1091
 source "$REPO_DIR/scripts/devenv/db.sh"

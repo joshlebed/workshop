@@ -2,10 +2,10 @@
 
 Architectural choices, and the constraints behind them. Read this before proposing rewrites.
 
-## 2026-12 — Postgres on Supabase (superseded Neon)
+## 2026-12 — Postgres on Supabase
 
-**Context**: Neon's free plan suspends the database after 100 compute-hours a month, and both apps
-together were on pace to run out on about December 29.
+**Context**: The previous host's free plan suspends the database after 100 compute-hours a month,
+and both apps together were on pace to run out on about December 29.
 
 **Decision**: One Supabase Free project for both apps. Same Postgres 17, same Drizzle schema. Only
 the database is used: no Supabase Auth, Storage or Data API.
@@ -13,6 +13,9 @@ the database is used: no Supabase Auth, Storage or Data API.
 **Tradeoffs**: No compute limit and no cold starts, but no built-in backups or branches, so we run
 our own backups. The pooler needs separate connections for the app, migrations and dumps. See the
 [database runbook](database-runbook.md).
+
+**History**: Production ran on Neon until 2026-12-25; that idle project still holds that day's data, so
+deleting it needs Josh's OK.
 
 ## 2026-04 — Expo for the iOS client
 
@@ -43,43 +46,14 @@ and Node server targets (we use the Node target for local dev).
 **Known tradeoffs**: Cold starts ~300–500ms for a Node.js Lambda. Acceptable for this use case.
 If latency ever matters, provisioned concurrency is a knob we can turn.
 
-## 2026-04 — Postgres on Neon (superseded RDS, replaced by Supabase in 2026-12)
-
-**Context**: Initial prototype went live on RDS `db.t4g.micro` (public + SSL + strong password —
-see the history below). During the AWS-account migration, RDS provision/destroy latency (8-10
-min each way) became the slow part of every infra change. Revisited vendor choice.
-
-**Decision**: Managed Postgres on **Neon** (`aws-us-east-1`, Connection Pooling on). Lambda
-reads `DATABASE_URL` from an SSM SecureString populated from the `database_url` TF variable
-(value in `terraform.tfvars`, gitignored).
-
-**Why**:
-
-- Free tier covers realistic personal-project usage (0.5 GB storage, 100 CU-hours/mo,
-  autosuspend after 5 min idle). RDS `db.t4g.micro` is free only for the first 12 months, then
-  ~$13-15/mo. Savings after year 1: ~$180/yr.
-- Provisioning is seconds, not 8-10 min. Makes teardown/rebuild cheap during rapid iteration.
-- No more VPC / NAT gateway question for "lock it down before real users" — Neon pooled
-  connections are already TLS-only and not publicly DNS-scannable the same way RDS is.
-- Wire-compatible Postgres 17. Drizzle + `postgres-js` driver works unchanged.
-
-**Tradeoffs**:
-
-- New vendor to manage (console, billing, API tokens) outside AWS.
-- First query after 5 min idle pays a cold-start (~500ms-1s). Acceptable for a personal watchlist.
-- Free-tier compute suspension is per-project; if this grows into multiple tenants, re-evaluate.
-
-**Driver note**: Kept the `postgres-js` driver (TCP). Could switch to `@neondatabase/serverless`
-HTTP driver for faster Lambda cold starts (~20-50ms vs ~100-200ms), but not needed at current
-latency budget.
-
-### Historical: 2026-04 — Postgres on RDS (replaced)
+## Historical: 2026-04 — Postgres on RDS (replaced)
 
 Initial choice was `db.t4g.micro` RDS, `publicly_accessible = true`, security group open to
 `0.0.0.0/0:5432`, forced TLS, 32-char auto-generated password in SSM. Rationale was free-tier
-alignment without needing a VPC+NAT gateway. Superseded by Neon for the reasons above. If we
-ever move back to RDS-in-VPC, the original migration plan was: add VPC with two private subnets,
-flip `publicly_accessible = false`, put Lambda in the VPC, add SSM VPC endpoint.
+alignment without needing a VPC+NAT gateway. Replaced the same month: provisioning or destroying
+it took 8-10 minutes, and it is free only for the first year. If we ever move back to RDS-in-VPC,
+the original migration plan was: add VPC with two private subnets, flip `publicly_accessible =
+false`, put Lambda in the VPC, add SSM VPC endpoint.
 
 ## 2026-04 — Drizzle ORM
 

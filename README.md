@@ -148,7 +148,7 @@ external accounts (AWS, Expo, Apple Dev), one-time configuration and credential 
 ## Decisions
 
 See [`docs/decisions.md`](./docs/decisions.md) for architectural choices (why Lambda
-over EC2, why Supabase over Neon, how this prototype stays on free tiers).
+over EC2, why Supabase, how this prototype stays on free tiers).
 
 ## For coding agents
 

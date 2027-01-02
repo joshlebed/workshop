@@ -1,10 +1,8 @@
 # One #workshop-admin summary each morning (apps/backend/src/jobs/dailyDigest.ts).
 #
-# 12:02 UTC (07:02 Eastern in winter, 08:02 in summer), one minute after the
-# 12:01 request-rollups run, so the digest shares that wake of the database
-# instead of adding one: Neon bills compute by the hour it is awake and keeps it
-# up ~5 minutes after each query. Reuses the scheduler role from
-# request_rollups.tf.
+# 12:02 UTC (07:02 Eastern in winter, 08:02 in summer). It reads its own tables
+# and the log, not the rollups, so the time is free to move. Reuses the
+# scheduler role from request_rollups.tf.
 #
 # No scheduler retry: a duplicate digest is worse than a missing one, and the
 # next morning's message stands on its own.

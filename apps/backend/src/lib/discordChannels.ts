@@ -26,7 +26,6 @@ const KIND_CHANNELS: Record<string, DiscordChannel> = {
   // Ops: may need a fix or an operator action.
   "backend-alarm": "alerts",
   "vendor-alarm": "alerts",
-  neon_quota: "alerts",
   discord_bot_health: "alerts",
   content_report: "alerts",
   user_blocked: "alerts",

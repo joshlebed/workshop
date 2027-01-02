@@ -71,13 +71,12 @@ that returns another one (`integer[]`) needs it added there, or it arrives as a 
 
 ## Database connects: wrap the first DB touch in `withDbRetry`
 
-A connection attempt can fail or time out, and postgres-js then rejects with
-`CONNECT_TIMEOUT`. On Neon, which slept when idle, that surfaced as a burst of
-10s-then-500 reads (the desktop app showed the logged-in shell but no data). The fix is
-`withDbRetry` (`src/db/retry.ts`): it retries **transient connection-establishment
-errors only** (never constraint/query errors) with bounded exponential backoff +
+A connection attempt can fail or time out (a network fault, or the Supabase pooler
+restarting), and postgres-js then rejects with `CONNECT_TIMEOUT`. Unretried, that is a
+slow 500 on every read a screen makes. `withDbRetry` (`src/db/retry.ts`) retries
+**transient connection-establishment errors only** (never constraint/query errors) with bounded exponential backoff +
 jitter, capped well under the 15s Lambda timeout. `connect_timeout` in
-`client.ts` was lowered to 5s so a second attempt fits the budget — keep the two
+`client.ts` is 5s so a second attempt fits the budget — keep the two
 in sync (`attemptCostMs`). Because the first successful connect warms the pooled
 connection for the rest of the request, you only need to wrap the **first** DB
 op on a path: authenticated routes are already covered (the `requireAuth`
@@ -244,7 +243,7 @@ stored code must satisfy, every limit, and the measured latency are in
   indistinguishably. `lib/gameCode/scoring.ts` (`scoreWithGameCode`) is the one function that
   turns sandbox results into those three values — use it, don't re-derive them.
 - **Re-check against real data before changing a game's code:**
-  `EVAL_DATABASE_URL=<read-only prod/branch url> pnpm --filter @workshop/backend exec tsx
+  `EVAL_DATABASE_URL=<read-only prod url> pnpm --filter @workshop/backend exec tsx
 scripts/compare-game-code.ts --examples=3` prints, per game, legacy parser vs stored code
   and legacy display text vs new summary, with every class of difference. The sandbox's
   local Postgres is the dev seed (6 scores), not prod — use `--snapshot` / `--save-snapshot`
@@ -798,7 +797,7 @@ text names; examples = the 20 most recent distinct usable scores, any player's).
   don't swap in `@typesafe-ai/sdk` without overriding its 10s × 3-attempt default.
 - **Re-measure before changing a threshold, the prompt or the Jev model**
   (`JEV_MODEL` is pinned on purpose):
-  `EVAL_DATABASE_URL=<read-only prod/branch url> pnpm --filter @workshop/backend exec tsx scripts/eval-game-recognition.ts`.
+  `EVAL_DATABASE_URL=<read-only prod url> pnpm --filter @workshop/backend exec tsx scripts/eval-game-recognition.ts`.
   It opens the DB read-only, holds each stored score out, and prints precision/recall per method,
   the threshold curve, confusable pairs, and Jev latency/cost. `--save-snapshot` / `--snapshot`
   reuse one export; the snapshot is real users' score text — keep it out of the repo.
@@ -1082,8 +1081,7 @@ Lambda env refresh — not a code or Terraform change.
 feedback to a Niteshift task), `feedback` (in-app feedback: the
 text is quoted with `quoteUserText`, which breaks `@` so user text cannot mention the channel;
 use it for any new ping that quotes what a user typed). **Everything routine is counted once
-a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, riding the 12:01 rollup wake,
-`infra/daily_digest.tf`) reads game adds, friendships, first scores, first friends after signup
+a day instead:** `{ "job": "daily-digest" }` (`jobs/dailyDigest.ts`, 12:02 UTC, `infra/daily_digest.tf`) reads game adds, friendships, first scores, first friends after signup
 and list activity from their own tables, feedback received and conversations due in the admin inbox, plus the signup funnel (signups, how many scored, and
 30-day signups that never scored) and HighScore active users. Its active-user query repeats the
 action set of `actionRows` in `lib/adminAnalytics.ts`, on the Eastern day: **a new user action
@@ -1093,8 +1091,8 @@ a ping for a routine event: add a count to the digest. **Every scheduled job goe
 `runJob`** (`jobs/runJob.ts`, wired in `lambda.ts`): a failure is one `job failed` log line, which
 `infra/backend_alarms.tf` turns into a ping, and it does not rethrow, because Lambda re-runs a
 failed async invocation up to twice. A job that swallows its own failure logs `job failed` itself.
-`{ "job": "neon-quota" }` (`jobs/neonQuota.ts`) warns at 70%, 90% and on pace to pass Neon's
-limits, once per period (`ops_alert_marks`). Returning sign-ins and friend requests
+`{ "job": "db-egress" }` (`jobs/dbEgress.ts`) warns when downloads near Supabase's monthly
+limit, deduplicated in `ops_alert_marks` (`docs/database-runbook.md`). Returning sign-ins and friend requests
 don't ping at all; they are the `sign-in` and `friend request sent` log lines.
 
 `notifyDiscord` (`src/lib/discord.ts`) logs **every** outcome and resolves `true` only when Discord

@@ -313,7 +313,7 @@ friendRoutes.post(
 // (same shape as the public list-share preview). A valid bearer token adds the
 // viewer-relative `viewerIsFriend` so the client can skip the accept card for
 // an existing friend. Unauthenticated DB endpoint, so the opening query wraps
-// in withDbRetry (Neon cold-start; backend CLAUDE.md).
+// in withDbRetry (failed connects; backend CLAUDE.md).
 
 friendRoutes.get(
   "/requests/:token",

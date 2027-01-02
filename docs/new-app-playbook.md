@@ -2,7 +2,7 @@
 
 For a coding agent (Claude Code, Codex, etc.) working interactively with a
 single developer who wants a working production iOS app plus backend. Same
-stack as `workshop`: Expo (SDK 55+) + Hono on Lambda + Postgres on Neon +
+stack as `workshop`: Expo (SDK 55+) + Hono on Lambda + Postgres on Supabase +
 Terraform with S3 state + GitHub Actions.
 
 The user shows up with:
@@ -39,7 +39,7 @@ built.
 Before writing a single file, get these from the user in one chat turn:
 
 1. **Project slug** — one lowercase word, no hyphens. Used as TF workspace
-   name, RDS identifier (even on Neon, some things reuse it), AWS tag
+   name, AWS tag
    `Project=`. Example: `watchlist`, `workshop`, `ledger`.
 2. **Display name** — what shows on the home screen. Can have dots/spaces.
    Example: `Workshop.dev`.
@@ -70,17 +70,19 @@ In parallel, have them create accounts while you scaffold the repo:
 
 | Account              | URL                                                         | Login method           | Why                 |
 | -------------------- | ----------------------------------------------------------- | ---------------------- | ------------------- |
-| **Neon**             | https://console.neon.tech/signup                            | "Continue with GitHub" | Postgres            |
+| **Supabase**         | https://supabase.com/dashboard/sign-up                      | "Continue with GitHub" | Postgres            |
 | **Expo**             | https://expo.dev/signup                                     | GitHub recommended     | EAS Build / Update  |
 | **GitHub repo**      | `gh repo create <slug> --private --source=. --push` (later) | —                      | CI + source         |
 | **Domain registrar** | cloudflare.com/products/registrar/ or namecheap.com         | —                      | SES, branded sender |
 
-### Neon project setup (30 sec of their time)
+### Supabase project setup (30 sec of their time)
 
 Tell them to create the project **inside `aws-us-east-1`**. Mismatching
 regions with the Lambda adds 30-80ms to every cold query. Ask for the
-**pooled connection string** (the URL with `-pooler` in the hostname).
-If they send you the direct URL, it works for personal scale but flag it.
+**transaction pooler** connection string (port 6543) for the Lambda and the
+**session pooler** one (port 5432) for migrations, which fail on port 6543.
+Port 6543 also needs pipelining turned off, and the free plan has no backups:
+read [the database runbook](database-runbook.md) first.
 
 ### Terraform state
 
@@ -253,12 +255,13 @@ const client = postgres(DATABASE_URL, {
   max: 1, // correct for Lambda: one connection per container
   idle_timeout: 20,
   connect_timeout: 10,
+  prepare: false, // the transaction pooler keeps no prepared statements
 });
 export const db = drizzle(client, { schema });
 ```
 
 **`max: 1` is not a typo.** Each Lambda container invocation gets one
-connection. Anything higher leaks connections on reuse and exhausts Neon's
+connection. Anything higher leaks connections on reuse and exhausts the
 pool.
 
 ### Lambda handler
@@ -555,9 +558,9 @@ and delete permissions on the adjacent lock file. Restrict state writes and
 infrastructure changes to the main branch apply role. Keep raw state and plans
 out of public CI logs and artifacts.
 
-### Database pattern (Neon)
+### Database pattern (Supabase)
 
-Neon is external — terraform manages only the SSM parameter holding the
+Supabase is external — terraform manages only the SSM parameter holding the
 connection string:
 
 ```hcl
@@ -621,19 +624,19 @@ AWS_PROFILE=<slug>-prod aws sesv2 get-email-identity \
 
 Result should be `[true, "SUCCESS"]`. Until then, auth emails bounce.
 
-### Run DB migrations against Neon
+### Run DB migrations against Supabase
 
 ```bash
 cd apps/backend
 STAGE=prod \
-  DATABASE_URL="<neon url from terraform.tfvars>" \
+  DATABASE_URL="<session pooler url, port 5432>" \
   SESSION_SECRET="dummy_session_secret_for_migrations_only_32chars" \
   SES_FROM_ADDRESS="noreply@<sending_domain>" \
   AWS_REGION=us-east-1 \
   pnpm run db:migrate
 ```
 
-Verify with `psql "<neon url>" -c "\dt"`. Expect 3 tables if you're using
+Verify with `psql "<session pooler url>" -c "\dt"`. Expect 3 tables if you're using
 the standard auth schema (magic_tokens, users, watchlist_items).
 
 ---
@@ -649,7 +652,7 @@ echo -n "<value>" | gh secret set <NAME> --repo <owner>/<slug>
 | Secret                | Value                                              | Used by                                                                               |
 | --------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `AWS_ROLE_ARN`        | `arn:aws:iam::<acct>:role/<prefix>-github-actions` | backend deploy                                                                        |
-| `DATABASE_URL`        | Neon pooled URL                                    | (unused by CI since no `terraform apply`, but keep for future workflows that need it) |
+| `DATABASE_URL`        | Supabase transaction pooler URL                    | (unused by CI since no `terraform apply`, but keep for future workflows that need it) |
 | `EXPO_TOKEN`          | Expo CI access token                               | mobile deploys                                                                        |
 | `EXPO_PUBLIC_API_URL` | API Gateway URL from tf output                     | mobile OTA (baked into the JS bundle)                                                 |
 
@@ -897,7 +900,7 @@ three phases downstream.
 
 ### Cannot do without user:
 
-- Register accounts (Neon, Expo, domain registrar, GitHub)
+- Register accounts (Supabase, Expo, domain registrar, GitHub)
 - Interactive Apple 2FA (required for first `eas build` and first
   `eas submit`)
 - Add DNS records at their registrar

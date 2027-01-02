@@ -1,8 +1,8 @@
 # Hourly request-traffic rollups for the in-app admin analytics dashboards.
 #
 # EventBridge Scheduler invokes the API Lambda with `{ "job": "request-rollups" }`
-# five minutes past every hour; the job runs one Logs Insights query over the
-# last three complete hours of the request log and rewrites `request_rollups`
+# every six hours; the job runs one Logs Insights query over the last eight
+# complete hours of the request log and rewrites `request_rollups`
 # for that window (idempotent). See apps/backend/src/jobs/requestRollups.ts.
 
 resource "aws_iam_role_policy" "lambda_request_rollups" {
@@ -58,11 +58,9 @@ resource "aws_scheduler_schedule" "request_rollups" {
   name        = "${local.prefix}-request-rollups"
   description = "Materialize hourly request rollups from the request log (every 6 hours)"
 
-  # Four times a day, a minute after the play-reminders tick so the two share
-  # one wake of the database: Neon bills compute by the hour it is awake and
-  # keeps it up ~5 minutes after each use, so an hourly job cost ~2 awake
-  # hours a day by itself. Each run re-computes the last 8 hours, and the
-  # dashboards this feeds are admin-only.
+  # Four times a day. Each run re-computes the last 8 hours, so running more
+  # often would scan (and pay for) the same log again, and the dashboards this
+  # feeds are admin-only.
   schedule_expression          = "cron(1 0/6 * * ? *)"
   schedule_expression_timezone = "UTC"
 

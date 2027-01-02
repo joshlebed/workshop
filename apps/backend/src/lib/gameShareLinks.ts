@@ -47,7 +47,7 @@ export async function findOrCreateGameShareLink(userId: string, dateKey: string)
 /**
  * Resolve a share-link token to its owner, or null when the token is unknown.
  * Callers validate the slug shape first; the unauthenticated resolve route also
- * wraps this in `withDbRetry` (Neon cold-start — see backend CLAUDE.md).
+ * wraps this in `withDbRetry` (a failed connect — see backend CLAUDE.md).
  */
 export async function resolveGameShareLink(token: string): Promise<{ userId: string } | null> {
   const [row] = await getDb()

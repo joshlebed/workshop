@@ -493,8 +493,8 @@ authRoutes.post("/dev", async (c) => {
       : { email: cfg.devAuthEmail, displayName: cfg.devAuthDisplayName };
 
   // The dev route reuses the apple provider+synthetic-sub pair so it survives
-  // the same path-2 email-link rules as a real OAuth sign-in. On a Neon
-  // sandbox branch forked from prod this resolves to the real user record
+  // the same path-2 email-link rules as a real OAuth sign-in. On a
+  // sandbox database copied from prod this resolves to the real user record
   // (e.g. joshlebed@gmail.com → existing apple-linked account), so the agent
   // and previews see the same data the human sees.
   const { user } = await upsertIdentity({
