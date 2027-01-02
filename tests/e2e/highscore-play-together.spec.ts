@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Locator, Page } from "@playwright/test";
 import { api, expect, mintScratchUser, newLanedContext, seedSession, test, toast } from "./helpers";
 
 const highscore = process.env.HIGHSCORE_E2E_URL;
@@ -29,7 +30,7 @@ test("a friend can accept on the score in one tap from an empty home", async ({
     await page.getByTestId("share-game-note").fill("Teamwork!");
     await page.getByTestId("score-choose-teammates").click();
     await page.getByRole("button", { name: "Add Alex" }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Close picker" }).click();
     await page.getByRole("button", { name: "Post & invite" }).click();
     await expect(page.getByTestId("pending-invites")).toHaveText("Waiting for Alex");
     await expect(page.getByTestId("crosspost-names")).toHaveCount(0);
@@ -152,6 +153,18 @@ test("a friend can accept on the score in one tap from an empty home", async ({
   }
 });
 
+async function pullDown(page: Page, target: Locator) {
+  await target.hover();
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Nothing to pull");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 120, { steps: 10 });
+  await page.mouse.up();
+}
+
 const wordleResult = "Wordle 1,646 3/6\n\n⬛🟨⬛⬛⬛\n🟩🟩⬛🟩⬛\n🟩🟩🟩🟩🟩";
 
 test("preselecting friends is reversible and both invitations travel with one score", async ({
@@ -179,18 +192,52 @@ test("preselecting friends is reversible and both invitations travel with one sc
     const input = page.getByTestId("share-game-score-input");
     await expect(input).toBeVisible();
     await expect(choose).toHaveCount(0);
+    // The first open and a quick reopen should both use the preloaded list.
+    let candidateReads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/score-invite-candidates?")) candidateReads++;
+    });
+    const preload = page.waitForResponse("**/score-invite-candidates?*");
     await input.fill(wordleResult);
     await expect(choose).toBeInViewport();
+    expect((await preload).ok()).toBe(true);
+    const picker = page.getByRole("heading", { name: "Played together?" });
+    const add = (name: string) => page.getByRole("button", { name: `Add ${name}`, exact: true });
+    const added = (name: string) =>
+      page.getByRole("button", { name: `Added. Remove ${name}`, exact: true });
     await choose.click();
-    await page.getByRole("button", { name: "Add Alex" }).click();
-    await page.getByRole("button", { name: "Remove Alex" }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+    await expect(page.getByTestId("invite-confirm")).toHaveCount(0);
+    await add("Alex").click();
+    await expect(added("Alex")).toHaveText("Added");
+    await added("Alex").click();
+    await expect(add("Alex")).toBeVisible();
+    await page.getByRole("button", { name: "Close picker" }).click();
+    await expect(picker).toBeHidden();
     await expect(page.getByTestId("share-game-post-suggestion")).toHaveText("Post score");
+
+    // X keeps the selection, and reopening shows it.
     await choose.click();
-    await page.getByRole("button", { name: "Add Sam" }).click();
-    await page.getByRole("button", { name: "Add Alex" }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await add("Sam").click();
+    await page.getByRole("button", { name: "Close picker" }).click();
+    await expect(picker).toBeHidden();
+    await expect(choose).toContainText("Invite Sam");
+    await expect(page.getByTestId("share-game-post-suggestion")).toHaveText("Post & invite");
+    await choose.click();
+    await expect(added("Sam")).toBeVisible();
+
+    // So does a downward swipe, including one that starts on an Added button.
+    await add("Alex").click();
+    await pullDown(page, added("Sam"));
+    await expect(picker).toBeHidden();
     await expect(choose).toContainText("Sam, Alex");
+    await choose.click();
+    await expect(added("Sam")).toBeVisible();
+    await expect(added("Alex")).toBeVisible();
+    await pullDown(page, picker);
+    await expect(picker).toBeHidden();
+    await expect(choose).toContainText("Sam, Alex");
+    expect(candidateReads).toBe(1);
     expect(posts).toBe(0);
     for (const person of [alex, sam])
       expect(await api(person, "GET", "/v1/games")).not.toHaveProperty("invitedGames");
@@ -234,7 +281,7 @@ test("the board only offers invitations today and sends nothing on a failed save
     await input.fill(wordleResult);
     await choose.click();
     await page.getByRole("button", { name: "Add Riley" }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Close picker" }).click();
     await page.route("**/scores", (route) => route.abort(), { times: 1 });
     await page.getByRole("button", { name: "Post & invite" }).click();
     const retry = page.getByText("Retry", { exact: true });
@@ -291,8 +338,10 @@ test("an owner can invite from a saved solo score with a long list and no second
         });
       await route.fulfill({ response, json: result });
     });
+    const preload = page.waitForResponse("**/score-invite-candidates?*");
     await page.goto(`${highscore}/games/${game.id}`);
     const choose = page.getByTestId("invite-on-score");
+    expect((await preload).ok()).toBe(true);
     await expect(choose).toContainText("Played together?");
     await choose.click();
     const confirm = page.getByTestId("invite-confirm");
@@ -303,7 +352,17 @@ test("an owner can invite from a saved solo score with a long list and no second
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
     await expect(confirm).toBeInViewport();
+    // A pull inside a scrolled list belongs to the list. One on the header closes
+    // the sheet, and an unsent selection on a posted score is dropped.
+    await last.click();
+    await pullDown(page, page.getByRole("button", { name: "Added. Remove Friend 25" }));
+    await expect(confirm).toBeEnabled();
+    await pullDown(page, page.getByRole("heading", { name: "Played together?" }));
+    await expect(confirm).toBeHidden();
+    await choose.click();
+    await expect(confirm).toBeDisabled();
     await page.getByRole("button", { name: "Cancel invitations" }).click();
+    await expect(confirm).toBeHidden();
     await choose.click();
     await page.getByTestId("teammate-search").fill("Alex");
     await page.getByRole("button", { name: "Add Alex" }).click();
