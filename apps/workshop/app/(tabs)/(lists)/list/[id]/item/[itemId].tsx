@@ -96,7 +96,7 @@ export default function ItemDetail() {
   // list screen), so this paints synchronously. Subscribing (rather than a
   // one-off cache read) means an item opened cold — a deep link, a reload —
   // still gets the list chip, members and the todo "Mark done" action once
-  // the list loads (0.11).
+  // the list loads.
   const listQuery = useQuery({
     queryKey: queryKeys.lists.detail(listId ?? ""),
     queryFn: () => fetchListDetail(listId ?? "", token),
@@ -108,14 +108,14 @@ export default function ItemDetail() {
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
   const [url, setUrl] = useState("");
-  // The ⋯ ActionSheet runs the chosen action from its `onClosed` (0.13): an
+  // The ⋯ ActionSheet runs the chosen action from its `onClosed`: an
   // Alert or a navigation fired while the sheet's Modal is still dismissing
   // can be lost on iOS.
   const [menuOpen, setMenuOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   // Drafts are seeded once per item id; afterwards a refetch only reaches a
-  // field that is neither focused nor holding an unsaved edit (0.2). The old
+  // field that is neither focused nor holding an unsaved edit. The old
   // effect copied every refetch into the inputs, so an autosave landing
   // mid-typing reset the field and dropped what was typed after it fired.
   const seededItemIdRef = useRef<string | null>(null);
@@ -226,7 +226,7 @@ export default function ItemDetail() {
       }),
   });
 
-  // Delete is act-then-undo like on the list (2.3): leave at once, the list
+  // Delete is act-then-undo like on the list: leave at once, the list
   // drops the row, and the toast offers Undo.
   const refreshList = () => {
     if (!listId) return;
@@ -344,7 +344,7 @@ export default function ItemDetail() {
   const onFieldBlur = (field: DraftField) => () => {
     if (focusedFieldRef.current === field) focusedFieldRef.current = null;
     // An emptied title can't be saved; put the saved one back rather than
-    // leaving a blank that silently never saves (2.12).
+    // leaving a blank that silently never saves.
     if (field === "title") {
       setTitle((v) => v.trim() || (serverDraftRef.current?.title ?? v.trim()));
     }
@@ -376,7 +376,7 @@ export default function ItemDetail() {
     );
   }
 
-  // Cached item stays on screen if a background refetch fails (0.9).
+  // Cached item stays on screen if a background refetch fails.
   if (!itemQuery.data) {
     return (
       <Screen style={styles.root}>

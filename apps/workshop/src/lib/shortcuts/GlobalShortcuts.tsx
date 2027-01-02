@@ -20,7 +20,7 @@ export function GlobalShortcuts() {
     {
       help: () => setOpen(true),
       activity: () => router.push("/activity"),
-      // ⌘Z runs the Undo of the newest toast that offers one (5.5): the
+      // ⌘Z runs the Undo of the newest toast that offers one: the
       // toast's own button sits at the end of the tab order.
       undo: () => {
         runLatestAction("Undo");

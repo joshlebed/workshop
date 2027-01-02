@@ -14,7 +14,7 @@ import type { SourceKind } from "./sourceKinds.js";
 export type ListColor = "sunset" | "ocean" | "forest" | "grape" | "rose" | "sand" | "slate";
 
 /**
- * Where a template sits in the create-list picker (UX pass 4.3). The picker
+ * Where a template sits in the create-list picker. The picker
  * renders one `SectionHeader` per group, in `TEMPLATE_GROUPS` order.
  */
 export type TemplateGroup = "simple" | "watch_read" | "plans" | "import";
@@ -32,7 +32,7 @@ export interface ListTemplate {
   displayName: string;
   /**
    * The name a list made from this template starts with. Tapping a template
-   * creates the list at once (4.3), so this is what lands on home until the
+   * creates the list at once, so this is what lands on home until the
    * person renames it. Falls back to `displayName`.
    */
   defaultName?: string;

@@ -8,7 +8,7 @@ import { LOCAL_PUSH_URL } from "./localPush.js";
  * comma yields a one-element list, so existing SSM/Terraform wiring behaves
  * exactly as it did before multi-audience support landed. Appending a second
  * audience is an ops-only change (`aws ssm put-parameter --overwrite`), no
- * code or env var rename required — see docs/highscore-migration-plan.md.
+ * code or env var rename required — see docs/decisions.md.
  */
 const csv = z
   .string()
@@ -86,8 +86,8 @@ const configSchema = z.object({
     .optional()
     .default("")
     .transform((v) => v.replace(/\\n/g, "\n").trim()),
-  // Enrichment provider API keys (Phase 2). Empty in local dev — search routes
-  // 503 with a clear error until populated. SSM wires the real values in 0c-2.
+  // Enrichment provider API keys. Empty in local dev — search routes
+  // 503 with a clear error until populated. SSM holds the real values.
   tmdbApiKey: z.string().optional().default(""),
   googleBooksApiKey: z.string().optional().default(""),
   // TypeSafe (Jev) API key. Server-side only — never ship it to a client bundle.

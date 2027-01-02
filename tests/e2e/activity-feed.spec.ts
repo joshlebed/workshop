@@ -12,7 +12,7 @@ import {
 
 // Activity: an owner adds an item to a shared list → the member's home bell
 // shows unread → the feed shows the event under "New" → leaving the feed marks
-// it read and clears the bell (UX pass 3.6: read on leave, not on open).
+// it read and clears the bell (read on leave, not on open).
 //
 // Two scratch users in two browser contexts. The owner's list is made and
 // shared through the API and the member joins through the API; the owner adds

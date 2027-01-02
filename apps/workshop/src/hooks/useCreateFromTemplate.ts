@@ -16,8 +16,8 @@ interface CreateVars {
 }
 
 /**
- * Make a list from a template and land in it with the add surface open
- * (4.2, 4.3). `pendingTemplateId` drives the busy row.
+ * Make a list from a template and land in it with the add surface open.
+ * `pendingTemplateId` drives the busy row.
  */
 export function useCreateFromTemplate() {
   const { token } = useAuth();

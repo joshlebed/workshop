@@ -1,6 +1,5 @@
-// Activity copy (UX pass 3.1 + 3.6): one verb table for the activity feed and
-// the home row's second line, written in the glossary's words (docs/ux-pass-plan.md
-// §6): items and lists are "deleted", a change of place is "moved", completion
+// Activity copy: one verb table for the activity feed and the home row's second
+// line, written in the words of the glossary in the root DESIGN.md: items and lists are "deleted", a change of place is "moved", completion
 // uses the list's own word, features and sources are named plainly. Pure, so it is
 // unit-tested directly (activityCopy.test.ts).
 
@@ -209,7 +208,7 @@ export function shortAge(iso: string, now = Date.now()): string {
 }
 
 /**
- * The "New" split for the activity feed (3.6). The server keeps one read
+ * The "New" split for the activity feed. The server keeps one read
  * marker per (viewer, list) and reports `unreadCount` = events by other people
  * after it. Events come newest first, so a list's unread events are exactly
  * its first `unreadCount` events by someone else. Given the counts as they

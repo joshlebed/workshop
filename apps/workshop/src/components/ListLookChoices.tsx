@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 /**
  * A list's look, picked the same way when creating a list (Customize) and in
- * list settings (UX pass 5): one radio group of emoji, one of colors. Selection
+ * list settings: one radio group of emoji, one of colors. Selection
  * is shown by a ring and a check, never by color alone; picking gives a
  * selection haptic; every choice is a 44pt target with hover and focus.
  */

@@ -341,7 +341,7 @@ export const items = pgTable(
      */
     position: integer("position"),
     /**
-     * Retired (the old second order for unranked rows, UX pass 2.7). No
+     * Retired (the old second order for unranked rows). No
      * longer read or written; migration 0058 mirrored `position` into it so a
      * code rollback reads the same order. Droppable once that is moot.
      */

@@ -36,7 +36,7 @@ function copyFor(word: string, verb: string): CompletionCopy {
 }
 
 /**
- * The list's own completion word (glossary §6), shared by the row checkbox,
+ * The list's own completion word (glossary in DESIGN.md), shared by the row checkbox,
  * the row menu, the Done section header, item detail and the toasts so a
  * movie list never says "Mark complete" in one place and "Watched" in another.
  * The words live in the list-kind registry (`@workshop/shared/listKinds`).

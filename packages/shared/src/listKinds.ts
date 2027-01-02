@@ -65,7 +65,7 @@ export interface ListKindProfile {
   label: string;
   /** What the list calls one and many of its rows: "film" / "films". */
   noun: { one: string; many: string };
-  /** The completion word (glossary §6): section header and past participle. */
+  /** The completion word (glossary in DESIGN.md): section header and past participle. */
   done: string;
   /** "N to <verb>" on the header and home row: "watch", "listen to". */
   verb: string;

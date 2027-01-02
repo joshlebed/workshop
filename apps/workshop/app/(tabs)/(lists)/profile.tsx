@@ -21,7 +21,7 @@ import { pickProfilePhoto } from "../../../src/lib/profilePhoto";
 const AUTOSAVE_DEBOUNCE_MS = 700;
 
 /**
- * Edit profile (3.5). Edits autosave like item detail: the name on a 700ms
+ * Edit profile. Edits autosave like item detail: the name on a 700ms
  * debounce (and on blur, and when leaving), the photo as soon as it is picked
  * or removed, with a quiet "Saved" in the header. Nothing to discard.
  */

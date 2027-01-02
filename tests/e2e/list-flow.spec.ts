@@ -46,7 +46,7 @@ test("create list → add items → move to top → complete", async ({ page }) 
   await page.getByTestId("create-list-name").fill(listName);
   await page.getByTestId("create-list-submit").click();
 
-  // Lands in the new list with the add surface open (4.3).
+  // Lands in the new list with the add surface open.
   await page.waitForURL(/\/list\/[^/]+\/add/);
   const itemTitle = `Picnic at the park ${Date.now()}`;
   await page.getByTestId("add-item-title").fill(itemTitle);
@@ -56,7 +56,7 @@ test("create list → add items → move to top → complete", async ({ page }) 
   await page.getByTestId("add-item-title").fill("Museum afternoon");
   await page.getByTestId("add-item-title").press("Enter");
   await expect(page.getByTestId("add-item-added")).toContainText("Museum afternoon");
-  // Quick add stays open for the next item (2.4); close it to see the list.
+  // Quick add stays open for the next item; close it to see the list.
   await page.getByTestId("add-item-cancel").click();
   await page.waitForURL(/\/list\/[^/]+$/);
   await expect(page.getByTestId("list-detail-name")).toHaveText(listName);

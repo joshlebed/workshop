@@ -5,7 +5,7 @@ import { tokens } from "./theme";
 const WEB_MAX_WIDTH = 560;
 
 /**
- * Page layout constants (UX pass 5.4). One horizontal gutter on every screen:
+ * Page layout constants. One horizontal gutter on every screen:
  * 16, which is also where a `ListRow`'s content starts (4 margin + 12
  * padding), so text in a padded block lines up with text in a row. One
  * vertical rhythm for section headers: 24 above, 4 below.
@@ -62,7 +62,7 @@ export const screenColumnStyle: ViewStyle = Platform.select<ViewStyle>({
 });
 
 /**
- * A screen (UX pass 5.7a). On web the screen is the full width of its pane
+ * A screen. On web the screen is the full width of its pane
  * and the page scrolls there: a screen's scroll view spans the whole pane so
  * its scrollbar sits at the window edge and the wheel works anywhere, with
  * the content held to the reading column by `screenColumnStyle`

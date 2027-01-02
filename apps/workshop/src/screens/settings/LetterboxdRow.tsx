@@ -5,7 +5,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { FAILURE_TOAST_KEY, failureMessage } from "../../lib/errorCopy";
 
 /**
- * Settings → Connections → Letterboxd (3.5). A row that shows the connected
+ * Settings → Connections → Letterboxd. A row that shows the connected
  * account and expands in place to connect, change or disconnect it. The
  * username powers every Letterboxd-match list the person is on.
  */

@@ -74,7 +74,7 @@ interface Added {
 }
 
 /**
- * Quick add (2.4–2.6). The surface stays open: each add clears the field,
+ * Quick add. The surface stays open: each add clears the field,
  * keeps focus and shows the item in an "Added" list beneath, where it can be
  * undone. Closing returns to the list, which scrolls to and highlights what
  * was added (`recentlyAdded`).
@@ -98,7 +98,7 @@ export default function AddItem() {
   const prefillText = (
     (Array.isArray(params.prefillText) ? params.prefillText[0] : params.prefillText) ?? ""
   ).trim();
-  // Opened from the share picker or a new list made for a share (4.4): the
+  // Opened from the share picker or a new list made for a share: the
   // first add saves the share, so it lands on the list with "Added to …".
   const fromShare = (Array.isArray(params.from) ? params.from[0] : params.from) === "share";
   const { token } = useAuth();
@@ -530,7 +530,7 @@ function QuickAdd({
 
 interface SearchFlowProps {
   itemKind: "movie" | "tv" | "book";
-  /** A shared title to search for straight away (4.4). */
+  /** A shared title to search for straight away. */
   initialQuery: string;
   token: string | null;
   existing: readonly Item[];
@@ -583,8 +583,8 @@ function SearchFlow({
   const onListIds = onListResultIds(results, existing);
   const onList = (r: { id: string }) => onListIds.has(r.id);
 
-  // Return adds the top result, like Return in quick add (5, critique: it
-  // did nothing and dropped focus). With no results it adds the typed name.
+  // Return adds the top result, like Return in quick add (it once did
+  // nothing and dropped focus). With no results it adds the typed name.
   const submitTop = () => {
     if (failed || noMatches) {
       if (typed.length > 0) add("anyway", { kind: itemKind, title: clampTitle(typed) });

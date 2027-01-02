@@ -19,8 +19,8 @@ import { requireListMember } from "../../middleware/authorize.js";
  *   owner; target must not be the owner (owners can only delete the
  *   list).
  * - **Self-leave**: any member with `userId === me` can leave their
- *   own row, except the owner (spec §2.5: "Owner cannot leave, can
- *   delete.").
+ *   own row, except the owner: every list needs one, so they hand
+ *   ownership over (`…/promote`) or delete the list.
  *
  * Items the leaver added remain on the list with their `added_by`
  * attribution preserved.

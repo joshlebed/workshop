@@ -2,6 +2,8 @@
 // spotify_album, plain) and a `content` jsonb whose shape is determined by
 // that kind. Zod schemas are the single source of truth — strict-on-write
 // rejects unknown keys so stale clients can't smuggle typos into jsonb.
+// Reads return the stored jsonb without validating it again, so add fields as
+// optional and keep the ones already written.
 //
 // Backend imports `validateContent` + `assertItemFitsList`; client code
 // imports types only (`import type { ItemKind, ContentFor } from

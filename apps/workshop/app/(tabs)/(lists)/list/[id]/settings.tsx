@@ -194,7 +194,7 @@ export default function ListSettings() {
 
   // --- Text drafts (name, description) --------------------------------------
   // Seeded once per list; afterwards a refetch only reaches a field that is not
-  // focused and holds no unsaved edit (the item-detail rule, 0.2).
+  // focused and holds no unsaved edit (the item-detail rule).
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const seededRef = useRef<string | null>(null);
@@ -439,7 +439,7 @@ export default function ListSettings() {
     },
   });
 
-  // 0.1: irreversible actions confirm first and name the list or the person.
+  // Irreversible actions confirm first and name the list or the person.
   const listLabel = list ? `“${list.name}”` : "this list";
   const onDeleteList = async () => {
     const ok = await confirm({

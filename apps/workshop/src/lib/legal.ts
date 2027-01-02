@@ -1,4 +1,4 @@
-// Copy for Workshop's public pages, `/privacy` and `/terms` (UX pass 4.5).
+// Copy for Workshop's public pages, `/privacy` and `/terms`.
 //
 // Modelled on HighScore's pages (`apps/highscore/src/lib/legal.ts`), adapted
 // to what Workshop actually does: shared lists, no games. Everything here has

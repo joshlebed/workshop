@@ -1,5 +1,5 @@
 /**
- * Post-sign-in return path (UX pass 0.3, 4.1, 4.6).
+ * Post-sign-in return path.
  *
  * A share-link landing stashes where a signed-out visitor was (the short share
  * URL `/l/:slug`, the canonical `/list/:id`, or a legacy `/invite/:token`)

@@ -1,4 +1,4 @@
-// Web focus helpers for dialogs (UX pass 5.5). Every function is a no-op on
+// Web focus helpers for dialogs. Every function is a no-op on
 // native, where there is no keyboard focus to move and VoiceOver follows
 // `accessibilityViewIsModal` instead.
 

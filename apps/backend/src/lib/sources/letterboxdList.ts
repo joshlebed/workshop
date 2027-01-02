@@ -1,6 +1,6 @@
 // Letterboxd public-list source. The second source kind after Spotify;
 // validates that the `list_sources` abstraction isn't accidentally
-// Spotify-shaped (spec §3.3, §10 PR-F).
+// Spotify-shaped.
 //
 // Different from Spotify in three ways:
 //   1. No auth — Letterboxd lists are public HTML scrapes.

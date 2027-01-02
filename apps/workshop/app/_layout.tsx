@@ -69,7 +69,7 @@ function useApplyOtaUpdatesOnArrival() {
 // `app/+native-intent.tsx`; without that, expo-router would render its
 // "Unmatched Route" screen before this hook fires.
 // A share that arrives signed out is stashed (`sharePayload.ts`) and AuthGate
-// resumes it after sign-in (4.4); its telemetry is held until then, because
+// resumes it after sign-in; its telemetry is held until then, because
 // the telemetry endpoint needs a session.
 type ShareIntentPayload = ReturnType<typeof useShareIntent>["shareIntent"];
 
@@ -186,10 +186,10 @@ function AuthGate() {
     // Play link (`/g/:token`). Games live in HighScore now; the route is a
     // pure hand-off that needs no session, so it mounts signed-out.
     const onGameShare = first === "g";
-    // Public pages: privacy and terms render for anyone, in any state (4.5).
+    // Public pages: privacy and terms render for anyone, in any state.
     const onPublicPage = first === "privacy" || first === "terms";
     // `/share` and `/share/pick-list` mount signed-out so a web share (or a
-    // link into them) can stash its payload before sign-in (4.4).
+    // link into them) can stash its payload before sign-in.
     const onShare = first === "share";
 
     if (status !== "signed-in") {
@@ -205,7 +205,7 @@ function AuthGate() {
     // `/l/:slug` is the short share URL and the main way into a list. It must
     // mount signed-out too so the landing can stash its return path; without
     // this a new visitor was bounced to /sign-in before the landing rendered
-    // and ended up on an empty home after sign-up (0.3).
+    // and ended up on an empty home after sign-up.
     const onShareLanding = first === "l" && segments.length === 2;
 
     if (status === "signed-out") {
@@ -230,7 +230,7 @@ function AuthGate() {
       // Stay on onboarding until the name is saved. This used to fall through
       // to the signed-in bounce below while on `/onboarding/display-name`,
       // which consumed the return-path stash and sent a brand-new user home,
-      // then back to onboarding, in a loop (0.3).
+      // then back to onboarding, in a loop.
       if (!onOnboarding) router.replace("/onboarding/display-name");
       return;
     }
@@ -244,7 +244,7 @@ function AuthGate() {
     // the share link the visitor signed in from, a share that arrived signed
     // out, else home.
     (async () => {
-      // A legacy invite link's landing (4.6): it shows the list and asks
+      // A legacy invite link's landing: it shows the list and asks
       // before joining; the landing clears the stash on join or not-found.
       const stashed = await getItem(PENDING_INVITE_TOKEN_KEY).catch(() => null);
       if (stashed) {
@@ -263,7 +263,7 @@ function AuthGate() {
         router.replace(returnPath as Href, { withAnchor: true });
         return;
       }
-      // A share that arrived signed out picks up where it left off (4.4).
+      // A share that arrived signed out picks up where it left off.
       const share = await takePendingShare();
       if (share) {
         const query = new URLSearchParams(sharePayloadParams(share)).toString();
@@ -363,7 +363,7 @@ installWebFocusRing();
 export default function RootLayout() {
   useApplyOtaUpdatesOnArrival();
   // `goBack` reads the focused stack to tell real history from the home
-  // anchor a cold-opened route gets (3.8).
+  // anchor a cold-opened route gets.
   const navigationRef = useNavigationContainerRef();
   useEffect(() => {
     registerNavigationState(() =>
@@ -371,10 +371,10 @@ export default function RootLayout() {
     );
   }, [navigationRef]);
 
-  // Light mode is off for now (UX pass decision, 2026-11-11): every screen
+  // Light mode is off for now (decided 2026-11-11): every screen
   // paints the dark tokens, so the navigation theme and the status bar are
   // pinned dark too. Following the system put dark glyphs over a dark app on
-  // light-mode phones (0.15).
+  // light-mode phones.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>

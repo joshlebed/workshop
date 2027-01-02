@@ -652,7 +652,7 @@ export interface ListSummary extends List {
   archivedAt: string | null;
   mutedAt: string | null;
   /**
-   * Live items not yet completed. Optional: added in UX pass 3.1, and the web
+   * Live items not yet completed. Optional: added in 2026-11, and the web
    * client persists the lists cache, so an older cached response lacks it.
    */
   openItemCount?: number;

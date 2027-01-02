@@ -25,9 +25,9 @@ import { AdminImpersonationRow } from "../../../../src/screens/settings/AdminImp
 import { LetterboxdRow } from "../../../../src/screens/settings/LetterboxdRow";
 
 /**
- * Settings (UX pass 3.5): a pushed screen of grouped rows that replaced the
+ * Settings: a pushed screen of grouped rows that replaced the
  * profile sheet. You, Lists, Connections, About (feedback, privacy, terms,
- * version), Sign out, Delete account (4.5), and an Admin group at the very bottom for admins (and for an impersonated session, so "Stop
+ * version), Sign out, Delete account, and an Admin group at the very bottom for admins (and for an impersonated session, so "Stop
  * impersonating" stays reachable).
  */
 export default function Settings() {
@@ -65,7 +65,7 @@ export default function Settings() {
   }, [router]);
 
   const showAdmin = !!user?.isAdmin || !!impersonation;
-  // Keyboard shortcuts are listed only where there's a keyboard (5.7b).
+  // Keyboard shortcuts are listed only where there's a keyboard.
   const finePointer = useFinePointer();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const name = user?.displayName?.trim() || "You";

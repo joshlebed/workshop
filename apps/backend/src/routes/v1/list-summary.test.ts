@@ -1,4 +1,4 @@
-// Integration test for the home row fields on `GET /v1/lists` (UX pass 3.1):
+// Integration test for the home row fields on `GET /v1/lists`:
 // `openItemCount` (live, not completed) and `memberPreview` (up to three
 // members other than the viewer, earliest joined first). Real SQL on PGlite.
 

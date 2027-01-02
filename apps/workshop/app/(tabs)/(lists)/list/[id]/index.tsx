@@ -73,7 +73,7 @@ export default function ListDetailRoute() {
     enabled: !!id,
   });
 
-  // A signed-in non-member on a `join` list can join right here (0.4); the
+  // A signed-in non-member on a `join` list can join right here; the
   // route then re-renders as the member view once the detail refetches.
   const onJoin = useJoinList({
     preview: previewQuery.data?.preview,
@@ -82,7 +82,7 @@ export default function ListDetailRoute() {
   });
 
   // Start the rows alongside the list's own request instead of after it, so
-  // a cold load is one round trip deep, not two (2.13).
+  // a cold load is one round trip deep, not two.
   useEffect(() => {
     if (!id || !token) return;
     queryClient
@@ -172,7 +172,7 @@ export default function ListDetailRoute() {
 /**
  * First-load placeholder in the shape of `ListDetail`. When home already
  * listed this list, its real header (name, badge, member count) paints at
- * once and only the rows are skeletons (2.13).
+ * once and only the rows are skeletons.
  */
 function ListDetailSkeleton({ summary }: { summary: ListSummary | null }) {
   const accent =

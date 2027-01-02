@@ -16,7 +16,7 @@ import { requireAuth } from "../../middleware/auth.js";
 
 /**
  * `GET  /v1/activity?cursor&limit=50` — cross-list feed scoped to the
- *   requester's `list_members` rows (spec §4.7). Cursor pagination on
+ *   requester's `list_members` rows. Cursor pagination on
  *   `(created_at DESC, id DESC)`; encoding both columns avoids
  *   duplicate / skipped rows when several events land in the same
  *   transaction.

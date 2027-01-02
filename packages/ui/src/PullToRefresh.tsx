@@ -12,7 +12,7 @@ const { fast, base, easeOut } = tokens.motion;
 const look: PullToRefreshLook = {
   spinner: tokens.accent.default,
   spinnerBackground: tokens.bg.surface,
-  // One curve and the motion tokens, like every other animation (5.2).
+  // One curve and the motion tokens, like every other animation.
   webMotion: {
     pin: { move: fast, fade: fast },
     settle: { move: base, fade: base },

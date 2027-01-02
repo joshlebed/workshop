@@ -158,7 +158,7 @@ export function ItemList(props: ItemListProps) {
     settle();
   }, [settle]);
 
-  // 2.6: bring the just-added row into view.
+  // Bring the just-added row into view.
   useEffect(() => {
     if (!scrollToItemId || typeof document === "undefined") return;
     const t = setTimeout(() => {

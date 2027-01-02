@@ -3,7 +3,7 @@ import { LinkErrorScreen } from "../../src/screens/LinkErrorScreen";
 
 /**
  * Old in-app path for invite links. The landing now lives at
- * `/invite/:token`, which shows the list and asks before joining (4.6).
+ * `/invite/:token`, which shows the list and asks before joining.
  */
 export default function AcceptInviteRedirect() {
   const params = useLocalSearchParams<{ token?: string }>();

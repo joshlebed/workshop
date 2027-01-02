@@ -4,8 +4,8 @@ import { StyleSheet, View } from "react-native";
 import { ShortcutKeys } from "../../components/KeyboardShortcutsSheet";
 
 /**
- * The right pane of the desktop two-pane layout when no list is open
- * (5.7c). The lists are in the sidebar, so this says what to do next and
+ * The right pane of the desktop two-pane layout when no list is open.
+ * The lists are in the sidebar, so this says what to do next and
  * where the keyboard shortcuts live, and nothing else.
  */
 export function HomePanePlaceholder() {

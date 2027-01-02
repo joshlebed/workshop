@@ -15,7 +15,7 @@
     },
     "apps/workshop": {
       "entry": ["app/**/*.{ts,tsx}", "src/**/*.{web,native,ios}.{ts,tsx}"],
-      // Workshop's haptics go through `haptics` from @workshop/ui (UX pass 5.3),
+      // Workshop's haptics go through `haptics` from @workshop/ui,
       // but the native module stays declared by the app so autolinking and the
       // iOS fingerprint don't move.
       "ignoreDependencies": ["expo-haptics"]

@@ -13,7 +13,7 @@ import { LinkErrorScreen } from "../../src/screens/LinkErrorScreen";
 import { ListPublicLanding, ListPublicLandingSkeleton } from "../../src/screens/ListPublicLanding";
 
 /**
- * `/invite/:token`, the legacy share URL still sitting in old threads (4.6).
+ * `/invite/:token`, the legacy share URL still sitting in old threads.
  * It shows the same list preview as `/l/:slug` and joins only when asked;
  * it used to join on mount.
  *

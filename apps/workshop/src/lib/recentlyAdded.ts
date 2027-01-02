@@ -1,6 +1,6 @@
 /**
- * Items added from the quick-add screen, waiting for the list to show them
- * (2.6). The add surface stays open across several adds, so it records ids
+ * Items added from the quick-add screen, waiting for the list to show them.
+ * The add surface stays open across several adds, so it records ids
  * here and the list picks them up when it regains focus: it highlights the
  * rows (`newItemIds`) and scrolls to the newest. Session memory only.
  */

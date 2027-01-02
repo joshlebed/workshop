@@ -1,5 +1,5 @@
 /**
- * The name the display-name step starts with (UX pass 4.1).
+ * The name the display-name step starts with.
  *
  * The backend already saves a provider's name when it gets one (Apple's
  * `fullName` on first sign-in, Google's `name` claim), and then the step is

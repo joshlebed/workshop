@@ -55,8 +55,8 @@ export const SOURCE_KINDS = {
     configSchema: letterboxdListConfigSchema,
     // Letterboxd lists are scraped, then each film is enriched via TMDB —
     // the produced items are plain `movie`s, not a Letterboxd-specific kind.
-    // Spec §3.3: "source kind tells us where the data came from; the item
-    // kind tells us what shape the content has."
+    // The source kind says where the data came from; the item kind says what
+    // shape the content has.
     producesItemKind: "movie",
   } satisfies SourceKindManifest<LetterboxdListConfig>,
   letterboxd_match: {

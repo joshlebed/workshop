@@ -41,3 +41,11 @@ live-server --background` and inject its `detect.js` from Playwright; URL scans 
 - **Operator follow-up from the October rotation.** Confirm the TestFlight failure
   webhook in GitHub Actions was updated separately from SSM and verify the session
   secret rotation status with the operator. Never print values or initiate a rotation.
+- **Workshop usability pass follow-ups.** The pass shipped in November 2026. Still open:
+  - With the next native version, set `userInterfaceStyle` to `dark` in `apps/workshop/app.json`.
+  - Operator: review the text in `apps/workshop/src/lib/legal.ts` and set the privacy policy URL
+    in App Store Connect to `https://workshop-a2v.pages.dev/privacy`.
+  - Check on a physical iPhone: VoiceOver, haptics, native drag, and a share that resumes after
+    sign-in.
+  - Not built: native swipe actions, arrow-key row navigation, grouped activity events, and an
+    Undo toast that holds its timer on native.

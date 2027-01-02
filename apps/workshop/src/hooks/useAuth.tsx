@@ -54,7 +54,7 @@ export interface AuthContextValue {
   impersonation: AuthImpersonation | null;
   /**
    * The name the provider handed the client at the last sign-in (Apple's
-   * full name, Google's `name` claim), for the display-name step (4.1).
+   * full name, Google's `name` claim), for the display-name step.
    */
   suggestedDisplayName: string | null;
   signInWithApple: (req: {

@@ -68,7 +68,7 @@ type HomeEntry =
 export interface HomeListsProps {
   /**
    * `page`: the phone home screen. `sidebar`: the left pane of the desktop
-   * two-pane layout (5.7c), with the open list highlighted and a header
+   * two-pane layout, with the open list highlighted and a header
    * "New list" button instead of the FAB.
    */
   variant: "page" | "sidebar";
@@ -292,7 +292,7 @@ export function HomeLists({ variant }: HomeListsProps) {
   const listsRevealed = useRevealAfterLoading(listsQuery.isPending);
   const onActivity = useCallback(() => router.push("/activity"), [router]);
 
-  // Web shortcuts (5.7b): N for a new list, / or ⌘K for search. The page
+  // Web shortcuts: N for a new list, / or ⌘K for search. The page
   // variant answers only while home is the screen on top; the sidebar only
   // while the right pane shows the home placeholder.
   const isFocused = useIsFocused();
@@ -422,7 +422,7 @@ export function HomeLists({ variant }: HomeListsProps) {
                         onChangeText={setSearch}
                         onClear={() => setSearch("")}
                         placeholder="Search lists"
-                        // Return opens the first match (5, critique).
+                        // Return opens the first match.
                         submitBehavior="blurAndSubmit"
                         onSubmitEditing={() => {
                           const first = entries.find((e) => e.kind === "list");

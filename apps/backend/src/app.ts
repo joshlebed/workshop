@@ -43,8 +43,7 @@ import { listViewRoutes } from "./routes/v1/views.js";
 // (see packages/api-client/src/config.ts), so its preview host isn't listed here.
 const STATIC_ALLOWED_ORIGINS = new Set<string>([
   "https://workshop-a2v.pages.dev",
-  // HighScore production web (Cloudflare Pages custom domain). Inert until the
-  // HighScore client exists — see docs/highscore-migration-plan.md phase 1.
+  // HighScore production web (Cloudflare Pages custom domain).
   "https://highscore.live",
   // HighScore's Expo web dev server (`pnpm dev:highscore` / `HIGHSCORE=1 pnpm dev`).
   // :8082, not Expo's default :8081, which Amp orbs reserve (same port everywhere).
@@ -60,17 +59,13 @@ const STATIC_ALLOWED_ORIGINS = new Set<string>([
 // `<branch>.<project>.pages.dev` per-branch preview. Workshop's project is
 // literally named `workshop-a2v`, so its pattern is pinned exactly.
 //
-// HighScore's Pages project doesn't exist yet (OP-7). `highscore.pages.dev`
-// may already be taken globally, in which case the project lands as
-// `highscore-<suffix>` — the same reason Workshop is `workshop-a2v`. The
-// pattern below tolerates an optional short suffix so branch previews work the
-// day the project is created, without a backend deploy.
+// HighScore's project is `highscore`. The pattern was written before the
+// project existed, so it also allows a short suffix (`highscore-<suffix>`).
 //
-// TODO(OP-7): once the project name is known, pin `HIGHSCORE_PAGES_PREVIEW` to
-// the exact project (e.g. /^https:\/\/[a-z0-9-]+\.highscore-abc\.pages\.dev$/)
-// and drop the optional-suffix group. `*.pages.dev` names are globally unique
-// across Cloudflare accounts, so the tolerant form could match a stranger's
-// project of a similar name.
+// TODO: pin `HIGHSCORE_PAGES_PREVIEW` to `highscore` and drop the
+// optional-suffix group. `*.pages.dev` names are globally unique across
+// Cloudflare accounts, so the tolerant form could match a stranger's project
+// of a similar name.
 const HIGHSCORE_PAGES_PREVIEW = /^https:\/\/[a-z0-9-]+\.highscore(-[a-z0-9]{1,16})?\.pages\.dev$/;
 
 const ALLOWED_ORIGIN_PATTERNS: readonly RegExp[] = [

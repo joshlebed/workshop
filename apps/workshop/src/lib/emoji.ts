@@ -1,6 +1,6 @@
 /**
- * The first emoji in what someone typed or pasted into the list emoji field
- * (3.4), or null when there is none. Keeps a whole grapheme (flags, skin
+ * The first emoji in what someone typed or pasted into the list emoji field,
+ * or null when there is none. Keeps a whole grapheme (flags, skin
  * tones, ZWJ sequences) and stays within the backend's 10-unit limit.
  */
 export function firstEmoji(input: string): string | null {

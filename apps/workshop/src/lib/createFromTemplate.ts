@@ -1,5 +1,5 @@
 /**
- * One-tap list creation (UX pass 4.2, 4.3). Tapping a template, or a starter
+ * One-tap list creation. Tapping a template, or a starter
  * on the empty home, makes the list straight away with the template's name,
  * emoji and color, then lands in it with home beneath and the add surface
  * open. The name is editable in the list header afterwards.
@@ -42,7 +42,7 @@ export function addSurfaceHref(listId: string, params: Record<string, string> = 
 }
 
 /**
- * Land on a brand-new list: home beneath it (so back goes home, 3.8) and the
+ * Land on a brand-new list: home beneath it (so back goes home) and the
  * add surface open on top, prefilled when a share is being carried through.
  * For routes inside the `(lists)` stack.
  */

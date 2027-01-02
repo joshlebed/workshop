@@ -24,14 +24,14 @@ import { useEscapeToClose } from "../../../../src/lib/shortcuts/useShortcuts";
 let customizeFirstPreference = false;
 
 /**
- * Create a list in one decision (UX pass 4.3). Tapping a template makes the
+ * Create a list in one decision. Tapping a template makes the
  * list at once with the template's name, emoji and color, and lands in it
  * with the add surface open; the name is editable in the list header.
  * Importers keep their one extra step (the playlist or list link). "Customize
  * first" is the quiet path to choosing the name and look up front.
  *
  * A share carried through "New list" in the share picker arrives as
- * `?url=&text=` and is prefilled on the new list's add surface (4.4).
+ * `?url=&text=` and is prefilled on the new list's add surface.
  */
 export default function CreateListType() {
   const router = useRouter();

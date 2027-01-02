@@ -24,7 +24,7 @@ import { FAILURE_TOAST_KEY, failureMessage } from "../../../../src/lib/errorCopy
 import { goBack } from "../../../../src/lib/goBack";
 import { homeRowCount } from "../../../../src/screens/home/homeRow";
 
-/** Settings → Hidden lists (3.5): lists hidden from home, each with Unhide. */
+/** Settings → Hidden lists: lists hidden from home, each with Unhide. */
 export default function HiddenLists() {
   const { token } = useAuth();
   const queryClient = useQueryClient();

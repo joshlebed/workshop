@@ -94,7 +94,7 @@ export function Sheet({
     });
   }, [visible, progress, handleExitComplete]);
 
-  // Desktop web (5.7c): a sheet that slid up across a 1440px window read as
+  // Desktop web: a sheet that slid up across a 1440px window read as
   // a phone artifact, so from `DIALOG_MIN_WIDTH` it is a centred dialog of
   // reading width that fades and rises a few pixels instead.
   const { width } = useWindowDimensions();

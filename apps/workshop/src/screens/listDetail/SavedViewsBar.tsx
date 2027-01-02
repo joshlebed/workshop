@@ -33,7 +33,7 @@ interface SavedViewsBarProps {
   /**
    * `views`: the strip of saved views (and Delete view for the active one).
    * `save`: only the "Save view" chip + its sheet, rendered at the end of the
-   * tag bar so it appearing never pushes the tag bar down a row (2.11).
+   * tag bar so it appearing never pushes the tag bar down a row.
    */
   part: "views" | "save";
 }

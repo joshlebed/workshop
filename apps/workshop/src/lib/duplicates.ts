@@ -7,7 +7,7 @@ export function titleKey(title: string): string {
 
 /**
  * Split pasted lines into the ones to add and the ones already on the list
- * (case-insensitive, 2.4). The paste is already de-duplicated within itself.
+ * (case-insensitive). The paste is already de-duplicated within itself.
  */
 export function splitAgainstList(
   lines: readonly string[],
@@ -21,7 +21,7 @@ export function splitAgainstList(
 }
 
 /**
- * Which search results are already "On list" (2.5): an item from the same
+ * Which search results are already "On list": an item from the same
  * source record, or a hand-typed item with the same title and, where both
  * know one, the same year. A hand-typed title with no year claims only the
  * first (best-ranked) result of that name, so typing "Past Lives" once doesn't

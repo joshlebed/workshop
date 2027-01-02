@@ -1,7 +1,7 @@
 # HighScore (`apps/highscore`)
 
 Expo app for **HighScore** (`highscore.live`) — the daily-games half of the split described
-in [`docs/highscore-migration-plan.md`](../../docs/highscore-migration-plan.md). Builds web
+in [`docs/decisions.md`](../../docs/decisions.md). Builds web
 and iOS from one component tree via `react-native-web`, exactly like `apps/workshop`.
 
 This app owns the Games home, standings, catalog, friends, play-link resolver, and native

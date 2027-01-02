@@ -1,5 +1,5 @@
 /**
- * What the share extension hands Workshop, and how it travels (UX pass 4.4).
+ * What the share extension hands Workshop, and how it travels.
  *
  * The native share sheet can deliver a URL, text, or both (a page title plus
  * its link; a note with a link inside). `_layout.tsx` forwards both as

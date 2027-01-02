@@ -16,7 +16,7 @@ finishing today's puzzle: paste or share the result, check the board, nudge a
 friend who has not played yet. The web build at `highscore.live` serves people
 who open a shared link before installing the app. Layouts adapt to phones, iPads and desktop windows.
 
-Sources: [migration plan](../../docs/highscore-migration-plan.md) feature split,
+Sources: [HighScore split decision](../../docs/decisions.md),
 [app guide](CLAUDE.md) "App Store release shape" and "Share flow".
 
 ## Product Purpose
@@ -30,8 +30,7 @@ HighScore is a separate brand from Workshop.dev. It shares one backend, one acco
 and one friend graph with Workshop, but none of its branding. Visual changes here
 must never reach Workshop users.
 
-Sources: [migration plan](../../docs/highscore-migration-plan.md) §1 locked
-decisions and §2 feature split, [account deletion decision](../../docs/decisions.md).
+Sources: [HighScore split and account deletion decisions](../../docs/decisions.md).
 
 ## Brand Personality
 

@@ -9,7 +9,7 @@ import {
   test,
 } from "./helpers";
 
-// UX pass 4.1 + 4.6, journey "new user joins from a link" (plan §5): a new
+// Journey "new user joins from a link": a new
 // user opens a share link signed out, sees the list on the sign-in screen
 // ("Sign in to join …"), signs up, names themself, comes back to the landing
 // and joins with one explicit tap. Target: 4 taps, lands in the list.

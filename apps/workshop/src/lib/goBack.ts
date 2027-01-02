@@ -1,7 +1,7 @@
 import { type Href, router } from "expo-router";
 
 /**
- * Workshop's back button (UX pass 3.8). Pops when what sits beneath the
+ * Workshop's back button. Pops when what sits beneath the
  * current screen is real history, and otherwise goes to the screen's logical
  * parent (`parentHref`).
  *
@@ -41,7 +41,7 @@ export function goBack(parentHref: string): void {
 /**
  * Land on a list that was just made (create, duplicate) with home directly
  * beneath it, so back and swipe-back go home rather than through the flow
- * that made it (3.8). Only for routes inside the `(lists)` stack; root-stack
+ * that made it. Only for routes inside the `(lists)` stack; root-stack
  * flows (join, accept, share) use `router.replace(…, { withAnchor: true })`.
  */
 export function openListOverHome(listId: string): void {

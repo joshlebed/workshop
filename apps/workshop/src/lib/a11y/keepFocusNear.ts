@@ -1,5 +1,5 @@
 /**
- * Keep keyboard focus near a row that is about to disappear (UX pass 5.5).
+ * Keep keyboard focus near a row that is about to disappear.
  * Native has no keyboard focus to keep, so this is a no-op there; the web
  * version is `keepFocusNear.web.ts`.
  */

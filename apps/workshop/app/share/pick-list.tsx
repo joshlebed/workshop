@@ -90,7 +90,7 @@ export default function PickList() {
     queryFn: () => fetchLists(token),
     enabled: !!token,
   });
-  // Same order as home (0.17): hidden lists left out, pinned first, then
+  // Same order as home: hidden lists left out, pinned first, then
   // latest activity. The feed is usually warm from home.
   const activityQuery = useQuery({
     queryKey: queryKeys.activity.feed,

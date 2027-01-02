@@ -1,5 +1,5 @@
 /**
- * Item-detail draft reconciliation (UX pass 0.2).
+ * Item-detail draft reconciliation.
  *
  * The item screen autosaves on a debounce, and every save invalidates the item
  * query, so a refetch can land while the user is still typing. The old screen
@@ -55,7 +55,7 @@ function savedFormOf(
  */
 /**
  * The same rule for any trimmed text field (list settings name and
- * description, UX pass 3.4): a refetch never replaces a focused field or one
+ * description): a refetch never replaces a focused field or one
  * holding an unsaved edit.
  */
 export function reconcileTextDraft(args: {

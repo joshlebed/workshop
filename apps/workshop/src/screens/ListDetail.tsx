@@ -136,8 +136,8 @@ const EMPTY: Item[] = [];
  * - `sources` on → header refresh button, and a sync inbox ("New from
  *                  Spotify") below the list for rows nobody has placed yet.
  *
- * Every write here is optimistic (2.2): the cache changes in `onMutate`, a
- * failure puts it back and says so, and reversible ones offer Undo (2.3).
+ * Every write here is optimistic: the cache changes in `onMutate`, a
+ * failure puts it back and says so, and reversible ones offer Undo.
  * `list.itemKind === "spotify_album"` keeps the album-shelf affordances —
  * body-press opens Spotify, no Edit.
  */
@@ -159,7 +159,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   const [shareOpen, setShareOpen] = useState(false);
   const itemsKey = queryKeys.items.byList(list.id);
 
-  // Rename in place (4.3): optimistic on the detail cache, then refetch.
+  // Rename in place: optimistic on the detail cache, then refetch.
   const renameList = useCallback(
     async (name: string) => {
       const key = queryKeys.lists.detail(list.id);
@@ -205,7 +205,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     enabled: !!token,
     refetchInterval: livePoll,
   });
-  // A failed background refetch keeps the cached rows on screen (0.9).
+  // A failed background refetch keeps the cached rows on screen.
   const itemsLoadFailed = itemsQuery.isError && !itemsQuery.data;
   // Rows that replace the skeleton fade in; cached rows appear at once.
   const itemsRevealed = useRevealAfterLoading(itemsQuery.isPending);
@@ -217,7 +217,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   });
   const savedViews = viewsQuery.data?.views ?? [];
 
-  // --- New-row highlight + scroll (2.6) ------------------------------------
+  // --- New-row highlight + scroll ------------------------------------
 
   const [newItemIds, setNewItemIds] = useState<Set<string>>(() => new Set());
   const [scrollToItemId, setScrollToItemId] = useState<string | null>(null);
@@ -302,7 +302,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     },
   });
 
-  // --- Optimistic writes (2.2, 2.3) ----------------------------------------
+  // --- Optimistic writes ----------------------------------------
 
   const setItems = useCallback(
     (fn: (d: ListRowsResponse) => ListRowsResponse) => {
@@ -373,8 +373,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   });
 
   // A ticked row stays where it is, checked, for a moment before it moves to
-  // Done (5, critique: it left at once and the next row slid under the
-  // finger). Ticks in a row reset the clock and land together. The write is
+  // Done (leaving at once slid the next row under the finger). Ticks in a row reset the clock and land together. The write is
   // sent when the hold ends; leaving the screen or the app sends it at once.
   const [heldDone, setHeldDone] = useState<ReadonlyMap<string, Item>>(() => new Map());
   const heldRef = useRef<Map<string, Item>>(new Map());
@@ -611,7 +610,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   }, [openRaw, inboxRaw, completedRaw, itemFilter, anyFilterActive]);
 
   // Chip counts follow the current result (text search included), in a
-  // stable order so a tap never reshuffles the bar (2.11).
+  // stable order so a tap never reshuffles the bar.
   const tagChips = useMemo(
     () => tagChipCounts(allRows, [...filtered.open, ...filtered.inbox, ...filtered.completed]),
     [allRows, filtered],
@@ -650,7 +649,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
   const totalRowsUnfiltered = allRows.length;
   const openCount = openRaw.length + inboxRaw.length;
 
-  // --- Done section (2.10) -------------------------------------------------
+  // --- Done section -------------------------------------------------
 
   const [doneCollapsedPref, setDoneCollapsedPref] = useState<boolean | undefined>(() =>
     rememberedDoneCollapsed(list.id),
@@ -821,7 +820,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
 
   const headerSubline = useMemo(() => {
     // Members only when the list is shared: "1 member" on a solo list was
-    // noise (5, critique).
+    // noise.
     const parts = members.length > 1 ? [`${members.length} members`] : [];
     const line = (...more: string[]) => [...parts, ...more].join(" · ");
     if (hasSources) {
@@ -833,7 +832,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     }
     if (totalRowsUnfiltered === 0)
       return line() || (itemKind === "movie" && !letterboxdOn ? null : "Empty");
-    // The count is what's left to do, not the archive (2.10).
+    // The count is what's left to do, not the archive.
     if (todoOn) {
       if (openCount === 0) {
         return line(`${parts.length > 0 ? "all" : "All"} ${copy.done.toLowerCase()}`);
@@ -863,7 +862,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     totalRows === 0 &&
     totalRowsUnfiltered > 0;
   const showSearch = !itemsQuery.isPending && !itemsLoadFailed && totalRowsUnfiltered > 0;
-  // Shortcut hints only where there is a keyboard to press them (2.14).
+  // Shortcut hints only where there is a keyboard to press them.
   const showKeyHints = Platform.OS === "web" && finePointer;
   // A sync-only kind (album shelf) has no manual add: rows come from its source.
   const canAdd = kind.add.mode !== "sync_only";
@@ -935,7 +934,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
     isFocused,
   );
 
-  // UX pass 5 review: only a compact bar stays pinned (back, the list name
+  // Only a compact bar stays pinned (back, the list name
   // once the big title has scrolled away, share, settings). The title block,
   // search and filters scroll with the rows, so a phone shows content from
   // the top instead of a third of the screen of fixed chrome.
@@ -1360,7 +1359,7 @@ export function ListDetail({ list, members, sources, token }: Props) {
 /**
  * The list's header (back, actions, badge, name, members + count), drawn at
  * rest. Exported so the route can paint it from the home cache before the
- * list's own detail request lands (2.13); the live screen splits it into the
+ * list's own detail request lands; the live screen splits it into the
  * pinned `ListBar` and the scrolling `ListTitleBlock`.
  */
 export function ListHeader({
@@ -1376,7 +1375,7 @@ export function ListHeader({
   accent: string;
   subline: string | null;
   trailing?: React.ReactNode;
-  /** Owners rename the list in place (4.3). */
+  /** Owners rename the list in place. */
   onRename?: (name: string) => Promise<void>;
 }) {
   return (
@@ -1394,7 +1393,7 @@ export function ListHeader({
 }
 
 /**
- * The one pinned bar (UX pass 5 review): back, the list name once the big
+ * The one pinned bar: back, the list name once the big
  * title has scrolled out (a `fast` fade; at once under reduced motion), and
  * the actions. The bar's name is decoration for sighted users: the title
  * block's heading stays the screen's h1.
@@ -1422,7 +1421,7 @@ function ListBar({
   return (
     <ScreenHeader
       // In the desktop two-pane layout the sidebar is the way between
-      // lists, so the list itself has no back button (5.7c).
+      // lists, so the list itself has no back button.
       leading={twoPane ? "none" : "back"}
       onLeadingPress={() => goBack("/")}
       leadingTestID="list-detail-back"

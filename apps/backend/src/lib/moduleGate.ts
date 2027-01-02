@@ -1,6 +1,19 @@
-// Module-gate helper. Module-specific endpoints (complete, score, sources,
-// move) return 409 with a stable code when the gating module is off on the
-// parent list (§5.1 of docs/list-data-model-redesign.md).
+// Module gate. `lists.modules` is the one source of truth for which features a
+// list has. Turning a feature off hides its data and never deletes it, so while
+// it is off:
+//
+//   - Reads of the list still work but leave out the feature's fields
+//     (`stripModuleGatedItemFields`), so a client can't render hidden data.
+//   - Endpoints that belong to the feature (complete and uncomplete for `todo`,
+//     the Letterboxd match routes for `letterboxd`) answer 409 to reads and
+//     writes: `{ error: "module_disabled", code: "CONFLICT", details: { code:
+//     "<module>.disabled", module, message } }`. `message` says how to turn the
+//     feature on.
+//
+// 409 because the list exists and the caller may use it, but its settings rule
+// this out. A 404 would hide the reason and a 403 would read as a permission
+// problem (that is `permissions.ts`). Clients hide the controls themselves;
+// the gate is for stale caches, races and old app versions.
 
 import { hasModule, type ModuleName } from "@workshop/shared/modules";
 import type { Context } from "hono";

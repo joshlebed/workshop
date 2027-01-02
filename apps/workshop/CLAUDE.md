@@ -47,7 +47,7 @@ with `expo start --clear` after changing one.
 
 ## Friends were removed on 2026-11-11 — only the `/friends/accept/:token` hand-off remains
 
-Decision in the usability pass (`docs/ux-pass-plan.md` 0.18): multiplayer in Workshop is per
+Decision in the usability pass: multiplayer in Workshop is per
 list, through its share link. There is no `/friends`, no `/friends/:id`, no Friends button or
 request badge (the profile sheet is now the `/settings` screen), and no friend-invite stash in AuthGate. Invite links minted
 earlier still point at this domain (and the AASA claims `/friends/accept/*`), so

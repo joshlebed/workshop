@@ -136,7 +136,7 @@ export default function AddBulk() {
         ? "Everything here is already on the list"
         : `${skipped.length} already on the list`;
 
-  // Web: Escape closes, ⌘Enter adds everything (5.7b).
+  // Web: Escape closes, ⌘Enter adds everything.
   const isFocused = useIsFocused();
   useEscapeToClose(() => goBack(`/list/${id}`), isFocused);
   useSubmitShortcut(() => {
