@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upsertGameScore } from "../api/games";
 import type { PendingScore } from "./pendingScores";
 import {
+  clearScoreConfirm,
   composerScoreWrite,
   EMPTY_SCORE_DRAFT,
   type FailedScoreWrite,
@@ -394,5 +395,36 @@ describe("Review after a score conflict", () => {
     vi.mocked(upsertGameScore).mockResolvedValueOnce(answer);
     await executeWrite(client, tap({ ...review, viewer, timestamp }), "token");
     expect(sent(1)).toMatchObject({ scoreRaw: share(770), expectedUpdatedAt: T790 });
+  });
+});
+
+describe("clearScoreConfirm", () => {
+  const ask = (
+    entry: Parameters<typeof clearScoreConfirm>[0]["entry"],
+    day: { isToday: boolean; dateLabel: string } = { isToday: true, dateLabel: "Today" },
+  ) => clearScoreConfirm({ entry, ...day });
+
+  it("names the day being cleared", () => {
+    expect(ask({}).title).toBe("Clear your score for today?");
+    expect(ask({}, { isToday: false, dateLabel: "Yesterday" }).title).toBe(
+      "Clear your score for Yesterday?",
+    );
+  });
+
+  it("mentions replies only when there are some", () => {
+    expect(ask({ commentCount: 0 }).message).toBe(
+      "Your result is removed. Scores on other days are kept.",
+    );
+    expect(ask({ commentCount: 2 }).message).toContain("its replies will be removed");
+  });
+
+  it("warns that a shared score goes for everyone, on any day", () => {
+    const shared = { playedWith: [{ userId: "a", displayName: "Alex" }], commentCount: 2 };
+    for (const isToday of [true, false]) {
+      const { title, message } = ask(shared, { isToday, dateLabel: "Yesterday" });
+      expect(title).toBe("Clear the score for everyone?");
+      expect(message).toContain("Everyone loses credit");
+    }
+    expect(ask({ playedWith: [] }).title).toBe("Clear your score for today?");
   });
 });

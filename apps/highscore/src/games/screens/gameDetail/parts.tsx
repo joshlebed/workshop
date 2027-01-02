@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, PixelIcon, scoreType, Text, tokens } from "../../../theme";
 import { useOpenProfile } from "../../hooks/useOpenProfile";
 import type { AlsoPlay, PinnedChallengeScore as Pinned } from "../../lib/gameDetail";
+import type { useGameDetailExtras } from "./useGameDetailExtras";
 
 export function AddGameFooterButton({
   hasDraft,
@@ -48,8 +49,34 @@ export function AddGameFooterButton({
   );
 }
 
+/** The challenge link this page was opened from, above the board: its line and its score. */
+export function OpenedChallenge({
+  extras,
+  via,
+}: {
+  extras: ReturnType<typeof useGameDetailExtras>;
+  /** The challenge token. */
+  via: string | undefined;
+}) {
+  if (!extras.banner && !extras.pinned) return null;
+  return (
+    <View style={styles.challenge}>
+      {extras.banner ? <ChallengeBanner text={extras.banner} /> : null}
+      {extras.pinned ? (
+        <PinnedChallengeScore
+          pinned={extras.pinned}
+          via={via}
+          requested={extras.pinnedRequested}
+          pending={extras.joinPending}
+          onAdd={extras.onJoin}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 /** "Sam challenged you. 42 to beat." One line above the board. */
-export function ChallengeBanner({ text }: { text: string }) {
+function ChallengeBanner({ text }: { text: string }) {
   return (
     <View style={styles.banner} testID="game-board-challenge-banner">
       <PixelIcon name="zap" size={16} color={tokens.neon.yellow} />
@@ -64,7 +91,7 @@ export function ChallengeBanner({ text }: { text: string }) {
  * The challenger's one shared score, pinned on top of the board for a viewer
  * who is not their friend, with Add (the challenge link's join).
  */
-export function PinnedChallengeScore({
+function PinnedChallengeScore({
   pinned,
   requested,
   pending,
@@ -163,6 +190,7 @@ const styles = StyleSheet.create({
   addWithDraft: { marginTop: tokens.space.xs },
   addLabel: { textDecorationLine: "underline" },
   addBtnHover: { backgroundColor: tokens.bg.elevated },
+  challenge: { paddingHorizontal: tokens.space.xl },
   banner: {
     flexDirection: "row",
     alignItems: "center",

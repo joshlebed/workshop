@@ -6,6 +6,8 @@ import {
   addMoreGamesButtonLabel,
   addMoreGamesSize,
   alsoPlayLine,
+  boardHeaderLayout,
+  boardPhase,
   catalogTeaser,
   challengeBannerText,
   challengeDay,
@@ -262,6 +264,82 @@ describe("gameDetailHeaderButtons", () => {
     expect(gameDetailHeaderButtons({ inLibrary: true, isToday: false })).toEqual({
       ...expected,
       poke: false,
+    });
+  });
+});
+
+describe("boardPhase", () => {
+  const games = { isPending: false, isError: false, hasData: true };
+  const detail = { loading: false, failed: false };
+  const phase = (over: Partial<Parameters<typeof boardPhase>[0]> = {}) =>
+    boardPhase({ games, detail, hasGame: false, ...over });
+
+  it("waits for My Games even when the game is known, as after midnight", () => {
+    const pending = { isPending: true, isError: false, hasData: false };
+    expect(phase({ games: pending, hasGame: true })).toBe("loading");
+    expect(phase({ games: pending })).toBe("loading");
+  });
+
+  it("keeps the board through a failed refetch, and fails only with nothing to show", () => {
+    expect(phase({ games: { ...games, isError: true }, hasGame: true })).toBe("ready");
+    expect(phase({ games: { isPending: false, isError: true, hasData: false } })).toBe(
+      "games-error",
+    );
+  });
+
+  it("asks the game's own read about a game outside My Games", () => {
+    expect(phase({ detail: { loading: true, failed: false } })).toBe("loading");
+    expect(phase({ detail: { loading: false, failed: true } })).toBe("detail-error");
+    expect(phase()).toBe("not-found");
+    expect(phase({ hasGame: true })).toBe("ready");
+  });
+});
+
+describe("boardHeaderLayout", () => {
+  const today = gameDetailHeaderButtons({ inLibrary: true, isToday: true });
+  const layout = (over: Partial<Parameters<typeof boardHeaderLayout>[0]> = {}) =>
+    boardHeaderLayout({
+      title: "Wordle",
+      buttons: today,
+      wide: false,
+      available: 390,
+      fontScale: 1,
+      ...over,
+    });
+
+  it("puts the day under the title on a phone, and in the sidebar when wide", () => {
+    expect(layout()).toEqual({ phonePicker: true, split: false, tight: false });
+    expect(layout({ wide: true, available: 1280 }).phonePicker).toBe(false);
+  });
+
+  it("gives the title its own line on a small phone or with large text", () => {
+    expect(layout({ available: 374 }).split).toBe(true);
+    expect(layout({ available: 375 }).split).toBe(false);
+    expect(layout({ fontScale: 1.3 }).split).toBe(true);
+  });
+
+  it("splits for a long name, then only tightens it once there is room", () => {
+    for (const title of ["A name that goes on", "Worldlegeography"]) {
+      expect(layout({ title, available: 401 })).toMatchObject({ split: true, tight: false });
+      expect(layout({ title, available: 402 })).toMatchObject({ split: false, tight: true });
+      expect(layout({ title, available: 430 })).toMatchObject({ split: false, tight: false });
+    }
+  });
+
+  it("leaves a long name alone without Challenge beside it", () => {
+    const past = gameDetailHeaderButtons({ inLibrary: true, isToday: false });
+    expect(layout({ title: "Worldlegeography", buttons: past })).toMatchObject({
+      split: false,
+      tight: false,
+    });
+  });
+
+  it("has no day control outside My Games", () => {
+    const outside = gameDetailHeaderButtons({ inLibrary: false, isToday: true });
+    expect(layout({ buttons: outside, available: 340 })).toEqual({
+      phonePicker: false,
+      split: false,
+      tight: false,
     });
   });
 });

@@ -213,3 +213,48 @@ export function gameDetailHeaderButtons(input: {
   }
   return { play: "stacked", dayPicker: true, poke: input.isToday, manage: true };
 }
+
+/** What the game page draws: the board, or what stands in for it. */
+export type BoardPhase = "loading" | "games-error" | "detail-error" | "not-found" | "ready";
+
+/**
+ * My Games answers first, because it says whether the game is in it. Only when
+ * it is not does the game's own read (`GET /v1/games/:id`) decide. A failed
+ * refetch over a list we already have changes nothing.
+ */
+export function boardPhase(input: {
+  /** The list and, for a game outside it, the game's own read. */
+  games: { isPending: boolean; isError: boolean; hasData: boolean };
+  detail: { loading: boolean; failed: boolean };
+  /** The game is known, from either read. */
+  hasGame: boolean;
+}): BoardPhase {
+  const { games, detail, hasGame } = input;
+  if (games.isPending) return "loading";
+  if (games.isError && !games.hasData) return "games-error";
+  if (hasGame) return "ready";
+  if (detail.loading) return "loading";
+  return detail.failed ? "detail-error" : "not-found";
+}
+
+/**
+ * How the header fits a phone. The day control sits under the title unless the
+ * sidebar has it. `split` gives the title a line of its own above the actions;
+ * `tight` keeps a long one beside them in smaller type.
+ */
+export function boardHeaderLayout(input: {
+  title: string;
+  buttons: Pick<GameDetailHeaderButtons, "dayPicker" | "poke">;
+  wide: boolean;
+  available: number;
+  fontScale: number;
+}): { phonePicker: boolean; split: boolean; tight: boolean } {
+  const { title, buttons, wide, available, fontScale } = input;
+  const phonePicker = buttons.dayPicker && !wide;
+  // At 375pt about 11 pixel glyphs fit beside the actions. Leave extra room
+  // for an unbroken word or a name that could otherwise run to three lines.
+  const longName = title.length > 18 || /\S{12}/u.test(title);
+  const width = available / Math.max(1, fontScale);
+  const split = phonePicker && (width < 375 || (buttons.poke && longName && width < 402));
+  return { phonePicker, split, tight: !split && longName && buttons.poke && width < 430 };
+}

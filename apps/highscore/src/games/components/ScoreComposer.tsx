@@ -1,6 +1,6 @@
 // The board's paste/edit slot: rendering only. Which draft it opens with and
-// what a tap submits are decided in `lib/scoreDraft.ts`; GameBoard owns the
-// draft state and hands each tap to `useScoreWrite`.
+// what a tap submits are decided in `lib/scoreDraft.ts`; `useBoardComposer`
+// owns the draft state and hands each tap to `useScoreWrite`.
 import { Pressable, StyleSheet, View } from "react-native";
 import { Avatar, Button, Text, tokens } from "../../theme";
 import { scoreNoteChanged, scoreNoteFits } from "../lib/scoreNotes";

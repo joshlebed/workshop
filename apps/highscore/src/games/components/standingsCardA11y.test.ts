@@ -35,8 +35,11 @@ describe("StandingsCard accessibility", () => {
   });
 });
 
-describe("GameBoard row accessibility", () => {
-  const board = readFileSync(join(__dirname, "..", "screens", "GameBoard.tsx"), "utf8");
+describe("board row accessibility", () => {
+  const board = readFileSync(
+    join(__dirname, "..", "screens", "gameDetail", "BoardRow.tsx"),
+    "utf8",
+  );
 
   it("keeps a score row out of the native accessibility tree so its hand is reachable", () => {
     const before = board.slice(0, board.indexOf("testID={`game-board-score-row-"));
