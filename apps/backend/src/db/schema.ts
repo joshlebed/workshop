@@ -527,23 +527,12 @@ export const listSources = pgTable(
       .references(() => lists.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     config: jsonb("config").notNull(),
-    /**
-     * Unused: always NULL, as are `webhookSlug` and `syncSchedule`. They were
-     * added for push and scheduled sources (§3.5 to 3.7 of the redesign) that
-     * never shipped; their code is gone.
-     */
-    secrets: jsonb("secrets"),
-    webhookSlug: text("webhook_slug"),
-    syncSchedule: text("sync_schedule"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     lastSyncedBy: uuid("last_synced_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
     listIdx: index("list_sources_list_idx").on(t.listId),
-    webhookSlugIdx: uniqueIndex("list_sources_webhook_slug_idx")
-      .on(t.webhookSlug)
-      .where(sql`webhook_slug IS NOT NULL`),
   }),
 );
 
