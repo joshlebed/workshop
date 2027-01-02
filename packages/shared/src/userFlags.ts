@@ -2,7 +2,7 @@
 // and shared so the client that reads a flag and the server that stores it
 // agree on what it says.
 
-import { isRecord } from "./isRecord.js";
+import { isRecord } from "@workshop/shared/isRecord";
 
 /** What a `USER_FLAG_KEYS.pokeAlertsInvite` value says about the inbox card. */
 export interface PokeAlertsInviteProgress {
