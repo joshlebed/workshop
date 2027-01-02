@@ -69,7 +69,8 @@ public/index.html        web HTML shell — OG tags, theme-color, canvas lock
 functions/               Pages API proxy, AASA, and OG metadata/PNG routes
 ```
 
-Shared code comes from `@workshop/ui` (design system and Google sign-in button),
+Shared code comes from `@workshop/ui` (behavior helpers, the Google sign-in button, and the charts
+and pull-to-refresh that `src/theme` styles),
 `@workshop/api-client` (API, friends boundary, session, storage, OAuth hooks), and
 `@workshop/shared` (types, game registry, score parsing, summary specs). Presentation and
 games-specific client adapters stay here even when Workshop's frozen snapshot has a copy;

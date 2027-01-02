@@ -1,10 +1,9 @@
 // Ranked horizontal bars (label · bar · value) for small breakdowns such as
-// "top routes". Bars are proportional to the largest row; the value is
+// "top routes". Bars are proportional to `max`; the value is
 // a direct label in text tokens, the color only identifies the row's group.
 
 import { StyleSheet, View } from "react-native";
-import { Text } from "./Text";
-import { tokens as theme } from "./tokens";
+import type { ChartLook } from "./chartLook";
 
 interface HorizontalBarRow {
   label: string;
@@ -21,7 +20,14 @@ export interface HorizontalBarsProps {
   testID?: string;
 }
 
-export function HorizontalBars({ rows, max: fullBar, testID }: HorizontalBarsProps) {
+export function HorizontalBars({
+  look,
+  rows,
+  max: fullBar,
+  testID,
+}: HorizontalBarsProps & { look: ChartLook }) {
+  const { Text, colors, radius } = look;
+  const track = { borderRadius: radius.track, backgroundColor: colors.raised };
   const max = fullBar ?? rows.reduce((acc, r) => Math.max(acc, r.value), 0);
   if (rows.length === 0) {
     return (
@@ -34,14 +40,20 @@ export function HorizontalBars({ rows, max: fullBar, testID }: HorizontalBarsPro
     <View style={styles.root} testID={testID}>
       {rows.map((row) => (
         <View key={row.label} style={styles.row}>
-          <Text variant="caption" tone="secondary" numberOfLines={2} style={styles.label}>
+          <Text
+            variant="caption"
+            tone="secondary"
+            numberOfLines={2}
+            style={[styles.label, { width: look.rowLabelWidth }]}
+          >
             {row.label}
           </Text>
-          <View style={styles.track}>
+          <View style={[styles.track, track]}>
             <View
               style={[
                 styles.bar,
                 {
+                  borderRadius: radius.track,
                   backgroundColor: row.color,
                   width: `${max > 0 ? Math.max((row.value / max) * 100, 1) : 0}%`,
                 },
@@ -65,14 +77,9 @@ export function HorizontalBars({ rows, max: fullBar, testID }: HorizontalBarsPro
 const styles = StyleSheet.create({
   root: { gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  label: { width: "40%", maxWidth: 200 },
-  track: {
-    flex: 1,
-    height: 12,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.bg.elevated,
-  },
-  bar: { height: "100%", borderRadius: theme.radius.sm },
+  label: { maxWidth: 200 },
+  track: { flex: 1, height: 12 },
+  bar: { height: "100%" },
   value: { width: 40, textAlign: "right" },
   detail: { width: 44, textAlign: "right", fontVariant: ["tabular-nums"] },
 });
