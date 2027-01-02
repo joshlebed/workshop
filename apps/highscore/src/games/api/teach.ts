@@ -5,7 +5,7 @@
 // zod-validated; a preview or a label that fails validation resolves to null —
 // a hint must never be the thing that breaks posting.
 
-import { apiRequest } from "@workshop/api-client/api";
+import { apiRequest, apiRequestParsed } from "@workshop/api-client/api";
 import { ApiError } from "@workshop/api-client/apiError";
 import type {
   ApplyScorePickResponse,
@@ -16,6 +16,7 @@ import type {
   SetScoreDirectionResponse,
   TeachParserResponse,
 } from "@workshop/shared/games";
+import { applyScorePickResponseSchema } from "@workshop/shared/games";
 import {
   SCORE_FEATURE_ROLES,
   type ScoreFeatureRole,
@@ -193,11 +194,12 @@ export function applyScorePick(
   body: { pick: ScorePick; overrodeRole?: ScoreFeatureRole },
   token: string | null,
 ): Promise<ApplyScorePickResponse> {
-  return apiRequest<ApplyScorePickResponse>({
+  return apiRequestParsed({
     method: "POST",
     path: `/v1/games/${gameId}/scores/${periodKey}/pick`,
     body,
     token,
+    schema: applyScorePickResponseSchema,
   });
 }
 

@@ -169,18 +169,22 @@ const scorePickFieldsSchema = z.object({
 export type ScorePickFields = z.infer<typeof scorePickFieldsSchema>;
 
 /** One posted score: `(gameId, userId, periodKey)` is the identity. */
-export interface GameScore extends ScoreCodeFields, ScorePickFields {
-  gameId: string;
-  userId: string;
-  periodKey: string;
-  scoreValue: number | null;
-  scoreRaw: string;
+const gameScoreSchema = z.object({
+  ...scoreCodeFieldsSchema.shape,
+  ...scorePickFieldsSchema.shape,
+  gameId: z.string(),
+  userId: z.string(),
+  periodKey: z.string(),
+  scoreValue: nullableNumber,
+  scoreRaw: z.string(),
   /** The player's own note on this score (see `SCORE_NOTE_MAX_LENGTH`). Absent from older servers. */
-  note?: string | null;
-  noteSpoiler?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+  note: optional(z.string().nullable()),
+  noteSpoiler: optional(z.boolean()),
+  createdAt: z.string(),
+  /** The revision the next post names (`expectedUpdatedAt`), so it has no fallback. */
+  updatedAt: z.string(),
+});
+export type GameScore = z.infer<typeof gameScoreSchema>;
 
 /**
  * One emoji's worth of reactions on a single score, aggregated for display.
@@ -471,10 +475,11 @@ export interface SetScoreNoteRequest {
   noteSpoiler?: boolean;
 }
 
-export interface SetScoreNoteResponse {
-  note: string | null;
-  noteSpoiler?: boolean;
-}
+export const setScoreNoteResponseSchema = z.object({
+  note: z.string().nullable(),
+  noteSpoiler: optional(z.boolean()),
+});
+export type SetScoreNoteResponse = z.infer<typeof setScoreNoteResponseSchema>;
 
 /** `POST /v1/games/:id/nudges` */
 export interface SendGameNudgeRequest {
@@ -482,21 +487,23 @@ export interface SendGameNudgeRequest {
   periodKey: string;
 }
 
-export interface SendGameNudgeResponse {
-  nudges: GameNudgeState;
+/** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
+const GAME_NUDGE_KINDS = ["poke", "challenge"] as const;
+export type GameNudgeKind = (typeof GAME_NUDGE_KINDS)[number];
+
+export const sendGameNudgeResponseSchema = z.object({
+  nudges: gameNudgeStateSchema,
   /**
    * What the send was, decided by the server: `poke` when the friend had
    * already posted that game that day, `challenge` when they had not (or do
    * not have the game). Absent on older servers (a poke).
    */
-  kind?: GameNudgeKind;
+  kind: optional(z.enum(GAME_NUDGE_KINDS)),
   // No `pushed`: a sender never learns whether the friend has notifications.
   // The server still records it on `game_nudges.pushed` for the operator's
   // digest.
-}
-
-/** `game_nudges.kind`: players see "poke" and "challenge", never "nudge". */
-export type GameNudgeKind = "poke" | "challenge";
+});
+export type SendGameNudgeResponse = z.infer<typeof sendGameNudgeResponseSchema>;
 
 /** A person as the pokes v2 surfaces list them. */
 const pokesPersonSchema = z.object({
@@ -633,50 +640,70 @@ export interface InboxOpenedResponse {
 export type GameNudgeRefusal = "not_played" | "already_nudged" | "daily_limit";
 
 /** `POST /v1/games` / `PUT /v1/games/:id/scores` responses. */
-export interface AddGameResponse {
-  game: Game;
-  userGame: UserGame;
-}
+export const addGameResponseSchema = z.object({
+  game: gameSchema,
+  userGame: userGameSchema,
+});
+export type AddGameResponse = z.infer<typeof addGameResponseSchema>;
 
-export interface UpsertGameScoreResponse {
+/** What the client should do after a pick was stored. */
+const scoreTeachHintSchema = z.object({
+  /** The pick can teach the game's parser: call `POST /v1/games/:id/parser/teach`. */
+  eligible: z.boolean(),
+  /** The game has no parser yet, so this teach also sets which way scores rank. */
+  needsDirection: z.boolean(),
+  suggestedDirection: orElse(z.enum(GAME_SCORE_DIRECTIONS).nullable(), null),
+});
+export type ScoreTeachHint = z.infer<typeof scoreTeachHintSchema>;
+
+/** Post-hoc advice about a score that was posted before its preview arrived. */
+const postedScoreCheckSchema = z.object({
+  /** The text positively matches a different game. */
+  wrongGame: orElse(z.object({ game: gameSchema, inMyGames: z.boolean() }).nullable(), null),
+  /** Another day the caller already posted this exact text to this game. */
+  sameTextPeriodKey: nullableText,
+});
+export type PostedScoreCheck = z.infer<typeof postedScoreCheckSchema>;
+
+/**
+ * The score is already stored when a client reads this, and a failed parse
+ * would tell the player it wasn't. So only an unreadable `score` fails: the
+ * other fields are shortcuts, and the next read of the board makes up for one
+ * that is missing.
+ */
+export const upsertGameScoreResponseSchema = z.object({
   /** Membership when posting itself added the game to the player's library. */
-  added?: AddGameResponse;
-  score: GameScore;
+  added: optional(addGameResponseSchema),
+  score: gameScoreSchema,
   /** Present when the request carried a pick (teach v2). */
-  teach?: ScoreTeachHint;
+  teach: optional(scoreTeachHintSchema),
   /**
    * The game's standings for the posted day as `GET /v1/games` would return
    * them, ranked, with the new row in place (teach v2 write path). Lets the
    * client write the server's ranking into its cached list at once instead
    * of refetching every game.
    */
-  standings?: GameStandings;
+  standings: optional(gameStandingsSchema),
   /**
    * What a preview would have said, for a post made without seeing one
    * (`previewSeen` not true) — the client shows it on the row after the
    * fact. Absent when the client already saw the preview for this text.
    */
-  check?: PostedScoreCheck;
-}
+  check: optional(postedScoreCheckSchema),
+});
+export type UpsertGameScoreResponse = z.infer<typeof upsertGameScoreResponseSchema>;
 
 /** `DELETE /v1/games/:id/scores/:periodKey`. */
-export interface ClearGameScoreResponse {
-  ok: true;
+export const clearGameScoreResponseSchema = z.object({
+  ok: z.literal(true),
   /**
    * The game's standings for that day without the cleared row, ranked as
    * `GET /v1/games/:id/leaderboard` returns them. Absent on older servers and
    * when the game does not exist.
    */
-  standings?: GameStandings;
-}
-
-/** Post-hoc advice about a score that was posted before its preview arrived. */
-export interface PostedScoreCheck {
-  /** The text positively matches a different game. */
-  wrongGame: { game: Game; inMyGames: boolean } | null;
-  /** Another day the caller already posted this exact text to this game. */
-  sameTextPeriodKey: string | null;
-}
+  standings: optional(gameStandingsSchema),
+});
+export type ClearGameScoreResponse = z.infer<typeof clearGameScoreResponseSchema>;
 
 // ---------------------------------------------------------------------------
 // Teach v2 — previews, the candidate picker, picks and parser teaching. Every
@@ -775,19 +802,16 @@ export interface ApplyScorePickRequest {
   overrodeRole?: ScoreFeatureRole;
 }
 
-export interface ApplyScorePickResponse {
-  score: GameScore;
-  teach: ScoreTeachHint;
-}
-
-/** What the client should do after a pick was stored. */
-export interface ScoreTeachHint {
-  /** The pick can teach the game's parser: call `POST /v1/games/:id/parser/teach`. */
-  eligible: boolean;
-  /** The game has no parser yet, so this teach also sets which way scores rank. */
-  needsDirection: boolean;
-  suggestedDirection: GameScoreDirection | null;
-}
+export const applyScorePickResponseSchema = z.object({
+  score: gameScoreSchema,
+  /** The pick is stored either way; a hint that can't be read offers no teach. */
+  teach: orElse(scoreTeachHintSchema, {
+    eligible: false,
+    needsDirection: false,
+    suggestedDirection: null,
+  }),
+});
+export type ApplyScorePickResponse = z.infer<typeof applyScorePickResponseSchema>;
 
 /** `POST /v1/games/:id/parser/teach` — teach from the caller's own picked score. */
 export interface TeachParserRequest {
@@ -900,9 +924,8 @@ export interface UserFlagsResponse {
 }
 
 /** `PUT /v1/games/:id/score-spec` — teach a non-registry game its parser. */
-export interface SetGameScoreSpecResponse {
-  game: Game;
-}
+export const setGameScoreSpecResponseSchema = z.object({ game: gameSchema });
+export type SetGameScoreSpecResponse = z.infer<typeof setGameScoreSpecResponseSchema>;
 
 /**
  * `PUT` / `DELETE /v1/games/:id/reactions/:periodKey/:scoreUserId` — set,

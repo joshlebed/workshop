@@ -22,7 +22,16 @@ import type {
   UpsertGameScoreRequest,
   UpsertGameScoreResponse,
 } from "@workshop/shared/games";
-import { gameLeaderboardResponseSchema, gamesResponseSchema } from "@workshop/shared/games";
+import {
+  addGameResponseSchema,
+  clearGameScoreResponseSchema,
+  gameLeaderboardResponseSchema,
+  gamesResponseSchema,
+  sendGameNudgeResponseSchema,
+  setGameScoreSpecResponseSchema,
+  setScoreNoteResponseSchema,
+  upsertGameScoreResponseSchema,
+} from "@workshop/shared/games";
 import type { ScoreSpec } from "@workshop/shared/scoreParsing";
 import type { SummarySpec } from "@workshop/shared/summarySpec";
 import { z } from "zod";
@@ -76,11 +85,12 @@ export async function fetchMyGames(
 }
 
 export function addGame(url: string, token: string | null): Promise<AddGameResponse> {
-  return apiRequest<AddGameResponse>({
+  return apiRequestParsed({
     method: "POST",
     path: "/v1/games",
     body: { url },
     token,
+    schema: addGameResponseSchema,
   });
 }
 
@@ -101,11 +111,12 @@ export function restoreGame(
   body: { position: number | null; addedAt: string },
   token: string | null,
 ): Promise<AddGameResponse> {
-  return apiRequest<AddGameResponse>({
+  return apiRequestParsed({
     method: "POST",
     path: `/v1/games/${gameId}/restore`,
     body,
     token,
+    schema: addGameResponseSchema,
   });
 }
 
@@ -144,11 +155,12 @@ export function sendGameNudge(
   body: { userId: string; periodKey: string },
   token: string | null,
 ): Promise<SendGameNudgeResponse> {
-  return apiRequest<SendGameNudgeResponse>({
+  return apiRequestParsed({
     method: "POST",
     path: `/v1/games/${gameId}/nudges`,
     body,
     token,
+    schema: sendGameNudgeResponseSchema,
   });
 }
 
@@ -160,11 +172,12 @@ export function upsertGameScore(
   >,
   token: string | null,
 ): Promise<UpsertGameScoreResponse> {
-  return apiRequest<UpsertGameScoreResponse>({
+  return apiRequestParsed({
     method: "PUT",
     path: `/v1/games/${gameId}/scores`,
     body,
     token,
+    schema: upsertGameScoreResponseSchema,
   });
 }
 
@@ -206,10 +219,11 @@ export function clearGameScore(
   periodKey: string,
   token: string | null,
 ): Promise<ClearGameScoreResponse> {
-  return apiRequest<ClearGameScoreResponse>({
+  return apiRequestParsed({
     method: "DELETE",
     path: `/v1/games/${gameId}/scores/${periodKey}`,
     token,
+    schema: clearGameScoreResponseSchema,
   });
 }
 
@@ -225,11 +239,12 @@ export function setScoreNote(
   token: string | null,
   noteSpoiler?: boolean,
 ): Promise<SetScoreNoteResponse> {
-  return apiRequest<SetScoreNoteResponse>({
+  return apiRequestParsed({
     method: "PUT",
     path: `/v1/games/${gameId}/scores/${periodKey}/note`,
     body: { note, noteSpoiler },
     token,
+    schema: setScoreNoteResponseSchema,
   });
 }
 
@@ -251,11 +266,12 @@ export function setGameScoreSpec(
   },
   token: string | null,
 ): Promise<SetGameScoreSpecResponse> {
-  return apiRequest<SetGameScoreSpecResponse>({
+  return apiRequestParsed({
     method: "PUT",
     path: `/v1/games/${gameId}/score-spec`,
     body,
     token,
+    schema: setGameScoreSpecResponseSchema,
   });
 }
 
