@@ -325,7 +325,10 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
       });
       const gate = spoilers(mg.game, posted);
       const rows: StandingsRow[] = entries.map((entry) => {
-        const scoreLine = scoreLineLabel(entry, mg.game, teachAvailable);
+        // The box already shows a number, so the row only says it in words
+        // when there is none ("Didn't finish").
+        const outcome =
+          entry.scoreValue === null ? scoreLineLabel(entry, mg.game, teachAvailable) : null;
         return {
           userId: entry.userId,
           displayName: entry.displayName,
@@ -359,7 +362,7 @@ export function GamesHome({ headerLeft = null }: GamesHomeProps) {
           scoreValue: entry.scoreValue,
           scoreUnit: mg.game.scoreUnit ?? null,
           ...(entry.adjusted ? { adjusted: true } : {}),
-          ...(scoreLine ? { picked: scoreLine } : {}),
+          ...(outcome ? { outcome } : {}),
           ...(entry.note
             ? {
                 note: entry.note,

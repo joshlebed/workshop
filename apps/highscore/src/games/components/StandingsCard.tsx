@@ -28,11 +28,12 @@ import { type ScoreIdentity, scoreByline } from "../lib/scoreByline";
 import type { GameScoreUnit, GameStandingsEntry } from "@workshop/shared/games";
 import { formatScoreValue, STREAK_MIN_DAYS } from "@workshop/shared/games";
 import { REORDER_ACTIVATION } from "@workshop/ui";
-import { memo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { memo, type ReactNode, useState } from "react";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   Avatar,
   bodyType,
+  homeLayout,
   PixelIcon,
   scoreType,
   shareTextType,
@@ -41,6 +42,15 @@ import {
   uiType,
 } from "../../theme";
 import { type PokeRowStatus, pokeHandLabel } from "../lib/nudges";
+import {
+  HAND,
+  RECAP_INDENT,
+  RECAP_PX,
+  ROW_GAP,
+  recapFitsBesideScore,
+  recapPreviewLines,
+  SCORE_PX,
+} from "../lib/standingsRowLayout";
 import type { SpoilerGate } from "../state/spoilers";
 import { GameIcon } from "./GameIcon";
 import { NoteBubble } from "./NoteBubble";
@@ -50,10 +60,11 @@ import { HiddenSpoiler } from "./Spoilers";
 
 const TOP_N = 5;
 const RANK_SLOT = 20;
+const RANK_LINE = 15;
 const AVATAR_SM = 24;
 const COVER = 36;
-// The score block aligns under the player's name: rank slot + gap + avatar + gap.
-const SCORE_INDENT = RANK_SLOT + tokens.space.sm + AVATAR_SM + tokens.space.sm;
+// Under the name, a control that does not fit beside this much of it wraps.
+const NAME_MIN = 48;
 
 /** One scored player. `body` is the distilled score block; null → "Played". */
 export interface StandingsRow extends ScoreIdentity {
@@ -67,8 +78,8 @@ export interface StandingsRow extends ScoreIdentity {
   scoreUnit?: GameScoreUnit | null;
   /** The player picked this score and the game's parser reads the text differently. */
   adjusted?: boolean;
-  /** "Score: 80" / "Didn't finish" when the score is the player's own pick. */
-  picked?: string;
+  /** "Didn't finish" / "No score": what the row says when it has no number to box. */
+  outcome?: string;
   /** The player's own note on the score ("no hints"). Context only — never part of the rank. */
   note?: string | null;
   hiddenNote?: SpoilerGate;
@@ -179,6 +190,20 @@ export const StandingsCard = memo(function StandingsCard({
   // Rows with a poke hand get a little more height, so each hand's 44pt
   // target never reaches into the next row's.
   const hands = rows.some((r) => r.poke && r.poke.status !== "hidden");
+
+  // One layout for the whole card, so its rows line up: see `standingsRowLayout`.
+  // The first draw goes by the window; a card beside the sidebar then measures.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+  const rowWidth = measuredWidth ?? windowWidth - homeLayout.horizontalInset * 2;
+  const stacked = [...topRows, ...(pinnedSelf ? [pinnedSelf] : [])].some(
+    (row) =>
+      !recapFitsBesideScore(
+        { recap: row.body ?? "Played", score: boxedScore(row), hand: hands, fix: !!row.onFix },
+        rowWidth,
+        fontScale,
+      ),
+  );
 
   // The card itself is the tap target for detail (and the native drag
   // handle). It carries no accessibilityRole so RN-Web renders a <div>, not a
@@ -291,7 +316,10 @@ export const StandingsCard = memo(function StandingsCard({
           <EmptyFacepile faces={emptyFaces} />
         ) : null
       ) : (
-        <View style={styles.standings}>
+        <View
+          style={styles.standings}
+          onLayout={(e) => setMeasuredWidth(e.nativeEvent.layout.width)}
+        >
           {topRows.map((row) => (
             <PlayerRow
               key={row.userId}
@@ -299,6 +327,7 @@ export const StandingsCard = memo(function StandingsCard({
               isMe={row.userId === selfId}
               credited={hasScoreCredit(row, selfId)}
               roomy={hands}
+              stacked={stacked}
               onLongPressBody={onLongPressBody}
             />
           ))}
@@ -310,6 +339,7 @@ export const StandingsCard = memo(function StandingsCard({
                 credited
                 isMe={pinnedSelf.userId === selfId}
                 roomy={hands}
+                stacked={stacked}
                 onLongPressBody={onLongPressBody}
               />
             </>
@@ -325,16 +355,26 @@ export const StandingsCard = memo(function StandingsCard({
   );
 });
 
+/** The number in the row's box, as shown. Null → no box. */
+function boxedScore(row: StandingsRow): string | null {
+  return row.scoreValue != null && Number.isFinite(row.scoreValue)
+    ? formatScoreValue(row.scoreValue, row.scoreUnit)
+    : null;
+}
+
 interface PlayerRowProps {
   row: StandingsRow;
   isMe: boolean;
   credited: boolean;
   /** The card shows poke hands: rows are spaced for their tap targets. */
   roomy?: boolean;
+  /** The recap goes under the row, and the name takes its place beside the avatar. */
+  stacked: boolean;
   onLongPressBody?: () => void;
 }
 
-function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowProps) {
+function PlayerRow({ row, isMe, credited, roomy, stacked, onLongPressBody }: PlayerRowProps) {
+  const { fontScale } = useWindowDimensions();
   const players = scoreByline(row);
   const primary = players[0];
   const name = primary.displayName ?? "Someone";
@@ -342,19 +382,47 @@ function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowPro
     row.onReplies && showReplyIndicator(row.commentCount, row.note, isMe)
       ? row.onReplies
       : undefined;
-  const scoreValue =
-    row.scoreValue != null && Number.isFinite(row.scoreValue) ? row.scoreValue : null;
-  // Names are dropped from the row to save vertical space — the score sits
-  // inline next to the avatar so each player is one line, not two. Identity
-  // rides on the avatar circle; the full name stays in the accessibility
-  // label so screen readers still announce who's who.
+  const score = boxedScore(row);
+  const recap = row.body ?? "Played";
+  const status = [row.outcome, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ");
+  const recapBlock = (
+    <View
+      style={stacked ? styles.recapBelow : styles.recapBeside}
+      accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${recap}${
+        row.note && !row.hiddenNote ? `. Note: ${row.note}` : ""
+      }`}
+    >
+      <Text
+        style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
+        // The whole result is on the board, one tap away.
+        numberOfLines={recapPreviewLines(recap)}
+        testID={`game-card-score-${row.userId}`}
+      >
+        {recap}
+      </Text>
+      {status ? (
+        <Text style={styles.status} testID={`game-card-status-${row.userId}`}>
+          {status}
+        </Text>
+      ) : null}
+    </View>
+  );
+  // A short recap sits inline next to the avatar and the name is dropped, so
+  // each player is one line, not two. Identity rides on the avatar circle; the
+  // full name stays in the accessibility label so screen readers still
+  // announce who's who.
   return (
     <View
       style={[styles.playerRowBox, roomy && styles.playerRowRoomy, credited && styles.playerRowMe]}
       testID={`game-card-row-${row.userId}`}
     >
-      <View style={styles.playerRow}>
-        <View style={styles.playerLine}>
+      <View style={[styles.playerRow, stacked && styles.playerRowWraps]}>
+        <View
+          style={[
+            styles.playerLine,
+            stacked && { flexGrow: 1, flexBasis: RECAP_INDENT + NAME_MIN * fontScale },
+          ]}
+        >
           <RankMark rank={row.rank} />
           <Avatar
             name={primary.displayName}
@@ -362,54 +430,51 @@ function PlayerRow({ row, isMe, credited, roomy, onLongPressBody }: PlayerRowPro
             size="sm"
             testID={`game-card-avatar-${row.userId}`}
           />
-          <View
-            style={styles.playerBody}
-            accessibilityLabel={`${name}${isMe ? " (you)" : ""}: ${row.body ?? "played"}${
-              row.note && !row.hiddenNote ? `. Note: ${row.note}` : ""
-            }`}
-          >
-            <Text
-              style={[styles.scoreBody, row.body ? null : styles.scoreBodyMuted]}
-              testID={`game-card-score-${row.userId}`}
-            >
-              {row.body ?? "Played"}
+          {!stacked ? (
+            recapBlock
+          ) : row.playedWith ? (
+            <CrossPostNames players={players} />
+          ) : (
+            <Text variant="label" numberOfLines={1} style={styles.name}>
+              {name}
             </Text>
-            {row.picked || row.adjusted ? (
-              <Text style={styles.adjusted} testID={`game-card-adjusted-${row.userId}`}>
-                {[row.picked, row.adjusted ? "adjusted" : null].filter(Boolean).join(" · ")}
-              </Text>
-            ) : null}
-          </View>
+          )}
         </View>
-        {row.onFix ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={row.onFix}
-            hitSlop={8}
-            style={styles.fixLink}
-            testID={`game-card-fix-${row.userId}`}
-          >
-            <Text style={styles.fixLinkText}>Fix score</Text>
-          </Pressable>
-        ) : null}
-        {row.poke && row.poke.status !== "hidden" ? (
-          <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
-        ) : roomy ? (
-          // My own row has no hand: hold its place so every row reads the same.
-          <View style={styles.pokeHand} />
-        ) : null}
-        {scoreValue !== null ? (
-          <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
-            <Text style={styles.scoreBoxText}>{formatScoreValue(scoreValue, row.scoreUnit)}</Text>
-          </View>
-        ) : null}
+        <View style={styles.controls}>
+          {row.onFix ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={row.onFix}
+              hitSlop={8}
+              style={styles.fixLink}
+              testID={`game-card-fix-${row.userId}`}
+            >
+              <Text style={styles.fixLinkText}>Fix score</Text>
+            </Pressable>
+          ) : null}
+          {row.poke && row.poke.status !== "hidden" ? (
+            <PokeHand name={name} poke={row.poke} testID={`game-card-poke-${row.userId}`} />
+          ) : roomy ? (
+            // My own row has no hand: hold its place so every row reads the same.
+            <View style={styles.pokeHand} />
+          ) : null}
+          {score ? (
+            <View style={styles.scoreBox} testID={`game-card-value-${row.userId}`}>
+              {/* Never broken across lines: at the largest text sizes it shrinks. */}
+              <Text style={styles.scoreBoxText} numberOfLines={1} adjustsFontSizeToFit>
+                {score}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
+      {stacked ? recapBlock : null}
       {row.pendingInvites && (
         <View style={styles.crossPost}>
           <PendingInvites people={row.pendingInvites} />
         </View>
       )}
-      {row.playedWith && (
+      {row.playedWith && !stacked && (
         <View style={styles.crossPost}>
           <CrossPostNames players={players} />
         </View>
@@ -496,23 +561,20 @@ function PokeHand({
 }
 
 function RankMark({ rank }: { rank: number | null }) {
-  if (rank == null) {
-    return (
-      <View style={styles.rankSlot}>
-        <Text style={styles.rankDot}>·</Text>
-      </View>
-    );
-  }
-  if (rank === 1) {
-    return (
-      <View style={styles.rankSlot}>
-        <Text style={styles.rankFirstText}>1</Text>
-      </View>
-    );
-  }
   return (
     <View style={styles.rankSlot}>
-      <Text style={styles.rankText}>{rank}</Text>
+      {rank == null ? (
+        <Text style={styles.rankDot}>·</Text>
+      ) : (
+        // The slot is fixed, so large text stops growing where it would be cut.
+        // Two digits already fill it.
+        <Text
+          style={rank === 1 ? styles.rankFirstText : styles.rankText}
+          maxFontSizeMultiplier={rank < 10 ? RANK_SLOT / RANK_LINE : 1}
+        >
+          {rank}
+        </Text>
+      )}
     </View>
   );
 }
@@ -623,11 +685,20 @@ const styles = StyleSheet.create({
   playerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.space.sm,
+    gap: ROW_GAP,
   },
-  crossPost: { paddingLeft: SCORE_INDENT, marginTop: tokens.space.xs },
+  playerRowWraps: { flexWrap: "wrap", rowGap: tokens.space.xs },
+  controls: {
+    flexShrink: 1,
+    maxWidth: "100%",
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ROW_GAP,
+  },
+  crossPost: { paddingLeft: RECAP_INDENT, marginTop: tokens.space.xs },
   noteSlot: {
-    paddingLeft: SCORE_INDENT,
+    paddingLeft: RECAP_INDENT,
     paddingRight: tokens.space.xs,
     flexDirection: "row",
     alignItems: "center",
@@ -642,17 +713,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: tokens.space.sm,
   },
-  playerBody: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.space.sm,
-  },
-  // The parsed score rides to the right of the share text on the same line,
-  // boxed so the number reads at a glance; the share text flexes to fill.
+  recapBeside: { flex: 1, minWidth: 0 },
+  recapBelow: { paddingLeft: RECAP_INDENT, paddingRight: tokens.space.xs, marginTop: 2 },
+  name: { flexShrink: 1, minWidth: 0 },
+  // The parsed score rides at the row's end, boxed so the number reads at a glance.
   scoreBox: {
-    flexShrink: 0,
+    flexShrink: 1,
     minWidth: 32,
     paddingHorizontal: tokens.space.sm,
     paddingVertical: 4,
@@ -662,13 +728,14 @@ const styles = StyleSheet.create({
     borderColor: tokens.border.default,
   },
   scoreBoxText: {
-    ...scoreType(10),
+    ...scoreType(SCORE_PX),
     lineHeight: 14,
     color: tokens.text.primary,
   },
-  adjusted: {
+  status: {
     ...bodyType(),
     fontSize: tokens.font.size.xs,
+    lineHeight: 16,
     color: tokens.text.muted,
     fontStyle: "italic",
   },
@@ -683,8 +750,8 @@ const styles = StyleSheet.create({
   // other; 36pt rows make the pitch 44.
   playerRowRoomy: { paddingVertical: 5 },
   pokeHand: {
-    width: 28,
-    height: 28,
+    width: HAND,
+    height: HAND,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.sm,
@@ -700,28 +767,29 @@ const styles = StyleSheet.create({
   // Rank numbers are score numerals (pixel face).
   rankText: {
     ...scoreType(10),
+    lineHeight: RANK_LINE,
     color: tokens.text.muted,
   },
   rankDot: { color: tokens.text.muted, fontSize: tokens.font.size.md },
   // Rank 1 is the spotlight: neon yellow numeral, no box (matches GameBoard).
   rankFirstText: {
     ...scoreType(10),
+    lineHeight: RANK_LINE,
     color: tokens.neon.yellow,
   },
   scoreBody: {
-    flex: 1,
     color: tokens.text.secondary,
-    ...shareTextType(tokens.font.size.xs),
+    ...shareTextType(RECAP_PX),
   },
   scoreBodyMuted: { color: tokens.text.muted, fontStyle: "italic" },
   pinnedDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: tokens.border.default,
     marginVertical: tokens.space.xs,
-    marginLeft: SCORE_INDENT,
+    marginLeft: RECAP_INDENT,
   },
   moreLine: {
-    paddingLeft: SCORE_INDENT,
+    paddingLeft: RECAP_INDENT,
     paddingTop: 2,
   },
   facepile: { flexDirection: "row", paddingLeft: COVER + tokens.space.md },
