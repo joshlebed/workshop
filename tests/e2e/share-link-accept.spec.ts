@@ -36,8 +36,8 @@ test("share-link invite: owner shares → signed-in guest joins via the link", a
   browser,
 }) => {
   if (!owner || !guest) throw new Error("no scratch users");
-  const ownerCtx = await newLanedContext(browser, "share-owner");
-  const guestCtx = await newLanedContext(browser, "share-guest");
+  const ownerCtx = await newLanedContext(browser);
+  const guestCtx = await newLanedContext(browser);
   await ownerCtx.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seedSession(ownerCtx, owner.token);
   await seedSession(guestCtx, guest.token);

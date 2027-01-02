@@ -51,6 +51,14 @@ export interface SheetProps {
   testID?: string;
 }
 
+// NativeViewGestureHandler forces touch-action: auto on web, which consumes
+// downward pulls at the top of a scrollable list. Let CSS own web scrolling.
+/** Wraps the list passed to `swipeToDismiss`. */
+export const SheetListGesture =
+  Platform.OS === "web"
+    ? ({ children }: { children: React.ReactNode }) => children
+    : GestureDetector;
+
 const ENTER_DURATION_MS = 280;
 const EXIT_DURATION_MS = 220;
 const SHEET_OFFSCREEN_PX = 600;

@@ -220,7 +220,7 @@ test("the return sheet keeps the pasted result while choosing friends", async ({
     await page.getByTestId("game-paste-input").fill(result);
     await page.getByTestId("score-choose-teammates").click();
     await page.getByRole("button", { name: "Add Jordan" }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Close picker" }).click();
     await expect(page.getByTestId("game-paste-input")).toHaveValue(result);
     await expect(page.getByTestId("game-paste-submit")).toContainText("invite");
     await page.getByTestId("game-paste-submit").click();

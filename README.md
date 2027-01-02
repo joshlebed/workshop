@@ -119,6 +119,15 @@ responses are simulated with scratch users, so the tests need no admin privilege
   Failure traces are enabled only for this synthetic data. Results are in
   `test-results/smoke/`.
 
+### Full browser suite
+
+`pnpm e2e` runs every spec in `tests/e2e` with the same runner and flags. Pick specs
+with `pnpm e2e -- list-flow`. PRs run only the smoke tests. The
+[nightly workflow](.github/workflows/e2e-nightly.yml) runs the full suite on a
+throwaway database and posts to Discord on the first failure in a row. The
+Google sign-in spec is skipped unless Workshop was started with
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` set.
+
 ## Deploying
 
 - **Daily**: merge to `main`. EAS Update ships JS-only changes to phones in ~60s;

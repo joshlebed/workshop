@@ -44,6 +44,9 @@ assert(ci.jobs["browser-smoke"].steps.some((step) => step.uses === smokeAction))
 assert(ci.jobs.quality.needs.includes("browser-smoke"));
 assert.match(ci.jobs.quality.steps[0].env.SMOKE, /needs\.browser-smoke\.result/);
 
+// Releases skip Android, so this is the only proof its bundles still build.
+const android = read(".github/workflows/android-bundle.yml");
+
 const packages = new Map(
   readdirSync("packages", { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -87,6 +90,12 @@ for (const [app, flag, suffix] of [
     files.push(`${dir}/src/probe.ts`);
   }
   for (const file of files) assert(change(file)[flag], `Include ${file} in the ${app} Metro check`);
+  assert(android.jobs.bundle.strategy.matrix.app.includes(app));
+  for (const file of files)
+    assert(
+      android.on.push.paths.some((pattern) => matchesGlob(file, pattern)),
+      `Include ${file} in the Android bundle check`,
+    );
   for (const job of ["deploy-mobile", "testflight"]) {
     const name = `.github/workflows/${job}${suffix}.yml`;
     const patterns = read(name).on.push.paths;
@@ -116,4 +125,4 @@ assert.equal(
   true,
 );
 assert(Object.values(classify([{ filename: "docs/only.md" }], 2)).every(Boolean));
-console.log("Both Metro checks and all four release workflows cover their runtime workspaces.");
+console.log("The Metro, Android and all four release workflows cover their runtime workspaces.");
